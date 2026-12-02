@@ -131,6 +131,18 @@ Si el comportamiento deseado todavía no está definido, pide una propuesta de d
 
 En el ejemplo de abajo, reemplaza `OWNER`, `PROJECT`, `USER` y los nombres de rama por los reales. Se usa `main` como nombre de rama principal; si el repositorio usa `master` u otro nombre, cámbialo en los comandos.
 
+### Público no significa permiso para subir directamente
+
+Este repositorio es público: cualquiera puede verlo, clonarlo y crear un fork. Eso no permite hacer `push` directamente a este repositorio ni modificar `main`. Para proponer cambios, crea un fork en tu cuenta, trabaja en una rama de ese fork y súbela a tu repositorio; después abre un **Pull Request** hacia este proyecto. Revisaré la propuesta antes de integrarla. Solo las personas invitadas como colaboradoras pueden subir ramas directamente aquí.
+
+```bash
+git switch -c feature/mi-cambio
+# hacer cambios y crear commits
+git push -u origin feature/mi-cambio
+```
+
+Luego abre el repositorio de tu fork en GitHub y elige **Contribute → Open pull request**. GitHub describe el flujo en [Writing code for a project](https://docs.github.com/en/pull-requests/concepts/writing-code-for-a-project). No compartas tu contraseña ni tokens para enviar una contribución.
+
 ### Clonar y recibir mis cambios futuros
 
 Para descargar el proyecto por primera vez:
