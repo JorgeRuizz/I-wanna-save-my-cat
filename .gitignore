@@ -1,0 +1,43 @@
+# Unity generated files
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Bb]uild/
+[Bb]uilds/
+[Ll]ogs/
+[Uu]serSettings/
+MemoryCaptures/
+Recordings/
+__pycache__/
+*.py[cod]
+.DS_Store
+Thumbs.db
+
+# IDE/editor generated files
+.vs/
+.idea/
+*.csproj
+*.sln
+*.suo
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+
+# Local exports and duplicate demo builds in this workspace
+/build_demo/
+/I wanna save my cat/
+/pre-alpha nivel 1/
+/build_demo.zip
+/I wanna save my cat.zip
+
+# Archives used only as import sources; extracted Unity assets are tracked
+/Assets/*.zip
+/Assets/*.zip.meta
+/Assets/fonts/*.zip
+/Assets/fonts/*.zip.meta

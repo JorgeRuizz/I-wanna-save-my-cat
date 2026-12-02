@@ -1,0 +1,329 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &54810784669714815
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 71076368070022986}
+  - component: {fileID: 28503321462015654}
+  - component: {fileID: 68702839912750334}
+  - component: {fileID: 28457749842628074}
+  - component: {fileID: 9089235234809010}
+  - component: {fileID: 4007596049059383}
+  - component: {fileID: 45697285668589180}
+  - component: {fileID: 41133412008337480}
+  m_Layer: 9
+  m_Name: GoblinSword
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &71076368070022986
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 54810784669714815}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: -1.44}
+  m_LocalScale: {x: 2, y: 2, z: 1}
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_RootOrder: 0
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!212 &28503321462015654
+SpriteRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 54810784669714815}
+  m_Enabled: 1
+  m_CastShadows: 0
+  m_ReceiveShadows: 0
+  m_DynamicOccludee: 1
+  m_MotionVectors: 1
+  m_LightProbeUsage: 1
+  m_ReflectionProbeUsage: 1
+  m_RenderingLayerMask: 1
+  m_RendererPriority: 0
+  m_Materials:
+  - {fileID: 10754, guid: 0000000000000000f000000000000000, type: 0}
+  m_StaticBatchInfo:
+    firstSubMesh: 0
+    subMeshCount: 0
+  m_StaticBatchRoot: {fileID: 0}
+  m_ProbeAnchor: {fileID: 0}
+  m_LightProbeVolumeOverride: {fileID: 0}
+  m_ScaleInLightmap: 1
+  m_ReceiveGI: 1
+  m_PreserveUVs: 0
+  m_IgnoreNormalsForChartDetection: 0
+  m_ImportantGI: 0
+  m_StitchLightmapSeams: 1
+  m_SelectedEditorRenderState: 0
+  m_MinimumChartSize: 4
+  m_AutoUVMaxDistance: 0.5
+  m_AutoUVMaxAngle: 89
+  m_LightmapParameters: {fileID: 0}
+  m_SortingLayerID: 0
+  m_SortingLayer: 0
+  m_SortingOrder: 4
+  m_Sprite: {fileID: 1174282753841740039, guid: a73e8049f545a3549871daaf3afd77e2,
+    type: 3}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_FlipX: 0
+  m_FlipY: 0
+  m_DrawMode: 0
+  m_Size: {x: 1, y: 1}
+  m_AdaptiveModeThreshold: 0.5
+  m_SpriteTileMode: 0
+  m_WasSpriteAssigned: 1
+  m_MaskInteraction: 0
+  m_SpriteSortPoint: 0
+--- !u!50 &68702839912750334
+Rigidbody2D:
+  serializedVersion: 4
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 54810784669714815}
+  m_BodyType: 0
+  m_Simulated: 1
+  m_UseFullKinematicContacts: 0
+  m_UseAutoMass: 0
+  m_Mass: 1
+  m_LinearDrag: 0
+  m_AngularDrag: 0.05
+  m_GravityScale: 1
+  m_Material: {fileID: 0}
+  m_Interpolate: 0
+  m_SleepingMode: 1
+  m_CollisionDetection: 1
+  m_Constraints: 0
+--- !u!114 &28457749842628074
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 54810784669714815}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 978ddf223d1178f40a80bff836e9f21a, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  maxHealth: 24
+  currentHealth: 0
+  OnHealthChanged:
+    m_PersistentCalls:
+      m_Calls: []
+  OnDamaged:
+    m_PersistentCalls:
+      m_Calls: []
+  OnDied:
+    m_PersistentCalls:
+      m_Calls: []
+--- !u!114 &9089235234809010
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 54810784669714815}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c745956d09ab4f74084ebde74e4fde7e, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  moveSpeed: 1
+  attackRange: 1
+  attackCooldown: 1.1
+  minAttackDamage: 3
+  maxAttackDamage: 6
+  wallsTilemap: {fileID: 0}
+  objectsTilemap: {fileID: 0}
+  holesTilemap: {fileID: 0}
+  pathRecalcInterval: 0.4
+  failedPathRetryDelay: 2
+  waypointReachedDistance: 0.15
+  barricadeDetourCostMultiplier: 2.5
+  barricadeAttackRange: 1.1
+  aggroDuration: 5
+  stuckCheckInterval: 0.5
+  stuckDistanceThreshold: 0.1
+  unstuckNudgeDuration: 0.25
+  separationRadius: 0.5
+  separationWeight: 0.6
+  coinPickupPrefab: {fileID: -76438239387613175, guid: 84cba5fcd279dee45bc8f62a8384ccaa,
+    type: 3}
+  coinValue: 1
+  minCoinDrop: 1
+  maxCoinDrop: 3
+  arrowPickupPrefab: {fileID: 0}
+  arrowDropChance: 0
+  minArrowDrop: 0
+  maxArrowDrop: 1
+  specialArrowDropChanceMultiplier: 0.084
+  poisonDropChanceBonusMultiplier: 0.91
+  explosiveDropChanceMultiplier: 0.35
+  vortexDropChanceMultiplier: 0.21
+  vortexReturnToFloorMaxDuration: 2.5
+  deathTrapPrefabs:
+  - {fileID: 4158754135385407063, guid: 2f89fdebe9db4974897bb72e89ed26cc, type: 3}
+  deathTrapDropChance: 0.07
+  deathTrapScatterRadius: 1.2
+  deathTrapFallHeight: 2.5
+  deathTrapFallDuration: 0.4
+  deathTrapDustColor: {r: 0.5, g: 0.42, b: 0.32, a: 1}
+  deathTrapSpawnZ: -1
+  deathTrapDropChanceByLevel:
+  - 0.14
+  - 0.196
+  - 0.252
+  - 0.315
+  - 0.42
+  deathTrapLifetimeRoundsByLevel: 0100000002000000020000000300000003000000
+  deathTrapMultiDropCountAtMaxLevel: 2
+  deathTrapMultiDropMinSeparation: 0.8
+  crateDropPrefabs:
+  - {fileID: 6006535988106748419, guid: ee83d0477816eec4abdfa9487c7b1830, type: 3}
+  crateDropChance: 0.07
+  crateScatterRadius: 1.2
+  crateFallHeight: 2.5
+  crateFallDuration: 0.4
+  crateDustColor: {r: 0.6, g: 0.45, b: 0.3, a: 1}
+  crateSpawnZ: -1
+  attackSourceName: Goblin Espada
+  appliesPoisonOnHit: 0
+  poisonTickInterval: 3
+  poisonDuration: 10
+  poisonParticleColor: {r: 0.3, g: 0.9, b: 0.3, a: 1}
+  isRangedAttacker: 0
+  projectileSpeed: 6
+  projectileHitRadius: 0.25
+  projectileLifetime: 3
+  projectileSprite: {fileID: 0}
+  projectileScale: 0.3
+  projectileColor: {r: 0.75, g: 0.15, b: 0.2, a: 1}
+  projectileSpinDegreesPerSecond: 300
+  projectileObstacleLayerMask:
+    serializedVersion: 2
+    m_Bits: 256
+  retreatDistance: 0
+  hasGroundShadow: 1
+  groundShadowWidth: 0.26
+  groundShadowHeight: 0.11
+  groundShadowYOffset: 0.11
+  groundShadowColor: {r: 0, g: 0, b: 0, a: 0.55}
+  projectileIsExplosive: 0
+  explosionRadius: 2.6
+  explosionMinDamageFraction: 0.4
+  explosionKnockbackForce: 14
+  explosionKnockbackDuration: 0.3
+  explosionParticleColor: {r: 1, g: 0.85, b: 0.3, a: 1}
+  fireTickDamageMin: 1
+  fireTickDamageMax: 3
+  fireTickInterval: 0.9
+  fireDuration: 3
+  fireSpreadRadius: 2
+  fireSpreadCheckInterval: 1
+  autoCreateHealthBarIfMissing: 1
+  healthBarOffset: {x: 0, y: 0.4}
+  healthBarSize: {x: 0.64, y: 0.08}
+  healthBarColor: {r: 1, g: 0.14515862, b: 0, a: 0.67058825}
+  showDebugGizmos: 0
+--- !u!61 &4007596049059383
+BoxCollider2D:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 54810784669714815}
+  m_Enabled: 1
+  m_Density: 1
+  m_Material: {fileID: 0}
+  m_IsTrigger: 0
+  m_UsedByEffector: 0
+  m_UsedByComposite: 0
+  m_Offset: {x: 0, y: 0}
+  m_SpriteTilingProperty:
+    border: {x: 0, y: 0, z: 0, w: 0}
+    pivot: {x: 0.5, y: 0.5}
+    oldSize: {x: 1, y: 1}
+    newSize: {x: 1, y: 1}
+    adaptiveTilingThreshold: 0.5
+    drawMode: 0
+    adaptiveTiling: 0
+  m_AutoTiling: 0
+  serializedVersion: 2
+  m_Size: {x: 0.32, y: 0.32}
+  m_EdgeRadius: 0
+--- !u!114 &45697285668589180
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 54810784669714815}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0a9da001585c53d48bc24fda917ba19d, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  flashColor: {r: 1, g: 0.35, b: 0.35, a: 1}
+  poisonFlashColor: {r: 0.35, g: 1, b: 0.35, a: 1}
+  flashBlend: 0.6
+  flashDuration: 0.15
+  knockbackForce: 6
+  knockbackDuration: 0.14
+  shakeScreen: 1
+  shakeMagnitude: 0.14
+  damageNumberPrefab: {fileID: 2060530952567149846, guid: e566daad6b7ab944ba8d32a94e60a213,
+    type: 3}
+  damageNumberSpawnOffset: {x: 0, y: 0.3, z: 0}
+  frozenColor: {r: 0.6, g: 0.85, b: 1, a: 1}
+--- !u!114 &41133412008337480
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 54810784669714815}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e120a5135d7f36fbc5abfc1442c1c8af, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  spriteRenderer: {fileID: 28503321462015654}
+  frameDuration: 0.12
+  walkDownFrames:
+  - {fileID: -4997502708651721962, guid: 9edaa8592513be642af1b01af004efb2, type: 3}
+  - {fileID: -8083286084517928848, guid: 9edaa8592513be642af1b01af004efb2, type: 3}
+  - {fileID: 4407310503788770485, guid: 9edaa8592513be642af1b01af004efb2, type: 3}
+  - {fileID: 3222734716335500266, guid: 9edaa8592513be642af1b01af004efb2, type: 3}
+  - {fileID: 4809631689952516722, guid: 9edaa8592513be642af1b01af004efb2, type: 3}
+  - {fileID: -2395969105639802502, guid: 9edaa8592513be642af1b01af004efb2, type: 3}
+  walkUpFrames:
+  - {fileID: -4229279257153554916, guid: 4f4585b4683acdf458dca450ed574d87, type: 3}
+  - {fileID: 2273406488244081501, guid: 4f4585b4683acdf458dca450ed574d87, type: 3}
+  - {fileID: -7479273884529555046, guid: 4f4585b4683acdf458dca450ed574d87, type: 3}
+  - {fileID: 2259865420786397224, guid: 4f4585b4683acdf458dca450ed574d87, type: 3}
+  - {fileID: 1422357617734180081, guid: 4f4585b4683acdf458dca450ed574d87, type: 3}
+  - {fileID: 4503382450541049672, guid: 4f4585b4683acdf458dca450ed574d87, type: 3}
+  walkSideFrames:
+  - {fileID: -4897259860285420299, guid: e76170bb1a7d59b4abd3bc5672bf43db, type: 3}
+  - {fileID: -7722503980150605546, guid: e76170bb1a7d59b4abd3bc5672bf43db, type: 3}
+  - {fileID: -3625860783983653940, guid: e76170bb1a7d59b4abd3bc5672bf43db, type: 3}
+  - {fileID: -4630637793909913356, guid: e76170bb1a7d59b4abd3bc5672bf43db, type: 3}
+  - {fileID: 2025314298765834504, guid: e76170bb1a7d59b4abd3bc5672bf43db, type: 3}
+  - {fileID: -7598090797392762861, guid: e76170bb1a7d59b4abd3bc5672bf43db, type: 3}
+  deathSprite: {fileID: 7152045206312516748, guid: a73e8049f545a3549871daaf3afd77e2,
+    type: 3}

@@ -1,0 +1,529 @@
+using System;
+using UnityEngine;
+using UnityEngine.UI;
+
+/// <summary>
+/// La charla con el gato: una barra chica abajo de la pantalla que **no pausa
+/// el juego**.
+///
+/// POR QUÉ EXISTE, SI YA HABÍA `DialogueBox`. Porque son dos cosas distintas y
+/// la primera versión del tutorial las confundió. `DialogueBox` es un cartel
+/// modal: para el mundo, te planta un panel en el medio de la pantalla y espera
+/// a que lo cierres. Eso está bien para una PREGUNTA —ahí el jugador tiene que
+/// decidir y no debería estar esquivando nada— pero usarlo para once líneas
+/// seguidas convierte el tutorial en una lista de ventanas que hay que ir
+/// cerrando. Y lo que pasa con eso es exactamente lo que pasó: aburre, y el
+/// jugador aprende a buscar el botón de saltar antes que a jugar.
+///
+/// Esto es lo contrario: el jugador **sigue caminando** mientras el gato habla,
+/// explorando el techo. La charla ocurre *mientras* juega, no *en vez de*
+/// jugar.
+///
+/// LO ÚNICO QUE SÍ SE BLOQUEA ES DISPARAR, y el arco de apuntado se esconde
+/// (ver `PlayerAttack`). El motivo no es técnico: mientras conversan se supone
+/// que están a salvo, así que un arco tensado mientras el gato cuenta el lore
+/// se contradice con la escena. Y de paso evita que el jugador gaste flechas
+/// contra nada.
+/// </summary>
+public class CatDialogue : MonoBehaviour
+{
+    // 112 y no 92: con dos parrafos, la segunda linea se salia por abajo del
+    // recuadro. El alto de la franja de texto estaba calculado para una linea y
+    // media, y cualquier frase un poco larga la desbordaba.
+    private const float PanelHeight = 112f;
+    private const float PanelMaxWidth = 720f;
+    private const float BottomMargin = 118f;
+    private const float PortraitSize = 56f;
+
+    /// <summary>Tiempo mínimo en pantalla antes de aceptar que lo pasen. Sin
+    /// esto, un jugador que venía apretando espacio se saltea tres líneas sin
+    /// llegar a verlas.</summary>
+    private const float MinimumReadTime = 0.45f;
+
+    /// <summary>A cuántas letras por segundo escribe el gato.
+    ///
+    /// RAPIDO, que es lo que se pidió, y además es lo correcto: la máquina de
+    /// escribir acá no está para dosificar la lectura —el jugador lee más
+    /// rápido que cualquier velocidad tolerable— está para que la frase LLEGUE
+    /// en vez de aparecer. Una línea de ochenta letras tarda poco más de un
+    /// segundo: alcanza para que el ojo la vea nacer y no para hacer esperar a
+    /// nadie.
+    ///
+    /// Y el gato está hablando mientras el jugador camina por el techo (ver el
+    /// comentario de la clase). Un texto que se escribe se lee como alguien
+    /// diciéndolo ahora; uno que aparece entero, como un cartel.</summary>
+    private const float CharactersPerSecond = 70f;
+
+    /// <summary>La etiqueta que esconde lo que todavía no se escribió.
+    ///
+    /// ES EL TRUCO QUE EVITA EL DEFECTO CLASICO DE ESTE EFECTO. Lo obvio sería
+    /// ir poniendo `texto.Substring(0, n)`, pero esta barra parte las líneas
+    /// sola (`HorizontalWrapMode.Wrap`): con media frase escrita, el ancho es
+    /// otro, así que las palabras SALTAN de renglón mientras se escriben. El
+    /// párrafo entero tiembla hasta que termina.
+    ///
+    /// Poniendo igual el texto COMPLETO y pintando de transparente la parte que
+    /// falta, el acomodo se calcula una sola vez con la frase final. Las letras
+    /// aparecen exactamente donde van a quedarse.</summary>
+    private const string HiddenTail = "<color=#00000000>";
+
+    private static CatDialogue current;
+
+    /// <summary>True SOLO mientras hay una línea esperando que la pasen. Lo
+    /// mira `PlayerAttack` para no dejar disparar.
+    ///
+    /// ESTE ERA EL BUG. Antes devolvía `current != null`, o sea que estaba en
+    /// true desde la primera línea hasta el final del tutorial — el panel se
+    /// crea una vez y se reusa, así que "existe" todo el rato. Resultado: el
+    /// jugador NO PODÍA DISPARAR NUNCA. Aparecía el primer enemigo y no había
+    /// forma de atacarlo, que es exactamente lo que se reportó.
+    ///
+    /// Lo que corresponde bloquear es el rato en que hay algo que leer, no el
+    /// tutorial entero. Entre línea y línea el jugador pelea.</summary>
+    public static bool IsActive => current != null && (current.waiting || current.grace > 0f);
+
+    // ====================== NO TODO LO QUE HABLA FRENA LA PELEA ======================
+    //
+    // `IsActive` lo consultan dos clases de cosas muy distintas: las que no
+    // quieren apilar interfaz encima del cartel (la tienda, el panel de
+    // trampas) y las que apagan el control del jugador (`PlayerAttack`,
+    // `PlayerMelee`).
+    //
+    // Para el Gato del tutorial frenar la pelea es correcto: esta explicando
+    // algo y hay que leerlo. Pero el Centro de Energia comenta cosas EN
+    // MEDIO DEL COMBATE, y ahi cancelar los ataques del jugador no es una
+    // pausa narrativa: es morirse mientras lees.
+    //
+    // De ahi la separacion. Un cartel AMBIENTAL ocupa pantalla pero no toca
+    // los controles; el resto sigue comportandose igual que siempre.
+    private bool ambient;
+
+    /// <summary>Si el cartel abierto ahora mismo apaga los controles.</summary>
+    public static bool BlocksGameplay =>
+        IsActive && current != null && !current.ambient;
+
+    /// <summary>Si el cartel todavia esta escribiendose.</summary>
+    public static bool IsTypingNow =>
+        current != null && current.IsTyping;
+
+    private Text speakerText;
+    private Text bodyText;
+    private Text hintText;
+    private Image portraitImage;
+
+    private Action onAdvance;
+    private Action onSkip;
+    private float shownFor;
+    private bool waiting;
+
+    /// <summary>La frase entera, y cuántas de sus letras ya se escribieron. El
+    /// `Text` nunca es la fuente de la verdad: siempre se arma desde acá (ver
+    /// `ApplyReveal`).</summary>
+    private string fullBody = string.Empty;
+    private float revealedChars;
+
+    private bool IsTyping
+    {
+        get { return revealedChars < fullBody.Length; }
+    }
+
+    /// <summary>Un instante despues de pasar una linea en el que el disparo
+    /// sigue bloqueado.
+    ///
+    /// Existe por el clic: el mismo clic que pasa la linea llegaria a
+    /// `PlayerAttack` en el mismo cuadro —se ejecuta despues— y el jugador
+    /// soltaria un flechazo sin querer cada vez que avanza el dialogo. Con la
+    /// gracia, ese clic muere aca.</summary>
+    private float grace;
+
+    private const float GraceAfterAdvance = 0.12f;
+
+    /// <summary>Muestra una línea. Si ya había una, la reemplaza en el mismo
+    /// panel en vez de apilar otro — el panel es un lugar fijo de la pantalla,
+    /// no una ventana que nace y muere con cada frase.</summary>
+    public static void Show(string speaker, Sprite portrait, string body,
+        Action onAdvance)
+    {
+        Show(speaker, portrait, body, onAdvance, false);
+    }
+
+    /// <summary>`ambient` = no apaga los controles del jugador. Ver
+    /// `BlocksGameplay`.</summary>
+    public static void Show(string speaker, Sprite portrait, string body,
+        Action onAdvance, bool ambient)
+    {
+        if (current == null) current = Build();
+
+        if (current == null)
+        {
+            onAdvance?.Invoke();
+            return;
+        }
+
+        current.speakerText.text = speaker;
+
+        // Empieza en cero: la línea nueva se escribe, no aparece.
+        current.fullBody = body ?? string.Empty;
+        current.ambient = ambient;
+        current.revealedChars = 0f;
+        current.ApplyReveal();
+
+        current.onAdvance = onAdvance;
+        current.shownFor = 0f;
+        current.waiting = true;
+
+        if (current.portraitImage != null)
+        {
+            current.portraitImage.sprite = portrait;
+            current.portraitImage.enabled = portrait != null;
+        }
+
+        current.gameObject.SetActive(true);
+        current.ShowPanel();
+    }
+
+    /// <summary>Pone el boton de saltar, una sola vez para toda la charla.
+    ///
+    /// VIVE EN LA BARRA Y NO EN CADA LINEA. Antes cada cuadro de dialogo traia
+    /// su propio boton; ahora la barra es un lugar fijo de la pantalla, asi que
+    /// el boton tambien lo es — esta siempre disponible sin repetirse once
+    /// veces. Y sigue estando SIEMPRE, no solo al principio: quien se quiere
+    /// saltar una explicacion rara vez lo decide antes de leerla, lo decide a la
+    /// mitad.</summary>
+    public static void SetSkip(string label, Action onSkip)
+    {
+        if (current == null) current = Build();
+        if (current == null) return;
+
+        current.onSkip = onSkip;
+        current.BuildSkipButton(label);
+    }
+
+    private void BuildSkipButton(string label)
+    {
+        const string name = "Saltar";
+        if (transform.Find(name) != null) return;
+
+        GameObject obj = new GameObject(name, typeof(RectTransform));
+        obj.transform.SetParent(transform, false);
+
+        RectTransform rect = obj.GetComponent<RectTransform>();
+        rect.anchorMin = new Vector2(1f, 1f);
+        rect.anchorMax = new Vector2(1f, 1f);
+        rect.pivot = new Vector2(1f, 1f);
+        rect.anchoredPosition = new Vector2(-10f, -8f);
+        rect.sizeDelta = new Vector2(126f, 22f);
+
+        Image background = obj.AddComponent<Image>();
+        background.color = new Color(0.18f, 0.19f, 0.23f, 0.9f);
+
+        Button button = obj.AddComponent<Button>();
+        button.targetGraphic = background;
+        button.onClick.AddListener(() => onSkip?.Invoke());
+
+        GameObject textObj = new GameObject("Texto", typeof(RectTransform));
+        textObj.transform.SetParent(obj.transform, false);
+
+        RectTransform textRect = textObj.GetComponent<RectTransform>();
+        textRect.anchorMin = Vector2.zero;
+        textRect.anchorMax = Vector2.one;
+        textRect.offsetMin = Vector2.zero;
+        textRect.offsetMax = Vector2.zero;
+
+        Text text = textObj.AddComponent<Text>();
+        text.font = UiFont.Pixel;
+        text.fontSize = 12;
+        text.color = new Color(0.78f, 0.8f, 0.86f);
+        text.alignment = TextAnchor.MiddleCenter;
+        text.raycastTarget = false;
+        text.text = label;
+    }
+
+    /// <summary>Cierra la charla. La llama el tutorial al terminar.</summary>
+    public static void Close()
+    {
+        if (current == null) return;
+
+        Destroy(current.gameObject);
+        current = null;
+    }
+
+    private static CatDialogue Build()
+    {
+        GameObject canvas = GameObject.Find("Canvas");
+        if (canvas == null) return null;
+
+        GameObject root = new GameObject("CharlaDelGato", typeof(RectTransform));
+        root.transform.SetParent(canvas.transform, false);
+
+        RectTransform rect = root.GetComponent<RectTransform>();
+        rect.anchorMin = new Vector2(0.5f, 0f);
+        rect.anchorMax = new Vector2(0.5f, 0f);
+        rect.pivot = new Vector2(0.5f, 0f);
+        rect.anchoredPosition = new Vector2(0f, BottomMargin);
+        rect.sizeDelta = new Vector2(PanelMaxWidth, PanelHeight);
+
+        Image background = root.AddComponent<Image>();
+        background.color = new Color(0.04f, 0.04f, 0.07f, 0.82f);
+        background.raycastTarget = false;
+
+        CatDialogue dialogue = root.AddComponent<CatDialogue>();
+
+        // Las tres franjas se miden DESDE ARRIBA, con dos numeros claros: a
+        // que altura empieza cada una y cuanto mide. La version anterior pasaba
+        // un offsetMin y un offsetMax y los mezclaba al asignarlos, y el
+        // resultado era que el cuerpo y la pista quedaban con ALTURA NEGATIVA:
+        // el borde de abajo por encima del de arriba. Por eso en pantalla se
+        // veia el nombre del que hablaba y debajo nada — el texto estaba, pero
+        // en un rectangulo imposible de dibujar.
+        dialogue.portraitImage = BuildPortrait(root.transform);
+
+        dialogue.speakerText = BuildText(root.transform, "Quien", 15, FontStyle.Bold,
+            new Color(1f, 0.86f, 0.35f), top: 8f, height: 20f);
+
+        dialogue.bodyText = BuildText(root.transform, "Texto", 15, FontStyle.Normal,
+            new Color(0.92f, 0.93f, 0.97f), top: 30f, height: 62f);
+
+        // Interlineado apretado. El de Unity (1) deja un hueco pensado para
+        // parrafos de texto corrido; en una barra de dos renglones ese hueco se
+        // ve como si las frases no tuvieran nada que ver entre si.
+        dialogue.bodyText.lineSpacing = 0.88f;
+
+        dialogue.hintText = BuildText(root.transform, "Pista", 12, FontStyle.Italic,
+            new Color(0.65f, 0.68f, 0.75f), top: PanelHeight - 20f, height: 18f);
+
+        dialogue.hintText.alignment = TextAnchor.LowerRight;
+        dialogue.hintText.text = "[Espacio] para seguir";
+
+        return dialogue;
+    }
+
+    private static Image BuildPortrait(Transform parent)
+    {
+        GameObject obj = new GameObject("Retrato", typeof(RectTransform));
+        obj.transform.SetParent(parent, false);
+
+        RectTransform rect = obj.GetComponent<RectTransform>();
+        rect.anchorMin = new Vector2(0f, 0.5f);
+        rect.anchorMax = new Vector2(0f, 0.5f);
+        rect.pivot = new Vector2(0f, 0.5f);
+        rect.anchoredPosition = new Vector2(12f, 0f);
+        rect.sizeDelta = new Vector2(PortraitSize, PortraitSize);
+
+        Image image = obj.AddComponent<Image>();
+        image.preserveAspect = true;
+        image.raycastTarget = false;
+
+        return image;
+    }
+
+    /// <summary>Una franja de texto dentro del panel.
+    ///
+    /// `top` es a cuantos pixeles del borde de arriba del panel empieza, y
+    /// `height` cuanto mide hacia abajo. Dos numeros que se leen solos, en vez
+    /// de los cuatro offsets de un RectTransform, que es donde se me fue la mano
+    /// la primera vez y salieron rectangulos de altura negativa.</summary>
+    private static Text BuildText(Transform parent, string name, int size, FontStyle style,
+        Color color, float top, float height)
+    {
+        GameObject obj = new GameObject(name, typeof(RectTransform));
+        obj.transform.SetParent(parent, false);
+
+        RectTransform rect = obj.GetComponent<RectTransform>();
+        rect.anchorMin = new Vector2(0f, 1f);
+        rect.anchorMax = new Vector2(1f, 1f);
+        rect.pivot = new Vector2(0.5f, 1f);
+
+        // Izquierda: despues del retrato. Derecha: un margen chico.
+        rect.offsetMin = new Vector2(PortraitSize + 22f, -(top + height));
+        rect.offsetMax = new Vector2(-14f, -top);
+
+        Text text = obj.AddComponent<Text>();
+        text.font = UiFont.Pixel;
+        text.fontSize = size;
+        text.fontStyle = style;
+        text.color = color;
+        text.alignment = TextAnchor.UpperLeft;
+        // Explícito y no por omisión: el efecto de máquina de escribir se apoya
+        // en una etiqueta de color para esconder lo que falta (ver
+        // `HiddenTail`). Si esto quedara apagado, el jugador leería la etiqueta.
+        text.supportRichText = true;
+
+        text.horizontalOverflow = HorizontalWrapMode.Wrap;
+        text.verticalOverflow = VerticalWrapMode.Overflow;
+        text.raycastTarget = false;
+
+        return text;
+    }
+
+    /// <summary>Esconde el panel sin destruirlo. El panel es un lugar fijo de
+    /// la pantalla que se reusa línea a línea, así que entre una y otra se
+    /// apaga en vez de quedarse con la frase anterior puesta — un cartel que se
+    /// queda es un cartel que el jugador deja de leer.</summary>
+    /// <summary>Vuelca al `Text` la frase con la cola todavía sin escribir
+    /// pintada de transparente. Ver `HiddenTail` para por qué no es un
+    /// `Substring` a secas.</summary>
+    private void ApplyReveal()
+    {
+        if (bodyText == null) return;
+
+        int shown = Mathf.Clamp(Mathf.FloorToInt(revealedChars), 0, fullBody.Length);
+
+        bodyText.text = shown >= fullBody.Length
+            ? fullBody
+            : fullBody.Substring(0, shown) + HiddenTail + fullBody.Substring(shown) + "</color>";
+    }
+
+    private void HidePanel()
+    {
+        fullBody = string.Empty;
+        revealedChars = 0f;
+
+        if (bodyText != null) bodyText.text = "";
+        if (speakerText != null) speakerText.text = "";
+        if (hintText != null) hintText.enabled = false;
+        if (portraitImage != null) portraitImage.enabled = false;
+
+        Image background = GetComponent<Image>();
+        if (background != null) background.enabled = false;
+
+        Transform skip = transform.Find("Saltar");
+        if (skip != null) skip.gameObject.SetActive(false);
+    }
+
+    private GameObject menuPanel;
+    private GameObject shopPanel;
+    private CanvasGroup fader;
+    private bool panelsResolved;
+
+    /// <summary>Con el menu o la Tienda abiertos, la barra de charla se
+    /// esconde.
+    ///
+    /// Los dos ocupan el centro de la pantalla y la barra vive abajo del todo,
+    /// asi que se encimaban: el jugador abria la pausa y le quedaba el gato
+    /// hablando por encima del menu. Dos interfaces discutiendo por el mismo
+    /// pixel siempre se lee como un error, aunque las dos esten bien.
+    ///
+    /// Se BAJA EL ALPHA en vez de apagar el objeto. Apagarlo pararia su propio
+    /// `Update`, que es el que vigila esto, y la barra no podria volver nunca
+    /// — quedaria escondida para siempre despues de la primera pausa. Con el
+    /// alpha el componente sigue vivo y mirando.
+    ///
+    /// Tampoco se toca `waiting`: la linea sigue pendiente mientras el menu
+    /// esta abierto y vuelve tal cual al cerrarlo. La pausa no hace avanzar el
+    /// tutorial.</summary>
+    private void UpdatePauseVisibility()
+    {
+        if (!panelsResolved)
+        {
+            // Una sola vez: `UiFind` recorre el Canvas entero, y esto corre
+            // todos los cuadros.
+            menuPanel = UiFind.InCanvas("MenuPanel");
+            shopPanel = UiFind.InCanvas("ShopPanel");
+            panelsResolved = true;
+        }
+
+        if (fader == null)
+        {
+            fader = GetComponent<CanvasGroup>();
+            if (fader == null) fader = gameObject.AddComponent<CanvasGroup>();
+        }
+
+        bool paused = UiFind.AnyPanelOpen(menuPanel, shopPanel);
+
+        fader.alpha = paused ? 0f : 1f;
+        fader.blocksRaycasts = !paused;
+    }
+
+    private void ShowPanel()
+    {
+        if (hintText != null) hintText.enabled = true;
+
+        Image background = GetComponent<Image>();
+        if (background != null) background.enabled = true;
+
+        Transform skip = transform.Find("Saltar");
+        if (skip != null) skip.gameObject.SetActive(true);
+    }
+
+    private void Update()
+    {
+        UpdatePauseVisibility();
+
+        if (grace > 0f) grace -= Time.unscaledDeltaTime;
+
+        if (!waiting) return;
+
+        // Tiempo SIN ESCALAR: la tienda y el cartel de la pregunta ponen
+        // `Time.timeScale` en 0, y con tiempo escalado esta barra se quedaria
+        // congelada sin poder avanzar nunca si alguna de las dos llegara a
+        // abrirse encima.
+        shownFor += Time.unscaledDeltaTime;
+
+        if (IsTyping)
+        {
+            revealedChars = Mathf.Min(fullBody.Length,
+                revealedChars + CharactersPerSecond * Time.unscaledDeltaTime);
+
+            ApplyReveal();
+        }
+
+        // Espacio o Enter. NO el clic: el clic es disparar, y aunque durante la
+        // charla no se dispare, acostumbrar al jugador a hacer clic para avanzar
+        // texto haría que al cerrarse el último diálogo soltara un flechazo sin
+        // querer.
+        // Varias teclas, no una sola. La pista dice "Espacio" porque hay que
+        // decir UNA, pero quien instintivamente apriete E (la de interactuar en
+        // este juego) o Enter tambien avanza: una barra de dialogo que no
+        // responde a la tecla que el jugador probo primero se siente trabada,
+        // que es exactamente como se sintio.
+        //
+        // Y TAMBIEN CON CLIC, a pedido. El clic es gratis mientras hay dialogo
+        // porque justamente durante el dialogo no se dispara — pero hay que
+        // cuidar que ESE MISMO clic no termine soltando un flechazo al cerrarse
+        // la linea, y de eso se encarga la gracia de abajo.
+        if (SaveSlotPanel.IsNamingRun) return;
+
+        bool advanceKey = Input.GetKeyDown(KeyCode.Space)
+            || Input.GetKeyDown(KeyCode.Return)
+            || Input.GetKeyDown(KeyCode.KeypadEnter)
+            || Input.GetKeyDown(KeyCode.E)
+            || Input.GetMouseButtonDown(0);
+
+        if (!advanceKey) return;
+
+        // MIENTRAS ESCRIBE, LA TECLA COMPLETA LA LINEA EN VEZ DE PASARLA.
+        //
+        // Es la unica forma de que la maquina de escribir no sea un impuesto.
+        // Si la tecla pasara de largo, el jugador apurado se saltearia frases
+        // sin terminar de verlas —justo lo que `MinimumReadTime` existe para
+        // evitar— y el que quiere leer rapido no tendria forma de adelantar.
+        // Asi, la misma tecla significa siempre "ya", y lo que cambia es que
+        // hay para dar: primero el resto de la frase, despues la frase que
+        // sigue.
+        if (IsTyping)
+        {
+            revealedChars = fullBody.Length;
+            ApplyReveal();
+            return;
+        }
+
+        // El minimo de lectura se mira DESPUES de completar, no antes: terminar
+        // de escribir lo que ya esta en pantalla no es saltearse nada, asi que
+        // no hay por que hacerlo esperar. Lo que el minimo frena es PASAR de
+        // linea, y eso sigue frenado igual.
+        if (shownFor < MinimumReadTime) return;
+
+        Action next = onAdvance;
+        onAdvance = null;
+
+        // Deja de bloquear ANTES de llamar a lo que sigue: si el paso siguiente
+        // muestra otra línea, esa la vuelve a poner en true enseguida; y si no
+        // muestra nada, el jugador recupera el disparo en el mismo cuadro.
+        waiting = false;
+        grace = GraceAfterAdvance;
+        HidePanel();
+
+        next?.Invoke();
+    }
+}

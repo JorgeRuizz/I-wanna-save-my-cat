@@ -1,0 +1,339 @@
+using UnityEngine;
+using UnityEngine.UI;
+
+/// <summary>
+/// EL estilo de cartel del juego — uno solo, compartido. Cualquier aviso,
+/// alerta o presentación que tenga que leerse en pantalla se arma desde acá,
+/// así todos se ven como el mismo juego en vez de cada uno a su manera.
+///
+/// La receta (ver PLAN.md, sección "Estilo único de carteles/avisos"):
+/// - Panel oscuro casi opaco, pegado al borde de ARRIBA y centrado. Se
+///   autoajusta al texto (ContentSizeFitter), nunca tiene un tamaño fijo.
+/// - Dos renglones: TITULAR en mayúsculas, dorado y en negrita, que dice QUÉ
+///   pasa; y abajo, chico y en gris claro, un subtítulo que dice qué significa
+///   o qué hacer. El subtítulo es opcional.
+/// - Franjas de acento rojas arriba y abajo del panel, al ancho completo.
+/// - Dos tamaños nada más: `Story*` para los carteles que acompañan algo que
+///   el jugador está mirando (la presentación del nivel), y `Alert*` para los
+///   avisos que tienen que interrumpir y no se pueden pasar por alto (Ronda
+///   de Asalto). Ningún tamaño intermedio a ojo.
+///
+/// Cómo se usa: `Build` una vez (deja el cartel apagado), después `ApplySize`
+/// + escribir los textos + prenderlo. Ver `AbilityUnlockBanner` (avisos y
+/// alertas) y `LevelIntroSequence` (presentación del nivel).
+/// </summary>
+public static class ScreenBannerFactory
+{
+    public static readonly Color HeadlineColor = new Color(1f, 0.86f, 0.35f);
+    public static readonly Color SubtitleColor = new Color(0.88f, 0.9f, 0.95f);
+    public static readonly Color BackgroundColor = new Color(0.04f, 0.04f, 0.07f, 0.88f);
+    public static readonly Color AccentColor = new Color(0.85f, 0.2f, 0.18f);
+
+    /// <summary>Tamaño "acompañando algo": el cartel no es la estrella, el
+    /// jugador está mirando lo que la cámara le muestra.</summary>
+    public const int StoryHeadlineFontSize = 32;
+    public const int StorySubtitleFontSize = 17;
+
+    /// <summary>Tamaño "no te lo podés perder": el cartel ES la noticia.
+    /// Solo para titulares cortos (3-4 palabras) — un titular largo a este
+    /// tamaño se sale de la pantalla.</summary>
+    /// <summary>Ancho FIJO de todos los carteles, en píxeles. Ningún cartel
+    /// se ensancha con el texto: si el texto no entra, salta de línea y el
+    /// cartel crece hacia ABAJO, nunca a los costados.
+    ///
+    /// Antes el ancho lo decidía el contenido (`ContentSizeFitter` horizontal
+    /// en el panel y en cada línea), así que un subtítulo largo estiraba el
+    /// cartel hasta cruzar media pantalla y dos avisos seguidos se veían de
+    /// tamaños distintos.
+    ///
+    /// El número sale del cartel de dificultad, que es el que el usuario tomó
+    /// como referencia: sus botones miden 560 y el relleno lateral a tamaño
+    /// Story es de 27 por lado (ver `ApplySize`), o sea 614 de ancho total.</summary>
+    public const float PanelWidth = 614f;
+
+    public const int AlertHeadlineFontSize = 60;
+    public const int AlertSubtitleFontSize = 23;
+
+    /// <summary>EL TERCER TAMAÑO: el mismo cartel, achicado, para cuando sale
+    /// ENCIMA DEL GAMEPLAY sin pausarlo.
+    ///
+    /// POR QUE HACIA FALTA. El Canvas de este juego trabaja a 800x600 (ver el
+    /// CanvasScaler de la escena), asi que los dos tamaños de arriba son
+    /// enormes en proporcion: el panel mide 614 de ancho, o sea el 77% de la
+    /// pantalla, y un titular de alerta a 60 se come un sexto del alto por
+    /// renglon. Eso esta bien cuando el juego esta detenido y el cartel ES la
+    /// pantalla (la presentacion del nivel, la dificultad, un dialogo), pero
+    /// mientras estas peleando te tapa justamente lo que tenes que mirar.
+    ///
+    /// No es un tamaño nuevo "a ojo" (el encabezado de esta clase dice que no
+    /// hay tamaños intermedios): es una REGLA, la misma para todos los
+    /// carteles, y depende de una sola cosa — si el juego corre o no.</summary>
+    public const float LivePlayScale = 0.6f;
+
+    /// <summary>Piso de legibilidad para el achique. Un subtitulo de 18 por
+    /// 0.6 da 11, y a 11 pixeles en 800x600 el renglon chico deja de leerse de
+    /// un vistazo, que es la unica forma en que se lee algo mientras peleas.</summary>
+    public const int LivePlayMinFontSize = 13;
+
+    /// <summary>Ancho del panel encima del gameplay: 55% de la pantalla en vez
+    /// del 77%. No baja mas porque el titular de una alerta tiene que entrar en
+    /// un solo renglon ("¡RONDA DE ASALTO!" a 36 mide casi 340 y el relleno
+    /// lateral se come 62), y un titular de alerta partido en dos se lee peor
+    /// que uno grande.</summary>
+    public const float LivePlayPanelWidth = 440f;
+
+    /// <summary>True si el juego esta corriendo de verdad.
+    ///
+    /// `Time.timeScale` es el unico interruptor que comparten TODAS las pausas
+    /// de este juego —el menu, la Tienda, el game over, los dialogos del gato,
+    /// el cartel de dificultad, la donacion, la ventana de bug— porque todas
+    /// ponen 0 y lo restauran al cerrarse. Preguntar por los paneles por nombre
+    /// cubriria solo algunos, y cada pantalla nueva habria que acordarse de
+    /// agregarla aca.</summary>
+    public static bool IsLivePlay => Time.timeScale > 0.01f;
+
+    /// <summary>Achica un tamaño de letra para el modo "encima del
+    /// gameplay".</summary>
+    public static int LivePlayFontSize(int fontSize)
+    {
+        return Mathf.Max(LivePlayMinFontSize, Mathf.RoundToInt(fontSize * LivePlayScale));
+    }
+
+    /// <summary>Le devuelve los clics a un cartel que SI tiene botones.
+    ///
+    /// ====================== EL DEFECTO QUE ESTO ARREGLA ======================
+    ///
+    /// Los botones "RECOGER" y "APOSTAR" de los huevos de pascua no hacian
+    /// nada al tocarlos. No era culpa de los botones: estaban bien armados,
+    /// con su `Button` y su listener. Era que viven adentro de un cartel de
+    /// esta fabrica, y el `CanvasGroup` del cartel viene con
+    /// `interactable = false` — que apaga cualquier `Selectable` de todo el
+    /// subarbol, sin importar como este cada uno.
+    ///
+    /// Se arregla aca y no poniendo dos lineas sueltas en los huevos para
+    /// que el siguiente que ponga un boton en un cartel encuentre el metodo
+    /// en vez del sintoma.</summary>
+    public static void MakeInteractive(Parts parts)
+    {
+        if (parts == null || parts.Group == null) return;
+
+        parts.Group.blocksRaycasts = true;
+        parts.Group.interactable = true;
+    }
+
+    /// <summary>Lo armado por `Build`, para que quien lo pidió pueda escribir
+    /// los textos y animarlo sin volver a buscar nada por nombre.</summary>
+    public class Parts
+    {
+        public GameObject Root;
+        public RectTransform Rect;
+        public CanvasGroup Group;
+        public Text Headline;
+        public Text Subtitle;
+        public Image TopAccent;
+        public Image BottomAccent;
+    }
+
+    /// <summary>Arma el cartel como hijo del Canvas y lo devuelve APAGADO.
+    /// Null si no hay Canvas en la escena.</summary>
+    public static Parts Build(string name, Vector2 anchoredPosition, int headlineFontSize, int subtitleFontSize)
+    {
+        return Build(name, anchoredPosition, headlineFontSize, subtitleFontSize,
+            HeadlineColor, SubtitleColor, BackgroundColor, AccentColor);
+    }
+
+    public static Parts Build(string name, Vector2 anchoredPosition, int headlineFontSize, int subtitleFontSize,
+        Color headlineColor, Color subtitleColor, Color backgroundColor, Color accentColor)
+    {
+        GameObject canvasObj = GameObject.Find("Canvas");
+        if (canvasObj == null) return null;
+
+        Parts parts = new Parts();
+
+        parts.Root = CreateUIObject(name, canvasObj.transform);
+        parts.Rect = parts.Root.GetComponent<RectTransform>();
+        parts.Rect.anchorMin = new Vector2(0.5f, 1f);
+        parts.Rect.anchorMax = new Vector2(0.5f, 1f);
+        parts.Rect.pivot = new Vector2(0.5f, 1f);
+        parts.Rect.anchoredPosition = anchoredPosition;
+
+        Image background = parts.Root.AddComponent<Image>();
+        background.color = backgroundColor;
+        background.raycastTarget = false;
+
+        // ====================== UN CARTEL NO SE TOCA ======================
+        //
+        // `blocksRaycasts = false` para que el cartel no se coma los clics de
+        // lo que tiene debajo, e `interactable = false` por lo mismo. Es lo
+        // correcto para el 95% de los carteles, que son texto y nada mas.
+        //
+        // Pero un `CanvasGroup` asi APAGA TODOS los botones que cuelguen de
+        // el, por mas que cada boton este perfecto. Quien le ponga botones
+        // adentro tiene que pedir `MakeInteractive` — ver ahi.
+        parts.Group = parts.Root.AddComponent<CanvasGroup>();
+        parts.Group.blocksRaycasts = false;
+        parts.Group.interactable = false;
+
+        VerticalLayoutGroup layout = parts.Root.AddComponent<VerticalLayoutGroup>();
+        layout.spacing = 2f;
+        layout.childAlignment = TextAnchor.UpperCenter;
+        layout.childControlWidth = true;
+        layout.childControlHeight = true;
+        // Expandir a lo ancho SÍ: con el panel a ancho fijo, esto es lo que
+        // hace que cada línea y cada botón ocupen todo el ancho disponible —
+        // y por lo tanto que el texto sepa dónde tiene que cortar para saltar
+        // de línea.
+        layout.childForceExpandWidth = true;
+        layout.childForceExpandHeight = false;
+
+        ContentSizeFitter fitter = parts.Root.AddComponent<ContentSizeFitter>();
+        // Horizontal SIN ajuste: el ancho lo fija `ApplySize` y no el
+        // contenido. Vertical sí, para que el cartel crezca hacia abajo
+        // cuando un texto largo salta de línea.
+        fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+        fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+        parts.Headline = BuildLine(parts.Root.transform, headlineFontSize, FontStyle.Bold, headlineColor);
+        parts.Subtitle = BuildLine(parts.Root.transform, subtitleFontSize, FontStyle.Normal, subtitleColor);
+
+        parts.TopAccent = BuildAccent(parts.Root.transform, "AccentTop", 1f, accentColor);
+        parts.BottomAccent = BuildAccent(parts.Root.transform, "AccentBottom", 0f, accentColor);
+
+        ApplySize(parts, headlineFontSize, subtitleFontSize);
+
+        // ====================== EL MARGEN DE ARRIBA, PARA TODOS ======================
+        //
+        // Con un espejo roto hay una barra de botones pegada al borde de
+        // arriba (`MirrorRepairHud`) y ningun cartel puede salir a esa
+        // altura. Se le pega aca y no en cada llamador: el `anchoredPosition`
+        // de cada cartel esta escrito a mano en su propio archivo, y son
+        // decenas. Ver `TopAlertMargin`.
+        TopAlertMargin.Attach(parts.Rect);
+
+        parts.Root.SetActive(false);
+        return parts;
+    }
+
+    /// <summary>Arma un cartel ya achicado, para los que SOLO aparecen encima
+    /// del gameplay y nunca con el juego detenido (ver `LivePlayScale`).
+    ///
+    /// Los carteles que pueden salir de las dos formas no usan esto: deciden el
+    /// tamaño al mostrarse, no al armarse. Ver `AbilityUnlockBanner`.</summary>
+    public static Parts BuildForLivePlay(string name, Vector2 anchoredPosition, int headlineFontSize, int subtitleFontSize)
+    {
+        int headline = LivePlayFontSize(headlineFontSize);
+        int subtitle = LivePlayFontSize(subtitleFontSize);
+
+        Parts parts = Build(name, anchoredPosition, headline, subtitle);
+        ApplySize(parts, headline, subtitle, LivePlayPanelWidth);
+
+        return parts;
+    }
+
+    /// <summary>Cambia de tamaño un cartel ya armado (de Story a Alert y al
+    /// revés) — el relleno y el grosor de las franjas se recalculan con el
+    /// titular, así el cartel se ve con las mismas proporciones a cualquier
+    /// tamaño en vez de quedar apretado o con aire de sobra.</summary>
+    public static void ApplySize(Parts parts, int headlineFontSize, int subtitleFontSize)
+    {
+        ApplySize(parts, headlineFontSize, subtitleFontSize, PanelWidth);
+    }
+
+    /// <summary>Igual, con el ancho del panel explicito — para el tamaño
+    /// "encima del gameplay", que no puede usar el ancho de siempre.</summary>
+    public static void ApplySize(Parts parts, int headlineFontSize, int subtitleFontSize, float panelWidth)
+    {
+        if (parts == null) return;
+
+        parts.Headline.fontSize = headlineFontSize;
+        parts.Subtitle.fontSize = subtitleFontSize;
+
+        int padX = Mathf.RoundToInt(headlineFontSize * 0.85f);
+        int padY = Mathf.RoundToInt(headlineFontSize * 0.3f);
+
+        VerticalLayoutGroup layout = parts.Root.GetComponent<VerticalLayoutGroup>();
+        if (layout != null) layout.padding = new RectOffset(padX, padX, padY, padY + 2);
+
+        // El ancho se fija ACÁ y no en Build porque `ApplySize` también se
+        // llama al cambiar de tamaño (Story <-> Alert <-> el chico de
+        // gameplay), y cada uno trae el suyo.
+        parts.Rect.sizeDelta = new Vector2(panelWidth, parts.Rect.sizeDelta.y);
+
+        float thickness = Mathf.Max(3f, headlineFontSize * 0.075f);
+        parts.TopAccent.rectTransform.sizeDelta = new Vector2(0f, thickness);
+        parts.BottomAccent.rectTransform.sizeDelta = new Vector2(0f, thickness);
+    }
+
+    /// <summary>Para latir las franjas de acento (lo usa la alerta de Ronda
+    /// de Asalto): un cartel que titila se nota incluso si el jugador está
+    /// mirando a otra parte de la pantalla.</summary>
+    public static void SetAccentAlpha(Parts parts, float alpha)
+    {
+        if (parts == null) return;
+
+        Color c = parts.TopAccent.color;
+        c.a = alpha;
+        parts.TopAccent.color = c;
+        parts.BottomAccent.color = c;
+    }
+
+    private static Image BuildAccent(Transform parent, string name, float anchorY, Color color)
+    {
+        GameObject obj = CreateUIObject(name, parent);
+
+        RectTransform rect = obj.GetComponent<RectTransform>();
+        rect.anchorMin = new Vector2(0f, anchorY);
+        rect.anchorMax = new Vector2(1f, anchorY);
+        rect.pivot = new Vector2(0.5f, anchorY);
+        rect.anchoredPosition = Vector2.zero;
+
+        Image image = obj.AddComponent<Image>();
+        image.color = color;
+        image.raycastTarget = false;
+
+        // Fuera del layout group: son decoración pegada a los bordes, no un
+        // renglón más de la pila (si no, el grupo les reservaría su lugar y
+        // empujaría los textos).
+        obj.AddComponent<LayoutElement>().ignoreLayout = true;
+
+        return image;
+    }
+
+    private static Text BuildLine(Transform parent, int fontSize, FontStyle style, Color color)
+    {
+        GameObject obj = CreateUIObject("Line", parent);
+
+        Text text = obj.AddComponent<Text>();
+        text.font = UiFont.Pixel;
+        text.fontSize = fontSize;
+        text.fontStyle = style;
+        text.alignment = TextAnchor.MiddleCenter;
+        text.color = color;
+        text.raycastTarget = false;
+        // Wrap: un texto largo salta de línea en vez de estirar el cartel.
+        //
+        // Antes esto era Overflow a propósito, porque con Wrap la primera
+        // pasada de layout podía medir el ancho en casi cero y cortar el
+        // texto en la primera letra. Eso pasaba cuando el ancho del panel lo
+        // decidía el propio contenido (la pescadilla que se muerde la cola:
+        // el texto necesita el ancho para medirse, y el ancho salía del
+        // texto). Ahora el panel tiene ancho FIJO desde el principio (ver
+        // `PanelWidth`), así que el ancho ya se conoce en la primera pasada y
+        // Wrap es seguro.
+        text.horizontalOverflow = HorizontalWrapMode.Wrap;
+        text.verticalOverflow = VerticalWrapMode.Overflow;
+
+        ContentSizeFitter fitter = obj.AddComponent<ContentSizeFitter>();
+        fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+        fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+        return text;
+    }
+
+    private static GameObject CreateUIObject(string name, Transform parent)
+    {
+        GameObject obj = new GameObject(name, typeof(RectTransform));
+        obj.transform.SetParent(parent, false);
+        return obj;
+    }
+}

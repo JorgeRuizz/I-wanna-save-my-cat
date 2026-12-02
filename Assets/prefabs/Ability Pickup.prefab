@@ -1,0 +1,168 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &3237793311900108517
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 3237793311900108514}
+  - component: {fileID: 3237793311900108513}
+  - component: {fileID: 3237793311900108512}
+  - component: {fileID: 4160126954098898473}
+  m_Layer: 0
+  m_Name: Ability Pickup
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &3237793311900108514
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3237793311900108517}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: -14.71, y: 0.24863975, z: -1}
+  m_LocalScale: {x: 0.5, y: 0.5, z: 1}
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_RootOrder: 0
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!212 &3237793311900108513
+SpriteRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3237793311900108517}
+  m_Enabled: 1
+  m_CastShadows: 0
+  m_ReceiveShadows: 0
+  m_DynamicOccludee: 1
+  m_MotionVectors: 1
+  m_LightProbeUsage: 1
+  m_ReflectionProbeUsage: 1
+  m_RenderingLayerMask: 1
+  m_RendererPriority: 0
+  m_Materials:
+  - {fileID: 10754, guid: 0000000000000000f000000000000000, type: 0}
+  m_StaticBatchInfo:
+    firstSubMesh: 0
+    subMeshCount: 0
+  m_StaticBatchRoot: {fileID: 0}
+  m_ProbeAnchor: {fileID: 0}
+  m_LightProbeVolumeOverride: {fileID: 0}
+  m_ScaleInLightmap: 1
+  m_ReceiveGI: 1
+  m_PreserveUVs: 0
+  m_IgnoreNormalsForChartDetection: 0
+  m_ImportantGI: 0
+  m_StitchLightmapSeams: 1
+  m_SelectedEditorRenderState: 0
+  m_MinimumChartSize: 4
+  m_AutoUVMaxDistance: 0.5
+  m_AutoUVMaxAngle: 89
+  m_LightmapParameters: {fileID: 0}
+  m_SortingLayerID: 0
+  m_SortingLayer: 0
+  m_SortingOrder: 0
+  m_Sprite: {fileID: 21300000, guid: 04a31252821457741bf7a3ac4ec96d56, type: 3}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_FlipX: 0
+  m_FlipY: 0
+  m_DrawMode: 0
+  m_Size: {x: 0.34375, y: 0.09375}
+  m_AdaptiveModeThreshold: 0.5
+  m_SpriteTileMode: 0
+  m_WasSpriteAssigned: 1
+  m_MaskInteraction: 0
+  m_SpriteSortPoint: 0
+--- !u!58 &3237793311900108512
+CircleCollider2D:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3237793311900108517}
+  m_Enabled: 1
+  m_Density: 1
+  m_Material: {fileID: 0}
+  m_IsTrigger: 0
+  m_UsedByEffector: 0
+  m_UsedByComposite: 0
+  m_Offset: {x: 0.10717058, y: 0.00042868406}
+  serializedVersion: 2
+  m_Radius: 0.03314638
+--- !u!114 &4160126954098898473
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3237793311900108517}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bffbfbfd158ff4641946e7da7942b11d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  weakMagnetRange: 1.2
+  weakMagnetSpeed: 15
+  magnetSpeed: 22
+  pickupDistance: 0.15
+  scatterRadius: 1.2
+  scatterMinRadius: 0.4
+  scatterDuration: 0.35
+  scatterArcHeight: 0.4
+  abilityType: 0
+  dagaAutomaticaSprite: {fileID: 21300000, guid: 1a9d3e5cc07e5bb4c999c4255cc57c2d,
+    type: 3}
+  boomerangSprite: {fileID: 21300000, guid: bd9728464f595954a892c886a61a533b, type: 3}
+  lluviaDeMeteorosSprite: {fileID: 21300000, guid: 6866bc98e4c68bb4d987486d82e8f15e,
+    type: 3}
+  meteorosDirigidosSprite: {fileID: 21300000, guid: 36e7186f7305e6d4dac9d9180567409b,
+    type: 3}
+  hachaVoladoraSprite: {fileID: 21300000, guid: ef1311cf9d3612f40b7ab5353004ad93,
+    type: 3}
+  dagasArrojadizasSprite: {fileID: 21300000, guid: cc6cd8a153945a948b32f93cf1d9ee65,
+    type: 3}
+  disparoTripleSprite: {fileID: 21300000, guid: 9df11c1b2e9699c42952c4b60cddac15,
+    type: 3}
+  crossbowSprite: {fileID: 21300000, guid: 80f8ef31553ea1c4a838e92a060e0b40, type: 3}
+  ventiscaHeladaSprite: {fileID: 21300000, guid: 2bf7096ce4bf2dc43954f29fecb81e94,
+    type: 3}
+  dashSprite: {fileID: 21300000, guid: 6d7b2e41466e3814bbad52670c1df7f7, type: 3}
+  huesoRebotanteSprite: {fileID: 21300000, guid: 7464fb2f54dc53444870125c57f0e34a,
+    type: 3}
+  rafagaDeHuesosSprite: {fileID: 21300000, guid: 7464fb2f54dc53444870125c57f0e34a,
+    type: 3}
+  tormentaElectricaSprite: {fileID: 21300000, guid: cb713b04066355446873000d80df075e,
+    type: 3}
+  auraDeEspinasSprite: {fileID: 21300000, guid: 8183fd495277aed4c947afa71f693126,
+    type: 3}
+  orbeOrbitalSprite: {fileID: 21300000, guid: 618ee7f87dce9784897725968e8d4161, type: 3}
+  vampiroAcompananteSprite: {fileID: 21300000, guid: 80f8ef31553ea1c4a838e92a060e0b40,
+    type: 3}
+  imanDeLootSprite: {fileID: 21300000, guid: 59fcef204ad35bb4a997d153f8e48cd0, type: 3}
+  trampasAlMorirSprite: {fileID: 21300000, guid: 2cc1bc90ac3545048a25067c2989f46d,
+    type: 3}
+  tridenteSprite: {fileID: 21300000, guid: 222d9b1e81289a54399a6a6995112d98, type: 3}
+  golpeCongelanteSprite: {fileID: 21300000, guid: 59fcef204ad35bb4a997d153f8e48cd0,
+    type: 3}
+  centroDagaAutomaticaSprite: {fileID: 21300000, guid: 1a9d3e5cc07e5bb4c999c4255cc57c2d,
+    type: 3}
+  centroVampiroGuardiaSprite: {fileID: 21300000, guid: 80f8ef31553ea1c4a838e92a060e0b40,
+    type: 3}
+  centroBarreraDeEspinasSprite: {fileID: 21300000, guid: 8183fd495277aed4c947afa71f693126,
+    type: 3}
+  centroGolpeCongelanteSprite: {fileID: 21300000, guid: 2bf7096ce4bf2dc43954f29fecb81e94,
+    type: 3}
+  centroContragolpeElectricoSprite: {fileID: 21300000, guid: cb713b04066355446873000d80df075e,
+    type: 3}
+  unlockBanner: {fileID: 0}
+  repeatUpgradeLevels: 2
+  spriteSortingOrder: 8

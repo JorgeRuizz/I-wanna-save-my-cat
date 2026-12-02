@@ -1,0 +1,438 @@
+using UnityEngine;
+using UnityEngine.UI;
+
+/// <summary>
+/// Selector de tipo de flecha equipada — mismo estilo que `QuickShopBar`/
+/// `TopHud` (ícono generado por código, recuadro oscuro). Reemplaza la
+/// cuadrícula vieja de 9 botones (Normal/Fuego/Veneno/Explosiva/Rayo/Hielo/
+/// Perforante/Viento/Vórtice — ver `PlayerAttack.normalArrowRow` etc.) sin
+/// tocar `PlayerAttack` más que llamando a su `SelectArrowType(int)` ya
+/// público, así que toda la lógica de desbloqueo/munición sigue siendo la
+/// misma de siempre.
+///
+/// Se arma 100% por código en `Awake()` y se cuelga del mismo "Player HUD"
+/// que usa `TopHud`, debajo suyo — a pedido del usuario, que las barras
+/// viejas y esta cuadrícula vieja quedaban encimadas. Como ambos paneles
+/// ahora comparten el mismo esquema de anclaje (arriba-izquierda) y se
+/// apilan uno debajo del otro en vez de superponerse, no hace falta tocar
+/// `TopHud` para que coexistan bien.
+///
+/// Solo muestra los botones de tipos DESBLOQUEADOS (igual que
+/// `PlayerAttack.IsRowVisible`) — un `GridLayoutGroup` los acomoda en una
+/// cuadrícula de 3 columnas que se va llenando sola a medida que
+/// desbloqueás más tipos, sin huecos.
+/// </summary>
+public class ArrowTypeHud : MonoBehaviour
+{
+    [Header("Referencias (se autocompletan solas si las dejás en None)")]
+    [SerializeField] private PlayerAttack playerAttack;
+
+    [Header("Dónde cuelga — mismo 'Player HUD' que usa TopHud, debajo suyo")]
+    [SerializeField] private string hudParentName = "Player HUD";
+    [SerializeField] private Vector2 anchoredPosition = new Vector2(10f, -200f);
+
+    [Header("Tamaños")]
+    [SerializeField] private int iconSize = 22;
+    [SerializeField] private int cellSize = 38;
+    [SerializeField] private float cellSpacing = 5f;
+    [SerializeField] private int columns = 3;
+
+    [Header("Colores")]
+    [SerializeField] private Color panelBackgroundColor = new Color(0.05f, 0.05f, 0.08f, 0.55f);
+    [SerializeField] private Color buttonBackgroundColor = new Color(0.12f, 0.12f, 0.17f, 0.95f);
+    [SerializeField] private Color borderColor = new Color(1f, 1f, 1f, 0.15f);
+    [SerializeField] private Color selectedBorderColor = new Color(1f, 0.85f, 0.2f, 1f);
+    [SerializeField] private Color textColor = Color.white;
+
+    private struct Entry
+    {
+        public ArrowType type;
+        public Sprite icon;
+    }
+
+    private struct ButtonRefs
+    {
+        public GameObject root;
+        public Image border;
+        public Text ammoText;
+    }
+
+    private Entry[] entries;
+    private ButtonRefs[] buttons;
+
+    // ------------------------------------------------ el senialado del tutorial
+
+    /// <summary>Cuanto dura el senialado, y como late.
+    ///
+    /// Dos latidos por segundo: mas lento no se lee como "mirame aca" y mas
+    /// rapido se vuelve un parpadeo molesto que compite con el texto que el
+    /// jugador esta tratando de leer.</summary>
+    private const float HighlightPulsesPerSecond = 2f;
+
+    /// <summary>Cuanto crece el boton en el pico del latido. Poco a proposito:
+    /// la tira de flechas es una fila apretada, y un boton que se infla mucho
+    /// se encima con sus vecinos.</summary>
+    private const float HighlightScalePunch = 0.22f;
+
+    private static ArrowTypeHud instance;
+
+    private ArrowType highlightedType;
+    private float highlightRemaining;
+    private Vector3 highlightBaseScale = Vector3.one;
+    private RectTransform highlightTarget;
+
+    /// <summary>Hace que un tipo de flecha se quede latiendo en el HUD un rato,
+    /// y de paso lo deja equipado.
+    ///
+    /// EXISTE PARA EL TUTORIAL, y resuelve un problema concreto: el gato
+    /// explica las Flechas de Luz con palabras mientras el jugador mira el
+    /// cuadro de dialogo, abajo en la pantalla. La tira donde se eligen las
+    /// flechas esta en otro lado y no pasa nada ahi, asi que la explicacion y
+    /// la cosa explicada nunca se tocan — el jugador termina de leer sabiendo
+    /// QUE hacen las flechas de luz pero sin haber mirado nunca DONDE se
+    /// eligen.
+    ///
+    /// Se hacen las dos cosas juntas a proposito. Equiparla sola seria un
+    /// cambio silencioso que el jugador no registra; latir sin equipar lo
+    /// obligaria a ir a buscarla despues. Juntas, el boton se enciende, se
+    /// marca solo, y queda listo para disparar.</summary>
+    public static void HighlightType(ArrowType type, float seconds)
+    {
+        if (instance == null) return;
+
+        instance.BeginHighlight(type, seconds);
+    }
+
+    public static void ClearTypeHighlight()
+    {
+        if (instance != null) instance.ClearHighlight();
+    }
+
+    private void BeginHighlight(ArrowType type, float seconds)
+    {
+        if (buttons == null || entries == null) return;
+
+        // Si estuviera en curso sobre otro boton, se le devuelve su tamanio
+        // antes de cambiar de objetivo.
+        ClearHighlight();
+
+        int index = -1;
+        for (int i = 0; i < entries.Length; i++)
+        {
+            if (entries[i].type != type) continue;
+            index = i;
+            break;
+        }
+
+        if (index < 0 || buttons[index].root == null) return;
+
+        highlightTarget = buttons[index].root.GetComponent<RectTransform>();
+        if (highlightTarget == null) return;
+
+        highlightedType = type;
+        highlightBaseScale = highlightTarget.localScale;
+        highlightRemaining = Mathf.Max(0f, seconds);
+
+        if (playerAttack != null) playerAttack.SelectArrowType((int)type);
+    }
+
+    private void ClearHighlight()
+    {
+        if (highlightTarget != null) highlightTarget.localScale = highlightBaseScale;
+
+        highlightTarget = null;
+        highlightRemaining = 0f;
+    }
+
+    /// <summary>El latido en si. TIEMPO SIN ESCALAR: el cuadro de dialogo que
+    /// dispara esto pone `Time.timeScale` en 0, asi que con tiempo normal el
+    /// boton se quedaria congelado a mitad del latido — justo mientras el
+    /// jugador lee la explicacion, que es el unico momento en que esto tiene
+    /// que estar vivo.</summary>
+    private void UpdateHighlight()
+    {
+        if (highlightTarget == null) return;
+
+        highlightRemaining -= Time.unscaledDeltaTime;
+
+        if (highlightRemaining <= 0f)
+        {
+            ClearHighlight();
+            return;
+        }
+
+        float wave = Mathf.Sin(Time.unscaledTime * HighlightPulsesPerSecond * Mathf.PI * 2f) * 0.5f + 0.5f;
+
+        highlightTarget.localScale = highlightBaseScale * (1f + HighlightScalePunch * wave);
+
+        // El borde va de su color normal al dorado de "seleccionada" y vuelve.
+        // Se reusa ese color y no uno nuevo porque es el que el jugador va a
+        // asociar con "esta es la que tengo puesta" el resto de la partida:
+        // aprender el color aca le sirve despues.
+        int index = IndexOf(highlightedType);
+        if (index >= 0 && buttons[index].border != null)
+        {
+            buttons[index].border.color = Color.Lerp(borderColor, selectedBorderColor, wave);
+        }
+    }
+
+    private int IndexOf(ArrowType type)
+    {
+        if (entries == null) return -1;
+
+        for (int i = 0; i < entries.Length; i++)
+        {
+            if (entries[i].type == type) return i;
+        }
+
+        return -1;
+    }
+
+    private void Awake()
+    {
+        instance = this;
+
+        if (playerAttack == null) playerAttack = FindObjectOfType<PlayerAttack>();
+        if (playerAttack == null) return;
+
+        Transform parent = FindHudParent();
+        if (parent == null) return;
+
+        HideOldRows();
+        BuildEntries();
+        BuildUI(parent);
+    }
+
+    private void Update()
+    {
+        RefreshAll();
+
+        // DESPUES de `RefreshAll` y no antes: ese metodo repinta el borde de
+        // todos los botones en cada cuadro, asi que puesto arriba el latido se
+        // perderia entero sin dejar rastro de por que.
+        UpdateHighlight();
+    }
+
+    private Transform FindHudParent()
+    {
+        GameObject parentObj = GameObject.Find(hudParentName);
+        if (parentObj != null) return parentObj.transform;
+
+        GameObject canvasObj = GameObject.Find("Canvas");
+        return canvasObj != null ? canvasObj.transform : null;
+    }
+
+    /// <summary>No destruye nada — solo apaga las filas/highlights viejos de
+    /// `PlayerAttack` por nombre, igual que `TopHud.HideOldHud`.</summary>
+    private void HideOldRows()
+    {
+        string[] oldNames =
+        {
+            "NormalArrow", "FireArrow", "PoisonArrow", "ExplosiveArrow", "ThunderboltArrow",
+            "IceBoltArrow (1)", "PerforanteBoltArrow", "WindBoltArrow", "VorticeBoltArrow",
+            "NormalSelectedHighlight", "FireSelectedHighlight", "PoisonSelectedHighlight",
+            "ExplosiveSelectedHighlight", "ThunderboltSelectedHighlight", "IceSelectedHighlight",
+            "PerforanteSelectedHighlight", "WindSelectedHighlight", "VorticeSelectedHighlight",
+        };
+
+        foreach (string objName in oldNames)
+        {
+            GameObject obj = GameObject.Find(objName);
+            if (obj != null) obj.SetActive(false);
+        }
+    }
+
+    private void BuildEntries()
+    {
+        // SIN TAMANO FIJO a proposito. Estaba declarado `new Entry[9]`, y al
+        // sumar la Flecha de Luz como decima entrada el compilador lo rechazo
+        // (CS0847). Dejarlo implicito hace que agregar un tipo de flecha nuevo
+        // sea una linea y no dos — y sobre todo que olvidarse de la segunda no
+        // rompa la compilacion.
+        entries = new Entry[]
+        {
+            new Entry { type = ArrowType.Normal, icon = QuickShopIconFactory.ArrowUp(iconSize, ArrowTypeColors.Of(ArrowType.Normal)) },
+            new Entry { type = ArrowType.Fuego, icon = QuickShopIconFactory.Flame(iconSize, ArrowTypeColors.Of(ArrowType.Fuego)) },
+            new Entry { type = ArrowType.Veneno, icon = QuickShopIconFactory.Droplet(iconSize, ArrowTypeColors.Of(ArrowType.Veneno)) },
+            new Entry { type = ArrowType.Explosiva, icon = QuickShopIconFactory.Bomb(iconSize, ArrowTypeColors.Of(ArrowType.Explosiva)) },
+            new Entry { type = ArrowType.Rayo, icon = QuickShopIconFactory.Bolt(iconSize, ArrowTypeColors.Of(ArrowType.Rayo)) },
+            new Entry { type = ArrowType.Hielo, icon = QuickShopIconFactory.Snowflake(iconSize, ArrowTypeColors.Of(ArrowType.Hielo)) },
+            new Entry { type = ArrowType.Perforante, icon = QuickShopIconFactory.Spearhead(iconSize, ArrowTypeColors.Of(ArrowType.Perforante)) },
+            new Entry { type = ArrowType.Viento, icon = QuickShopIconFactory.Spiral(iconSize, ArrowTypeColors.Of(ArrowType.Viento), 2) },
+            new Entry { type = ArrowType.Vortice, icon = QuickShopIconFactory.Spiral(iconSize, ArrowTypeColors.Of(ArrowType.Vortice), 3) },
+            new Entry { type = ArrowType.Luz, icon = QuickShopIconFactory.Star(iconSize, ArrowTypeColors.Of(ArrowType.Luz)) },
+            new Entry { type = ArrowType.Telarana, icon = QuickShopIconFactory.Spiral(iconSize, ArrowTypeColors.Of(ArrowType.Telarana), 4) },
+        };
+    }
+
+    private void BuildUI(Transform parent)
+    {
+        GameObject panelRoot = CreateUIObject("ArrowTypeHud", parent);
+        RectTransform panelRect = panelRoot.GetComponent<RectTransform>();
+        panelRect.anchorMin = new Vector2(0f, 1f);
+        panelRect.anchorMax = new Vector2(0f, 1f);
+        panelRect.pivot = new Vector2(0f, 1f);
+        panelRect.anchoredPosition = anchoredPosition;
+
+        Image background = panelRoot.AddComponent<Image>();
+        background.color = panelBackgroundColor;
+
+        GridLayoutGroup grid = panelRoot.AddComponent<GridLayoutGroup>();
+        grid.padding = new RectOffset(6, 6, 6, 6);
+        grid.cellSize = new Vector2(cellSize, cellSize);
+        grid.spacing = new Vector2(cellSpacing, cellSpacing);
+        grid.startCorner = GridLayoutGroup.Corner.UpperLeft;
+        grid.startAxis = GridLayoutGroup.Axis.Horizontal;
+        grid.childAlignment = TextAnchor.UpperLeft;
+        grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+        grid.constraintCount = columns;
+
+        ContentSizeFitter fitter = panelRoot.AddComponent<ContentSizeFitter>();
+        fitter.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
+        fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+        buttons = new ButtonRefs[entries.Length];
+        for (int i = 0; i < entries.Length; i++)
+        {
+            buttons[i] = BuildButton(panelRoot.transform, i);
+        }
+    }
+
+    private ButtonRefs BuildButton(Transform parent, int index)
+    {
+        Entry entry = entries[index];
+
+        GameObject buttonObj = CreateUIObject($"ArrowType_{entry.type}", parent);
+        Image border = buttonObj.AddComponent<Image>();
+        border.color = borderColor;
+
+        Button button = buttonObj.AddComponent<Button>();
+        button.targetGraphic = border;
+        int typeIndex = (int)entry.type;
+        button.onClick.AddListener(() =>
+        {
+            if (playerAttack != null) playerAttack.SelectArrowType(typeIndex);
+        });
+
+        GameObject bgObj = CreateUIObject("Background", buttonObj.transform);
+        RectTransform bgRect = bgObj.GetComponent<RectTransform>();
+        bgRect.anchorMin = Vector2.zero;
+        bgRect.anchorMax = Vector2.one;
+        bgRect.offsetMin = new Vector2(2f, 2f);
+        bgRect.offsetMax = new Vector2(-2f, -2f);
+        Image bgImg = bgObj.AddComponent<Image>();
+        bgImg.color = buttonBackgroundColor;
+        bgImg.raycastTarget = false;
+
+        GameObject iconObj = CreateUIObject("Icon", buttonObj.transform);
+        RectTransform iconRect = iconObj.GetComponent<RectTransform>();
+        iconRect.anchorMin = new Vector2(0.5f, 1f);
+        iconRect.anchorMax = new Vector2(0.5f, 1f);
+        iconRect.pivot = new Vector2(0.5f, 1f);
+        iconRect.anchoredPosition = new Vector2(0f, -4f);
+        iconRect.sizeDelta = new Vector2(iconSize, iconSize);
+        Image iconImg = iconObj.AddComponent<Image>();
+        iconImg.sprite = entry.icon;
+        iconImg.preserveAspect = true;
+        iconImg.raycastTarget = false;
+
+        GameObject textObj = CreateUIObject("Ammo", buttonObj.transform);
+        RectTransform textRect = textObj.GetComponent<RectTransform>();
+        textRect.anchorMin = new Vector2(0f, 0f);
+        textRect.anchorMax = new Vector2(1f, 0f);
+        textRect.pivot = new Vector2(0.5f, 0f);
+        textRect.anchoredPosition = new Vector2(0f, 2f);
+        textRect.sizeDelta = new Vector2(0f, 14f);
+        Text text = textObj.AddComponent<Text>();
+        text.font = UiFont.Pixel;
+        text.fontSize = 10;
+        text.alignment = TextAnchor.MiddleCenter;
+        text.color = textColor;
+        text.raycastTarget = false;
+
+        return new ButtonRefs { root = buttonObj, border = border, ammoText = text };
+    }
+
+    private GameObject CreateUIObject(string objName, Transform parent)
+    {
+        GameObject obj = new GameObject(objName, typeof(RectTransform));
+        obj.transform.SetParent(parent, false);
+        return obj;
+    }
+
+    private void RefreshAll()
+    {
+        if (buttons == null || playerAttack == null) return;
+
+        bool anySpecialUnlocked = PlayerProgress.FireArrowUnlocked || PlayerProgress.PoisonArrowUnlocked
+            || PlayerProgress.ExplosiveArrowUnlocked || PlayerProgress.LightningArrowUnlocked || PlayerProgress.IceArrowUnlocked
+            || PlayerProgress.PiercingArrowUnlocked || PlayerProgress.WindArrowUnlocked || PlayerProgress.VortexArrowUnlocked
+            // FALTABA LA DE LUZ, y eso escondia el boton de las flechas
+            // NORMALES: este booleano decide si la fila de "Normal" se muestra,
+            // asi que al conseguir Luz como primera especial el jugador quedaba
+            // sin forma de volver a sus flechas de siempre.
+            || PlayerProgress.LightArrowUnlocked;
+
+        ArrowType equipped = playerAttack.EquippedType;
+
+        for (int i = 0; i < entries.Length; i++)
+        {
+            ArrowType type = entries[i].type;
+            bool visible = type == ArrowType.Normal ? anySpecialUnlocked : IsUnlocked(type);
+
+            if (buttons[i].root.activeSelf != visible) buttons[i].root.SetActive(visible);
+            if (!visible) continue;
+
+            buttons[i].border.color = type == equipped ? selectedBorderColor : borderColor;
+            buttons[i].ammoText.text = FormatAmmo(type);
+        }
+    }
+
+    private string FormatAmmo(ArrowType type)
+    {
+        if (type == ArrowType.Normal)
+        {
+            int current = PlayerAmmo.CurrentAmmo;
+            int max = playerAttack.MaxAmmo;
+            return $"{current}/{max}";
+        }
+
+        return GetAmmoForType(type).ToString();
+    }
+
+    private static bool IsUnlocked(ArrowType type)
+    {
+        switch (type)
+        {
+            case ArrowType.Fuego: return PlayerProgress.FireArrowUnlocked;
+            case ArrowType.Veneno: return PlayerProgress.PoisonArrowUnlocked;
+            case ArrowType.Explosiva: return PlayerProgress.ExplosiveArrowUnlocked;
+            case ArrowType.Rayo: return PlayerProgress.LightningArrowUnlocked;
+            case ArrowType.Hielo: return PlayerProgress.IceArrowUnlocked;
+            case ArrowType.Perforante: return PlayerProgress.PiercingArrowUnlocked;
+            case ArrowType.Viento: return PlayerProgress.WindArrowUnlocked;
+            case ArrowType.Vortice: return PlayerProgress.VortexArrowUnlocked;
+            case ArrowType.Luz: return PlayerProgress.LightArrowUnlocked;
+            case ArrowType.Telarana: return PlayerProgress.WebArrowUnlocked;
+            default: return true;
+        }
+    }
+
+    private static int GetAmmoForType(ArrowType type)
+    {
+        switch (type)
+        {
+            case ArrowType.Fuego: return PlayerAmmo.FireAmmo;
+            case ArrowType.Veneno: return PlayerAmmo.PoisonAmmo;
+            case ArrowType.Explosiva: return PlayerAmmo.ExplosiveAmmo;
+            case ArrowType.Rayo: return PlayerAmmo.LightningAmmo;
+            case ArrowType.Hielo: return PlayerAmmo.IceAmmo;
+            case ArrowType.Perforante: return PlayerAmmo.PiercingAmmo;
+            case ArrowType.Viento: return PlayerAmmo.WindAmmo;
+            case ArrowType.Vortice: return PlayerAmmo.VortexAmmo;
+            case ArrowType.Luz: return PlayerAmmo.LightAmmo;
+            case ArrowType.Telarana: return PlayerAmmo.WebAmmo;
+            default: return PlayerAmmo.CurrentAmmo;
+        }
+    }
+}

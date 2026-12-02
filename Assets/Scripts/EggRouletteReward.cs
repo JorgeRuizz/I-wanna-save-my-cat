@@ -1,0 +1,546 @@
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UI;
+
+/// <summary>
+/// Recompensa de la cacería de huevos: tres casillas de ruleta que muestran
+/// iconos y nombres mientras giran, y se detienen una por una de arriba abajo.
+/// Cada casilla entrega una habilidad nueva o un nivel de mejora válido.
+/// </summary>
+public class EggRouletteReward : MonoBehaviour
+{
+    private const int RewardCount = 3;
+    private const int IconSize = 48;
+    private const int MaxUpgradeLevel = 5;
+
+    private static readonly Color Gold = new Color(1f, 0.86f, 0.35f);
+    private static readonly Color Pale = new Color(0.88f, 0.9f, 0.95f);
+    private static readonly Color SlotColor = new Color(0.12f, 0.1f, 0.18f, 0.96f);
+    private static readonly Dictionary<SpecialAbilityType, Sprite> IconCache = new Dictionary<SpecialAbilityType, Sprite>();
+    private static Sprite energyIcon;
+
+    private class Prize
+    {
+        public SpecialAbilityType Type;
+        public bool IsUpgrade;
+        public int LevelAfter;
+        public int EnergyAmount;
+
+        public string Label
+        {
+            get
+            {
+                if (EnergyAmount > 0) return "+" + EnergyAmount + " DE ENERGÍA";
+
+                string name = AbilityPickup.GetLabel(Type).ToUpper();
+                return IsUpgrade
+                    ? "MEJORA · " + name + " · NIVEL " + LevelAfter
+                    : "NUEVA · " + name;
+            }
+        }
+    }
+
+    // ====================== CADA PREMIO ES UNA CARTA ======================
+    //
+    // Eran tres filas horizontales apiladas: un icono chico, un texto al
+    // lado, y las tres iguales salvo por el texto. Funcionaba como lista,
+    // pero esto no es una lista — es una ELECCION, y una eleccion se lee
+    // mejor en cartas lado a lado que en renglones uno debajo del otro.
+    //
+    // La carta la arma `AbilityCardFactory`, compartida: el marco es el
+    // mismo para las treinta y siete habilidades y lo unico que cambia es el
+    // color de su familia (ver `AbilityFamily`).
+    private class Reel
+    {
+        public AbilityCardFactory.Card Card;
+    }
+
+    private ScreenBannerFactory.Parts parts;
+
+    /// <summary>Cuantas ventanas de huevos hay abiertas. Lo mira la lista de
+    /// objetivos para esconderse (ver `LevelObjectivesPanel`).
+    ///
+    /// ES UN CONTADOR Y NO UN BOOL por lo mismo que `PlayerInputLock`: si
+    /// alguna vez se abren dos, la primera que cierre no puede devolver la
+    /// lista mientras la otra siga arriba.</summary>
+    private static int openCount;
+
+    public static bool IsOpen => openCount > 0;
+    private readonly List<Prize> prizes = new List<Prize>(RewardCount);
+    private readonly List<Reel> reels = new List<Reel>(RewardCount);
+    private bool ownsPause;
+    private int grantedCount;
+
+    public static void Open()
+    {
+        ScreenBannerFactory.Parts parts = ScreenBannerFactory.Build("RuletaDeHuevos",
+            Vector2.zero, ScreenBannerFactory.StoryHeadlineFontSize,
+            ScreenBannerFactory.StorySubtitleFontSize);
+
+        if (parts == null)
+        {
+            // La interfaz no debe poder borrar una recompensa. Si no existe
+            // Canvas, se entregan los tres premios sin mostrar la ruleta.
+            EggRouletteReward silent = new GameObject("PremioSinCartel").AddComponent<EggRouletteReward>();
+            silent.BuildPrizes();
+            silent.GrantAll();
+            Destroy(silent.gameObject);
+            return;
+        }
+
+        CenterAndWiden(parts);
+
+        EggRouletteReward show = parts.Root.AddComponent<EggRouletteReward>();
+        show.parts = parts;
+        show.Begin();
+    }
+
+    /// <summary>Lo que ocupa la ruleta ahora que abajo no queda nada.</summary>
+    private const float PanelWidth = 700f;
+
+    /// <summary>Más ancha y en el medio de la pantalla.
+    ///
+    /// ====================== POR QUE AHORA SI ENTRA ======================
+    ///
+    /// La ruleta nacía como un cartel cualquiera: pegada ARRIBA (ancla y
+    /// pivote en el borde superior, 36 píxeles de margen) y con el ancho
+    /// compartido de `ScreenBannerFactory.PanelWidth`. Tenía sentido mientras
+    /// abajo seguía habiendo HUD — la barra de tienda y el minimapa — porque
+    /// bajarla o ensancharla la habría encimado con ellos.
+    ///
+    /// Ya no hay nada abajo: las tres piezas que quedaban preguntan por
+    /// `FullScreenPanels.ContentWindowOpen` y se apartan. Así que la ruleta
+    /// se queda con la pantalla entera y conviene que la use.
+    ///
+    /// ====================== Y POR QUE NO SE TOCA `PanelWidth` ======================
+    ///
+    /// Porque esos 614 son de TODOS los carteles —el de dificultad, los
+    /// avisos, el resumen— y salen de una medida concreta que su comentario
+    /// explica. Ensancharlo allá ensancharía cosas que nadie pidió. La
+    /// ruleta pide el suyo con la sobrecarga de `ApplySize` que ya existe
+    /// justamente para eso.
+    ///
+    /// Centrada con pivote al medio y no con una posición calculada: el alto
+    /// lo decide un `ContentSizeFitter` según cuánto texto haya, así que
+    /// cualquier número escrito a mano quedaría mal en cuanto una frase
+    /// saltara de línea.</summary>
+    private static void CenterAndWiden(ScreenBannerFactory.Parts parts)
+    {
+        if (parts == null || parts.Rect == null) return;
+
+        ScreenBannerFactory.ApplySize(parts, ScreenBannerFactory.StoryHeadlineFontSize,
+            ScreenBannerFactory.StorySubtitleFontSize, PanelWidth);
+
+        parts.Rect.anchorMin = new Vector2(0.5f, 0.5f);
+        parts.Rect.anchorMax = new Vector2(0.5f, 0.5f);
+        parts.Rect.pivot = new Vector2(0.5f, 0.5f);
+        parts.Rect.anchoredPosition = Vector2.zero;
+    }
+
+    private void Begin()
+    {
+        BuildPrizes();
+
+        parts.Headline.text = "¡LOS HUEVOS GUARDABAN PREMIOS!";
+        parts.Subtitle.text = "Tres habilidades o mejoras · descubre qué te tocó";
+
+        for (int i = 0; i < RewardCount; i++) AddReel();
+
+        parts.TopAccent.transform.SetAsFirstSibling();
+        parts.BottomAccent.transform.SetAsLastSibling();
+        openCount++;
+        parts.Root.SetActive(true);
+        parts.Root.transform.SetAsLastSibling();
+
+        GameplayTimeScale.RequestPause(this);
+        ownsPause = true;
+
+        // ====================== LA RULETA SE QUEDA SOLA ======================
+        //
+        // Nada de carteles, globos del Gato ni frases de las sombras del
+        // espejo encima: es el momento en que el jugador está mirando qué le
+        // tocó, y cualquier otra cosa en pantalla le roba justo eso.
+        //
+        // Se reusan los tres apagadores que ya existen, los mismos que usa el
+        // Game Over.
+        GameplayHudHider.Hide(parts.Root, this);
+        OverlaySpeechBubble.SuppressForGameOver();
+        AbilityUnlockBanner.SuppressForGameOver();
+
+        StartCoroutine(SpinRoutine());
+    }
+
+    // ============================================================ los premios
+
+    private void BuildPrizes()
+    {
+        List<Prize> pool = BuildPool();
+        Dictionary<SpecialAbilityType, int> plannedLevels = new Dictionary<SpecialAbilityType, int>();
+
+        for (int i = 0; i < RewardCount; i++)
+        {
+            if (pool.Count == 0)
+            {
+                // Si ya no queda ninguna habilidad desbloqueable ni mejora
+                // por debajo del tope, las tres casillas siguen teniendo un
+                // resultado en vez de dejar al jugador con una ruleta vacía.
+                prizes.Add(new Prize { EnergyAmount = 250 });
+                continue;
+            }
+
+            int index = Random.Range(0, pool.Count);
+            Prize selected = pool[index];
+            pool.RemoveAt(index);
+
+            // La misma habilidad puede salir varias veces si le faltan varios
+            // niveles. Calcula el nivel en el orden en que se detendrán los
+            // carretes, para que la etiqueta coincida con la mejora otorgada.
+            if (selected.IsUpgrade)
+            {
+                int currentLevel;
+                if (!plannedLevels.TryGetValue(selected.Type, out currentLevel))
+                    currentLevel = AbilityUpgradeRegistry.GetLevel(selected.Type);
+
+                selected.LevelAfter = Mathf.Min(MaxUpgradeLevel, currentLevel + 1);
+                plannedLevels[selected.Type] = selected.LevelAfter;
+            }
+
+            prizes.Add(selected);
+        }
+    }
+
+    /// <summary>Opciones válidas que todavía se pueden otorgar. Una mejora
+    /// aparece una vez por cada nivel que aún le falte, así una misma habilidad
+    /// puede salir más de una vez sin pasar su tope.</summary>
+    private static List<Prize> BuildPool()
+    {
+        List<Prize> pool = new List<Prize>();
+
+        foreach (SpecialAbilityType type in System.Enum.GetValues(typeof(SpecialAbilityType)))
+        {
+            if (type == SpecialAbilityType.DadosDeLaSuerte) continue;
+
+            // Excluye valores del enum que aún no representan una recompensa
+            // recogible completa (sin nombre/ícono en AbilityPickup).
+            if (AbilityPickup.GetLabel(type) == "Habilidad") continue;
+            if (GetAbilityIcon(type) == null) continue;
+
+            if (!AbilityPickup.IsUnlocked(type))
+            {
+                pool.Add(new Prize { Type = type });
+                continue;
+            }
+
+            // Energía Estática no tiene mejora de tienda; no debe aparecer como
+            // una mejora fantasma en la ruleta.
+            if (type == SpecialAbilityType.EnergiaEstatica) continue;
+            if (!AbilityUpgradeRegistry.CanStillUpgrade(type)) continue;
+
+            int currentLevel = AbilityUpgradeRegistry.GetLevel(type);
+            for (int level = currentLevel + 1; level <= MaxUpgradeLevel; level++)
+            {
+                pool.Add(new Prize { Type = type, IsUpgrade = true, LevelAfter = level });
+            }
+        }
+
+        return pool;
+    }
+
+    private void GrantAll()
+    {
+        for (int i = 0; i < prizes.Count; i++) Grant(prizes[i]);
+    }
+
+    private static void Grant(Prize prize)
+    {
+        if (prize.EnergyAmount > 0)
+        {
+            Currency.Add(prize.EnergyAmount);
+            return;
+        }
+
+        if (prize.IsUpgrade) AbilityUpgradeRegistry.AddLevels(prize.Type, 1);
+        else AbilityPickup.SetUnlocked(prize.Type);
+    }
+
+    private static Sprite IconFor(Prize prize)
+    {
+        if (prize.EnergyAmount > 0)
+        {
+            if (energyIcon == null) energyIcon = QuickShopIconFactory.Coin(IconSize, Gold);
+            return energyIcon;
+        }
+
+        return GetAbilityIcon(prize.Type);
+    }
+
+    private static Sprite GetAbilityIcon(SpecialAbilityType type)
+    {
+        if (IconCache.TryGetValue(type, out Sprite icon)) return icon;
+
+        icon = AbilityIconRegistry.Get(type, IconSize);
+        IconCache[type] = icon;
+        return icon;
+    }
+
+    // ============================================================== el giro
+
+    private IEnumerator SpinRoutine()
+    {
+        List<Prize> displayPool = BuildPool();
+        if (displayPool.Count == 0) displayPool.Add(new Prize { EnergyAmount = 250 });
+
+        // La ruleta se detiene de arriba abajo, como tres carretes verticales.
+        for (int settled = 0; settled < reels.Count; settled++)
+        {
+            float duration = 0.9f + settled * 0.16f;
+            float elapsed = 0f;
+            float swapTimer = 0f;
+
+            while (elapsed < duration)
+            {
+                elapsed += Time.unscaledDeltaTime;
+                swapTimer -= Time.unscaledDeltaTime;
+
+                if (swapTimer <= 0f)
+                {
+                    swapTimer = Mathf.Lerp(0.045f, 0.11f, elapsed / duration);
+
+                    for (int i = settled; i < reels.Count; i++)
+                    {
+                        Prize randomPrize = displayPool[Random.Range(0, displayPool.Count)];
+                        ShowPrize(reels[i], randomPrize, false);
+                    }
+                }
+
+                yield return null;
+            }
+
+            ShowPrize(reels[settled], prizes[settled], true);
+
+            if (CatRainOverlay.Instance != null) CatRainOverlay.Instance.Pulse();
+            yield return new WaitForSecondsRealtime(0.28f);
+        }
+
+        // ====================== AHORA DECIDE EL JUGADOR ======================
+        //
+        // Antes los tres premios se otorgaban solos mientras giraban y la
+        // ventana se cerraba sola. Ahora quedan EN SUSPENSO hasta que el
+        // jugador elija: recogerlos, o apostarlos enteros.
+        //
+        // Por eso `Grant` se sacó de este bucle: otorgar primero y apostar
+        // después habría sido apostar algo que el jugador ya tenía, y perder
+        // le habría quitado algo que ya era suyo. Sin otorgar, perder es
+        // simplemente no ganar.
+        parts.Subtitle.text = "Tres premios · recógelos o apuéstalos enteros";
+        BuildChoiceButtons();
+    }
+
+    // ============================================================ la decisión
+
+    private GameObject choiceRow;
+
+    private void BuildChoiceButtons()
+    {
+        if (parts.Root == null) return;
+
+        // Sin esto los dos botones no responden al clic: el cartel viene
+        // apagado para los raycasts. Ver `ScreenBannerFactory.MakeInteractive`.
+        ScreenBannerFactory.MakeInteractive(parts);
+
+        // El aura morada, la misma de la mesa de apuestas y de la Calavera.
+        // Es lo que ata visualmente las dos pantallas: de los huevos se pasa
+        // a la ruleta con un boton, y antes la segunda no se parecia en nada
+        // a la primera.
+        ArcaneAura.AttachToUi((RectTransform)parts.Root.transform);
+
+        choiceRow = new GameObject("Decision", typeof(RectTransform));
+        choiceRow.transform.SetParent(parts.Root.transform, false);
+
+        RectTransform rowRect = choiceRow.GetComponent<RectTransform>();
+        rowRect.anchorMin = rowRect.anchorMax = new Vector2(0.5f, 0f);
+        rowRect.pivot = new Vector2(0.5f, 0f);
+        rowRect.anchoredPosition = new Vector2(0f, 26f);
+        rowRect.sizeDelta = new Vector2(420f, 34f);
+
+        MiniGameButton.Build(choiceRow.transform, "Recoger", "RECOGER RECOMPENSA",
+            new Vector2(0f, 0.5f), new Vector2(0f, 0f), new Vector2(200f, 30f),
+            new Color(0.16f, 0.34f, 0.20f, 0.95f), CollectAll);
+
+        MiniGameButton.Build(choiceRow.transform, "Apostar", "APOSTAR EN LA RULETA",
+            new Vector2(1f, 0.5f), new Vector2(0f, 0f), new Vector2(200f, 30f),
+            new Color(0.34f, 0.16f, 0.42f, 0.95f), GambleAll);
+    }
+
+    private void CollectAll()
+    {
+        GrantAll();
+        grantedCount = prizes.Count;
+        Destroy(parts.Root);
+    }
+
+    /// <summary>Manda los tres premios a la rueda de apuestas.
+    ///
+    /// ====================== SOLO ESTOS TRES ======================
+    ///
+    /// Subrayado en el pedido: la rueda se abre ÚNICAMENTE con los premios de
+    /// esta ruleta, ya seleccionados. No se junta nada del piso —que es lo
+    /// que hace `LuckyDiceStake.Gather` cuando la apuesta se abre por su
+    /// camino normal— porque esto no es "apostar lo que tengo", es "apostar
+    /// lo que acabo de ganar".
+    ///
+    /// Van como premios ABSTRACTOS (ver `LuckyDiceStake.Item.GrantCopies`):
+    /// no existen en el piso, así que no hay pickup que multiplicar. Ganar
+    /// los otorga multiplicados; perder es no otorgarlos.</summary>
+    private void GambleAll()
+    {
+        List<LuckyDiceStake.Item> stake = new List<LuckyDiceStake.Item>();
+
+        for (int i = 0; i < prizes.Count; i++)
+        {
+            Prize prize = prizes[i];
+
+            stake.Add(new LuckyDiceStake.Item
+            {
+                Name = NameOf(prize),
+                Value = ValueOf(prize),
+                IsAbility = prize.EnergyAmount <= 0,
+                Icon = IconFor(prize),
+                IconTint = Color.white,
+                Selected = true,
+                GrantCopies = copies =>
+                {
+                    for (int c = 0; c < copies; c++) Grant(prize);
+                },
+            });
+        }
+
+        // Los premios ya no son responsabilidad de esta ventana: los tiene la
+        // apuesta. Se marca como otorgados para que `OnDestroy` no los
+        // regale por su cuenta (ver su red de seguridad).
+        grantedCount = prizes.Count;
+
+        LuckyDicePanel.Open(stake, 0);
+
+        Destroy(parts.Root);
+    }
+
+    private static string NameOf(Prize prize)
+    {
+        if (prize.EnergyAmount > 0) return prize.EnergyAmount + " de energía";
+
+        string label = AbilityPickup.GetLabel(prize.Type);
+
+        return prize.IsUpgrade ? label + " (mejora)" : label;
+    }
+
+    /// <summary>Cuánto "vale" para la apuesta. La energía vale lo suyo; una
+    /// habilidad se tasa alto porque no tiene precio en monedas y dejarla en
+    /// cero haría que apostar tres habilidades valiera nada.</summary>
+    private static int ValueOf(Prize prize)
+    {
+        return prize.EnergyAmount > 0 ? prize.EnergyAmount : 300;
+    }
+
+    private static void ShowPrize(Reel reel, Prize prize, bool settled)
+    {
+        if (reel == null || reel.Card == null) return;
+
+        if (prize.EnergyAmount > 0)
+        {
+            AbilityCardFactory.FillPlain(reel.Card, "TESORO",
+                prize.EnergyAmount + " DE ENERGÍA", "al bolsillo",
+                IconFor(prize), Gold);
+        }
+        else
+        {
+            AbilityCardFactory.Fill(reel.Card, prize.Type, EffectLineFor(prize));
+        }
+
+        // El halo solo en la que ya se detuvo: mientras giran, las tres
+        // iguales; al asentar, esa se enciende. Es lo que marca el momento.
+        reel.Card.SetHighlighted(settled);
+    }
+
+    /// <summary>La linea de abajo de la carta, con la forma `antes > después`
+    /// de la referencia.
+    ///
+    /// Es el dato que se compara entre cartas, y por eso se escribe igual en
+    /// las tres: una que diga "nivel 3" y otra "+25%" obligan a traducir
+    /// mentalmente antes de poder elegir.</summary>
+    private static string EffectLineFor(Prize prize)
+    {
+        if (!prize.IsUpgrade) return "nueva  ·  nivel 0 > 1";
+
+        return "nivel " + Mathf.Max(0, prize.LevelAfter - 1) + " > " + prize.LevelAfter;
+    }
+
+    // ============================================================= armazón UI
+
+    /// <summary>La fila donde van las tres cartas, una al lado de otra.
+    ///
+    /// Se arma una sola vez y las cartas se cuelgan de ella: el cartel de
+    /// fondo apila sus hijos en vertical, asi que sin este contenedor las
+    /// tres cartas saldrian una debajo de la otra.</summary>
+    private RectTransform cardRow;
+
+    private RectTransform CardRow()
+    {
+        if (cardRow != null) return cardRow;
+
+        GameObject row = new GameObject("FilaDeCartas", typeof(RectTransform));
+        row.transform.SetParent(parts.Root.transform, false);
+
+        cardRow = row.GetComponent<RectTransform>();
+
+        LayoutElement rowLayout = row.AddComponent<LayoutElement>();
+        rowLayout.minHeight = AbilityCardFactory.CardHeight + 16f;
+        rowLayout.preferredHeight = AbilityCardFactory.CardHeight + 16f;
+        rowLayout.flexibleHeight = 0f;
+
+        HorizontalLayoutGroup layout = row.AddComponent<HorizontalLayoutGroup>();
+        layout.padding = new RectOffset(12, 12, 8, 8);
+        layout.spacing = 14f;
+        layout.childAlignment = TextAnchor.MiddleCenter;
+        layout.childControlWidth = false;
+        layout.childControlHeight = false;
+        layout.childForceExpandWidth = false;
+        layout.childForceExpandHeight = false;
+
+        return cardRow;
+    }
+
+    private void AddReel()
+    {
+        Reel card = new Reel
+        {
+            Card = AbilityCardFactory.Build(CardRow()),
+        };
+
+        reels.Add(card);
+    }
+
+    /// <summary>Restaura la pausa incluso si el panel se destruye antes de que
+    /// termine la corrutina.</summary>
+    private void OnDestroy()
+    {
+        // Se descuenta ACA y no en cada camino de cierre: la ventana se puede
+        // ir por el boton de recoger, por el de apostar, o porque algo
+        // destruyo el Canvas. Los tres pasan por destruir este objeto.
+        openCount = Mathf.Max(0, openCount - 1);
+
+        GameplayHudHider.Show(this);
+        OverlaySpeechBubble.ResumeAfterGameOver();
+        AbilityUnlockBanner.ResumeAfterGameOver();
+
+        if (!ownsPause) return;
+
+        // Si otro sistema cierra el panel antes de que termine la ruleta, no
+        // se pierden los premios de los carretes que todavía no alcanzaron a
+        // detenerse.
+        for (int i = grantedCount; i < prizes.Count; i++) Grant(prizes[i]);
+
+        GameplayTimeScale.Release(this);
+    }
+}

@@ -1,0 +1,1011 @@
+﻿using UnityEngine;
+
+[RequireComponent(typeof(Rigidbody2D))]
+[RequireComponent(typeof(Animator))]
+[RequireComponent(typeof(SpriteRenderer))]
+public class PlayerController : MonoBehaviour, IKnockbackable
+{
+    [SerializeField] private float moveSpeed = 3f;
+
+    [Header("Resbalar sobre la nieve (Tormenta de Nieve de las Grietas, ver SnowField)")]
+    [Tooltip("Qué tan rápido alcanza la velocidad que querés sobre la nieve MENOS resbalosa (la semi-líquida). Más alto = responde más.")]
+    [SerializeField] private float iceAccelerationMax = 14f;
+    [Tooltip("Lo mismo pero sobre la nieve MÁS resbalosa (la sólida). Bajalo para que patine más; subilo si se vuelve injugable.")]
+    [SerializeField] private float iceAccelerationMin = 5f;
+
+    [Header("Arrastre de la Avalancha (ver AvalancheMass)")]
+    [Tooltip("Cuánto control te queda PERPENDICULAR a la avalancha mientras te lleva. Por encima de 1 te movés de costado más rápido de lo normal — es a propósito: salirse de costado tiene que sentirse posible y premiar la reacción rápida.")]
+    [SerializeField] private float carryLateralControl = 1.15f;
+    [Tooltip("Cuánto control te queda A FAVOR o EN CONTRA de la avalancha. Bajo a propósito: pelearle de frente a la corriente casi no sirve, lo que sirve es salirse de costado.")]
+    [SerializeField] private float carryAlongControl = 0.3f;
+
+    private Rigidbody2D rb;
+    private Animator animator;
+    private SpriteRenderer spriteRenderer;
+
+    private Vector2 moveInput;
+    private Vector2 facingDirection = Vector2.down;
+    private string currentState = "";
+
+    private Vector2 knockbackVelocity;
+    private float knockbackTimer;
+    private bool firePassThroughActive;
+    private bool bookReturnRequested;
+    private bool bookReturnNeedsPath = true;
+    private Vector2 bookReturnTarget;
+    private readonly System.Collections.Generic.List<Vector2> bookReturnPath =
+        new System.Collections.Generic.List<Vector2>();
+    private int bookReturnWaypoint;
+    private float bookReturnRetry;
+    private readonly Collider2D[] bookReturnOverlapBuffer = new Collider2D[16];
+
+    private Vector2 dashVelocity;
+    private float dashTimer;
+
+    /// <summary>Cuánto sobrevive el arrastre sin que lo refresquen. Corto a
+    /// propósito: es una red de seguridad, no un efecto con duración.</summary>
+    private const float CarryTimeout = 0.12f;
+
+    private Vector2 carryVelocity;
+    private float carryTimer;
+    private object carryOwner;
+
+    private Vector2? facingOverride;
+
+    // ------------------------------------------------- modo cuadricula
+    //
+    // Ver `GridMovementMode` y `GridRails`. Todo esto duerme mientras el modo
+    // sea Libre: el camino viejo de `FixedUpdate` queda intacto.
+
+    /// <summary>El centro de celda al que vamos ahora mismo, si vamos a
+    /// alguno, y el de la celda de la que salimos.
+    ///
+    /// El de origen se guarda en vez de recalcularlo restando la direccion:
+    /// asi la marcha atras no necesita saber cuanto mide una celda. El unico
+    /// que lo sabe es `GridRails`, y lo sabe porque se lo pregunta al
+    /// Tilemap.</summary>
+    private Vector2 railTarget;
+    private Vector2 railOrigin;
+    private bool railHasTarget;
+
+    /// <summary>En celdas, el paso que estamos dando. Hace falta guardarlo
+    /// (y no derivarlo de la velocidad) para dos cosas: dar marcha atras sin
+    /// terminar la casilla, y saber en que direccion resbalar sobre la
+    /// nieve.</summary>
+    private Vector2Int railDir;
+
+    /// <summary>Cuanto tiempo lleva el paso actual, y cuanto se le permite.
+    ///
+    /// ESTO ES LO QUE EVITA QUEDARSE CLAVADO PARA SIEMPRE, y su falta fue un
+    /// bug de verdad: si el cuerpo no puede LLEGAR al centro al que apunta el
+    /// paso —porque un collider se lo impide, porque arranco adentro de una
+    /// pared, porque la animacion de camara lo dejo en una esquina— el tramo
+    /// "todavia no llegue, sigo yendo" se cumplia todos los cuadros y **el
+    /// input no se volvia a leer nunca**. El jugador quedaba empujando contra
+    /// la pared, sin poder moverse, pero pudiendo disparar (porque
+    /// `PlayerAttack` es otro componente). Exactamente el reporte.
+    ///
+    /// El limite se calcula al arrancar cada paso a partir de lo que mide y de
+    /// la velocidad, por tres, asi que el juego normal no lo roza nunca: un
+    /// paso de una celda a velocidad 5 tarda 0.2s y tiene 0.6s de margen.</summary>
+    private float railElapsed;
+    private float railTimeout;
+
+    /// <summary>Cuanto lleva parado en una celda que no se puede pisar, y
+    /// cuanto se tolera antes de sacarlo de ahi. Ver donde se usa: el margen
+    /// tiene que ser MAYOR que el confirmado de `WallWalkState` (0.35s), o el
+    /// rescate pisaria la mecanica de Trepar Paredes.</summary>
+    private float railBlockedTimer;
+
+    private const float RailBlockedGrace = 0.6f;
+
+    public float CurrentSpeed => rb.velocity.magnitude;
+
+    /// <summary>La velocidad a la que el jugador CAMINA, mejoras incluidas —
+    /// no la que lleva ahora mismo.
+    ///
+    /// Existe para que lo que persigue al jugador pueda calibrarse contra el
+    /// jugador de verdad (ver `MirrorShade`). `CurrentSpeed` no sirve para
+    /// eso: vale cero cuando el mago esta quieto, y un perseguidor que se
+    /// frena cuando te detienes no persigue nada.</summary>
+    public float WalkSpeed => moveSpeed;
+
+    /// <summary>Qué fracción de su velocidad conserva el jugador cuando
+    /// camina DE FRENTE contra una corriente (ver `GetCarriedVelocity`).
+    ///
+    /// Se expone porque es la mitad de una cuenta que no se puede escribir a
+    /// mano en otro lado: `WalkSpeed * CarryAlongControl` es, exactamente, lo
+    /// que el jugador le puede oponer a un arrastre. `VortexEffect` la usa
+    /// para saber a partir de qué distancia su tirón deja de poder pelearse
+    /// —y para no hacer reaparecer a nadie adentro de esa zona—. Si alguien
+    /// cambia estos valores en la escena, esa distancia lo sigue solo.</summary>
+    public float CarryAlongControl => carryAlongControl;
+    public bool IsKnockedBack => knockbackTimer > 0f;
+    public float KnockbackSpeed => knockbackVelocity.magnitude;
+    public Vector2 KnockbackVelocity => knockbackVelocity;
+    public float KnockbackTimeRemaining => knockbackTimer;
+    public bool FirePassThroughActive => firePassThroughActive;
+
+    /// <summary>Un impacto fuerte permite atravesar el fuego que ya se está
+    /// cruzando. El permiso dura solo mientras el jugador permanezca sobre
+    /// alguna llama; caminar contra ella sin un impacto sigue provocando el
+    /// empujón de FirePatch.</summary>
+    public void AllowFirePassThrough()
+    {
+        firePassThroughActive = true;
+    }
+
+    /// <summary>Hacia dónde "mira" el jugador ahora mismo: la última dirección
+    /// en la que se movió (o hacia el mouse, mientras carga el arco — ver
+    /// SetFacingOverride). Sirve para que otras habilidades (ej. Dagas
+    /// Arrojadizas) sepan hacia dónde disparar sin depender del mouse ni de
+    /// buscar el goblin más cercano.</summary>
+    public Vector2 FacingDirection => facingDirection;
+
+    /// <summary>True mientras haya input de movimiento — lo mira la Sombra
+    /// (ver `ShadowCloneAbility`) para elegir entre los estados Walk_ e Idle_
+    /// igual que `UpdateAnimation` de acá abajo. A propósito es el INPUT y no
+    /// `rb.velocity`: con la velocidad, un empujón de knockback (que mueve el
+    /// cuerpo sin que el jugador camine) dejaría a la sombra caminando sola.
+    ///
+    /// EL PASO EN CURSO DEL MODO CUADRICULA TAMBIEN CUENTA. Ahi el jugador
+    /// puede soltar las teclas a mitad de casilla y el cuerpo sigue andando
+    /// hasta el centro (ver `GetRailVelocity`): sin esto, ese ultimo tramo se
+    /// veria con el jugador en pose de quieto, deslizandose. Y no contradice lo
+    /// de arriba — ese tramo lo empezo el jugador apretando una tecla, no un
+    /// empujon ajeno.</summary>
+    public bool IsMoving => moveInput.sqrMagnitude > 0.01f || railHasTarget;
+
+    public void ApplyKnockback(Vector2 velocity, float duration)
+    {
+        knockbackVelocity = velocity;
+        knockbackTimer = duration;
+        if (bookReturnRequested) bookReturnNeedsPath = true;
+    }
+
+    /// <summary>Mientras el jugador lee un reto, conserva la loseta desde la
+    /// que interactuó como sitio de retorno si un golpe lo desplaza. El camino
+    /// se calcula al terminar el empujón y respeta la grilla del gameplay.</summary>
+    public void SetBookReadingReturnTarget(Vector2 target)
+    {
+        bool changed = !bookReturnRequested || Vector2.Distance(bookReturnTarget, target) > 0.1f;
+        if (changed)
+        {
+            bookReturnNeedsPath = true;
+            ClearRailStep();
+        }
+        bookReturnRequested = true;
+        bookReturnTarget = target;
+    }
+
+    public void ClearBookReadingReturnTarget()
+    {
+        if (bookReturnRequested && rb != null) rb.velocity = Vector2.zero;
+        bookReturnRequested = false;
+        bookReturnNeedsPath = true;
+        bookReturnPath.Clear();
+        bookReturnWaypoint = 0;
+    }
+
+    public bool TryFindSafeBookReadingPosition(Vector2 origin, out Vector2 position)
+    {
+        Vector2 nearest = GridRails.NearestSafeCellCenter(origin);
+        if (IsSafeBookReturnPosition(nearest))
+        {
+            position = nearest;
+            return true;
+        }
+
+        Vector2 center = GridRails.CellCenter(origin);
+        if (IsSafeBookReturnPosition(center))
+        {
+            position = center;
+            return true;
+        }
+
+        const int maxRadius = 8;
+        for (int radius = 1; radius <= maxRadius; radius++)
+        {
+            Vector2 best = center;
+            float bestDistance = float.MaxValue;
+            bool found = false;
+            for (int x = -radius; x <= radius; x++)
+            {
+                for (int y = -radius; y <= radius; y++)
+                {
+                    if (Mathf.Max(Mathf.Abs(x), Mathf.Abs(y)) != radius) continue;
+                    Vector2 candidate = center + new Vector2(x, y);
+                    if (!IsSafeBookReturnPosition(candidate)) continue;
+                    float distance = (candidate - origin).sqrMagnitude;
+                    if (distance >= bestDistance) continue;
+                    best = candidate;
+                    bestDistance = distance;
+                    found = true;
+                }
+            }
+            if (found)
+            {
+                position = best;
+                return true;
+            }
+        }
+
+        // No mandar al lector a una celda que solo sea transitable para un
+        // punto pero no para su collider completo. El llamador puede esperar
+        // y volver a intentar si el espacio se despeja.
+        position = origin;
+        return false;
+    }
+
+    private bool IsSafeBookReturnPosition(Vector2 position)
+    {
+        if (!GridRails.IsCellSafe(position) || !LavaTerrain.IsLandable(position)) return false;
+        Collider2D bodyCollider = GetComponent<Collider2D>();
+        if (bodyCollider == null || !bodyCollider.enabled) return true;
+
+        Bounds bounds = bodyCollider.bounds;
+        Vector2 offset = (Vector2)(bounds.center - transform.position);
+        Vector2 size = new Vector2(Mathf.Max(0.02f, bounds.size.x - 0.02f),
+            Mathf.Max(0.02f, bounds.size.y - 0.02f));
+        Vector2 candidateCenter = position + offset;
+        for (int x = -1; x <= 1; x++)
+        {
+            for (int y = -1; y <= 1; y++)
+            {
+                Vector2 sample = candidateCenter + Vector2.Scale(size * 0.45f, new Vector2(x, y));
+                if (!GridRails.IsCellSafe(sample) || !LavaTerrain.IsLandable(sample)) return false;
+            }
+        }
+
+        int count = Physics2D.OverlapBoxNonAlloc(candidateCenter, size,
+            transform.eulerAngles.z, bookReturnOverlapBuffer);
+        for (int i = 0; i < count; i++)
+        {
+            Collider2D other = bookReturnOverlapBuffer[i];
+            bookReturnOverlapBuffer[i] = null;
+            if (other == null || other.isTrigger || other.transform.root == transform.root) continue;
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>Habilidad "Dash": toma control total del movimiento por
+    /// "duration" (tiene MÁS prioridad que el knockback — un dash se siente
+    /// imparable) — quien la llama es responsable de manejar la invencibilidad
+    /// (ver Health.IsInvulnerable), esto solo mueve el cuerpo.</summary>
+    public void StartDash(Vector2 velocity, float duration)
+    {
+        dashVelocity = velocity;
+        dashTimer = duration;
+    }
+
+    public bool IsDashing => dashTimer > 0f;
+
+    public void SetFacingOverride(Vector2? direction)
+    {
+        facingOverride = direction;
+    }
+
+    public void IncreaseMoveSpeed(float amount)
+    {
+        moveSpeed += amount;
+    }
+
+    /// <summary>Te lleva una avalancha (ver `AvalancheMass`). Hay que llamarla
+    /// TODOS los cuadros mientras el jugador siga atrapado: el arrastre se
+    /// vence solo en `CarryTimeout` si dejan de refrescarlo.
+    ///
+    /// Ese vencimiento no es pereza, es la forma segura de hacerlo: si en vez
+    /// de esto hubiera un `ClearCarry()` explícito, cualquier camino por el
+    /// que la avalancha desaparezca sin llamarlo —el jugador muere, se recarga
+    /// el nivel, se destruye el objeto a mitad de un cuadro— dejaría al
+    /// jugador arrastrado para siempre por una avalancha que ya no existe.
+    /// Refrescando un timer, el caso malo se arregla solo en una décima de
+    /// segundo.</summary>
+    public void ApplyCarry(Vector2 flowVelocity)
+    {
+        ApplyCarry(null, flowVelocity);
+    }
+
+    /// <summary>Arrastra al jugador bajo responsabilidad de un efecto concreto.
+    /// El dueño puede cancelar su arrastre sin borrar el de otra habilidad.</summary>
+    public void ApplyCarry(object owner, Vector2 flowVelocity)
+    {
+        carryOwner = owner;
+        carryVelocity = flowVelocity;
+        carryTimer = CarryTimeout;
+    }
+
+    /// <summary>Retira el arrastre solo si sigue perteneciendo al mismo efecto.</summary>
+    public void ReleaseCarry(object owner)
+    {
+        if (!ReferenceEquals(carryOwner, owner)) return;
+        carryOwner = null;
+        carryVelocity = Vector2.zero;
+        carryTimer = 0f;
+        if (rb != null && dashTimer <= 0f && knockbackTimer <= 0f)
+            rb.velocity = Vector2.zero;
+    }
+
+    /// <summary>La velocidad mientras una avalancha te lleva: la corriente más
+    /// lo que vos puedas hacer contra ella, y lo que podés hacer depende de
+    /// HACIA DÓNDE empujes.
+    ///
+    /// El input se parte en dos: la parte PERPENDICULAR a la corriente
+    /// conserva el control (incluso un poco más que caminando normal) y la
+    /// parte PARALELA queda casi anulada. Eso es todo el diseño del ataque en
+    /// tres líneas: pelearle de frente a la avalancha no sirve, salirse de
+    /// costado sí — y como te lleva a la misma velocidad a la que ella baja,
+    /// el que reacciona rápido se escapa y el que se queda tildado termina
+    /// afuera de la pantalla.</summary>
+    private Vector2 GetCarriedVelocity()
+    {
+        if (moveInput.sqrMagnitude < 0.0001f || carryVelocity.sqrMagnitude < 0.0001f) return carryVelocity;
+
+        Vector2 flowDirection = carryVelocity.normalized;
+        Vector2 input = moveInput.normalized;
+
+        Vector2 alongComponent = flowDirection * Vector2.Dot(input, flowDirection);
+        Vector2 lateralComponent = input - alongComponent;
+
+        Vector2 control = lateralComponent * carryLateralControl + alongComponent * carryAlongControl;
+
+        return carryVelocity + control * moveSpeed;
+    }
+
+    private void Awake()
+    {
+        rb = GetComponent<Rigidbody2D>();
+        animator = GetComponent<Animator>();
+        spriteRenderer = GetComponent<SpriteRenderer>();
+
+        // El jugador es un cuerpo parado en el piso como cualquier otro: misma
+        // banda, mismo criterio de ancla (ver `GroundDepth`). Su orden no
+        // cambia —ya estaba en 4—; lo que cambia es que deja de ordenarse por
+        // el medio de su dibujo.
+        GroundDepth.Apply(spriteRenderer);
+
+        // Que la sombra no se dibuje encima de un muro que esta abajo. El
+        // oval es hijo de la escena con su desfase ya puesto, asi que el
+        // componente lo lee de ahi y no hay nada que configurar.
+        GroundShadowHug.Attach(transform.Find("Shadow"));
+
+        rb.gravityScale = 0f;
+        rb.freezeRotation = true;
+
+        // Las piezas del bug de las paredes convertido en mecanica (ver
+        // `PLAN.md` 8.3). Se agregan por codigo y no en la escena para que no
+        // dependan de que alguien se acuerde de arrastrarlas al prefab.
+        WallWalkState.Ensure(gameObject);
+        VoidFall.Ensure(gameObject);
+
+        // El Desvio se agrega SIEMPRE y se pregunta por el desbloqueo adentro
+        // (ver `DeflectAbility.Update`), no se agrega al desbloquearse: asi no
+        // hace falta que nadie se acuerde de crearlo en el momento en que cae el
+        // item, y una partida cargada con la habilidad ya ganada la trae puesta
+        // sin ningun paso extra.
+        DeflectAbility.Ensure(gameObject);
+        ScepterAbility.Ensure(gameObject);
+        HealingWandAbility.Ensure(gameObject);
+        StaticPullAbility.Ensure(gameObject);
+
+        // Migración de partidas anteriores al desbloqueo tutorial de Energía
+        // Estática: quien ya superó el techo también recibe esta habilidad.
+        if (TutorialProgress.Done && !AbilityPickup.IsUnlocked(SpecialAbilityType.EnergiaEstatica))
+        {
+            StaticPullAbility.GrantFromTutorial();
+        }
+
+        // Trepar Paredes solo si el jugador YA se la gano en una partida
+        // anterior: el progreso sobrevive a morir y a la tecla R, asi que la
+        // habilidad tiene que volver con el.
+        // ====================== LA TECLA DE TREPAR SE QUITO ======================
+        //
+        // Aca se agregaba `WallClimbAbility`, que ofrecia un cartel "[F] para
+        // trepar" y teletransportaba al jugador adentro de la pared. Se quito
+        // a pedido: a las paredes se sube con el bug y nada mas.
+        //
+        // Lo que NO se toco es `WallClimbProgress`: sigue anotando el
+        // descubrimiento, sigue guardandose en la partida y lo sigue
+        // consultando `WallWalkState`. Lo unico que desaparecio es el atajo
+        // por tecla.
+    }
+
+    private void Update()
+    {
+        moveInput.x = Input.GetAxisRaw("Horizontal");
+        moveInput.y = Input.GetAxisRaw("Vertical");
+
+        // ====================== EL LIBRO DEJA UNA PUERTA ABIERTA ======================
+        //
+        // Con el libro abierto el teclado es de la bola, no del mago (ver
+        // `PlayerInputLock`), y el mago se quedaba parado comiendo golpes sin
+        // poder esquivar. Las cuatro flechas de la ventanita de la pelea
+        // entran por aca (ver `BookEscortInput`, que se apaga sola si el
+        // libro no esta abierto — el bloqueo de la arania o del aturdimiento
+        // siguen dejandolo quieto).
+        //
+        // VA ANTES DE LAS MALDICIONES A PROPOSITO: con los controles
+        // invertidos, el pad se invierte igual que el teclado. Si entrara
+        // despues, el libro seria una forma de escaparle a la maldicion.
+        if (PlayerInputLock.IsLocked) moveInput = BookEscortInput.Current;
+
+        // LAS MALDICIONES DE LAS GRIETAS OPINAN ACA Y EN NINGUN OTRO LADO.
+        // Este es el unico punto del juego donde se lee el teclado, asi que
+        // tanto "controles invertidos" como "paso borracho" entran con una
+        // sola linea y sin ensuciar el resto del movimiento. Fuera de una
+        // maldicion activa, `TransformInput` devuelve lo mismo que recibio.
+        moveInput = RiftCurse.TransformInput(moveInput);
+
+        // ====================== Y EL FUEGO MAGICO LE SACA LAS PIERNAS ======================
+        //
+        // Pedido (L2-22): atrapado por la energia purpura, el mago no camina
+        // —pero sigue apuntando y disparando, que es lo unico que le queda—.
+        //
+        // VA DESPUES DE LA MALDICION Y NO ANTES: con los controles invertidos
+        // o el paso borracho, lo que hay que anular es el paso que el mago
+        // IBA a dar, no la tecla cruda. Puesto antes, `TransformInput` podria
+        // devolver movimiento a partir de un cero.
+        //
+        // Y SE ANULA EL INPUT en vez de la velocidad: asi tambien se cae el
+        // paso de cuadricula, que nace de este mismo vector (ver
+        // `GetRailVelocity`). El paso YA empezado se deja terminar a
+        // proposito —es media celda— porque cortarlo en seco lo dejaria
+        // descolocado entre dos casillas, que es justo lo que el modo de
+        // rieles existe para evitar.
+        if (!PlayerInputLock.AllowsMovement) moveInput = Vector2.zero;
+
+        ApplyCurseSize();
+
+        bool isMoving = moveInput.sqrMagnitude > 0.01f;
+
+        if (facingOverride.HasValue)
+        {
+            facingDirection = facingOverride.Value;
+        }
+        else if (isMoving)
+        {
+            facingDirection = moveInput;
+        }
+
+        // RESBALAR NO ES CAMINAR.
+        //
+        // Sobre hielo el cuerpo se sigue moviendo despues de soltar las teclas
+        // —esa inercia ES el hielo— y hasta ahora seguia moviendo tambien las
+        // piernas. Se veia raro por una razon concreta: la animacion de
+        // caminata dice "estoy empujando contra el piso", y lo que esta pasando
+        // es exactamente lo contrario, que el piso no agarra. Quieto y
+        // desplazandose, el cuerpo cuenta solo: no estoy caminando, me estan
+        // llevando.
+        //
+        // EL TRAMO FINAL DE UN PASO EN CUADRICULA SI SIGUE ANIMANDO. Ahi el
+        // jugador solto la tecla a mitad de casilla y el cuerpo termina el paso
+        // por su cuenta (ver `GetRailVelocity`): eso SI es caminar, es el final
+        // de un paso que el pidio. Por eso no alcanza con mirar solo el input.
+        bool pressing = moveInput.sqrMagnitude > 0.01f;
+        bool slipping = !pressing && SnowField.GetSlip(transform.position) > 0f;
+
+        UpdateAnimation(pressing || (IsMoving && !slipping));
+    }
+
+    /// <summary>Tira a la basura el paso de cuadricula en curso.
+    ///
+    /// HACE FALTA CADA VEZ QUE OTRO MUEVE EL CUERPO. El destino de un paso es
+    /// "la celda de al lado de donde estaba el jugador": si en el medio lo
+    /// empuja una avalancha, lo arrastra un vortice, muere y reaparece en otro
+    /// lado, o lo mueve una secuencia de camara, ese destino pasa a apuntar a
+    /// una celda que puede estar lejos o del otro lado de una pared. Sin tirarlo,
+    /// al recuperar el control el jugador se iria caminando solo hasta la celda
+    /// donde estaba antes.</summary>
+    private void ClearRailStep()
+    {
+        railHasTarget = false;
+        railDir = Vector2Int.zero;
+        railElapsed = 0f;
+    }
+
+    /// <summary>Apagar y volver a prender este componente (morir y reintentar,
+    /// la caida por el hueco, el tutorial) tampoco puede dejar un paso
+    /// colgado — ver `ClearRailStep`.</summary>
+    private void OnEnable()
+    {
+        ClearRailStep();
+    }
+
+    /// <summary>El encogimiento de la maldicion "TE HICIERON PEQUENIO".
+    ///
+    /// SE GUARDA LA ESCALA DE ORIGEN LA PRIMERA VEZ y se multiplica sobre esa,
+    /// nunca sobre la actual. Multiplicar sobre la actual encoge de nuevo en
+    /// cada cuadro y el jugador desaparece en dos segundos — y lo peor es que
+    /// al terminar la maldicion no habria a que volver.
+    ///
+    /// La Sombra no necesita nada: ya se copia la escala del jugador (ver
+    /// `ShadowCloneAbility`), asi que encoge sola y con el mismo numero.</summary>
+    private void ApplyCurseSize()
+    {
+        if (!hasBaseScale)
+        {
+            baseScale = transform.localScale;
+            hasBaseScale = true;
+        }
+
+        float wanted = RiftCurse.SizeMultiplier;
+
+        // Suave en los dos sentidos: encoger de golpe se lee como un cambio de
+        // sprite, y encogerse se tiene que leer como algo que te pasa.
+        curseScale = Mathf.MoveTowards(curseScale, wanted, Time.deltaTime * 1.6f);
+
+        transform.localScale = baseScale * curseScale;
+    }
+
+    private Vector3 baseScale;
+    private bool hasBaseScale;
+    private float curseScale = 1f;
+
+    private void FixedUpdate()
+    {
+        if (firePassThroughActive && !FirePatch.PlayerOverlapsVisibleFire(this))
+            firePassThroughActive = false;
+
+        // Las tres salidas de abajo mueven el cuerpo por su cuenta. Se descarta
+        // acá, en un solo lugar, en vez de repetirlo en cada una.
+        if (railHasTarget && (dashTimer > 0f || knockbackTimer > 0f || carryTimer > 0f))
+        {
+            ClearRailStep();
+        }
+
+        if (dashTimer > 0f)
+        {
+            dashTimer -= Time.fixedDeltaTime;
+            rb.velocity = dashVelocity;
+            return;
+        }
+
+        if (knockbackTimer > 0f)
+        {
+            knockbackTimer -= Time.fixedDeltaTime;
+            rb.velocity = knockbackVelocity;
+            return;
+        }
+
+        if (carryTimer > 0f)
+        {
+            carryTimer -= Time.fixedDeltaTime;
+            if (carryTimer > 0f)
+            {
+                rb.velocity = GetCarriedVelocity();
+                return;
+            }
+
+            carryTimer = 0f;
+            carryVelocity = Vector2.zero;
+            carryOwner = null;
+        }
+
+        if (bookReturnRequested)
+        {
+            UpdateBookReadingReturn();
+            return;
+        }
+
+        // MODO CUADRICULA. Va DESPUES del dash, del empujon y del arrastre a
+        // proposito: todos esos siguen moviendo el cuerpo libremente, en
+        // cualquier angulo, sin enterarse de la grilla.
+        //
+        // Y no hace falta que se enteren. La regla es "cuando nada te esta
+        // empujando, estas en la grilla": apenas el empujon termina, el paso de
+        // abajo encuentra al jugador descolocado y lo lleva al centro de la
+        // celda mas cercana. Eso salva de un golpe la avalancha, el knockback,
+        // el vortice, la embestida del jefe y la daga sobre el Centro, sin
+        // reescribir ninguno.
+        //
+        if (GridMovementMode.OnRails && GridRails.Ready)
+        {
+            // Trepar Paredes apaga la cuadricula: ahi el jugador esta DENTRO de
+            // celdas de pared (ver PLAN 8.3), que no son caminables, asi que
+            // cualquier paso con chequeo de grilla lo dejaria clavado para
+            // siempre. Y el paso en curso se descarta, porque al salir de la
+            // pared va a estar en otra celda.
+            if (WallWalkState.IsActive)
+            {
+                ClearRailStep();
+            }
+            else
+            {
+                // La telarania tambien frena sobre rieles. Va aca y no adentro
+                // de `GetRailVelocity` porque ahi se decide A DONDE se va el
+                // paso, y eso no cambia: lo unico que cambia es cuanto tarda en
+                // llegar. Mezclarlo adentro ademas estiraria los tiempos limite
+                // de cada paso, que estan calculados a velocidad plena.
+                rb.velocity = GetRailVelocity() * WebSlowdown();
+                return;
+            }
+        }
+
+        Vector2 desired = moveInput.normalized * moveSpeed * WebSlowdown() * RiftCurse.SpeedMultiplier;
+
+        // Sobre piso normal la velocidad se fija de una: el control
+        // responde al instante, que es como se jugó siempre.
+        float slip = SnowField.GetSlip(transform.position);
+        if (slip <= 0f)
+        {
+            rb.velocity = desired;
+            return;
+        }
+
+        // Sobre nieve, en cambio, la velocidad se ACERCA a la deseada en vez
+        // de saltar a ella. Ese retardo es todo el efecto: arrancar cuesta,
+        // frenar cuesta más, y cambiar de dirección te lleva de largo porque
+        // la velocidad vieja todavía no terminó de morir. No se toca
+        // `moveSpeed` a propósito — el jugador no va más lento, va más
+        // torpe, que es lo que hace que resbalar hacia un pozo sea culpa de
+        // la inercia y no de un número escondido.
+        float acceleration = Mathf.Lerp(iceAccelerationMax, iceAccelerationMin, slip);
+        rb.velocity = Vector2.MoveTowards(rb.velocity, desired, acceleration * Time.fixedDeltaTime);
+    }
+
+    private void UpdateBookReadingReturn()
+    {
+        Vector2 current = rb.position;
+        if (Vector2.Distance(current, bookReturnTarget) <= 0.12f)
+        {
+            rb.velocity = Vector2.zero;
+            bookReturnPath.Clear();
+            bookReturnWaypoint = 0;
+            bookReturnNeedsPath = false;
+            return;
+        }
+
+        bookReturnRetry -= Time.fixedDeltaTime;
+        if (bookReturnNeedsPath || (bookReturnPath.Count == 0 && bookReturnRetry <= 0f))
+        {
+            bookReturnPath.Clear();
+            System.Collections.Generic.List<Vector2> route =
+                GridRails.FindSafePath(current, bookReturnTarget);
+            // Una ruta puede no existir si se cerró el paso mientras el
+            // jugador leía. Deja la lista vacía para esperar y volver a buscar
+            // en el siguiente intervalo, en vez de lanzar ArgumentNullException.
+            if (route != null) bookReturnPath.AddRange(route);
+            bookReturnWaypoint = 0;
+            while (bookReturnWaypoint < bookReturnPath.Count
+                && Vector2.Distance(current, bookReturnPath[bookReturnWaypoint]) <= 0.12f)
+                bookReturnWaypoint++;
+            bookReturnNeedsPath = false;
+            bookReturnRetry = 0.5f;
+        }
+
+        if (bookReturnWaypoint >= bookReturnPath.Count)
+        {
+            rb.velocity = Vector2.zero;
+            return;
+        }
+
+        Vector2 waypoint = bookReturnPath[bookReturnWaypoint];
+        if (!IsSafeBookReturnPosition(waypoint))
+        {
+            bookReturnNeedsPath = true;
+            rb.velocity = Vector2.zero;
+            return;
+        }
+
+        Vector2 toWaypoint = waypoint - current;
+        if (toWaypoint.magnitude <= Mathf.Max(0.01f, moveSpeed * Time.fixedDeltaTime))
+        {
+            rb.velocity = Vector2.zero;
+            bookReturnWaypoint++;
+            return;
+        }
+
+        rb.velocity = toWaypoint.normalized * moveSpeed;
+    }
+
+    /// <summary>El movimiento sobre rieles, de un cuadro de fisica.
+    ///
+    /// LA REGLA QUE DEFINE EL FEELING, y es la razon por la que esto no se
+    /// siente como un juego por turnos: **nunca frena**. Cuando el jugador
+    /// suelta las teclas a mitad de casilla, el cuerpo SIGUE a velocidad plena
+    /// hasta el centro; y cuando llega con una tecla apretada, arranca la
+    /// casilla siguiente en el mismo cuadro, sin pausa. Si en vez de eso
+    /// desacelerara al llegar, aparecerian el "paso, pausa, paso" y la
+    /// sensacion de turnos, que es justo lo que no se queria.
+    ///
+    /// Lo que SI cambia respecto del movimiento libre es que **girar solo se
+    /// puede en un centro de celda**. A 5 celdas por segundo eso es hasta 0.2s
+    /// de espera para doblar. No es un bug: es la consecuencia directa de
+    /// moverse sobre rieles, y es lo primero que hay que juzgar al probarlo.
+    ///
+    /// DOS CONCESIONES para que no se sienta pegajoso, las dos a mitad de paso:
+    ///
+    /// - **Marcha atras inmediata.** Si el jugador pide justo la direccion
+    ///   contraria, el destino pasa a ser la celda de la que salio, sin esperar
+    ///   a terminar la actual. Sin esto, arrepentirse de un paso cuesta medio
+    ///   paso mas, que es exactamente la clase de demora que se lee como
+    ///   controles pesados.
+    /// - **Diagonal que no entra, se parte.** Si se aprietan arriba+derecha y
+    ///   la diagonal esta bloqueada, se prueba arriba y despues derecha. Asi
+    ///   caminar contra una esquina sigue avanzando por donde si se puede, en
+    ///   vez de dejar al jugador clavado apretando dos teclas.</summary>
+    /// <summary>Cuanto lo frena la telarania que esta pisando: 1 sin tela,
+    /// hasta casi detenido dentro de una bomba de la Arania.
+    ///
+    /// SE MULTIPLICA LA VELOCIDAD Y NO SE BLOQUEA EL CONTROL. La diferencia es
+    /// todo el ataque: un jugador inmovilizado mira; un jugador lentisimo PELEA
+    /// por salir, y elige hacia donde arrastrarse. Lo segundo es una situacion
+    /// de juego, lo primero es una pausa.
+    ///
+    /// Y es lo mismo que ya hace la nieve con el resbalon, por el mismo motivo:
+    /// el piso cambia como te movés, nunca si te movés.</summary>
+    private float WebSlowdown()
+    {
+        float stick = WebField.GetStick(transform.position, gameObject);
+        if (stick <= 0f) return 1f;
+
+        // Queda un piso de velocidad aunque la tela sea la peor: arrastrarse
+        // tiene que seguir llevandote a algun lado. Con cero, la bomba dejaria
+        // de ser una trampa de la que se sale y pasaria a ser una espera.
+        return Mathf.Max(MinWebSpeedFraction, 1f - stick);
+    }
+
+    /// <summary>Lo mas lento que puede dejarte una telarania, como fraccion de
+    /// tu velocidad. Ver `WebSlowdown`.</summary>
+    private const float MinWebSpeedFraction = 0.12f;
+
+    private Vector2 GetRailVelocity()
+    {
+        Vector2 pos = rb.position;
+
+        if (railHasTarget)
+        {
+            Vector2Int input = RailInputDirection();
+
+            // Marcha atras: destino y origen se dan vuelta.
+            bool reversing = railDir != Vector2Int.zero
+                && input.x == -railDir.x && input.y == -railDir.y;
+
+            if (reversing)
+            {
+                Vector2 previousTarget = railTarget;
+                railTarget = railOrigin;
+                railOrigin = previousTarget;
+                railDir = input;
+            }
+
+            Vector2 delta = railTarget - pos;
+
+            // "Llegue" es "este cuadro me pasaria de largo". Comparar contra un
+            // epsilon fijo no sirve: a velocidad plena el cuerpo avanza
+            // `moveSpeed * fixedDeltaTime` por cuadro (0.1 celdas con los
+            // numeros de hoy), asi que con un epsilon mas chico que eso nunca
+            // se daria por llegado y oscilaria alrededor del centro para
+            // siempre.
+            float reach = Mathf.Max(0.01f, moveSpeed * Time.fixedDeltaTime);
+
+            if (delta.magnitude > reach)
+            {
+                // EL RELOJ DEL PASO CORRE AL RITMO AL QUE SE AVANZA, no al del
+                // mundo. El tiempo limite esta calculado a velocidad plena (ver
+                // mas abajo), asi que en una telarania —que deja al jugador al
+                // 12%— cualquier paso se pasaria de tiempo y el rescate lo
+                // teletransportaria fuera de la trampa. O sea que la telarania
+                // habria sido la forma mas rapida de escaparse de la telarania.
+                //
+                // Contando el tiempo ya escalado, el limite sigue midiendo lo
+                // unico que tiene que medir: si el paso AVANZA o esta trabado.
+                railElapsed += Time.fixedDeltaTime * WebSlowdown();
+
+                // Todavia tiene tiempo: sigue yendo.
+                if (railElapsed <= railTimeout) return delta.normalized * moveSpeed;
+
+                // SE ACABO EL TIEMPO: el paso no se puede completar. Ver el
+                // comentario de `railElapsed`. En vez de seguir empujando
+                // contra lo que sea que lo frena, se rinde y se lo saca de ahi.
+                ClearRailStep();
+                RescueToSafeCell();
+                pos = rb.position;
+            }
+            else
+            {
+                // Clavado exacto en el centro. Es lo que garantiza el "siempre
+                // termina en el medio de la casilla" sin acumular error cuadro
+                // a cuadro.
+                rb.position = railTarget;
+                pos = railTarget;
+                railHasTarget = false;
+            }
+        }
+
+        // Parado en un centro: se decide el paso siguiente.
+        Vector2Int wanted = RailInputDirection();
+
+        // LA NIEVE, TRADUCIDA A LA GRILLA. Resbalar es inercia, o sea
+        // movimiento continuo por definicion: sobre rieles se convierte en
+        // "te pasas de largo". Si el jugador suelta las teclas sobre nieve,
+        // igual se va una casilla mas en la direccion que traia.
+        //
+        // Sin esto la nieve de las Grietas simplemente no existiria en modo
+        // cuadricula, y es un ataque entero del juego.
+        if (wanted == Vector2Int.zero && railDir != Vector2Int.zero
+            && SnowField.GetSlip(pos) > 0f)
+        {
+            wanted = railDir;
+        }
+
+        if (wanted != Vector2Int.zero && TryStartRailStep(pos, wanted))
+        {
+            return (railTarget - pos).normalized * moveSpeed;
+        }
+
+        railDir = Vector2Int.zero;
+
+        // DESCOLOCADO POR UN EMPUJON: de vuelta al centro. Es la otra mitad de
+        // "cuando nada te empuja, estas en la grilla" (ver la bifurcacion en
+        // FixedUpdate). Se hace con el mismo paso de siempre, asi que el
+        // reencuadre se ve como un ultimo tramo de caminata y no como un salto.
+        //
+        // PERO SOLO SI ESA CELDA SE PUEDE PISAR, y esa condicion faltaba. Si el
+        // jugador quedo medio metido en una pared (una esquina, el final de la
+        // animacion de camara, un empujon fuerte), su celda ES la pared — y
+        // esto lo mandaba a caminar hacia el centro de la pared, donde la
+        // fisica no lo deja entrar. Nunca llegaba, y combinado con la falta de
+        // tiempo limite de arriba, quedaba trabado para siempre.
+        if (!GridRails.IsCellFree(pos))
+        {
+            railBlockedTimer += Time.fixedDeltaTime;
+
+            // CON PACIENCIA, Y LA PACIENCIA NO ES OPCIONAL: meterse dentro de
+            // una pared es una MECANICA de este juego (Trepar Paredes, PLAN
+            // 8.3), y `WallWalkState` tarda 0.35s en confirmarla. Rescatar al
+            // instante le arrancaria al jugador la pared justo cuando acaba de
+            // entrar, y esa habilidad dejaria de existir.
+            //
+            // Esperando mas que ese confirmado, el caso legitimo se resuelve
+            // solo: para cuando este timer llega, `WallWalkState.IsActive` ya
+            // es true y la rama de cuadricula ni siquiera corre (ver
+            // FixedUpdate). Lo unico que llega hasta aca es quedarse de verdad
+            // atascado.
+            if (railBlockedTimer < RailBlockedGrace) return Vector2.zero;
+
+            RescueToSafeCell();
+            railBlockedTimer = 0f;
+            return Vector2.zero;
+        }
+
+        railBlockedTimer = 0f;
+
+        // Y EL REENCUADRE NUNCA TE CAMINA HACIA UN POZO.
+        //
+        // ESTE ERA EL BUCLE DE LOS HUECOS. El chequeo de arriba usa
+        // `IsCellFree`, que deja pisar huecos a proposito —caerse es una forma
+        // legitima de moverse— asi que un jugador descolocado con el pivot
+        // sobre un hueco pasaba de largo por ahi y caia en este reencuadre, que
+        // lo mandaba derecho al centro del pozo. Sin apretar nada. Y como al
+        // reaparecer volvia a quedar cerca del mismo borde, lo volvia a hacer:
+        // el jugador miraba como su personaje caminaba solo al hueco, una y
+        // otra vez.
+        //
+        // NO SE LO RESCATA, SE LO DEJA QUIETO. Rescatar a cualquiera que tenga
+        // el pivot sobre un hueco romperia caerse del todo: entre pisar el
+        // hueco y caer hay 0.15s de gracia (ver `HoleFallHazard`), y durante
+        // esos 0.15s el control sigue encendido. Sacarlo de ahi seria sacarlo
+        // de todas las caidas, incluida la bajada al nivel siguiente, que es
+        // algo que el jugador HACE A PROPOSITO.
+        //
+        // Quieto es la respuesta correcta para los dos casos: si entro
+        // caminando, se cae como siempre; si lo dejaron ahi de prepo, al menos
+        // no lo empuja nada hacia el centro.
+        if (!GridRails.IsCellSafe(pos)) return Vector2.zero;
+
+        Vector2 center = GridRails.CellCenter(pos);
+        Vector2 toCenter = center - pos;
+
+        if (toCenter.magnitude > Mathf.Max(0.01f, moveSpeed * Time.fixedDeltaTime))
+        {
+            railOrigin = pos;
+            railTarget = center;
+            railHasTarget = true;
+
+            // Su propio tiempo limite, y no el que quedo del paso anterior:
+            // este tramo tambien puede quedar bloqueado (un enemigo parado
+            // justo en el centro al que vuelve), y sin un margen propio
+            // heredaria un numero que no tiene nada que ver con lo que mide.
+            railElapsed = 0f;
+            railTimeout = toCenter.magnitude / Mathf.Max(0.5f, moveSpeed) * 3f + 0.15f;
+
+            return toCenter.normalized * moveSpeed;
+        }
+
+        // Solo si de verdad falta algo. Escribirle la posicion a un cuerpo
+        // dinamico es un teletransporte para la fisica, y hacerlo todos los
+        // cuadros estando ya en el centro seria pelearse con el solver de
+        // gratis.
+        if (toCenter.sqrMagnitude > 0.000001f) rb.position = center;
+
+        return Vector2.zero;
+    }
+
+    /// <summary>Las teclas, recortadas a los nueve valores posibles. La
+    /// diagonal sale de apretar DOS teclas, que es exactamente lo pedido:
+    /// `GetAxisRaw` ya devuelve -1, 0 o 1 por eje, asi que arriba+derecha da
+    /// (1,1) sin ningun trabajo extra.</summary>
+    private Vector2Int RailInputDirection()
+    {
+        int x = moveInput.x > 0.5f ? 1 : (moveInput.x < -0.5f ? -1 : 0);
+        int y = moveInput.y > 0.5f ? 1 : (moveInput.y < -0.5f ? -1 : 0);
+
+        return new Vector2Int(x, y);
+    }
+
+    /// <summary>Lo saca de donde no puede estar y lo deja centrado en la celda
+    /// pisable mas cercana.
+    ///
+    /// Es un teletransporte corto y se nota, pero es la salida correcta: la
+    /// alternativa es el jugador trabado sin poder moverse, que es peor de
+    /// lejos. Usa el mismo rescate que ya usan `GoblinAI` para un goblin que el
+    /// Vortice dejo fuera del piso y `HoleFallHazard` para no reaparecer dentro
+    /// del mismo pozo.</summary>
+    private void RescueToSafeCell()
+    {
+        rb.position = GridRails.NearestSafeCellCenter(rb.position);
+        rb.velocity = Vector2.zero;
+    }
+
+    private bool TryStartRailStep(Vector2 from, Vector2Int dir)
+    {
+        if (GridRails.TryGetStep(from, dir, out Vector2 target))
+        {
+            // El fuego no bloquea la celda: el jugador puede cruzarla, pero
+            // FirePatch lo quema y lo devuelve mientras intenta avanzar solo
+            // caminando. Un impacto fuerte habilita el paso temporalmente.
+            // La regla vive en el efecto de la llama, no en la grilla, así
+            // los enemigos conservan su comportamiento de caminar y arder.
+
+            railOrigin = GridRails.CellCenter(from);
+            railTarget = target;
+            railDir = dir;
+            railHasTarget = true;
+
+            // El margen se calcula por paso y no es una constante: un paso
+            // diagonal mide la raiz de dos, y la velocidad del jugador sube con
+            // las mejoras. Por tres para que el juego normal no lo roce nunca.
+            railElapsed = 0f;
+            railTimeout = Vector2.Distance(railOrigin, railTarget)
+                / Mathf.Max(0.5f, moveSpeed) * 3f + 0.15f;
+
+            return true;
+        }
+
+        // Diagonal bloqueada: se parte en sus dos componentes rectas (ver el
+        // comentario de GetRailVelocity). Las llamadas de abajo nunca vuelven a
+        // entrar acá, porque sus direcciones ya son rectas.
+        if (dir.x != 0 && dir.y != 0)
+        {
+            if (TryStartRailStep(from, new Vector2Int(dir.x, 0))) return true;
+            if (TryStartRailStep(from, new Vector2Int(0, dir.y))) return true;
+        }
+
+        return false;
+    }
+
+    private void UpdateAnimation(bool isMoving)
+    {
+        string direction;
+        if (Mathf.Abs(facingDirection.y) >= Mathf.Abs(facingDirection.x))
+        {
+            direction = facingDirection.y > 0 ? "Up" : "Down";
+            spriteRenderer.flipX = false;
+        }
+        else
+        {
+            direction = "Side";
+            spriteRenderer.flipX = facingDirection.x > 0;
+        }
+
+        string state = (isMoving ? "Walk_" : "Idle_") + direction;
+        if (state != currentState)
+        {
+            animator.Play(state);
+            currentState = state;
+        }
+    }
+}

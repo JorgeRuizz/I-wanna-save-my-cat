@@ -1,0 +1,474 @@
+﻿using System.Collections.Generic;
+using UnityEngine;
+
+/// <summary>
+/// El "modo gatito": mientras un gato liberado te acompaña (ver `TrappedCat`),
+/// traés superpoderes prestados. Vive en el JUGADOR y no en el gato a
+/// propósito — el gato se destruye cuando se le acaba el tiempo, y lo último
+/// que tiene que pasar justo en ese momento es que el objeto que guarda cómo
+/// devolver tus stats desaparezca con él.
+///
+/// Tres sorteos corren en paralelo, cada uno con su propio reloj (ver los
+/// Intervalos en el Inspector), que es lo que hace que se sienta caótico y no
+/// como un buff plano:
+///
+/// 1. STATS (`RerollStats`) — cada pocos segundos te sube TODO (velocidad,
+///    daño de flecha y de daga, alcance, cadencia, carga, crítico, suerte)
+///    con números al azar. Siempre quita el regalo anterior antes de dar el
+///    nuevo, así nunca se acumula. La vida máxima es la ÚNICA que queda
+///    afuera del sorteo y se da una sola vez al principio — ver
+///    `ApplyLifeBonus`, que explica por qué sortearla regalaba curación
+///    infinita.
+/// 2. HABILIDADES ESPECIALES (`RerollAbilities`) — te presta un puñado al
+///    azar de entre TODAS las del jugador, y al siguiente sorteo te presta
+///    otras. Las que ya tenías tuyas son el PISO: nunca se apagan, solo se
+///    suman prestadas encima (ver `unlockSnapshot`). Un buff no puede
+///    sentirse como un castigo quitándote lo que te ganaste.
+/// 3. MEJORAS (`RerollUpgrades`) — reparte niveles de mejora al azar entre el
+///    nivel que ya tenías y el tope de 5, otra vez usando lo tuyo como piso.
+///
+/// Cuando se vence el tiempo, `Restore` devuelve TODO exactamente a como
+/// estaba: los deltas de stats se restan con el mismo número con el que se
+/// sumaron (no se recalculan), los flags de desbloqueo y los niveles de
+/// mejora vuelven desde el snapshot que se tomó al empezar.
+///
+/// Si se libera un segundo gato estando ya activo, `Begin` NO vuelve a tomar
+/// el snapshot (si lo hiciera, guardaría los stats ya hackeados como si
+/// fueran los de verdad y al terminar te quedarías con los superpoderes para
+/// siempre) — solo le suma tiempo al que ya corre.
+/// </summary>
+public class LuckyCatBuff : MonoBehaviour
+{
+    /// <summary>Solo habilidades del JUGADOR — las `Centro*` quedan afuera a
+    /// propósito: viven en `EnergyCenterProgress`, son defensas del Centro de
+    /// Energía y no "poderes" que el gato te pueda prestar a vos.</summary>
+    private static readonly SpecialAbilityType[] HackableAbilities =
+    {
+        SpecialAbilityType.DagaAutomatica,
+        SpecialAbilityType.Boomerang,
+        SpecialAbilityType.LluviaDeMeteoros,
+        SpecialAbilityType.MeteorosDirigidos,
+        SpecialAbilityType.HachaVoladora,
+        SpecialAbilityType.DagasArrojadizas,
+        SpecialAbilityType.DisparoTriple,
+        SpecialAbilityType.CrossbowAutomatico,
+        SpecialAbilityType.VentiscaHelada,
+        SpecialAbilityType.Dash,
+        SpecialAbilityType.HuesoRebotante,
+        SpecialAbilityType.RafagaDeHuesos,
+        SpecialAbilityType.TormentaElectrica,
+        SpecialAbilityType.AuraDeEspinas,
+        SpecialAbilityType.OrbeOrbital,
+        SpecialAbilityType.VampiroAcompanante,
+        SpecialAbilityType.ImanDeLoot,
+        SpecialAbilityType.TrampasAlMorir,
+        SpecialAbilityType.FlechasTridente,
+        SpecialAbilityType.GolpeCongelante,
+        SpecialAbilityType.Desvio,
+        SpecialAbilityType.Cetro,
+        SpecialAbilityType.VaritaDeCuracion,
+        SpecialAbilityType.Sombra
+    };
+
+    [Header("Cada cuánto se vuelve a sortear cada cosa (segundos, Min y Max)")]
+    [SerializeField] private Vector2 statRerollInterval = new Vector2(3f, 6f);
+    [SerializeField] private Vector2 abilityRerollInterval = new Vector2(2.5f, 5f);
+    [SerializeField] private Vector2 upgradeRerollInterval = new Vector2(4f, 8f);
+
+    [Header("Cuántas habilidades especiales presta el gato por sorteo")]
+    [SerializeField] private Vector2Int lentAbilityCount = new Vector2Int(3, 7);
+
+    [Header("Rangos de los stats que regala (Min y Max de cada sorteo)")]
+    [SerializeField] private Vector2 moveSpeedRange = new Vector2(1f, 3f);
+    [SerializeField] private Vector2 arrowDamageRange = new Vector2(2f, 8f);
+    [SerializeField] private Vector2Int meleeDamageRange = new Vector2Int(2, 8);
+    [SerializeField] private Vector2 meleeRangeRange = new Vector2(0.3f, 1f);
+    [SerializeField] private Vector2 meleeSpeedRange = new Vector2(0.05f, 0.18f);
+    [Tooltip("Cuánto se le resta al tiempo de carga del arco. Ojo: PlayerAttack.IncreaseChargeSpeed tiene un piso de 0.2s, así que un valor exagerado acá no es reversible al 100% (al devolverlo quedaría una carga un pelín más rápida que la original). Con estos números no llega ni cerca del piso.")]
+    [SerializeField] private Vector2 chargeSpeedRange = new Vector2(0.1f, 0.3f);
+    [SerializeField] private Vector2 critChanceRange = new Vector2(0.15f, 0.5f);
+    [SerializeField] private Vector2 luckRange = new Vector2(0.2f, 0.5f);
+    [SerializeField] private Vector2Int maxHpRange = new Vector2Int(3, 10);
+
+    private static LuckyCatBuff instance;
+
+    /// <summary>True mientras haya al menos un gato acompañando — lo usan la
+    /// lluvia de gatitos en pantalla y cualquier cosa que quiera saber si el
+    /// jugador anda con los poderes prestados.</summary>
+    public static bool Active => instance != null && instance.remaining > 0f;
+
+    /// <summary>Segundos que le quedan al modo gatito (0 si no está activo).</summary>
+    public static float Remaining => instance != null ? Mathf.Max(0f, instance.remaining) : 0f;
+
+    /// <summary>Una mejora ganada mientras el gato presta niveles también
+    /// debe sobrevivir cuando se devuelvan esos niveles temporales. El valor
+    /// visible puede estar sorteado; el snapshot avanza desde el nivel real
+    /// que el jugador tenía antes del buff.</summary>
+    public static void PreservePermanentUpgrade(SpecialAbilityType type, int amount)
+    {
+        if (instance == null || instance.remaining <= 0f || amount <= 0) return;
+
+        int level;
+        if (!instance.levelSnapshot.TryGetValue(type, out level)) return;
+
+        instance.levelSnapshot[type] = Mathf.Min(AbilityUpgradeRegistry.MaxLevel, level + amount);
+    }
+
+    private float remaining;
+    private float statTimer;
+    private float abilityTimer;
+    private float upgradeTimer;
+
+    private PlayerController playerController;
+    private PlayerAttack playerAttack;
+    private PlayerMelee playerMelee;
+    private Health playerHealth;
+
+    // Lo que estaba antes de que empezara todo — el estado al que hay que
+    // volver cuando se venza el tiempo.
+    private readonly Dictionary<SpecialAbilityType, bool> unlockSnapshot = new Dictionary<SpecialAbilityType, bool>();
+    private readonly Dictionary<SpecialAbilityType, int> levelSnapshot = new Dictionary<SpecialAbilityType, int>();
+
+    // Los deltas que están aplicados AHORA — se guardan tal cual se sumaron
+    // para poder restarlos idénticos, sin recalcular nada.
+    private float appliedMoveSpeed;
+    private float appliedArrowDamage;
+    private int appliedMeleeDamage;
+    private float appliedMeleeRange;
+    private float appliedMeleeSpeed;
+    private float appliedChargeSpeed;
+    private float appliedCritChance;
+    private float appliedLuck;
+    private int appliedMaxHp;
+
+    /// <summary>Arranca (o extiende) el modo gatito. Llamado por
+    /// `TrappedCat` cuando el gato queda libre.
+    ///
+    /// LO QUE SE LE PIDE ES LA COLA, NO EL TOTAL: el reloj de abajo no corre
+    /// mientras quede algun gato acompaniando (ver el `Update`), asi que estos
+    /// segundos son los que sobreviven AL ULTIMO gato. Ver el comentario en
+    /// `TrappedCat` para por que antes se pedia el total y por que estaba
+    /// mal.</summary>
+    public static void Begin(float seconds)
+    {
+        if (instance == null)
+        {
+            GameObject playerObj = GameObject.FindWithTag("Player");
+            if (playerObj == null) return;
+
+            instance = playerObj.GetComponent<LuckyCatBuff>();
+            if (instance == null) instance = playerObj.AddComponent<LuckyCatBuff>();
+        }
+
+        instance.BeginInternal(seconds);
+    }
+
+    /// <summary>Corta todo YA y devuelve los stats — para cuando el jugador
+    /// muere, reinicia el nivel con R o arranca de nuevo. Sin esto, morir en
+    /// pleno modo gatito dejaría los poderes prestados puestos para siempre
+    /// (o peor: el snapshot viejo apuntando a stats que ya no existen).</summary>
+    public static void CancelAll()
+    {
+        // La muerte y "Empezar de Nuevo" también llaman esto como red de
+        // seguridad. Si el buff ya terminó, su snapshot viejo no debe volver
+        // a aplicarse: el jugador pudo comprar mejoras después de que acabara.
+        if (instance == null || instance.remaining <= 0f) return;
+
+        instance.remaining = 0f;
+        instance.Restore();
+    }
+
+    private void Awake()
+    {
+        instance = this;
+
+        playerController = GetComponent<PlayerController>();
+        playerAttack = GetComponent<PlayerAttack>();
+        playerMelee = GetComponent<PlayerMelee>();
+        playerHealth = GetComponent<Health>();
+    }
+
+    /// <summary>Red de seguridad para TODOS los caminos que descargan la
+    /// escena (la tecla R, "Empezar de Nuevo" de la Tienda, pasar de nivel por
+    /// la puerta). Es imprescindible porque buena parte de lo que el gato
+    /// hackea no vive en componentes —que se destruyen solos con la escena—
+    /// sino en estáticos (`PlayerProgress.CritChanceBonus`,
+    /// `ArrowChanceBonus`, los flags de desbloqueo, los niveles de mejora) que
+    /// SOBREVIVEN al cambio de escena. Sin esto, morir o cambiar de nivel en
+    /// pleno modo gatito dejaba los poderes prestados puestos para el resto de
+    /// la partida, que es exactamente el bug que hace que un bonus temporal
+    /// deje de ser temporal.</summary>
+    private void OnDestroy()
+    {
+        if (remaining > 0f) Restore();
+        if (instance == this) instance = null;
+    }
+
+    private void BeginInternal(float seconds)
+    {
+        if (remaining > 0f)
+        {
+            // Segundo gato con el modo ya corriendo: solo suma tiempo. NO se
+            // vuelve a snapshotear (ver el comentario de la clase).
+            remaining += seconds;
+            return;
+        }
+
+        TakeSnapshot();
+        ApplyLifeBonus();
+
+        remaining = seconds;
+        statTimer = 0f;
+        abilityTimer = 0f;
+        upgradeTimer = 0f;
+    }
+
+    private void TakeSnapshot()
+    {
+        unlockSnapshot.Clear();
+        levelSnapshot.Clear();
+
+        foreach (SpecialAbilityType type in HackableAbilities)
+        {
+            unlockSnapshot[type] = AbilityPickup.IsUnlocked(type);
+            if (AbilityUpgradeRegistry.HasUpgrade(type)) levelSnapshot[type] = AbilityUpgradeRegistry.GetLevel(type);
+        }
+    }
+
+    private void Update()
+    {
+        if (remaining <= 0f) return;
+
+        // EL RELOJ ESPERA A LOS GATOS, PERO LOS REGALOS NO.
+        //
+        // ====================== EL BUG QUE HABIA ======================
+        //
+        // Esto era `if (TrappedCat.AnyEscorting) return;` y cortaba el `Update`
+        // ENTERO. La intencion era la correcta —que el buff no se gaste
+        // mientras el gato acompaña— pero de paso congelaba los tres
+        // temporizadores de regalos, que no tienen nada que ver con eso.
+        //
+        // De ese unico `return` salian los DOS sintomas que se reportaron, y
+        // por eso se arreglan juntos:
+        //
+        // - **Minutos sin ninguna habilidad.** El gato acompaña entre 30
+        //   segundos y 3 minutos (ver `TrappedCat.followDurationRange`), y en
+        //   todo ese rato no se sorteaba nada. Justo mientras dura el premio.
+        //
+        // - **Rafagas de 5 o 6 de golpe.** `BeginInternal` deja los tres
+        //   temporizadores en cero. Congelados durante toda la escolta, los
+        //   tres vencen en el MISMO cuadro en cuanto el ultimo gato se va:
+        //   stats, habilidades y mejoras caen juntas, y `RerollAbilities`
+        //   presta de 3 a 7 habilidades de una (`lentAbilityCount`). Lo que el
+        //   jugador veia no era una rafaga de mas: era la rafaga de siempre,
+        //   toda amontonada al final en vez de repartida.
+        //
+        // Asi que la condicion se queda, pero rodeando SOLO a la cuenta
+        // regresiva. Los sorteos corren desde el primer cuadro, que es lo que
+        // el sistema siempre quiso hacer.
+        //
+        // No se toco ni `lentAbilityCount`, ni los intervalos, ni las rarezas:
+        // el pedido era recuperar el comportamiento, no cambiarlo.
+        if (!TrappedCat.AnyEscorting)
+        {
+            remaining -= Time.deltaTime;
+            if (remaining <= 0f)
+            {
+                Restore();
+                return;
+            }
+        }
+
+        statTimer -= Time.deltaTime;
+        if (statTimer <= 0f)
+        {
+            RerollStats();
+            statTimer = Random.Range(statRerollInterval.x, statRerollInterval.y);
+        }
+
+        abilityTimer -= Time.deltaTime;
+        if (abilityTimer <= 0f)
+        {
+            RerollAbilities();
+            abilityTimer = Random.Range(abilityRerollInterval.x, abilityRerollInterval.y);
+        }
+
+        upgradeTimer -= Time.deltaTime;
+        if (upgradeTimer <= 0f)
+        {
+            RerollUpgrades();
+            upgradeTimer = Random.Range(upgradeRerollInterval.x, upgradeRerollInterval.y);
+        }
+    }
+
+    /// <summary>Quita el regalo de stats anterior y da uno nuevo al azar. El
+    /// orden importa: primero ClearStats (que resta los deltas guardados) y
+    /// después los nuevos — si se sumara encima sin limpiar, en dos minutos
+    /// de gato el jugador terminaría con números absurdos y la vuelta atrás
+    /// no cerraría.</summary>
+    private void RerollStats()
+    {
+        ClearStats();
+
+        appliedMoveSpeed = Random.Range(moveSpeedRange.x, moveSpeedRange.y);
+        appliedArrowDamage = Random.Range(arrowDamageRange.x, arrowDamageRange.y);
+        appliedMeleeDamage = Random.Range(meleeDamageRange.x, meleeDamageRange.y + 1);
+        appliedMeleeRange = Random.Range(meleeRangeRange.x, meleeRangeRange.y);
+        appliedMeleeSpeed = Random.Range(meleeSpeedRange.x, meleeSpeedRange.y);
+        appliedChargeSpeed = Random.Range(chargeSpeedRange.x, chargeSpeedRange.y);
+        appliedCritChance = Random.Range(critChanceRange.x, critChanceRange.y);
+        appliedLuck = Random.Range(luckRange.x, luckRange.y);
+
+        if (playerController != null) playerController.IncreaseMoveSpeed(appliedMoveSpeed);
+        if (playerAttack != null)
+        {
+            playerAttack.IncreaseDamage(appliedArrowDamage);
+            playerAttack.IncreaseChargeSpeed(appliedChargeSpeed);
+        }
+        if (playerMelee != null)
+        {
+            playerMelee.IncreaseDamage(appliedMeleeDamage);
+            playerMelee.IncreaseRange(appliedMeleeRange);
+            playerMelee.IncreaseAttackSpeed(appliedMeleeSpeed);
+        }
+
+        // Crítico y suerte se leen EN VIVO desde PlayerProgress (ver
+        // CritSystem.Roll y GoblinAI.DropLoot), así que mover el static ya
+        // alcanza: no hay ningún componente al que avisarle.
+        PlayerProgress.CritChanceBonus += appliedCritChance;
+        PlayerProgress.ArrowChanceBonus += appliedLuck;
+
+        if (CatRainOverlay.Instance != null) CatRainOverlay.Instance.Pulse();
+    }
+
+    /// <summary>Resta exactamente los mismos deltas que se sumaron y los deja
+    /// en cero.</summary>
+    private void ClearStats()
+    {
+        if (playerController != null) playerController.IncreaseMoveSpeed(-appliedMoveSpeed);
+        if (playerAttack != null)
+        {
+            playerAttack.IncreaseDamage(-appliedArrowDamage);
+            playerAttack.IncreaseChargeSpeed(-appliedChargeSpeed);
+        }
+        if (playerMelee != null)
+        {
+            playerMelee.IncreaseDamage(-appliedMeleeDamage);
+            playerMelee.IncreaseRange(-appliedMeleeRange);
+            playerMelee.IncreaseAttackSpeed(-appliedMeleeSpeed);
+        }
+
+        PlayerProgress.CritChanceBonus = Mathf.Max(0f, PlayerProgress.CritChanceBonus - appliedCritChance);
+        PlayerProgress.ArrowChanceBonus = Mathf.Max(0f, PlayerProgress.ArrowChanceBonus - appliedLuck);
+
+        appliedMoveSpeed = 0f;
+        appliedArrowDamage = 0f;
+        appliedMeleeDamage = 0;
+        appliedMeleeRange = 0f;
+        appliedMeleeSpeed = 0f;
+        appliedChargeSpeed = 0f;
+        appliedCritChance = 0f;
+        appliedLuck = 0f;
+    }
+
+    /// <summary>El bonus de vida máxima va UNA SOLA VEZ al liberar al gato, y
+    /// NO entra en los sorteos de `RerollStats` como el resto de los stats.
+    /// Es a propósito, y vale explicarlo porque la versión obvia está mal:
+    /// `IncreaseMaxHealth` sube el tope Y CURA por el mismo monto, mientras
+    /// que `DecreaseMaxHealth` baja el tope pero (bien) no puede matar, así
+    /// que solo recorta la vida actual si quedó por encima del nuevo tope. Con
+    /// el bonus dentro del sorteo, cada vuelta era una curación gratis que no
+    /// se devolvía: con un sorteo cada 3-6 segundos, tres minutos de gato
+    /// regalaban más de 200 de vida y el jugador quedaba prácticamente
+    /// inmortal — bastante más que el "un poquito más fácil" que se buscaba.
+    /// Así es una sola curación al principio, que es lo que se siente como un
+    /// premio por soltar al gato.</summary>
+    private void ApplyLifeBonus()
+    {
+        if (playerHealth == null) return;
+
+        appliedMaxHp = Random.Range(maxHpRange.x, maxHpRange.y + 1);
+        playerHealth.IncreaseMaxHealth(appliedMaxHp);
+    }
+
+    private void ClearLifeBonus()
+    {
+        if (playerHealth != null && appliedMaxHp > 0) playerHealth.DecreaseMaxHealth(appliedMaxHp);
+        appliedMaxHp = 0;
+    }
+
+    /// <summary>Devuelve todos los desbloqueos al snapshot y después presta
+    /// un puñado nuevo al azar. Como las habilidades leen su flag EN VIVO en
+    /// su propio Update (ej. `BoomerangAbility`, `OrbitalOrbsAbility`), esto
+    /// se siente de inmediato y hasta las filas del HUD se prenden y apagan
+    /// solas, sin tener que avisarle a nadie.</summary>
+    private void RerollAbilities()
+    {
+        RestoreUnlocks();
+
+        int count = Random.Range(lentAbilityCount.x, lentAbilityCount.y + 1);
+
+        // Fisher-Yates sobre una copia, para no prestar dos veces la misma y
+        // no tener que sortear "hasta que salga una que no tenga".
+        List<SpecialAbilityType> pool = new List<SpecialAbilityType>(HackableAbilities);
+        for (int i = pool.Count - 1; i > 0; i--)
+        {
+            int j = Random.Range(0, i + 1);
+            SpecialAbilityType swap = pool[i];
+            pool[i] = pool[j];
+            pool[j] = swap;
+        }
+
+        for (int i = 0; i < count && i < pool.Count; i++)
+        {
+            AbilityPickup.SetUnlocked(pool[i], true);
+        }
+
+        if (CatRainOverlay.Instance != null) CatRainOverlay.Instance.Pulse();
+    }
+
+    /// <summary>Niveles de mejora al azar, nunca por debajo del que el
+    /// jugador ya tenía comprado ("a partir del mínimo que tienes
+    /// desbloqueado").</summary>
+    private void RerollUpgrades()
+    {
+        foreach (KeyValuePair<SpecialAbilityType, int> entry in levelSnapshot)
+        {
+            int rolled = Random.Range(entry.Value, AbilityUpgradeRegistry.MaxLevel + 1);
+            AbilityUpgradeRegistry.SetLevel(entry.Key, rolled);
+        }
+    }
+
+    private void RestoreUnlocks()
+    {
+        foreach (KeyValuePair<SpecialAbilityType, bool> entry in unlockSnapshot)
+        {
+            AbilityPickup.SetUnlocked(entry.Key, entry.Value);
+        }
+    }
+
+    private void RestoreUpgrades()
+    {
+        foreach (KeyValuePair<SpecialAbilityType, int> entry in levelSnapshot)
+        {
+            AbilityUpgradeRegistry.SetLevel(entry.Key, entry.Value);
+        }
+    }
+
+    /// <summary>Devuelve los valores prestados y descarta el snapshot. La
+    /// restauración debe ocurrir una sola vez: si se conserva el snapshot
+    /// después de que vence el buff, una cancelación posterior (por ejemplo,
+    /// al morir) podría borrar mejoras compradas desde entonces.</summary>
+    private void Restore()
+    {
+        remaining = 0f;
+
+        ClearStats();
+        ClearLifeBonus();
+        RestoreUnlocks();
+        RestoreUpgrades();
+
+        unlockSnapshot.Clear();
+        levelSnapshot.Clear();
+    }
+}

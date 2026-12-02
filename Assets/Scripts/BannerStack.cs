@@ -1,0 +1,204 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+/// <summary>
+/// El repartidor de alturas de los avisos: quién se pone dónde cuando hay más
+/// de uno en pantalla.
+///
+/// ====================== EL PROBLEMA ======================
+///
+/// Cada ventana de aviso de este juego nace con una altura fija escrita en su
+/// propio archivo. Mientras sale una sola, funciona. Pero dos avisos
+/// disparados en el mismo momento —abrir un cofre que suelta una habilidad
+/// mientras se rompe un espejo, por ejemplo— nacen los dos a la MISMA altura
+/// y quedan uno encima del otro: se pierde la mitad de la información y lo
+/// que se ve es un borrón de dos textos superpuestos.
+///
+/// ====================== LA SOLUCIÓN: CARRILES ======================
+///
+/// En vez de que cada ventana elija su altura, PIDE un carril. El carril 0 es
+/// la altura de siempre; el 1 queda debajo, el 2 más abajo, y así. Al
+/// liberarse un carril de arriba, los de abajo SUBEN para ocupar el hueco, así
+/// que la pila siempre está compacta y no quedan agujeros raros a media
+/// pantalla.
+///
+/// TRES COSAS QUE HACEN QUE ESTO FUNCIONE Y NO SEA OTRO SISTEMA MÁS:
+///
+/// - **No obliga a nadie.** Una ventana que nunca pide carril sigue
+///   funcionando exactamente igual que antes. Se adopta de a una.
+/// - **La altura base la pone quien pide.** Este archivo no sabe dónde va
+///   cada aviso; solo sabe cuánto hay que correr el segundo, el tercero. Así
+///   sirve igual para los avisos de arriba y para los de abajo.
+/// - **El movimiento es suave.** Cuando un aviso sube porque se fue el de
+///   arriba, se desliza en vez de saltar: un salto se lee como un error de
+///   dibujo, un deslizamiento se lee como una lista que se acomoda.
+///
+/// SI SE LLENA, EL MÁS VIEJO SE APRETUJA. Con más avisos que carriles, los
+/// últimos comparten el de más abajo — es peor que tener carril propio, pero
+/// sigue siendo mejor que el borrón: los primeros, que son los que el jugador
+/// ya empezó a leer, conservan su lugar.
+/// </summary>
+public static class BannerStack
+{
+    /// <summary>Cuánto baja cada carril respecto del anterior, en píxeles de
+    /// UI. Un poco más que el alto de un panel chico, para que entre los dos
+    /// quede aire y no parezcan un solo bloque.</summary>
+    private const float LaneHeight = 86f;
+
+    /// <summary>Cuántos carriles antes de empezar a apretujar.</summary>
+    private const int MaxLanes = 4;
+
+    /// <summary>Qué tan rápido se desliza al cambiar de carril.</summary>
+    private const float SlideSpeed = 900f;
+
+    /// <summary>Los que están ocupando carril, en orden de llegada. El índice
+    /// en esta lista ES el carril.</summary>
+    private static readonly List<Object> occupants = new List<Object>();
+
+    /// <summary>Cuanto bajan TODOS los avisos, ademas de su carril.
+    ///
+    /// ====================== EL HUD DEL ESPEJO ROTO OCUPA ARRIBA ======================
+    ///
+    /// Cuando se rompe un espejo aparece su barra de botones pegada al borde
+    /// de arriba y al centro (ver `MirrorRepairHud`), que es exactamente
+    /// donde salen los avisos. Se empalmaban.
+    ///
+    /// No alcanzaba con que el espejo pidiera carril: un carril baja 86
+    /// pixeles de golpe y su barra mide 30 — los avisos se irian demasiado
+    /// abajo y, peor, el espejo le sacaria el carril 0 a avisos que si lo
+    /// necesitan. Lo que hace falta es correr el PISO de todos, no meter uno
+    /// mas en la fila.
+    ///
+    /// Lo escribe el propio HUD del espejo mientras vive, y lo devuelve a
+    /// cero al irse.</summary>
+    public static float ExtraDrop { get; set; }
+
+    /// <summary>Pide carril. Devuelve cuánto hay que BAJAR respecto de la
+    /// altura de siempre (0 para el primero).
+    ///
+    /// El `owner` puede ser cualquier objeto — el componente que muestra el
+    /// aviso alcanza. Pedir dos veces sin soltar no suma carriles: devuelve el
+    /// que ya tenía.</summary>
+    public static float Claim(Object owner)
+    {
+        if (owner == null) return 0f;
+
+        Compact();
+
+        int existing = occupants.IndexOf(owner);
+        if (existing >= 0) return OffsetForLane(existing);
+
+        occupants.Add(owner);
+        return OffsetForLane(occupants.Count - 1);
+    }
+
+    /// <summary>Suelta el carril. Los de abajo suben solos.</summary>
+    public static void Release(Object owner)
+    {
+        if (owner == null) return;
+
+        occupants.Remove(owner);
+        Compact();
+    }
+
+    /// <summary>En qué carril está ahora, por si subió al irse otro. Devuelve
+    /// el desplazamiento que le toca EN ESTE MOMENTO; quien lo llame cada
+    /// cuadro consigue el deslizamiento gratis (ver `Slide`).</summary>
+    public static float CurrentOffset(Object owner)
+    {
+        if (owner == null) return 0f;
+
+        int lane = occupants.IndexOf(owner);
+        return lane < 0 ? 0f : OffsetForLane(lane);
+    }
+
+    /// <summary>Acerca un panel a su altura de carril, suave. Se llama cada
+    /// cuadro mientras el aviso está en pantalla.
+    ///
+    /// SE MUEVE SOLO EN Y: la X la decide el dueño (hay avisos centrados y
+    /// avisos pegados a un costado), y pisarla sería meterse donde no
+    /// corresponde.</summary>
+    public static void Slide(Object owner, RectTransform rect, Vector2 basePosition)
+    {
+        if (owner == null || rect == null) return;
+
+        // Se anota que ESTE cartel lo maneja la fila, para que
+        // `TopAlertMargin` no le escriba la posicion tambien. Ver `Manages`.
+        managedRects.Add(rect);
+
+        float target = basePosition.y - CurrentOffset(owner);
+        Vector2 at = rect.anchoredPosition;
+
+        // Con tiempo SIN escalar: la mitad de los avisos de este juego salen
+        // con el tiempo detenido (la Tienda pausa), y con tiempo normal se
+        // quedarían congelados a medio camino.
+        float y = Mathf.MoveTowards(at.y, target, SlideSpeed * Time.unscaledDeltaTime);
+
+        rect.anchoredPosition = new Vector2(basePosition.x, y);
+    }
+
+    /// <summary>Los carteles cuya posicion maneja esta fila.</summary>
+    private static readonly HashSet<RectTransform> managedRects =
+        new HashSet<RectTransform>();
+
+    /// <summary>Si la fila le escribe la posicion a ese cartel.
+    ///
+    /// ====================== PARA QUE DOS COSAS NO PELEEN ======================
+    ///
+    /// El margen de arriba del espejo roto lo aplican dos cosas distintas:
+    /// esta fila se lo suma a su carril (`OffsetForLane`), y `TopAlertMargin`
+    /// lo usa de techo para todos los demas carteles. Si las dos le
+    /// escribieran al mismo cartel, bajaria el doble y encima temblaria,
+    /// porque las dos escriben el mismo campo cada cuadro.
+    ///
+    /// LA MARCA NO SE BORRA, y es a proposito: un cartel que pidio carril
+    /// alguna vez lo maneja esta fila SIEMPRE —son dos en todo el juego, el
+    /// de habilidad desbloqueada y la carta de maldicion— asi que caducarla
+    /// solo abriria una ventana de un cuadro donde los dos le escriben.
+    /// Mientras el cartel esta escondido no hay nada que pelear: su
+    /// `LateUpdate` no corre.</summary>
+    public static bool Manages(RectTransform rect)
+    {
+        return rect != null && managedRects.Contains(rect);
+    }
+
+    private static float OffsetForLane(int lane)
+    {
+        // Pasado el último carril, todos comparten el de más abajo. Ver el
+        // comentario de la clase: apretujar es feo, perder información es
+        // peor.
+        //
+        // `ExtraDrop` se suma a TODOS por igual: no es un carril, es el piso
+        // corrido. Ver su comentario.
+        return ExtraDrop + Mathf.Min(lane, MaxLanes - 1) * LaneHeight;
+    }
+
+    /// <summary>Saca los que ya no existen. Un aviso cuyo dueño se destruyó
+    /// sin soltar el carril dejaría un hueco permanente en la pila, y con
+    /// unos pocos la pila entera quedaría fuera de la pantalla.</summary>
+    private static void Compact()
+    {
+        for (int i = occupants.Count - 1; i >= 0; i--)
+        {
+            if (occupants[i] == null) occupants.RemoveAt(i);
+        }
+    }
+
+    /// <summary>Al cambiar de escena no queda nadie: los carriles se vacían.
+    /// Sin esto, un nivel nuevo empezaría creyendo que hay cuatro avisos
+    /// puestos y mandaría el primero al fondo de la pantalla.</summary>
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    private static void Install()
+    {
+        occupants.Clear();
+
+        UnityEngine.SceneManagement.SceneManager.sceneLoaded -= HandleSceneLoaded;
+        UnityEngine.SceneManagement.SceneManager.sceneLoaded += HandleSceneLoaded;
+    }
+
+    private static void HandleSceneLoaded(UnityEngine.SceneManagement.Scene scene,
+        UnityEngine.SceneManagement.LoadSceneMode mode)
+    {
+        occupants.Clear();
+    }
+}

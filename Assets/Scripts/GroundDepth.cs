@@ -1,0 +1,191 @@
+using UnityEngine;
+
+/// <summary>
+/// La regla de profundidad de la vista 2.5D: lo que está MÁS ABAJO en pantalla
+/// se dibuja ADELANTE.
+///
+/// COMO FUNCIONA DE VERDAD, que es lo que hacía falta entender antes de tocar
+/// nada. La cámara ordena por el eje Y (ver
+/// `CameraFollow.ApplyTopDownDepthSorting`), pero ese criterio SOLO DESEMPATA
+/// ENTRE RENDERERS DEL MISMO `sortingOrder`. Entre dos órdenes distintos gana
+/// el número, y la Y no se consulta nunca.
+///
+/// Por eso el mapa se veía mal aunque la cámara estuviera bien configurada:
+/// los muebles estaban en 2, los bichos que se arrastran en 3 y los que caminan
+/// en 4. O sea que un cofre quedaba SIEMPRE detrás del jugador —aunque el
+/// jugador estuviera dos celdas más arriba— y una rata SIEMPRE detrás de un
+/// goblin. No era un problema del orden por Y: era que esas tres familias nunca
+/// llegaban a compararse.
+///
+/// LA REGLA, ENTONCES: todo lo que se APOYA EN EL PISO comparte un único
+/// `sortingOrder`, y la Y decide entre ellos. Muebles, bichos que se arrastran,
+/// bichos que caminan y el jugador son todos lo mismo a esta altura: cuerpos
+/// parados en el suelo.
+///
+/// Y SE ORDENA POR EL ANCLA, NO POR EL CENTRO DEL DIBUJO. Los sprites venían en
+/// `SpriteSortPoint.Center`, que ordena por el medio de la imagen — con eso, de
+/// dos cuerpos parados en la MISMA línea de piso, el más alto se dibuja atrás
+/// solo por ser más alto. Un estante de celda y media siempre perdía contra un
+/// goblin. Con `Pivot` el criterio pasa a ser dónde está parado el objeto, que
+/// es lo que de verdad define la profundidad en una vista así.
+///
+/// LAS EXCEPCIONES NO PASAN POR ACA, Y ES A PROPOSITO:
+///
+///  - LAS GRIETAS y los Centros de Energía con Levitación flotan. Sin
+///    Levitación, el Centro comparte la banda del suelo para que jugador y
+///    enemigos puedan pasar por delante según su posición. Las Grietas y los
+///    Centros levitando permanecen por encima de esa banda.
+///  - LOS JEFES salen DE una Grieta y pelean pegados a ella, así que tienen que
+///    taparla pase lo que pase (ver `SpawnPointObjective`).
+///  - LOS PROYECTILES, LOS EFECTOS Y LOS CARTELES vuelan o son interfaz. Un
+///    rayo que pasa por detrás de una caja porque "está más arriba" se lee como
+///    un error, no como profundidad.
+///
+/// El resto del juego no se toca: esta clase solo reúne en una banda a los que
+/// comparten suelo.
+/// </summary>
+public static class GroundDepth
+{
+    /// <summary>El orden único de todo lo que pisa el suelo.
+    ///
+    /// Es el 4 que ya tenían el jugador y los enemigos que caminan — el valor
+    /// no cambia para ellos. Lo que cambia es QUIENES MAS entran acá: los
+    /// muebles (venían de 2) y los que se arrastran (de 3).
+    ///
+    /// Se eligió el de ellos y no uno nuevo porque todo lo que está por encima
+    /// —Grietas en 5, jefes y proyectiles en 6, y de ahí para arriba— ya estaba
+    /// pensado para quedar por delante de un cuerpo parado, y sigue estándolo.
+    /// </summary>
+    public const int GroundOrder = 4;
+
+    /// <summary>LA TABLA COMPLETA, para no tener que reconstruirla cada vez que
+    /// algo se dibuja donde no va. De atrás hacia adelante:
+    ///
+    ///   -10  el dibujo del piso (tilemap "Objects2")
+    ///     0  paredes y huecos
+    ///     1  obstáculos del tilemap "Objects"  +  NIEVE / HIELO / AGUA
+    ///     2  botín, puertas, trampas, auras, el Centro dormido
+    ///     3  sombras (de cuerpos, de proyectiles), patas de la Araña,
+    ///        burbujas de lava, llamas
+    ///     4  LA BANDA DEL SUELO: muebles, enemigos, el jugador  ← esta clase
+    ///     5  Grietas
+    ///     6  jefes y proyectiles
+    ///    7+  copas de árbol, efectos, barras de vida, carteles, meteoros
+    ///
+    /// LA REGLA PARA ELEGIR UN NUMERO NUEVO: fijarse con quién va a EMPATAR,
+    /// no solo qué tiene arriba y abajo. Dos renderers en el mismo orden los
+    /// desempata la Y, y si uno de los dos se mueve, ese desempate se da vuelta
+    /// solo — que se ve como parpadeo. Un empate solo es seguro cuando los dos
+    /// nunca pueden ocupar el mismo lugar.</summary>
+    public const int FloorOverlayOrder = 1;
+
+    // ====================== POR QUE EL ESQUELETO NO TIENE BANDA PROPIA ======================
+    //
+    // Se probó, se midió y se descartó (L3-04). El pedido era "la calavera
+    // siempre por encima de otros enemigos porque es más grande", y subirla a
+    // `GroundOrder + 1` lo cumple al pie de la letra — y es peor: un slime
+    // que está CLARAMENTE delante del Esqueleto también se dibuja detrás.
+    // Medido en `Tools/sim_profundidad_esqueleto.py`: 13 posiciones mal de 21
+    // contra las 2 que fallaban antes.
+    //
+    // EL DEFECTO REAL NO ES EL ORDEN, SON LOS PIVOTES. Esta banda ordena por
+    // donde cada cuerpo está parado (`spriteSortPoint = Pivot` más el eje Y
+    // de la cámara), y eso funciona si el pivote de cada dibujo está en sus
+    // pies. El del Esqueleto lo está (`SkeletonSpriteFactory.FeetPivot`,
+    // 0.07); el del Slime está en el medio de su lienzo, así que su cuerpo se
+    // dibuja medio sprite por debajo de donde el juego cree que está parado.
+    // Con un Esqueleto de casi dos celdas de alto, esa diferencia cae justo a
+    // la altura de su cintura — que es exactamente lo que se reportó.
+    //
+    // Arreglarlo es mover el ancla del Slime a sus pies sin que el dibujo se
+    // mueva en pantalla, y eso hay que verlo en Unity antes de tocarlo.
+
+
+    /// <summary>POR DEBAJO DE LA NIEVE: para los muebles bajos, que la nevada
+    /// tiene que tapar.
+    ///
+    /// POR QUE -1 Y NO 0, que seria lo obvio estando la nieve en 1. Porque en 0
+    /// estan las paredes y los huecos, y los dos son TILEMAPS EN MODO CHUNK
+    /// (`m_Mode: 0` en la escena). Un tilemap asi no se ordena por tile: se
+    /// ordena por el centro de un bloque de 32x32 celdas, que cae donde caiga.
+    /// Empatar ahi no es empatar con "la pared de al lado", es empatar con el
+    /// promedio de medio mapa — y el resultado se da vuelta segun donde quede
+    /// ese centro. Es la misma trampa que ya nos costo una vez (ver
+    /// `LootDropperBase.LiftAboveTheTilemaps`).
+    ///
+    /// En -1 no hay empate con nada. Queda arriba del dibujo del piso (-10) y
+    /// debajo de todo lo demas, que es justo lo que se pidio.
+    ///
+    /// EL PRECIO, QUE NO ES GRATIS: un mueble aca tambien queda por debajo del
+    /// botin, de las sombras y de los cuerpos. O sea que el jugador parado
+    /// DETRAS de una caja ya no queda tapado por ella; se dibuja entero encima.
+    /// Se banca porque una caja mide 0.94 de celda: lo que deberia taparse son
+    /// los pies, y son pocos pixeles. En un mueble alto el mismo error se come
+    /// medio cuerpo, y por eso los altos no vienen para aca.</summary>
+    public const int UnderFloorOverlayOrder = -1;
+
+    /// <summary>Mete a este dibujo en la banda del suelo.</summary>
+    public static void Apply(SpriteRenderer renderer)
+    {
+        if (renderer == null) return;
+
+        renderer.sortingOrder = GroundOrder;
+        renderer.spriteSortPoint = SpriteSortPoint.Pivot;
+    }
+
+    /// <summary>Igual, pero conservando la distancia que los dibujos de un
+    /// mismo objeto tengan entre sí.
+    ///
+    /// Hace falta para los objetos de varias piezas: un Estante son dos
+    /// dibujos —la madera y los libros— y los libros van un orden por encima
+    /// para verse apoyados en ella. Subiendo a todos por el MISMO salto, esa
+    /// relación no cambia. Es la diferencia entre mover un objeto y
+    /// desarmarlo.</summary>
+    public static void ApplyKeepingOffsets(GameObject root)
+    {
+        MoveKeepingOffsets(root, GroundOrder);
+    }
+
+    /// <summary>Igual que `ApplyKeepingOffsets` pero hacia un orden cualquiera.
+    /// Existe para los muebles bajos, que van a `UnderFloorOverlayOrder` en vez
+    /// de a la banda del suelo.</summary>
+    public static void MoveKeepingOffsets(GameObject root, int targetOrder)
+    {
+        if (root == null) return;
+
+        SpriteRenderer body = root.GetComponent<SpriteRenderer>();
+        if (body == null) body = root.GetComponentInChildren<SpriteRenderer>();
+        if (body == null) return;
+
+        int lift = targetOrder - body.sortingOrder;
+
+        // LA BARRA DE VIDA NO BAJA CON EL CUERPO.
+        //
+        // Una barra no es parte del mueble: es un cartel que se lee POR ENCIMA
+        // de todo, y vive en la banda de arriba (7 para adelante). Si siguiera
+        // al cuerpo como los demas dibujos, un mueble que se va debajo de la
+        // nieve se llevaria su barra a 5 — detras de los proyectiles y de todos
+        // los efectos. El jugador le estaria pegando a algo cuya vida queda
+        // tapada justo por los golpes que le da.
+        //
+        // Asi que la barra se mide SIEMPRE contra la banda del suelo, vaya el
+        // cuerpo a donde vaya. Para los muebles que se quedan arriba las dos
+        // cuentas dan lo mismo, o sea que esto no les cambia nada.
+        int barLift = GroundOrder - body.sortingOrder;
+
+        SpriteRenderer[] all = root.GetComponentsInChildren<SpriteRenderer>(true);
+
+        for (int i = 0; i < all.Length; i++)
+        {
+            if (all[i] == null) continue;
+
+            // El componente vive en el ancla de la barra, nunca en la raiz del
+            // mueble (ver cualquiera de los prefabs), asi que preguntar hacia
+            // arriba distingue sus dibujos sin tocar el cuerpo.
+            bool isHealthBar = all[i].GetComponentInParent<WorldHealthBar>() != null;
+
+            all[i].sortingOrder += isHealthBar ? barLift : lift;
+            all[i].spriteSortPoint = SpriteSortPoint.Pivot;
+        }
+    }
+}

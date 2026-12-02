@@ -1,0 +1,26 @@
+fileFormatVersion: 2
+guid: b505d86f992b804439e7eaf6f8bbd1f6
+TrueTypeFontImporter:
+  externalObjects: {}
+  serializedVersion: 4
+  fontSize: 16
+  forceTextureCase: -2
+  characterSpacing: 0
+  characterPadding: 1
+  includeFontData: 1
+  fontName: Pixelify Sans
+  fontNames:
+  - Pixelify Sans
+  fallbackFontReferences:
+  - {fileID: 12800000, guid: 33e71b41873540143945c59785f56de8, type: 3}
+  - {fileID: 12800000, guid: b0f787889b8acdc49bc45404fe5f6ff6, type: 3}
+  - {fileID: 12800000, guid: 45bdb0c9877bb1e4cb59f6e3f674c21e, type: 3}
+  - {fileID: 12800000, guid: a1f3c7d920b64e8a9f0c5d7e2b4a6c81, type: 3}
+  customCharacters: 
+  fontRenderingMode: 0
+  ascentCalculationMode: 1
+  useLegacyBoundsCalculation: 0
+  shouldRoundAdvanceValue: 1
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

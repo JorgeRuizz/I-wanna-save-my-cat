@@ -1,0 +1,901 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &8478537793835341856
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 8478537793835341858}
+  - component: {fileID: 8478537793835341859}
+  - component: {fileID: 8478537793835341861}
+  - component: {fileID: 8478537793835341860}
+  - component: {fileID: 8478537793835341863}
+  - component: {fileID: 8478537793835341862}
+  - component: {fileID: 8478537793835341881}
+  - component: {fileID: 8478537793835341880}
+  m_Layer: 0
+  m_Name: GameManager
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &8478537793835341858
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8478537793835341856}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 222.9398, y: 314.19025, z: -224.75}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_RootOrder: 0
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &8478537793835341859
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8478537793835341856}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5ca0bbbf6fd42df4b83c14d56b46a183, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  restartKey: 114
+--- !u!114 &8478537793835341861
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8478537793835341856}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9abe3c0868d4eed4499995528cc15aa8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  enemyTypes:
+  - id: goblin
+    prefab: {fileID: 6665602734947995690, guid: c03df1e8a4ef1554692b7db7acf8698a,
+      type: 3}
+  - id: snake
+    prefab: {fileID: 47484417654288691, guid: 814a0d342eb41902a41f80f24581bfe7, type: 3}
+  - id: rat
+    prefab: {fileID: 28840881263715483, guid: 8dab07eca47247b46ea2ecd84c102020, type: 3}
+  - id: vampire
+    prefab: {fileID: 13004701532781239, guid: bfcf789390f82dd2ce5d77dffa0c813f, type: 3}
+  - id: goblinSword
+    prefab: {fileID: 9089235234809010, guid: 817dd9a7bb94aecdeebb475df5a01a28, type: 3}
+  - id: goblinFireball
+    prefab: {fileID: 63231120713837883, guid: 6d42673645e8c383ff74e29ded2d03a4, type: 3}
+  - id: turtle
+    prefab: {fileID: 8801000000000006, guid: 9b3d1c4277e5bf4a045133c12c78a3fd, type: 3}
+  bakedTurtlePrefab: {fileID: 8801000000000006, guid: 9b3d1c4277e5bf4a045133c12c78a3fd,
+    type: 3}
+  spawnPoints:
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  OnWaveCleared:
+    m_PersistentCalls:
+      m_Calls: []
+--- !u!114 &8478537793835341860
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8478537793835341856}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a18f1f867b3d1e743a2cff2a32ae4ecd, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  waveManager: {fileID: 8478537793835341861}
+  screenBanner: {fileID: 0}
+  assaultRoundChance: 0.2
+  assaultRoundMessage: "\xA1RONDA DE ASALTO!"
+  assaultRoundDetail: "La horda te ignora: va directo por tus Centros de Energ\xEDa"
+  rounds:
+  - enemyGroups:
+    - enemyTypeId: goblin
+      count: 3
+      minSpawnInterval: 1
+      maxSpawnInterval: 3
+      stats:
+        maxHealth: 15
+        minDamage: 1
+        maxDamage: 2
+        attackCooldown: 2
+        moveSpeed: 1
+  - enemyGroups:
+    - enemyTypeId: goblin
+      count: 4
+      minSpawnInterval: 1
+      maxSpawnInterval: 5
+      stats:
+        maxHealth: 20
+        minDamage: 1
+        maxDamage: 4
+        attackCooldown: 0.95
+        moveSpeed: 1.1
+    - enemyTypeId: rat
+      count: 3
+      minSpawnInterval: 0
+      maxSpawnInterval: 5
+      stats:
+        maxHealth: 10
+        minDamage: 1
+        maxDamage: 2
+        attackCooldown: 0.9
+        moveSpeed: 1.4
+  - enemyGroups:
+    - enemyTypeId: goblin
+      count: 6
+      minSpawnInterval: 2
+      maxSpawnInterval: 10
+      stats:
+        maxHealth: 25
+        minDamage: 2
+        maxDamage: 7
+        attackCooldown: 0.9
+        moveSpeed: 1.2
+    - enemyTypeId: snake
+      count: 3
+      minSpawnInterval: 0
+      maxSpawnInterval: 10
+      stats:
+        maxHealth: 15
+        minDamage: 2
+        maxDamage: 5
+        attackCooldown: 1
+        moveSpeed: 1.5
+    - enemyTypeId: rat
+      count: 4
+      minSpawnInterval: 1
+      maxSpawnInterval: 10
+      stats:
+        maxHealth: 12
+        minDamage: 2
+        maxDamage: 4
+        attackCooldown: 0.94
+        moveSpeed: 1.55
+  - enemyGroups:
+    - enemyTypeId: goblin
+      count: 8
+      minSpawnInterval: 3
+      maxSpawnInterval: 15
+      stats:
+        maxHealth: 30
+        minDamage: 3
+        maxDamage: 10
+        attackCooldown: 0.85
+        moveSpeed: 1.3
+    - enemyTypeId: snake
+      count: 4
+      minSpawnInterval: 2
+      maxSpawnInterval: 15
+      stats:
+        maxHealth: 20
+        minDamage: 5
+        maxDamage: 10
+        attackCooldown: 0.9
+        moveSpeed: 1.53
+    - enemyTypeId: rat
+      count: 5
+      minSpawnInterval: 3
+      maxSpawnInterval: 15
+      stats:
+        maxHealth: 14
+        minDamage: 3
+        maxDamage: 6
+        attackCooldown: 0.88
+        moveSpeed: 1.7
+    - enemyTypeId: vampire
+      count: 3
+      minSpawnInterval: 0.9
+      maxSpawnInterval: 1.4
+      stats:
+        maxHealth: 28
+        minDamage: 2
+        maxDamage: 7
+        attackCooldown: 1.11
+        moveSpeed: 0.9
+  - enemyGroups:
+    - enemyTypeId: goblin
+      count: 10
+      minSpawnInterval: 3
+      maxSpawnInterval: 15
+      stats:
+        maxHealth: 35
+        minDamage: 5
+        maxDamage: 13
+        attackCooldown: 0.8
+        moveSpeed: 1.4
+    - enemyTypeId: snake
+      count: 5
+      minSpawnInterval: 5
+      maxSpawnInterval: 20
+      stats:
+        maxHealth: 25
+        minDamage: 8
+        maxDamage: 15
+        attackCooldown: 0.8
+        moveSpeed: 1.56
+    - enemyTypeId: rat
+      count: 6
+      minSpawnInterval: 3
+      maxSpawnInterval: 15
+      stats:
+        maxHealth: 16
+        minDamage: 4
+        maxDamage: 8
+        attackCooldown: 0.82
+        moveSpeed: 1.85
+    - enemyTypeId: vampire
+      count: 5
+      minSpawnInterval: 0.8
+      maxSpawnInterval: 1.3
+      stats:
+        maxHealth: 50
+        minDamage: 2
+        maxDamage: 9
+        attackCooldown: 1.04
+        moveSpeed: 1.78
+    - enemyTypeId: goblinSword
+      count: 15
+      minSpawnInterval: 0.8
+      maxSpawnInterval: 5.27
+      stats:
+        maxHealth: 150
+        minDamage: 20
+        maxDamage: 50
+        attackCooldown: 0.8
+        moveSpeed: 3.04
+    - enemyTypeId: goblinFireball
+      count: 5
+      minSpawnInterval: 0.8
+      maxSpawnInterval: 8.44
+      stats:
+        maxHealth: 100
+        minDamage: 18
+        maxDamage: 36
+        attackCooldown: 1.28
+        moveSpeed: 1.58
+    - enemyTypeId: turtle
+      count: 4
+      minSpawnInterval: 0.8
+      maxSpawnInterval: 1.3
+      stats:
+        maxHealth: 375
+        minDamage: 2
+        maxDamage: 9
+        attackCooldown: 1.04
+        moveSpeed: 0.77
+  - enemyGroups:
+    - enemyTypeId: goblin
+      count: 13
+      minSpawnInterval: 3
+      maxSpawnInterval: 15
+      stats:
+        maxHealth: 40
+        minDamage: 7
+        maxDamage: 15
+        attackCooldown: 0.75
+        moveSpeed: 1.5
+    - enemyTypeId: snake
+      count: 6
+      minSpawnInterval: 5
+      maxSpawnInterval: 30
+      stats:
+        maxHealth: 30
+        minDamage: 11
+        maxDamage: 20
+        attackCooldown: 0.75
+        moveSpeed: 1.59
+    - enemyTypeId: rat
+      count: 7
+      minSpawnInterval: 3
+      maxSpawnInterval: 15
+      stats:
+        maxHealth: 18
+        minDamage: 6
+        maxDamage: 10
+        attackCooldown: 0.76
+        moveSpeed: 2
+    - enemyTypeId: vampire
+      count: 0
+      minSpawnInterval: 0.7
+      maxSpawnInterval: 2
+      stats:
+        maxHealth: 39
+        minDamage: 2
+        maxDamage: 11
+        attackCooldown: 0.98
+        moveSpeed: 1
+    - enemyTypeId: goblinSword
+      count: 0
+      minSpawnInterval: 0.7
+      maxSpawnInterval: 2
+      stats:
+        maxHealth: 55
+        minDamage: 6
+        maxDamage: 33
+        attackCooldown: 0.75
+        moveSpeed: 2
+    - enemyTypeId: goblinFireball
+      count: 0
+      minSpawnInterval: 0.7
+      maxSpawnInterval: 2
+      stats:
+        maxHealth: 36
+        minDamage: 2
+        maxDamage: 11
+        attackCooldown: 1.2
+        moveSpeed: 0.9
+    - enemyTypeId: turtle
+      count: 6
+      minSpawnInterval: 0.7
+      maxSpawnInterval: 2
+      stats:
+        maxHealth: 138
+        minDamage: 2
+        maxDamage: 11
+        attackCooldown: 0.98
+        moveSpeed: 0.7
+  - enemyGroups:
+    - enemyTypeId: goblin
+      count: 16
+      minSpawnInterval: 3
+      maxSpawnInterval: 15
+      stats:
+        maxHealth: 45
+        minDamage: 9
+        maxDamage: 18
+        attackCooldown: 0.7
+        moveSpeed: 1.6
+    - enemyTypeId: snake
+      count: 7
+      minSpawnInterval: 5
+      maxSpawnInterval: 30
+      stats:
+        maxHealth: 35
+        minDamage: 14
+        maxDamage: 25
+        attackCooldown: 0.7
+        moveSpeed: 1.63
+    - enemyTypeId: rat
+      count: 8
+      minSpawnInterval: 3
+      maxSpawnInterval: 15
+      stats:
+        maxHealth: 21
+        minDamage: 7
+        maxDamage: 11
+        attackCooldown: 0.7
+        moveSpeed: 2.1
+    - enemyTypeId: vampire
+      count: 0
+      minSpawnInterval: 0.6
+      maxSpawnInterval: 2
+      stats:
+        maxHealth: 42
+        minDamage: 3
+        maxDamage: 13
+        attackCooldown: 0.91
+        moveSpeed: 1.1
+    - enemyTypeId: goblinSword
+      count: 0
+      minSpawnInterval: 0.6
+      maxSpawnInterval: 2
+      stats:
+        maxHealth: 60
+        minDamage: 9
+        maxDamage: 39
+        attackCooldown: 0.7
+        moveSpeed: 2.2
+    - enemyTypeId: goblinFireball
+      count: 0
+      minSpawnInterval: 0.6
+      maxSpawnInterval: 2
+      stats:
+        maxHealth: 39
+        minDamage: 3
+        maxDamage: 13
+        attackCooldown: 1.12
+        moveSpeed: 0.99
+    - enemyTypeId: turtle
+      count: 0
+      minSpawnInterval: 0.6
+      maxSpawnInterval: 2
+      stats:
+        maxHealth: 150
+        minDamage: 3
+        maxDamage: 13
+        attackCooldown: 0.91
+        moveSpeed: 0.77
+  - enemyGroups:
+    - enemyTypeId: goblin
+      count: 19
+      minSpawnInterval: 3
+      maxSpawnInterval: 15
+      stats:
+        maxHealth: 50
+        minDamage: 12
+        maxDamage: 21
+        attackCooldown: 0.65
+        moveSpeed: 1.7
+    - enemyTypeId: snake
+      count: 8
+      minSpawnInterval: 5
+      maxSpawnInterval: 30
+      stats:
+        maxHealth: 40
+        minDamage: 16
+        maxDamage: 30
+        attackCooldown: 0.65
+        moveSpeed: 1.66
+    - enemyTypeId: rat
+      count: 9
+      minSpawnInterval: 3
+      maxSpawnInterval: 15
+      stats:
+        maxHealth: 23
+        minDamage: 8
+        maxDamage: 13
+        attackCooldown: 0.64
+        moveSpeed: 2.2
+    - enemyTypeId: vampire
+      count: 0
+      minSpawnInterval: 0.6
+      maxSpawnInterval: 2
+      stats:
+        maxHealth: 46
+        minDamage: 3
+        maxDamage: 15
+        attackCooldown: 0.85
+        moveSpeed: 1.2
+    - enemyTypeId: goblinSword
+      count: 0
+      minSpawnInterval: 0.6
+      maxSpawnInterval: 2
+      stats:
+        maxHealth: 65
+        minDamage: 9
+        maxDamage: 45
+        attackCooldown: 0.65
+        moveSpeed: 2.4
+    - enemyTypeId: goblinFireball
+      count: 0
+      minSpawnInterval: 0.6
+      maxSpawnInterval: 2
+      stats:
+        maxHealth: 42
+        minDamage: 3
+        maxDamage: 15
+        attackCooldown: 1.04
+        moveSpeed: 1.08
+    - enemyTypeId: turtle
+      count: 0
+      minSpawnInterval: 0.6
+      maxSpawnInterval: 2
+      stats:
+        maxHealth: 163
+        minDamage: 3
+        maxDamage: 15
+        attackCooldown: 0.85
+        moveSpeed: 0.84
+  - enemyGroups:
+    - enemyTypeId: goblin
+      count: 22
+      minSpawnInterval: 3
+      maxSpawnInterval: 15
+      stats:
+        maxHealth: 55
+        minDamage: 12
+        maxDamage: 21
+        attackCooldown: 0.65
+        moveSpeed: 1.7
+    - enemyTypeId: snake
+      count: 9
+      minSpawnInterval: 5
+      maxSpawnInterval: 30
+      stats:
+        maxHealth: 45
+        minDamage: 19
+        maxDamage: 35
+        attackCooldown: 0.55
+        moveSpeed: 1.69
+    - enemyTypeId: rat
+      count: 10
+      minSpawnInterval: 3
+      maxSpawnInterval: 15
+      stats:
+        maxHealth: 25
+        minDamage: 9
+        maxDamage: 15
+        attackCooldown: 0.58
+        moveSpeed: 2.3
+    - enemyTypeId: vampire
+      count: 0
+      minSpawnInterval: 0.5
+      maxSpawnInterval: 0.9
+      stats:
+        maxHealth: 49
+        minDamage: 3
+        maxDamage: 18
+        attackCooldown: 0.78
+        moveSpeed: 1.3
+    - enemyTypeId: goblinSword
+      count: 0
+      minSpawnInterval: 0.5
+      maxSpawnInterval: 0.9
+      stats:
+        maxHealth: 70
+        minDamage: 9
+        maxDamage: 54
+        attackCooldown: 0.6
+        moveSpeed: 2.6
+    - enemyTypeId: goblinFireball
+      count: 0
+      minSpawnInterval: 0.5
+      maxSpawnInterval: 0.9
+      stats:
+        maxHealth: 46
+        minDamage: 3
+        maxDamage: 18
+        attackCooldown: 0.96
+        moveSpeed: 1.17
+    - enemyTypeId: turtle
+      count: 0
+      minSpawnInterval: 0.5
+      maxSpawnInterval: 0.9
+      stats:
+        maxHealth: 175
+        minDamage: 3
+        maxDamage: 18
+        attackCooldown: 0.78
+        moveSpeed: 0.91
+  - enemyGroups:
+    - enemyTypeId: goblin
+      count: 25
+      minSpawnInterval: 3
+      maxSpawnInterval: 15
+      stats:
+        maxHealth: 60
+        minDamage: 14
+        maxDamage: 23
+        attackCooldown: 0.6
+        moveSpeed: 1.8
+    - enemyTypeId: snake
+      count: 10
+      minSpawnInterval: 5
+      maxSpawnInterval: 30
+      stats:
+        maxHealth: 50
+        minDamage: 21
+        maxDamage: 40
+        attackCooldown: 0.5
+        moveSpeed: 1.72
+    - enemyTypeId: rat
+      count: 12
+      minSpawnInterval: 3
+      maxSpawnInterval: 15
+      stats:
+        maxHealth: 30
+        minDamage: 10
+        maxDamage: 17
+        attackCooldown: 0.5
+        moveSpeed: 2.5
+    - enemyTypeId: vampire
+      count: 0
+      minSpawnInterval: 0.5
+      maxSpawnInterval: 0.8
+      stats:
+        maxHealth: 54
+        minDamage: 4
+        maxDamage: 21
+        attackCooldown: 0.72
+        moveSpeed: 1.4
+    - enemyTypeId: goblinSword
+      count: 0
+      minSpawnInterval: 0.5
+      maxSpawnInterval: 0.8
+      stats:
+        maxHealth: 77
+        minDamage: 12
+        maxDamage: 63
+        attackCooldown: 0.55
+        moveSpeed: 2.8
+    - enemyTypeId: goblinFireball
+      count: 0
+      minSpawnInterval: 0.5
+      maxSpawnInterval: 0.8
+      stats:
+        maxHealth: 50
+        minDamage: 4
+        maxDamage: 21
+        attackCooldown: 0.88
+        moveSpeed: 1.26
+    - enemyTypeId: turtle
+      count: 0
+      minSpawnInterval: 0.5
+      maxSpawnInterval: 0.8
+      stats:
+        maxHealth: 193
+        minDamage: 4
+        maxDamage: 21
+        attackCooldown: 0.72
+        moveSpeed: 0.98
+  OnRoundStarted:
+    m_PersistentCalls:
+      m_Calls: []
+  OnRoundResumed:
+    m_PersistentCalls:
+      m_Calls: []
+  OnRoundCleared:
+    m_PersistentCalls:
+      m_Calls: []
+  OnRoomCleared:
+    m_PersistentCalls:
+      m_Calls: []
+--- !u!114 &8478537793835341863
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8478537793835341856}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c0091d42ec2ac64bb534b6d99044f40, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  playerAttack: {fileID: 0}
+  playerController: {fileID: 0}
+  playerMelee: {fileID: 0}
+  playerHealth: {fileID: 0}
+  barricadePlacer: {fileID: 0}
+  spikeTrapPlacer: {fileID: 0}
+  shopPanel: {fileID: 0}
+  menuPanel: {fileID: 0}
+  abilitiesHud: {fileID: 0}
+  energyCenterTag: EnergyCenter
+  cameraFollow: {fileID: 0}
+  gameOverStats: {fileID: 0}
+  gameOverPanel: {fileID: 0}
+  roundManager: {fileID: 8478537793835341860}
+  maxUpgradeLevel: 10
+  notEnoughShakeMagnitude: 0.12
+  playerHpIncrease: 20
+  playerHpBaseCost: 10
+  playerHpCostGrowth: 1.2
+  playerHpCostText: {fileID: 0}
+  playerHpLevelText: {fileID: 0}
+  playerHpPipBar: {fileID: 0}
+  energyCenterHpIncrease: 20
+  energyCenterHpBaseCost: 10
+  energyCenterHpCostGrowth: 1.3
+  energyCenterHpCostText: {fileID: 0}
+  energyCenterHpLevelText: {fileID: 0}
+  energyCenterHpPipBar: {fileID: 0}
+  arrowBatchSize: 10
+  arrowBatchCost: 10
+  arrowCostText: {fileID: 0}
+  barricadeCost: 30
+  barricadeCostText: {fileID: 0}
+  barricadeHealthMultiplier: 3
+  spikeTrapCost: 25
+  spikeTrapCostText: {fileID: 0}
+  maxAmmoIncrease: 5
+  maxAmmoBaseCost: 15
+  maxAmmoCostGrowth: 1.3
+  maxAmmoCostText: {fileID: 0}
+  maxAmmoLevelText: {fileID: 0}
+  maxAmmoPipBar: {fileID: 0}
+  moveSpeedIncrease: 0.3
+  moveSpeedBaseCost: 15
+  moveSpeedCostGrowth: 1.3
+  moveSpeedCostText: {fileID: 0}
+  moveSpeedLevelText: {fileID: 0}
+  moveSpeedPipBar: {fileID: 0}
+  damageIncrease: 2
+  damageBaseCost: 10
+  damageCostGrowth: 1.3
+  damageCostText: {fileID: 0}
+  damageLevelText: {fileID: 0}
+  damagePipBar: {fileID: 0}
+  chargeSpeedIncrease: 0.1
+  chargeSpeedBaseCost: 10
+  chargeSpeedCostGrowth: 1.3
+  chargeSpeedCostText: {fileID: 0}
+  chargeSpeedLevelText: {fileID: 0}
+  chargeSpeedPipBar: {fileID: 0}
+  meleeDamageIncrease: 1
+  meleeDamageBaseCost: 15
+  meleeDamageCostGrowth: 1.3
+  meleeDamageCostText: {fileID: 0}
+  meleeDamageLevelText: {fileID: 0}
+  meleeDamagePipBar: {fileID: 0}
+  meleeRangeIncrease: 0.15
+  meleeRangeBaseCost: 10
+  meleeRangeCostGrowth: 1.3
+  meleeRangeCostText: {fileID: 0}
+  meleeRangeLevelText: {fileID: 0}
+  meleeRangePipBar: {fileID: 0}
+  meleeSpeedIncrease: 0.1
+  meleeSpeedBaseCost: 15
+  meleeSpeedCostGrowth: 1.3
+  meleeSpeedCostText: {fileID: 0}
+  meleeSpeedLevelText: {fileID: 0}
+  meleeSpeedPipBar: {fileID: 0}
+  luckCoinIncrease: 1
+  luckArrowChanceIncrease: 0.1
+  luckBaseCost: 10
+  luckCostGrowth: 1.3
+  luckCostText: {fileID: 0}
+  luckLevelText: {fileID: 0}
+  luckPipBar: {fileID: 0}
+  critChanceIncrease: 0.05
+  critChanceBaseCost: 15
+  critChanceCostGrowth: 1.3
+  critMultiplierMin: 1.5
+  critMultiplierMax: 2.5
+  critChanceCostText: {fileID: 0}
+  critChanceLevelText: {fileID: 0}
+  critChancePipBar: {fileID: 0}
+  abilityMaxUpgradeLevel: 5
+  boomerangUpgradeBaseCost: 35
+  boomerangUpgradeCostGrowth: 1.5
+  boomerangUpgradeCostText: {fileID: 0}
+  boomerangUpgradeLevelText: {fileID: 0}
+  boomerangUpgradePipBar: {fileID: 0}
+  meteorRainUpgradeBaseCost: 35
+  meteorRainUpgradeCostGrowth: 1.5
+  meteorRainUpgradeCostText: {fileID: 0}
+  meteorRainUpgradeLevelText: {fileID: 0}
+  meteorRainUpgradePipBar: {fileID: 0}
+  flyingAxesUpgradeBaseCost: 35
+  flyingAxesUpgradeCostGrowth: 1.5
+  flyingAxesUpgradeCostText: {fileID: 0}
+  flyingAxesUpgradeLevelText: {fileID: 0}
+  flyingAxesUpgradePipBar: {fileID: 0}
+  throwingDaggersUpgradeBaseCost: 35
+  throwingDaggersUpgradeCostGrowth: 1.5
+  throwingDaggersUpgradeCostText: {fileID: 0}
+  throwingDaggersUpgradeLevelText: {fileID: 0}
+  throwingDaggersUpgradePipBar: {fileID: 0}
+  directedMeteorsUpgradeBaseCost: 35
+  directedMeteorsUpgradeCostGrowth: 1.5
+  directedMeteorsUpgradeCostText: {fileID: 0}
+  directedMeteorsUpgradeLevelText: {fileID: 0}
+  directedMeteorsUpgradePipBar: {fileID: 0}
+  boneThrowUpgradeBaseCost: 35
+  boneThrowUpgradeCostGrowth: 1.5
+  boneThrowUpgradeCostText: {fileID: 0}
+  boneThrowUpgradeLevelText: {fileID: 0}
+  boneThrowUpgradePipBar: {fileID: 0}
+  boneBurstUpgradeBaseCost: 35
+  boneBurstUpgradeCostGrowth: 1.5
+  boneBurstUpgradeCostText: {fileID: 0}
+  boneBurstUpgradeLevelText: {fileID: 0}
+  boneBurstUpgradePipBar: {fileID: 0}
+  lightningStormUpgradeBaseCost: 35
+  lightningStormUpgradeCostGrowth: 1.5
+  lightningStormUpgradeCostText: {fileID: 0}
+  lightningStormUpgradeLevelText: {fileID: 0}
+  lightningStormUpgradePipBar: {fileID: 0}
+  orbitalOrbsUpgradeBaseCost: 35
+  orbitalOrbsUpgradeCostGrowth: 1.5
+  orbitalOrbsUpgradeCostText: {fileID: 0}
+  orbitalOrbsUpgradeLevelText: {fileID: 0}
+  orbitalOrbsUpgradePipBar: {fileID: 0}
+  vampireCompanionUpgradeBaseCost: 35
+  vampireCompanionUpgradeCostGrowth: 1.5
+  vampireCompanionUpgradeCostText: {fileID: 0}
+  vampireCompanionUpgradeLevelText: {fileID: 0}
+  vampireCompanionUpgradePipBar: {fileID: 0}
+  iceBlizzardUpgradeBaseCost: 35
+  iceBlizzardUpgradeCostGrowth: 1.5
+  iceBlizzardUpgradeCostText: {fileID: 0}
+  iceBlizzardUpgradeLevelText: {fileID: 0}
+  iceBlizzardUpgradePipBar: {fileID: 0}
+  autoDaggerUpgradeBaseCost: 35
+  autoDaggerUpgradeCostGrowth: 1.5
+  autoDaggerUpgradeCostText: {fileID: 0}
+  autoDaggerUpgradeLevelText: {fileID: 0}
+  autoDaggerUpgradePipBar: {fileID: 0}
+  tripleShotUpgradeBaseCost: 35
+  tripleShotUpgradeCostGrowth: 1.5
+  tripleShotUpgradeCostText: {fileID: 0}
+  tripleShotUpgradeLevelText: {fileID: 0}
+  tripleShotUpgradePipBar: {fileID: 0}
+  crossbowUpgradeBaseCost: 35
+  crossbowUpgradeCostGrowth: 1.5
+  crossbowUpgradeCostText: {fileID: 0}
+  crossbowUpgradeLevelText: {fileID: 0}
+  crossbowUpgradePipBar: {fileID: 0}
+  thornsAuraUpgradeBaseCost: 35
+  thornsAuraUpgradeCostGrowth: 1.5
+  thornsAuraUpgradeCostText: {fileID: 0}
+  thornsAuraUpgradeLevelText: {fileID: 0}
+  thornsAuraUpgradePipBar: {fileID: 0}
+  deathTrapsUpgradeBaseCost: 30
+  deathTrapsUpgradeCostGrowth: 1.4
+  deathTrapsUpgradeCostText: {fileID: 0}
+  deathTrapsUpgradeLevelText: {fileID: 0}
+  deathTrapsUpgradePipBar: {fileID: 0}
+  freezeOnHitUpgradeBaseCost: 35
+  freezeOnHitUpgradeCostGrowth: 1.5
+  freezeOnHitUpgradeCostText: {fileID: 0}
+  freezeOnHitUpgradeLevelText: {fileID: 0}
+  freezeOnHitUpgradePipBar: {fileID: 0}
+  shadowCloneUpgradeBaseCost: 35
+  shadowCloneUpgradeCostGrowth: 1.5
+  statusText: {fileID: 0}
+  notEnoughMessage: No te alcanza
+  statusMessageDuration: 1.5
+  continueButtonText: {fileID: 0}
+  normalContinueLabel: CONTINUAR
+  buyRespawnButton: {fileID: 0}
+  buyRespawnLockIcon: {fileID: 0}
+  buyRespawnLabelText: {fileID: 0}
+  buyRespawnCostText: {fileID: 0}
+  respawnSkipBaseCost: 30
+  respawnSkipCostGrowth: 1.3
+  OnRetryConfirmed:
+    m_PersistentCalls:
+      m_Calls: []
+--- !u!114 &8478537793835341862
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8478537793835341856}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3aa62e1351059ba4cb78b55520154092, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  roundManager: {fileID: 8478537793835341860}
+  statusText: {fileID: 0}
+  statusMessageDuration: 3
+--- !u!114 &8478537793835341881
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8478537793835341856}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9831a12e224873f4f9f34019e0929a5e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  playerHealth: {fileID: 0}
+  energyCenterTag: EnergyCenter
+--- !u!114 &8478537793835341880
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8478537793835341856}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 21e4de1da884a154187bdb66dd21c013, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  addCoinsKey: 282
+  coinsPerPress: 100
+  nextRoundKey: 283
+  waveManager: {fileID: 8478537793835341861}
