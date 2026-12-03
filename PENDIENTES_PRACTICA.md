@@ -47,18 +47,18 @@ Lo pendiente de flechas es que el orden pueda personalizarse desde el libro, que
 
 | Orden | ID | Pendiente | Dependencia |
 |---:|---|---|---|
-| 1 | P01 | Ordenar flechas desde el libro | Define el orden canónico |
-| 2 | P02 | Hacer que TAB use el orden elegido | Requiere P01 |
-| 3 | P03 | Protección acumulativa contra fuego | Independiente |
-| 4 | P04 | Frases contextuales de la araña | Independiente del pathfinding |
-| 5 | P05 | Ruta de araña bloqueada por pared | Pathfinding/obstáculos actuales |
-| 6 | P06 | Recuperación de enemigos metidos en paredes | Detección de pared y ciclo de spawns |
-| 7 | P07 | Separar flechas que se amontonan al caer | Sistema de pickups/loot |
-| 8 | P08 | Rediseñar visualmente los espejos de pared | Fábrica de sprite/efectos visuales |
+| 1 | ✅ P01 | Ordenar flechas desde el libro | Define el orden canónico |
+| 2 | ✅ P02 | Hacer que TAB use el orden elegido | Requiere P01 |
+| 3 | ✅ P03 | Protección acumulativa contra fuego | Independiente |
+| 4 | ✅ P04 | Frases contextuales de la araña | Independiente del pathfinding |
+| 5 | ✅ P05 | Ruta de araña bloqueada por pared | Pathfinding/obstáculos actuales |
+| 6 | ✅ P06 | Recuperación de enemigos metidos en paredes | Detección de pared y ciclo de spawns |
+| 7 | P07 | ✅ Separar flechas que se amontonan al caer | Sistema de pickups/loot |
+| 8 | ✅ P08 | Rediseñar visualmente los espejos de pared | Fábrica de sprite/efectos visuales |
 
 ---
 
-## P01 — Ordenar las flechas desde la página del libro
+## P01 — ✅ Ordenar las flechas desde la página del libro
 
 ### Prompt para implementar
 
@@ -78,9 +78,11 @@ Inspecciona el guardado por ranura. Guarda el orden personalizado asociado a la 
 - El orden se conserva por ranura al guardar y cargar; guardados antiguos reciben un orden inicial seguro.
 - No hay fichas duplicadas, saltos vacíos ni drag-and-drop activo mientras otra interfaz bloquea el input.
 
+**Estado:** implementación realizada. Falta comprobar visualmente en Unity el arrastre, el reordenamiento del HUD y la conservación del orden después de guardar/cargar.
+
 ---
 
-## P02 — Sincronizar TAB con el orden personalizado de flechas
+## P02 — ✅ Sincronizar TAB con el orden personalizado de flechas
 
 ### Prompt para implementar
 
@@ -98,9 +100,11 @@ Conserva los bloqueos actuales: no cambiar flechas mientras el mundo está pausa
 - El tipo seleccionado y el HUD quedan sincronizados, incluso después de cargar una ranura.
 - O sigue mostrando/ocultando objetivos y los bloqueos de input se conservan.
 
+**Estado:** implementación realizada. Falta comprobar en Unity la rotación real, los tipos especiales Luz/Telarana y el comportamiento de los botones agotados.
+
 ---
 
-## P03 — Racha de impactos de fuego con inmunidad temporal al fuego
+## P03 — ✅ Racha de impactos de fuego con inmunidad temporal al fuego
 
 ### Prompt para implementar
 
@@ -128,9 +132,11 @@ Reutiliza las rutas existentes de contacto/daño y los materiales/efectos del ju
 - La animación permite escapar sin impedir el movimiento; al expirar, el fuego vuelve a dañar normalmente.
 - Salir de las llamas quita el efecto y evita ticks tardíos.
 
+**Estado:** implementación realizada en `Health`, `PlayerFireDamageProtection`, `FirePatch`, `BurningEffect`, `Arrow`, `PurpleFireTrap`, `HitFeedback` y `PlayerController`. La comprobación visual y de dificultad en Unity queda pendiente.
+
 ---
 
-## P04 — Frases de la araña por estado, con voz correctora y oscura
+## P04 — ✅ Frases de la araña por estado, con voz correctora y oscura
 
 ### Prompt para implementar
 
@@ -152,9 +158,11 @@ Reutiliza el sistema actual de diálogo/frases, sus fuentes de pixel art, audio 
 - Las frases no hacen spam ni interrumpen textos de mayor prioridad.
 - Al morir, solo se muestra la despedida de muerte y la araña no deja textos residuales.
 
+**Estado:** implementación realizada en `SpiderPhrases` y conectada a los eventos de ataque, arpón, retirada y muerte de `SpiderAI`. Se agregaron frases en español e inglés; la comprobación visual de duración y prioridad en Unity queda pendiente.
+
 ---
 
-## P05 — Araña atascada al buscar una grieta tras una pared
+## P05 — ✅ Araña atascada al buscar una grieta tras una pared
 
 ### Prompt para implementar
 
@@ -171,9 +179,11 @@ Evita oscilaciones entre grietas, teletransporte, atravesar paredes y hacer que 
 - Cambios en puertas/obstáculos permiten reintentar sin reiniciar la ronda.
 - Ataque y succión de telaraña siguen funcionando y limpian su estado al terminar.
 
+**Estado:** causa confirmada en `SpiderHarpoonWeb`: al atrapar al jugador, la araña se movía en línea recta al rift más cercano. Ahora elige un portal alcanzable y recorre el path de `GridPathfinder`, recalculando a intervalos y ante bloqueos/cambios de destino. Validación en Unity pendiente.
+
 ---
 
-## P06 — Recuperar enemigos que entran por error en una pared sin contarlos como muertos
+## P06 — ✅ Recuperar enemigos que entran por error en una pared sin contarlos como muertos
 
 ### Prompt para implementar
 
@@ -192,9 +202,11 @@ No lo proceses como una muerte normal: no soltar loot, no sumar una baja, no act
 - No genera loot/bajas ni altera el conteo de enemigos/ronda.
 - `EnemyStuckWatchdog` conserva su trabajo actual y no crea recuperaciones duplicadas.
 
+**Estado:** implementación realizada en `EnemyWallRecovery`, conectada desde `GoblinAI`. Confirma la celda de pared durante 0.4 s, excluye estados de atravesar/entrar al mapa, baja al enemigo con partículas moradas, cancela el arpón si aplica y lo devuelve al spawn usando `RescueToSpawn` sin `Kill` ni cambio de salud. El watchdog se conserva y su timer se reinicia. Validación en Unity pendiente.
+
 ---
 
-## P07 — Evitar que flechas soltadas se amontonen en una sola loseta
+## P07 — ✅ Evitar que flechas soltadas se amontonen en una sola loseta
 
 ### Prompt para implementar
 
@@ -211,9 +223,11 @@ Normaliza la orientación visual de flechas del mismo tipo para que no parezcan 
 - Cada pickup puede recogerse; ninguno cae en hueco, pared o dentro de un objeto.
 - Otros loot conservan su dispersión actual.
 
+**Estado:** implementación realizada en `PickupBase` y `ArrowPickup`. Los destinos de dispersión de flechas ahora rechazan celdas que ya estén reservadas por otro pickup de flecha activo y buscan una celda caminable libre usando las validaciones compartidas de paredes, huecos y objetos. Los demás pickups conservan su scatter normal. Las flechas mantienen una orientación uniforme para que su diseño sea legible. Validación visual en Unity pendiente.
+
 ---
 
-## P08 — Espejos de pared oscuros con magia morada sutil
+## P08 — ✅ Espejos de pared oscuros con magia morada sutil
 
 ### Prompt para implementar
 
@@ -228,6 +242,8 @@ Implementa el diseño en la fábrica visual vigente o en el componente visual ya
 - El espejo completo y el roto usan una estética oscura morada coherente con las grietas.
 - La electricidad es sutil y no tapa los detalles que permiten reconocer el estado del espejo.
 - Mantiene tamaño, profundidad, colisiones, interacción, reparación y generación actuales.
+
+**Estado:** implementación visual realizada en `MirrorSpriteFactory` y `BreakableMirror`. Los sprites conservan la resolución, el anclaje y la silueta, pero ahora usan marco y cristal violeta oscuro, reflejo lavanda y destellos eléctricos pixelados en dos variantes que alternan suavemente. Los estados entero y roto tienen sus propias variantes y conservan la lectura de las fisuras. No se modificó la lógica de daño, reflejo ni reparación. Validación visual en Unity pendiente.
 
 ---
 

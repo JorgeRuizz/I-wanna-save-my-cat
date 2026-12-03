@@ -855,11 +855,13 @@ public class PlayerAttack : MonoBehaviour
         return offsets;
     }
 
-    /// <summary>Elegir qué tipo de flecha disparar. Pensado para un Button.OnClick con el índice del ArrowType (0=Normal, 1=Fuego, 2=Veneno, 3=Explosiva, 4=Rayo, 5=Hielo, 6=Perforante, 7=Viento, 8=Vórtice).</summary>
+    /// <summary>Equipa un tipo desbloqueado con munición. El HUD y TAB usan
+    /// este mismo punto para actualizar resaltado, barra compartida y estado
+    /// persistido.</summary>
     public void SelectArrowType(int typeIndex)
     {
         ArrowType type = (ArrowType)typeIndex;
-        if (!IsUnlocked(type)) return;
+        if (!IsUnlocked(type) || AmmoOf(type) <= 0) return;
 
         EquippedType = type;
         PlayerAmmo.EquippedType = type;
@@ -867,22 +869,8 @@ public class PlayerAttack : MonoBehaviour
         UpdateSharedAmmoBar();
     }
 
-    /// <summary>Los tipos entre los que Tab rota, en el orden en que el
-    /// jugador los ve en el HUD.
-    ///
-    /// Son los mismos que tienen fila en el selector (ver
-    /// `UpdateArrowRowsVisibility`), ni uno mas: la Luz y la Telaraña no se
-    /// eligen desde ahi —no tienen fila— asi que tampoco se eligen con Tab.
-    /// Rotar hacia algo que el HUD no muestra dejaria al jugador con una
-    /// flecha equipada que no puede ver cual es.</summary>
-    private static readonly ArrowType[] Rotables =
-    {
-        ArrowType.Normal, ArrowType.Fuego, ArrowType.Veneno,
-        ArrowType.Explosiva, ArrowType.Rayo, ArrowType.Hielo,
-        ArrowType.Perforante, ArrowType.Viento, ArrowType.Vortice,
-    };
-
-    /// <summary>Pasa al siguiente tipo de flecha que SIRVA.
+    /// <summary>Pasa al siguiente tipo de flecha disponible en el mismo
+    /// orden canónico que muestran el libro y el inventario.
     ///
     /// Sirve = desbloqueado y con al menos una flecha encima. Las dos
     /// condiciones son el pedido: rotar hacia un tipo vacio seria cambiarle
@@ -894,15 +882,18 @@ public class PlayerAttack : MonoBehaviour
     /// cartel.
     ///
     /// Sale por `SelectArrowType`, que es el mismo camino que usan los
-    /// botones del HUD: asi el resaltado, la barra compartida y lo que se
+    /// botones del HUD: así el resaltado, la barra compartida y lo que se
     /// guarda en `PlayerAmmo` se actualizan igual que haciendo clic.</summary>
     private void CycleEquippedArrow()
     {
-        int actual = System.Array.IndexOf(Rotables, EquippedType);
+        ArrowType[] order = PlayerAmmo.GetArrowOrder();
+        if (order == null || order.Length < 2) return;
 
-        for (int paso = 1; paso <= Rotables.Length; paso++)
+        int actual = System.Array.IndexOf(order, EquippedType);
+
+        for (int paso = 1; paso <= order.Length; paso++)
         {
-            ArrowType candidato = Rotables[(actual + paso + Rotables.Length) % Rotables.Length];
+            ArrowType candidato = order[(actual + paso + order.Length) % order.Length];
             if (candidato == EquippedType) continue;
             if (!IsUnlocked(candidato)) continue;
             if (AmmoOf(candidato) <= 0) continue;
@@ -956,6 +947,8 @@ public class PlayerAttack : MonoBehaviour
             case ArrowType.Perforante: return PlayerProgress.PiercingArrowUnlocked;
             case ArrowType.Viento: return PlayerProgress.WindArrowUnlocked;
             case ArrowType.Vortice: return PlayerProgress.VortexArrowUnlocked;
+            case ArrowType.Luz: return PlayerProgress.LightArrowUnlocked;
+            case ArrowType.Telarana: return PlayerProgress.WebArrowUnlocked;
             default: return true;
         }
     }

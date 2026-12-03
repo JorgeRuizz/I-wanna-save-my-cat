@@ -388,6 +388,7 @@ public class PlayerController : MonoBehaviour, IKnockbackable
         DeflectAbility.Ensure(gameObject);
         ScepterAbility.Ensure(gameObject);
         HealingWandAbility.Ensure(gameObject);
+        PlayerFireDamageProtection.Ensure(gameObject);
         StaticPullAbility.Ensure(gameObject);
 
         // Migración de partidas anteriores al desbloqueo tutorial de Energía

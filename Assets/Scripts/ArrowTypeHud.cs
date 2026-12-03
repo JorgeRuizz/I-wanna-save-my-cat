@@ -53,12 +53,14 @@ public class ArrowTypeHud : MonoBehaviour
     private struct ButtonRefs
     {
         public GameObject root;
+        public Button button;
         public Image border;
         public Text ammoText;
     }
 
     private Entry[] entries;
     private ButtonRefs[] buttons;
+    private Transform gridRoot;
 
     // ------------------------------------------------ el senialado del tutorial
 
@@ -244,30 +246,79 @@ public class ArrowTypeHud : MonoBehaviour
 
     private void BuildEntries()
     {
-        // SIN TAMANO FIJO a proposito. Estaba declarado `new Entry[9]`, y al
-        // sumar la Flecha de Luz como decima entrada el compilador lo rechazo
-        // (CS0847). Dejarlo implicito hace que agregar un tipo de flecha nuevo
-        // sea una linea y no dos — y sobre todo que olvidarse de la segunda no
-        // rompa la compilacion.
-        entries = new Entry[]
+        ArrowType[] order = PlayerAmmo.GetArrowOrder();
+        entries = new Entry[order.Length];
+        for (int i = 0; i < order.Length; i++)
+            entries[i] = new Entry { type = order[i], icon = IconForType(order[i], iconSize) };
+    }
+
+    /// <summary>Icono único para el HUD y la ficha de flechas del códice.</summary>
+    public static Sprite IconForType(ArrowType type, int size)
+    {
+        Color color = ArrowTypeColors.Of(type);
+        switch (type)
         {
-            new Entry { type = ArrowType.Normal, icon = QuickShopIconFactory.ArrowUp(iconSize, ArrowTypeColors.Of(ArrowType.Normal)) },
-            new Entry { type = ArrowType.Fuego, icon = QuickShopIconFactory.Flame(iconSize, ArrowTypeColors.Of(ArrowType.Fuego)) },
-            new Entry { type = ArrowType.Veneno, icon = QuickShopIconFactory.Droplet(iconSize, ArrowTypeColors.Of(ArrowType.Veneno)) },
-            new Entry { type = ArrowType.Explosiva, icon = QuickShopIconFactory.Bomb(iconSize, ArrowTypeColors.Of(ArrowType.Explosiva)) },
-            new Entry { type = ArrowType.Rayo, icon = QuickShopIconFactory.Bolt(iconSize, ArrowTypeColors.Of(ArrowType.Rayo)) },
-            new Entry { type = ArrowType.Hielo, icon = QuickShopIconFactory.Snowflake(iconSize, ArrowTypeColors.Of(ArrowType.Hielo)) },
-            new Entry { type = ArrowType.Perforante, icon = QuickShopIconFactory.Spearhead(iconSize, ArrowTypeColors.Of(ArrowType.Perforante)) },
-            new Entry { type = ArrowType.Viento, icon = QuickShopIconFactory.Spiral(iconSize, ArrowTypeColors.Of(ArrowType.Viento), 2) },
-            new Entry { type = ArrowType.Vortice, icon = QuickShopIconFactory.Spiral(iconSize, ArrowTypeColors.Of(ArrowType.Vortice), 3) },
-            new Entry { type = ArrowType.Luz, icon = QuickShopIconFactory.Star(iconSize, ArrowTypeColors.Of(ArrowType.Luz)) },
-            new Entry { type = ArrowType.Telarana, icon = QuickShopIconFactory.Spiral(iconSize, ArrowTypeColors.Of(ArrowType.Telarana), 4) },
-        };
+            case ArrowType.Fuego: return QuickShopIconFactory.Flame(size, color);
+            case ArrowType.Veneno: return QuickShopIconFactory.Droplet(size, color);
+            case ArrowType.Explosiva: return QuickShopIconFactory.Bomb(size, color);
+            case ArrowType.Rayo: return QuickShopIconFactory.Bolt(size, color);
+            case ArrowType.Hielo: return QuickShopIconFactory.Snowflake(size, color);
+            case ArrowType.Perforante: return QuickShopIconFactory.Spearhead(size, color);
+            case ArrowType.Viento: return QuickShopIconFactory.Spiral(size, color, 2);
+            case ArrowType.Vortice: return QuickShopIconFactory.Spiral(size, color, 3);
+            case ArrowType.Luz: return QuickShopIconFactory.Star(size, color);
+            case ArrowType.Telarana: return QuickShopIconFactory.Spiral(size, color, 4);
+            default: return QuickShopIconFactory.ArrowUp(size, color);
+        }
+    }
+
+    public static bool IsUnlockedType(ArrowType type)
+    {
+        return IsUnlocked(type);
+    }
+
+    /// <summary>Reordena las mismas fichas vivas del HUD al cambiar el orden
+    /// canónico desde el códice; no reconstruye munición ni cambia la equipada.</summary>
+    public static void ApplySavedOrder()
+    {
+        if (instance != null) instance.ApplyCurrentOrder();
+    }
+
+    private void ApplyCurrentOrder()
+    {
+        if (entries == null || buttons == null || gridRoot == null) return;
+
+        ArrowType[] order = PlayerAmmo.GetArrowOrder();
+        if (order.Length != entries.Length) return;
+
+        Entry[] reorderedEntries = new Entry[order.Length];
+        ButtonRefs[] reorderedButtons = new ButtonRefs[order.Length];
+        for (int i = 0; i < order.Length; i++)
+        {
+            int oldIndex = -1;
+            for (int j = 0; j < entries.Length; j++)
+            {
+                if (entries[j].type == order[i]) { oldIndex = j; break; }
+            }
+            if (oldIndex < 0) return;
+
+            reorderedEntries[i] = entries[oldIndex];
+            reorderedButtons[i] = buttons[oldIndex];
+        }
+
+        ClearHighlight();
+        entries = reorderedEntries;
+        buttons = reorderedButtons;
+        for (int i = 0; i < buttons.Length; i++)
+            if (buttons[i].root != null) buttons[i].root.transform.SetSiblingIndex(i);
+
+        RefreshAll();
     }
 
     private void BuildUI(Transform parent)
     {
         GameObject panelRoot = CreateUIObject("ArrowTypeHud", parent);
+        gridRoot = panelRoot.transform;
         RectTransform panelRect = panelRoot.GetComponent<RectTransform>();
         panelRect.anchorMin = new Vector2(0f, 1f);
         panelRect.anchorMax = new Vector2(0f, 1f);
@@ -350,7 +401,7 @@ public class ArrowTypeHud : MonoBehaviour
         text.color = textColor;
         text.raycastTarget = false;
 
-        return new ButtonRefs { root = buttonObj, border = border, ammoText = text };
+        return new ButtonRefs { root = buttonObj, button = button, border = border, ammoText = text };
     }
 
     private GameObject CreateUIObject(string objName, Transform parent)
@@ -371,7 +422,7 @@ public class ArrowTypeHud : MonoBehaviour
             // NORMALES: este booleano decide si la fila de "Normal" se muestra,
             // asi que al conseguir Luz como primera especial el jugador quedaba
             // sin forma de volver a sus flechas de siempre.
-            || PlayerProgress.LightArrowUnlocked;
+            || PlayerProgress.LightArrowUnlocked || PlayerProgress.WebArrowUnlocked;
 
         ArrowType equipped = playerAttack.EquippedType;
 
@@ -385,6 +436,8 @@ public class ArrowTypeHud : MonoBehaviour
 
             buttons[i].border.color = type == equipped ? selectedBorderColor : borderColor;
             buttons[i].ammoText.text = FormatAmmo(type);
+            if (buttons[i].button != null)
+                buttons[i].button.interactable = playerAttack.AmmoOf(type) > 0;
         }
     }
 

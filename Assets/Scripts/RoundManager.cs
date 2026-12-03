@@ -47,8 +47,6 @@ public class RoundManager : MonoBehaviour
     private Sprite bellIconSprite;
     private RectTransform bellButtonRect;
     private Outline bellButtonOutline;
-    private CanvasGroup bellGroup;
-
     private const float BellPulseSpeed = 3.4f;
     private const float BellPulseAmount = 0.1f;
     private float preparationTimeRemaining;
@@ -667,7 +665,7 @@ public class RoundManager : MonoBehaviour
         GameObject canvas = GameObject.Find("Canvas");
         if (canvas == null) return;
 
-        preparationPanel = new GameObject("RoundPreparationPanel", typeof(RectTransform), typeof(Image));
+        preparationPanel = new GameObject("RoundPreparationPanel", typeof(RectTransform), typeof(Image), typeof(CanvasGroup));
         preparationPanel.transform.SetParent(canvas.transform, false);
         RectTransform panelRect = preparationPanel.GetComponent<RectTransform>();
         panelRect.anchorMin = panelRect.anchorMax = new Vector2(0.5f, 1f);
@@ -823,19 +821,18 @@ public class RoundManager : MonoBehaviour
     {
         if (preparationPanel == null) return;
 
-        if (bellGroup == null)
-        {
-            bellGroup = preparationPanel.GetComponent<CanvasGroup>()
-                ?? preparationPanel.AddComponent<CanvasGroup>();
-        }
+        // Use the component currently attached to the panel. A cached Unity
+        // component can become stale if another UI rebuild removes it.
+        CanvasGroup panelGroup = preparationPanel.GetComponent<CanvasGroup>();
+        if (panelGroup == null) panelGroup = preparationPanel.AddComponent<CanvasGroup>();
 
         // El aviso y la campana se apartan ante cualquier menú/panel de
         // pausa y también mientras hay un libro de contenido abierto.
         bool hidden = FullScreenPanels.AnyOpen || FullScreenPanels.ContentWindowOpen;
 
-        bellGroup.alpha = hidden ? 0f : 1f;
-        bellGroup.interactable = !hidden;
-        bellGroup.blocksRaycasts = !hidden;
+        panelGroup.alpha = hidden ? 0f : 1f;
+        panelGroup.interactable = !hidden;
+        panelGroup.blocksRaycasts = !hidden;
 
         if (hidden || bellButtonRect == null) return;
 

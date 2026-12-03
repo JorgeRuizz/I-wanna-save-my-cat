@@ -36,11 +36,19 @@ public abstract class PickupBase : MonoBehaviour
         return LootDropperBase.IsLootLandingBlocked(position);
     }
 
+    /// <summary>Restricción adicional para destinos de caída. Se comprueba
+    /// únicamente al buscar el aterrizaje, no en el origen visual.</summary>
+    protected virtual bool IsAdditionalScatterLandingBlocked(Vector2 position) => false;
+
     private Vector2 scatterFrom;
     private Vector2 scatterTo;
     private float scatterTimer;
     private bool isScattering;
     public bool IsScattering => isScattering;
+
+    /// <summary>Posición plana a la que aterriza (o la posición actual si ya
+    /// terminó el scatter), para coordinar pickups del mismo tipo.</summary>
+    protected Vector2 ScatterLandingPosition => isScattering ? scatterTo : (Vector2)transform.position;
 
     /// <summary>Posición proyectada en el suelo del pickup. Durante la
     /// dispersión omite el arco visual para que objetos que caen en huecos
@@ -325,7 +333,23 @@ public abstract class PickupBase : MonoBehaviour
         }
 
         if (mapas != null && !GridPathfinder.IsWalkableWorld(position, mapas)) return false;
-        return !IsScatterLandingBlocked(position);
+        if (IsScatterLandingBlocked(position)) return false;
+        return !IsAdditionalScatterLandingBlocked(position);
+    }
+
+    /// <summary>Usa la misma cuadrícula de suelo que valida el scatter para
+    /// que las reservas de posición y las celdas transitables coincidan.</summary>
+    protected static bool TryGetScatterCell(Vector2 position, out Vector3Int cell)
+    {
+        EnsureScatterTilemaps();
+        if (scatterObstacles == null || scatterObstacles.Length == 0 || scatterObstacles[0] == null)
+        {
+            cell = default;
+            return false;
+        }
+
+        cell = scatterObstacles[0].WorldToCell(position);
+        return true;
     }
 
     /// <summary>Si el punto caminable más cercano cae dentro del área visual

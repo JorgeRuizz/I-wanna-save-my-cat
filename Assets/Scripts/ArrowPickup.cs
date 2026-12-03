@@ -1,7 +1,10 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 public class ArrowPickup : PickupBase
 {
+    private static readonly List<ArrowPickup> ActivePickups = new List<ArrowPickup>();
+
     [SerializeField] private ArrowType arrowType = ArrowType.Normal;
 
     /// <summary>De que tipo son estas flechas. Lo pregunta `LootValue` para
@@ -66,43 +69,58 @@ public class ArrowPickup : PickupBase
     /// por lo que sea: esa primera es la que DESBLOQUEA el tipo, y bloquear un
     /// desbloqueo dejaría al jugador sin entender nunca qué era esa flecha.
     /// </summary>
-    // ====================== TIRADAS COMO CAYERON ======================
-    //
-    // Pedido (L2-04): "al colocar un pickup de flecha en el piso, asignale una
-    // rotacion Z aleatoria dentro de un rango que haga que las flechas no
-    // parezcan ordenadas todas en la misma orientacion. El angulo debe
-    // sortearse una sola vez al crear/soltar el pickup, no cambiar cada
-    // frame".
-    //
-    // ====================== POR QUE EN `Awake` Y NO EN CADA LLAMADOR ======================
-    //
-    // Hay seis lugares que instancian flechas —cofres, cajas, estantes, el
-    // goblin al morir, el estallido del murcielago congelado, la caja del
-    // tutorial— y los seis pasan `Quaternion.identity`. Sorteando el angulo
-    // en cada uno habria seis copias de la misma decision y la septima se
-    // olvidaria. Naciendo aca, nace torcida venga de donde venga.
-    //
-    // ====================== Y EL COLLIDER NO SE ENTERA ======================
-    //
-    // La zona de interaccion no cambia ni un pixel, y no por suerte: el
-    // pickup es UN objeto con un `CircleCollider2D` centrado (ver su Prefab),
-    // y un circulo girado es el mismo circulo. Si alguna vez se le pusiera un
-    // collider con forma, habria que separar el dibujo del cuerpo — hoy no
-    // hace falta y agregarlo seria inventar un problema.
-
-    /// <summary>Hasta cuanto se tuerce. La vuelta entera: lo que se busca es
-    /// que NO se lean alineadas, y medio rango deja todas mirando al mismo
-    /// semiplano, que a simple vista sigue pareciendo un orden.</summary>
-    private const float MaxGroundSpin = 360f;
-
     protected override void Awake()
     {
         base.Awake();
+        // Mantener una orientación común permite reconocer el diseño de las
+        // flechas y evita que una lluvia parezca una pila desordenada.
+        transform.rotation = Quaternion.identity;
+        ActivePickups.Add(this);
+    }
 
-        // UNA SOLA VEZ: es `Awake`, no `Update`. Una flecha que gira en el
-        // piso se lee como que esta viva.
-        transform.rotation = Quaternion.Euler(0f, 0f,
-            Random.Range(0f, MaxGroundSpin));
+    protected override bool IsAdditionalScatterLandingBlocked(Vector2 position)
+    {
+        if (!TryGetScatterCell(position, out Vector3Int candidateCell))
+            return IsNearAnotherArrow(position);
+
+        // Los destinos se fijan durante Start, en secuencia. Las flechas que
+        // ya calcularon su caída reservan su celda para el resto del lote.
+        for (int i = ActivePickups.Count - 1; i >= 0; i--)
+        {
+            ArrowPickup other = ActivePickups[i];
+            if (other == null)
+            {
+                ActivePickups.RemoveAt(i);
+                continue;
+            }
+
+            if (other == this || !TryGetScatterCell(other.ScatterLandingPosition, out Vector3Int otherCell))
+                continue;
+
+            if (candidateCell == otherCell) return true;
+        }
+
+        return false;
+    }
+
+    private bool IsNearAnotherArrow(Vector2 position)
+    {
+        const float minimumSeparation = 0.18f;
+        float minimumSqrDistance = minimumSeparation * minimumSeparation;
+        for (int i = 0; i < ActivePickups.Count; i++)
+        {
+            ArrowPickup other = ActivePickups[i];
+            if (other == null || other == this) continue;
+            if (((Vector2)other.ScatterLandingPosition - position).sqrMagnitude < minimumSqrDistance)
+                return true;
+        }
+
+        return false;
+    }
+
+    private void OnDestroy()
+    {
+        ActivePickups.Remove(this);
     }
 
     // ====================== CARBONIZADA ======================

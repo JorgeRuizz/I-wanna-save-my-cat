@@ -60,9 +60,18 @@ public sealed class LocalizedTextRuntime : MonoBehaviour
         for (int i = 0; i < texts.Length; i++)
         {
             Text text = texts[i];
-            if (text == null || !text.gameObject.scene.IsValid() || IsLanguagePrompt(text.transform)) continue;
+            if (text == null || !text.gameObject.scene.IsValid()) continue;
 
             int id = text.GetInstanceID();
+            if (IsLocalizationManaged(text.transform))
+            {
+                // Some live UI (such as the objectives list) owns its own
+                // refresh and localization. Drop old bindings too, so a
+                // stale global binding cannot overwrite that UI afterward.
+                bindings.Remove(id);
+                continue;
+            }
+
             Binding binding;
             if (!bindings.TryGetValue(id, out binding))
             {
@@ -93,7 +102,7 @@ public sealed class LocalizedTextRuntime : MonoBehaviour
     private void RefreshAll()
     {
         foreach (Binding binding in bindings.Values)
-            if (binding.text != null) Apply(binding);
+            if (binding.text != null && !IsLocalizationManaged(binding.text.transform)) Apply(binding);
         nextScan = 0f;
     }
 
@@ -104,11 +113,11 @@ public sealed class LocalizedTextRuntime : MonoBehaviour
         if (binding.text.text != binding.output) binding.text.text = binding.output;
     }
 
-    private static bool IsLanguagePrompt(Transform current)
+    private static bool IsLocalizationManaged(Transform current)
     {
         while (current != null)
         {
-            if (current.name == "SelectorIdiomaInicial") return true;
+            if (current.name == "SelectorIdiomaInicial" || current.name == "PanelDeObjetivos") return true;
             current = current.parent;
         }
         return false;

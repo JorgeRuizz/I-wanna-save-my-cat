@@ -748,6 +748,7 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
     /// original" el tamaño ya encogido por el primero, y el goblin quedaría
     /// chico para siempre en vez de recuperar su tamaño real).</summary>
     public bool IsVortexCaught => isVortexCaught;
+    public bool IsReturningToFloor => isReturningToFloor;
 
     /// <summary>Uso exclusivo de VortexEffect: el remolino acaba de atrapar a
     /// este goblin. Mientras dure, el vórtice es DUEÑO ABSOLUTO de su
@@ -1334,11 +1335,23 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
         isVortexCaught = false;
         isReturningToFloor = false;
         movementSuppressed = false;
+        isRetreating = false;
+        retreatStartDelay = 0f;
         knockbackTimer = 0f;
         knockbackVelocity = Vector2.zero;
         freezeTimer = 0f;
         freezeRampRemaining = 0f;
         path = null;
+        currentTarget = null;
+        riftDefenseTarget = null;
+        rangedPathTarget = null;
+        lastPathFindFailed = false;
+        lastRangedLineBlocked = false;
+        rangedPathHasNoFiringPoint = false;
+        pathRecalcTimer = 0f;
+        ClearAttackBlocker();
+        GridCrowding.Release(this);
+        hasApproachSlot = false;
 
         if (col != null)
         {
@@ -1360,6 +1373,8 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
     public void SetSpawnPoint(Vector2 point)
     {
         spawnPoint = point;
+        EnemyWallRecovery recovery = GetComponent<EnemyWallRecovery>();
+        if (recovery != null) recovery.SetSpawnPoint(point);
     }
 
     /// <summary>Ronda de Asalto (WaveManager la llama al spawnear, una sola
@@ -2012,6 +2027,7 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
         // agrega por codigo y no en cada prefab para que valga para TODOS los
         // enemigos de una, incluidos los que se agreguen manana.
         EnemyHoleFall.Ensure(gameObject);
+        EnemyWallRecovery.Ensure(gameObject);
 
         // LA RATA SE PONE SU PROPIO COMPONENTE.
         //

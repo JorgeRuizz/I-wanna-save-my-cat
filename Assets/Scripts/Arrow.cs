@@ -1150,7 +1150,8 @@ public class Arrow : MonoBehaviour
             {
                 int fireDamage = Mathf.Max(1, Mathf.RoundToInt(scaledDamage * extraMultiplier));
                 int hitDamage = CritSystem.Roll(fireDamage, out bool isCrit, critBonus);
-                health.TakeDamage(hitDamage, transform.position, BurningEffect.SourceName, isCrit: isCrit, playHitSound: false);
+                PlayerFireDamageProtection.TryTakeFireDamage(health, hitDamage, transform.position,
+                    BurningEffect.SourceName, isCrit: isCrit, playHitSound: false);
                 FreezeOnHitSystem.TryApply(health);
                 ApplyBurning(health, roundMultiplier);
                 ArrowFx.Burst(hitPosition, 28, fireParticleColor, 0.16f, 0.35f, 0.3f);

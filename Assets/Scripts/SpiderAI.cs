@@ -121,6 +121,7 @@ public class SpiderAI : MonoBehaviour
     private Health health;
     private Rigidbody2D body;
     private SpriteRenderer spriteRenderer;
+    private SpiderPhrases phrases;
     private Transform player;
 
     private Vector2 homeHole;
@@ -294,6 +295,7 @@ public class SpiderAI : MonoBehaviour
         health = GetComponent<Health>();
         body = GetComponent<Rigidbody2D>();
         spriteRenderer = GetComponent<SpriteRenderer>();
+        phrases = SpiderPhrases.Ensure(gameObject);
 
         GameObject playerObj = GameObject.FindWithTag("Player");
         if (playerObj != null) player = playerObj.transform;
@@ -309,12 +311,20 @@ public class SpiderAI : MonoBehaviour
         platformTimer = Random.Range(PlatformCooldown * 0.4f, PlatformCooldown);
         webBombTimer = Random.Range(2f, WebBombCooldown);
 
-        if (health != null) health.OnDamaged.AddListener(HandleDamaged);
+        if (health != null)
+        {
+            health.OnDamaged.AddListener(HandleDamaged);
+            health.OnDied.AddListener(HandleDiedForPhrases);
+        }
     }
 
     private void OnDestroy()
     {
-        if (health != null) health.OnDamaged.RemoveListener(HandleDamaged);
+        if (health != null)
+        {
+            health.OnDamaged.RemoveListener(HandleDamaged);
+            health.OnDied.RemoveListener(HandleDiedForPhrases);
+        }
 
         // Si la matan mientras estaba plantada apuntando el arpon, el cuerpo
         // no puede quedarse con el movimiento suprimido: la conversion por
@@ -361,6 +371,29 @@ public class SpiderAI : MonoBehaviour
         // curándose tranquila. Que salga enojada a medio curar es el premio por
         // haberla seguido.
         Emerge();
+    }
+
+    private void HandleDiedForPhrases()
+    {
+        if (phrases == null) phrases = GetComponent<SpiderPhrases>();
+        if (phrases != null) phrases.Died();
+    }
+
+    /// <summary>Restablece el ciclo propio de la araña cuando un error de
+    /// geometría la devuelve a su origen. No cura ni cambia su equipo.</summary>
+    public void ResetAfterWallRecovery()
+    {
+        ReleasePlant();
+        state = State.Fighting;
+        fleeTimer = 0f;
+        fleePath = null;
+        fleeIndex = 0;
+        repathTimer = 0f;
+        harpoonAimRemaining = 0f;
+        if (spriteRenderer != null) spriteRenderer.enabled = true;
+        SetLegsVisible(true);
+        SetBodySolid(true);
+        if (body != null) body.velocity = Vector2.zero;
     }
 
     private void Update()
@@ -742,6 +775,7 @@ public class SpiderAI : MonoBehaviour
     private void BeginHarpoon(Transform target)
     {
         harpoonTimer = HarpoonCooldown;
+        if (phrases != null) phrases.HarpoonAttack();
         harpoonAimRemaining = SpiderHarpoonWeb.AimSeconds;
 
         // Se usa el mismo predictor que ya usa contra las flechas de Luz: una
@@ -866,6 +900,7 @@ public class SpiderAI : MonoBehaviour
         ReleasePlant();
 
         state = State.Fleeing;
+        if (phrases != null) phrases.BeginFlee();
         fleeTimer = FleeTimeout;
         fleePath = null;
         repathTimer = 0f;
@@ -1075,6 +1110,7 @@ public class SpiderAI : MonoBehaviour
         Vector2 origin = transform.position;
         Vector2 aim = target.position;
         if (SpiderWebPlatform.SmallWebPathCrossesAny(origin, aim, SpiderWebShot.NormalRadius)) return;
+        if (phrases != null) phrases.CombatAttack();
         Vector2 direction = (aim - origin).normalized;
 
         SpiderWebShot.Spawn(origin + direction * 0.5f, direction * WebShotSpeed, gameObject,
@@ -1085,6 +1121,7 @@ public class SpiderAI : MonoBehaviour
     private void DropWebBomb()
     {
         webBombTimer = WebBombCooldown;
+        if (phrases != null) phrases.CombatAttack();
 
         WebPatch.Spawn(transform.position, true, gameObject,
             isLava ? BurnDamageForRound() : 0,

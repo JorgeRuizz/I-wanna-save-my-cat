@@ -104,6 +104,35 @@ public class FirePatch : MonoBehaviour
         return false;
     }
 
+    /// <summary>Contacto con llamas normales. El campo mágico que atrapa al
+    /// jugador tiene su propio daño y no debe activar el tinte/racha de fuego
+    /// ordinario.</summary>
+    public static bool PlayerOverlapsNormalFire(PlayerController player)
+    {
+        if (player == null) return false;
+
+        Collider2D body = player.GetComponent<Collider2D>();
+        if (body == null) body = player.GetComponentInChildren<Collider2D>();
+        if (body == null) return false;
+
+        Bounds bodyBounds = body.bounds;
+        for (int i = 0; i < live.Count; i++)
+        {
+            FirePatch patch = live[i];
+            if (patch == null || patch.DevoursLightArrows) continue;
+
+            Vector2 center = (Vector2)patch.transform.position + VisibleContactOffset;
+            Vector2 half = VisibleContactSize * 0.5f;
+            if (bodyBounds.max.x >= center.x - half.x
+                && bodyBounds.min.x <= center.x + half.x
+                && bodyBounds.max.y >= center.y - half.y
+                && bodyBounds.min.y <= center.y + half.y)
+                return true;
+        }
+
+        return false;
+    }
+
     /// <summary>Lo mismo, pero preguntando SOLO por el fuego mágico del
     /// Esqueleto.
     ///
@@ -584,7 +613,8 @@ public class FirePatch : MonoBehaviour
         if (preserveStrongImpact) player.AllowFirePassThrough();
 
         int damage = Random.Range(minDamage, maxDamage + 1);
-        health.TakeDamage(damage, transform.position, "Fuego de la Grieta");
+        string sourceName = DevoursLightArrows ? "Fuego Mágico de la Grieta" : "Fuego de la Grieta";
+        PlayerFireDamageProtection.TryTakeFireDamage(health, damage, transform.position, sourceName);
         playerContactDamageTimer = tickInterval;
 
         if (preserveStrongImpact && health.CurrentHealth > 0)
@@ -640,6 +670,8 @@ public class FirePatch : MonoBehaviour
             bool strongImpact = player.IsKnockedBack
                 && player.KnockbackSpeed >= StrongImpactPassThroughThreshold;
             if (strongImpact) player.AllowFirePassThrough();
+
+            if (PlayerFireDamageProtection.IsImmune(player)) continue;
 
             DamagePlayerOnFireContact(playerHealth, player);
             if (player.FirePassThroughActive) continue;

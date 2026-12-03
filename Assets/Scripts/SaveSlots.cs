@@ -492,6 +492,10 @@ public static class SaveSlots
         TutorialProgress.Import(data.tutorialDone, data.allyGoblinRescued);
 
         data.playerProgress.Restore(typeof(PlayerProgress));
+        // Los slots anteriores al orden personalizable no contienen
+        // ArrowOrderIds. Limpiarlo antes de restaurar evita heredar el orden
+        // de otra ranura usada antes en esta misma sesión.
+        PlayerAmmo.ResetArrowOrder();
         data.playerAmmo.Restore(typeof(PlayerAmmo));
         RestoreCenterUpgrades(data);
         data.chakraProgress.Restore(typeof(ChakraProgress));

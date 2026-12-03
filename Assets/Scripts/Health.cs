@@ -62,7 +62,16 @@ public class Health : MonoBehaviour
 
     public void TakeDamage(int amount, Vector2 sourcePosition, string sourceName = null, Sprite sourceSprite = null, bool isCrit = false, bool playHitSound = true)
     {
-        if (currentHealth <= 0 || amount <= 0 || IsInvulnerable) return;
+        TryTakeDamage(amount, sourcePosition, sourceName, sourceSprite, isCrit, playHitSound);
+    }
+
+    /// <summary>Aplica daño y devuelve true únicamente si el golpe fue
+    /// aceptado y cambió la vida. La ruta void existente conserva su API;
+    /// esta variante permite que efectos acumulativos cuenten impactos reales
+    /// sin inferirlos comparando eventos o intentos rechazados.</summary>
+    public bool TryTakeDamage(int amount, Vector2 sourcePosition, string sourceName = null, Sprite sourceSprite = null, bool isCrit = false, bool playHitSound = true)
+    {
+        if (currentHealth <= 0 || amount <= 0 || IsInvulnerable) return false;
 
         // ====================== EL GATO HACE FALLAR GOLPES ======================
         //
@@ -74,7 +83,7 @@ public class Health : MonoBehaviour
         // Un golpe esquivado NO OCURRIO: no baja la vida, no dispara
         // `OnDamaged` —o sea que no hay empujón, ni sonido, ni animación de
         // golpe— y no deja anotado un último daño que no hubo.
-        if (LuckyCatDodge.Absorbs(this, sourcePosition)) return;
+        if (LuckyCatDodge.Absorbs(this, sourcePosition)) return false;
 
         LastDamageAmount = amount;
         LastDamageTime = Time.time;
@@ -92,6 +101,8 @@ public class Health : MonoBehaviour
         {
             OnDied?.Invoke();
         }
+
+        return true;
     }
 
     public void IncreaseMaxHealth(int amount)

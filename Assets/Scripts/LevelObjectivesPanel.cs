@@ -319,9 +319,10 @@ public class LevelObjectivesPanel : MonoBehaviour
             && (riftsTotal == 0 || keys >= riftsTotal);
 
         bool hasTutorialObjectives = TutorialLevel.IsActive && tutorialObjectives.Count > 0;
-        title.text = hasTutorialObjectives
+        string titleSource = hasTutorialObjectives
             ? "OBJETIVOS DEL TUTORIAL"
             : allDone ? "OBJETIVOS · ¡LISTO!" : "OBJETIVOS";
+        title.text = GameLanguage.Translate(titleSource);
         title.color = allDone ? Done : TitleInk;
         if (toggleIcon != null) toggleIcon.sprite = expanded ? eyeOpen : eyeClosed;
 
@@ -371,7 +372,7 @@ public class LevelObjectivesPanel : MonoBehaviour
         string mark = done ? "✔" : "·";
 
         builder.Append("<color=").Append(color).Append(">")
-            .Append(mark).Append(' ').Append(label);
+            .Append(mark).Append(' ').Append(GameLanguage.Translate(label));
         if (!string.IsNullOrEmpty(value)) builder.Append("   ").Append(value);
         builder.Append("</color>\n");
     }

@@ -182,7 +182,7 @@ public class PurpleFireTrap : MonoBehaviour
         // inmunidad del renacer y la de las habilidades valen acá sin que
         // esto tenga que saber de ellas.
         health.TakeDamage(Random.Range(minDamage, maxDamage + 1),
-            transform.position, "Fuego de la Grieta");
+            transform.position, "Fuego Mágico de la Grieta");
     }
 
     /// <summary>Las chispas moradas saliendo del cuerpo. Muchas y chicas, que

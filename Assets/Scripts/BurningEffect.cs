@@ -92,7 +92,8 @@ public class BurningEffect : MonoBehaviour
         if (tickTimer <= 0f)
         {
             tickTimer += tickInterval;
-            health.TakeDamage(Random.Range(tickDamageMin, tickDamageMax + 1), transform.position, SourceName);
+            PlayerFireDamageProtection.TryTakeFireDamage(health,
+                Random.Range(tickDamageMin, tickDamageMax + 1), transform.position, SourceName);
             ArrowFx.Burst(transform.position, 14, fireParticleColor, 0.13f, 0.32f, 0.22f);
         }
 

@@ -1,5 +1,6 @@
 using System.Collections;
 using UnityEngine;
+using UnityEngine.Tilemaps;
 
 /// <summary>
 /// El arpón de la Araña: una telaraña que sale con hilo, y si engancha, te
@@ -93,8 +94,17 @@ public class SpiderHarpoonWeb : MonoBehaviour
     private readonly System.Collections.Generic.List<Vector2> reelPath =
         new System.Collections.Generic.List<Vector2>(32);
 
+    // La carrera de la araña al portal tiene su propia ruta: no se debe
+    // confundir con la ruta que arrastra al jugador hasta la araña.
+    private readonly System.Collections.Generic.List<Vector2> riftPath =
+        new System.Collections.Generic.List<Vector2>(32);
+
     private int reelStep;
     private float reelPathTimer;
+    private int riftStep;
+    private float riftPathTimer;
+    private Transform targetRift;
+    private Tilemap[] riftObstacles;
 
     /// <summary>Lo llama `PlayerMelee` una vez por barrido, pegue o no pegue
     /// a algo: lo que cuenta es el intento.</summary>
@@ -212,6 +222,20 @@ public class SpiderHarpoonWeb : MonoBehaviour
         return harpoon;
     }
 
+    /// <summary>Interrumpe el hilo si su araña necesita una recuperación
+    /// externa de pared. Destruirlo ejecuta la limpieza idempotente del agarre
+    /// y libera al jugador sin tocar salud ni contar una muerte.</summary>
+    public static void CancelForSpider(Transform owner)
+    {
+        if (owner == null) return;
+        SpiderHarpoonWeb[] active = FindObjectsOfType<SpiderHarpoonWeb>();
+        for (int i = 0; i < active.Length; i++)
+        {
+            if (active[i] != null && active[i].spider == owner)
+                Destroy(active[i].gameObject);
+        }
+    }
+
     private IEnumerator Run(Vector2 aimPoint, Transform target)
     {
         Build();
@@ -289,7 +313,10 @@ public class SpiderHarpoonWeb : MonoBehaviour
         // agarre con el ataque de otro. Deja de ser "un bicho que te muerde"
         // y pasa a ser "un bicho que te lleva a algún lado", que da bastante
         // más miedo.
-        Transform rift = NearestRift(spider.position);
+        targetRift = null;
+        riftPath.Clear();
+        riftPathTimer = 0f;
+        riftStep = 0;
 
         // ====================== MIENTRAS SUJETA, NO PELEA ======================
         //
@@ -314,25 +341,61 @@ public class SpiderHarpoonWeb : MonoBehaviour
                 break;
             }
 
-            // ---- la carrera hacia la Grieta ----
-            if (rift != null)
+            // ---- carrera por una ruta transitable hasta una Grieta ----
+            // La lista de portales puede cambiar durante el agarre (por
+            // destrucción o reconstrucción del piso), así que se vuelve a
+            // elegir periódicamente y si el destino deja de estar vivo.
+            riftPathTimer -= Time.deltaTime;
+            SpawnPointObjective riftObjective = targetRift != null
+                ? targetRift.GetComponent<SpawnPointObjective>()
+                : null;
+            bool chooseNewRift = targetRift == null || riftObjective == null || !riftObjective.IsAlive;
+            if (!chooseNewRift && riftPathTimer <= 0f)
             {
-                Vector2 toRift = (Vector2)rift.position - (Vector2)spider.position;
+                riftPathTimer = 0.7f;
+                riftObstacles = GridPathfinder.SceneObstacles();
+                if (!TryBuildRiftPath(spider.position, targetRift.position, riftPath, riftObstacles))
+                    chooseNewRift = true;
+                else
+                    riftStep = 0;
+            }
 
-                if (toRift.sqrMagnitude > 0.25f)
+            if (chooseNewRift)
+            {
+                riftPathTimer = 0.7f;
+                riftObstacles = GridPathfinder.SceneObstacles();
+                targetRift = FindNearestReachableRift(spider.position, riftPath, riftObstacles);
+                riftStep = 0;
+            }
+
+            if (targetRift != null && riftPath.Count > 0)
+            {
+                while (riftStep < riftPath.Count
+                    && Vector2.Distance(spider.position, riftPath[riftStep]) < 0.16f)
+                    riftStep++;
+
+                if (riftStep < riftPath.Count)
                 {
-                    // La velocidad sale de la propia Araña, no de un
-                    // número suelto: si mañana se la hace más rápida, esta
-                    // carrera la acompaña sola.
-                    // `MoveSpeed` vive en `GoblinAI` y no en `SpiderAI`: la
-                    // Araña es un Goblin Espada vestido (ver
-                    // `SpiderSpawner.Dress`), así que su velocidad es la del
-                    // goblin que tiene debajo.
+                    // La velocidad sale de la propia Araña. Los waypoints
+                    // vienen de GridPathfinder, que ya evita paredes, huecos,
+                    // objetos y DynamicObstacles; la validación del siguiente
+                    // paso cubre un obstáculo que haya cambiado entre dos
+                    // recálculos.
                     GoblinAI brain = spider.GetComponent<GoblinAI>();
                     float sprint = brain != null ? brain.MoveSpeed * 1.6f : 6f;
+                    Vector2 next = Vector2.MoveTowards(spider.position,
+                        riftPath[riftStep], sprint * Time.deltaTime);
 
-                    spider.position = Vector2.MoveTowards(spider.position,
-                        rift.position, sprint * Time.deltaTime);
+                    if (GridPathfinder.IsWalkableWorld(next, riftObstacles))
+                    {
+                        spider.position = new Vector3(next.x, next.y, spider.position.z);
+                    }
+                    else
+                    {
+                        // No empujar contra la esquina: el siguiente ciclo
+                        // vuelve a buscar una ruta según el mapa actualizado.
+                        riftPathTimer = 0f;
+                    }
                 }
             }
 
@@ -496,28 +559,50 @@ public class SpiderHarpoonWeb : MonoBehaviour
         }
     }
 
-    /// <summary>La Grieta viva más cercana, que es a donde corre mientras
-    /// tiene al jugador colgando. Si no queda ninguna, se queda donde está y
-    /// el agarre se resuelve como siempre.</summary>
-    private static Transform NearestRift(Vector2 from)
+    /// <summary>Encuentra el portal vivo con la ruta caminable más corta. Una
+    /// grieta cercana detrás de una pared no gana por distancia geométrica;
+    /// si todas son inaccesibles, devuelve null y la araña deja de empujarse
+    /// contra la geometría mientras el agarre termina según su flujo normal.</summary>
+    private static Transform FindNearestReachableRift(Vector2 from,
+        System.Collections.Generic.List<Vector2> selectedPath, Tilemap[] obstacles)
     {
+        selectedPath.Clear();
         SpawnPointObjective[] rifts = FindObjectsOfType<SpawnPointObjective>();
 
         Transform best = null;
+        int bestLength = int.MaxValue;
         float bestDistance = float.MaxValue;
 
         for (int i = 0; i < rifts.Length; i++)
         {
             if (rifts[i] == null || !rifts[i].IsAlive) continue;
 
+            System.Collections.Generic.List<Vector2> candidatePath = GridPathfinder.FindPath(
+                from, rifts[i].transform.position, obstacles);
+            if (candidatePath == null || candidatePath.Count == 0) continue;
+
+            int pathLength = candidatePath.Count;
             float distance = ((Vector2)rifts[i].transform.position - from).sqrMagnitude;
-            if (distance >= bestDistance) continue;
+            if (pathLength > bestLength || (pathLength == bestLength && distance >= bestDistance)) continue;
 
             bestDistance = distance;
+            bestLength = pathLength;
             best = rifts[i].transform;
+            selectedPath.Clear();
+            selectedPath.AddRange(candidatePath);
         }
 
         return best;
+    }
+
+    private static bool TryBuildRiftPath(Vector2 from, Vector2 target,
+        System.Collections.Generic.List<Vector2> path, Tilemap[] obstacles)
+    {
+        path.Clear();
+        System.Collections.Generic.List<Vector2> route = GridPathfinder.FindPath(from, target, obstacles);
+        if (route == null || route.Count == 0) return false;
+        path.AddRange(route);
+        return true;
     }
 
     /// <summary>Toma al jugador: le quita el control y avisa al resto del

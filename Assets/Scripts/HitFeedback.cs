@@ -40,6 +40,7 @@ public class HitFeedback : MonoBehaviour
     private Color originalColor;
     private float flashTimer;
     private float freezeAmount;
+    private bool fireContact;
 
     /// <summary>El Prefab del número flotante, encontrado UNA vez y
     /// compartido. Ver `FindSharedDamageNumberPrefab`.</summary>
@@ -198,9 +199,23 @@ public class HitFeedback : MonoBehaviour
         freezeAmount = Mathf.Clamp01(amount);
     }
 
+    /// <summary>Aplica un tinte cálido mientras el jugador toca fuego normal,
+    /// compuesto con los tintes de base/congelamiento y sin pisar el flash.</summary>
+    public void SetFireContact(bool active)
+    {
+        fireContact = active;
+        if (spriteRenderer != null && flashTimer <= 0f)
+            spriteRenderer.color = GetRestingColor();
+    }
+
     private Color GetRestingColor()
     {
-        return freezeAmount > 0f ? Color.Lerp(originalColor, frozenColor, freezeAmount) : originalColor;
+        Color resting = freezeAmount > 0f
+            ? Color.Lerp(originalColor, frozenColor, freezeAmount)
+            : originalColor;
+        return fireContact
+            ? Color.Lerp(resting, new Color(1f, 0.28f, 0.12f, resting.a), 0.45f)
+            : resting;
     }
 
     private void Update()

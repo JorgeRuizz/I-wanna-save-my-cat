@@ -40,6 +40,7 @@ public static class CatCodex
     public enum Category
     {
         Mecanicas,
+        Flechas,
         Habilidades,
         Libreros,
         Minijuegos,
@@ -165,6 +166,7 @@ public static class CatCodex
         switch (category)
         {
             case Category.Mecanicas: return "Cómo funciona esto";
+            case Category.Flechas: return "Las flechas";
             case Category.Habilidades: return "Lo que sabes hacer";
             case Category.Libreros: return "Los libreros";
             case Category.Minijuegos: return "Los desafíos";
@@ -205,6 +207,7 @@ public static class CatCodex
     private static void Build()
     {
         BuildMechanics();
+        BuildArrows();
         BuildAbilities();
         BuildBookshelves();
         BuildMiniGames();
@@ -272,6 +275,24 @@ public static class CatCodex
                 + "morir cuesta tiempo y nada más. El fondo que hoy parece "
                 + "imposible, un día no lo va a ser.",
             },
+        });
+    }
+
+    private static void BuildArrows()
+    {
+        Add(new Entry
+        {
+            Id = "arma.flechas",
+            Category = Category.Flechas,
+            Title = "El carcaj",
+            IsKnown = () => true,
+            Body = new[]
+            {
+                "Aquí puedes ordenar las flechas que ya conoces.",
+                "El orden también cambia el inventario del HUD y será el que use TAB.",
+                "Las fichas vacías conservan su lugar, pero no se podrán elegir con TAB.",
+            },
+            ExtraContent = ArrowOrderCodexUI.Build,
         });
     }
 
