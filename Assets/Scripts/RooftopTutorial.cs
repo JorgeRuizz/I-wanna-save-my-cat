@@ -95,6 +95,9 @@ public class RooftopTutorial : MonoBehaviour
 
     private IEnumerator Run()
     {
+        GameLanguagePrompt.ShowAtRunStart();
+        while (GameLanguagePrompt.IsOpen) yield return null;
+
         // LA PANTALLA DE PARTIDAS VA ANTES QUE TODO ESTO.
         //
         // Si apareciera despues, un jugador que viene a retomar su partida del

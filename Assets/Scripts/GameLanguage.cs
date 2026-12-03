@@ -1,0 +1,515 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+/// <summary>Idioma global de la partida. La preferencia pertenece al dispositivo,
+/// no a una ranura de guardado.</summary>
+public enum GameLanguageCode
+{
+    Spanish = 0,
+    English = 1
+}
+
+public static class GameLanguage
+{
+    private const string PreferenceKey = "game.language";
+    private static readonly Dictionary<string, string> English = BuildDictionary();
+    private static readonly string[,] DynamicPrefixes = {
+        { "Resultado:  ", "Result:  " }, { "Resultado: ", "Result: " },
+        { "Recompensa:  ", "Reward:  " }, { "Recompensa: ", "Reward: " },
+        { "Cifras encontradas:", "Digits found:" }, { "CIFRAS  ", "DIGITS  " },
+        { "Intento ", "Attempt " }, { "INTENTO ", "ATTEMPT " },
+        { "Pisos:  ", "Floors:  " }, { "Pisos:", "Floors:" },
+        { "Al vencer en ", "On victory in " }, { "Cae en la respuesta correcta.", "Land on the correct answer." },
+        { "Te faltan ", "You need " }, { "Faltan ", "Missing " },
+        { "La torre vuelve en ", "The tower returns in " },
+        { "El laberinto vuelve en ", "The maze returns in " },
+        { "Ronda ", "Round " }, { "RONDA ", "ROUND " },
+        { "Nivel ", "Level " }, { "NIVEL ", "LEVEL " },
+        { "Monedas: ", "Coins: " }, { "Energía: ", "Energy: " },
+        { "Vida: ", "Health: " }, { "Daño: ", "Damage: " },
+        { "Pausado", "Paused" }, { "Pausa", "Pause" },
+        { "Pieza ", "Piece " }, { "Incorrecta: ", "Incorrect: " },
+        { "Ya tienes ", "You have " }, { "Te falta ", "You need " },
+        { "APUNTA HACIA ", "AIM TOWARD " },
+        { "Tienes ", "You have " },
+        { "cayó en ", "landed on " },
+        { "Ranura ", "Slot " },
+        { "Carga: ", "Charge: " }, { "Área: ", "Area: " },
+        { "Monedas disponibles: ", "Coins available: " },
+        { "Energía disponible: ", "Energy available: " },
+        { "A depositar: ", "Deposit amount: " },
+        { "Munición: ", "Ammo: " }, { "HP: ", "HP: " },
+        { "COMPRAR RONDA ", "BUY ROUND " }, { "Deuda con el gato · ", "Debt to the cat · " }
+    };
+
+    public static event Action LanguageChanged;
+
+    public static GameLanguageCode Current
+    {
+        get { return (GameLanguageCode)Mathf.Clamp(PlayerPrefs.GetInt(PreferenceKey, 0), 0, 1); }
+    }
+
+    public static bool IsEnglish { get { return Current == GameLanguageCode.English; } }
+
+    public static void Select(GameLanguageCode language)
+    {
+        int value = language == GameLanguageCode.English ? 1 : 0;
+        PlayerPrefs.SetInt(PreferenceKey, value);
+        PlayerPrefs.Save();
+        if (LanguageChanged != null) LanguageChanged();
+    }
+
+    public static string Translate(string source)
+    {
+        if (string.IsNullOrEmpty(source) || !IsEnglish) return source;
+
+        string key = source.Trim();
+        string translated;
+        if (English.TryGetValue(key, out translated)) return PreserveCapitalization(source, translated);
+
+        translated = TranslateDynamic(key);
+        if (!string.Equals(translated, key, StringComparison.Ordinal))
+            return PreserveCapitalization(source, translated);
+
+        // Salvavidas para frases nuevas que todavía no tengan entrada propia.
+        // Las expresiones más largas se reemplazan antes que las palabras sueltas.
+        translated = ReplaceIgnoreCase(translated, "Centro de Energía", "Energy Core");
+        translated = ReplaceIgnoreCase(translated, "centro de energía", "energy core");
+        translated = ReplaceIgnoreCase(translated, "flechas de luz", "light arrows");
+        translated = ReplaceIgnoreCase(translated, "flecha de luz", "light arrow");
+        translated = ReplaceIgnoreCase(translated, "flechas", "arrows");
+        translated = ReplaceIgnoreCase(translated, "Ganar desbloquea la clave de siete cifras del candado ", "Win to unlock the seven-digit code for the ");
+        translated = ReplaceIgnoreCase(translated, " de energía guardada en tus mejoras.", " energy stored in your upgrades.");
+        translated = ReplaceIgnoreCase(translated, "\nTienes ", "\nYou have ");
+        translated = ReplaceIgnoreCase(translated, "del candado", "for the lock");
+        translated = ReplaceIgnoreCase(translated, "del Centro", "of the Core");
+        translated = ReplaceIgnoreCase(translated, "al Centro", "to the Core");
+        translated = ReplaceIgnoreCase(translated, "con el Centro", "with the Core");
+        translated = ReplaceIgnoreCase(translated, "de la dificultad", "of the difficulty");
+        translated = ReplaceIgnoreCase(translated, "Fácil", "Easy");
+        translated = ReplaceIgnoreCase(translated, "Difícil", "Hard");
+        translated = ReplaceIgnoreCase(translated, "Normal", "Normal");
+        translated = ReplaceIgnoreCase(translated, "Rojo", "Red");
+        translated = ReplaceIgnoreCase(translated, "Azul", "Blue");
+        translated = ReplaceIgnoreCase(translated, "Verde", "Green");
+        translated = ReplaceIgnoreCase(translated, " — VACÍA", " — EMPTY");
+        translated = ReplaceIgnoreCase(translated, "TORRE ", "TOWER ");
+        translated = ReplaceWord(translated, "enemigos", "enemies");
+        translated = ReplaceWord(translated, "enemigo", "enemy");
+        translated = ReplaceWord(translated, "habilidades", "abilities");
+        translated = ReplaceWord(translated, "habilidad", "ability");
+        translated = ReplaceWord(translated, "rondas", "rounds");
+        translated = ReplaceWord(translated, "ronda", "round");
+        translated = ReplaceWord(translated, "dificultad", "difficulty");
+        translated = ReplaceWord(translated, "monedas", "coins");
+        translated = ReplaceWord(translated, "moneda", "coin");
+        translated = ReplaceWord(translated, "energía", "energy");
+        translated = ReplaceWord(translated, "vida", "health");
+        translated = ReplaceWord(translated, "daño", "damage");
+        translated = ReplaceWord(translated, "velocidad", "speed");
+        translated = ReplaceWord(translated, "comprar", "buy");
+        translated = ReplaceWord(translated, "mejorar", "upgrade");
+        translated = ReplaceWord(translated, "mejoras", "upgrades");
+        translated = ReplaceWord(translated, "mejora", "upgrade");
+        translated = ReplaceWord(translated, "bloqueado", "locked");
+        translated = ReplaceWord(translated, "bloqueada", "locked");
+        translated = ReplaceWord(translated, "recoger", "collect");
+        translated = ReplaceWord(translated, "derrota", "defeat");
+        translated = ReplaceWord(translated, "destruye", "destroy");
+        translated = ReplaceWord(translated, "abierto", "open");
+        translated = ReplaceWord(translated, "cerrado", "closed");
+        translated = ReplaceWord(translated, "pausar", "pause");
+        translated = ReplaceWord(translated, "reanudar", "resume");
+        translated = ReplaceWord(translated, "salir", "exit");
+        translated = ReplaceWord(translated, "cancelar", "cancel");
+        translated = ReplaceWord(translated, "continuar", "continue");
+        translated = ReplaceWord(translated, "tienda", "shop");
+        translated = ReplaceWord(translated, "libros", "books");
+        translated = ReplaceWord(translated, "libro", "book");
+        translated = ReplaceWord(translated, "candados", "locks");
+        translated = ReplaceWord(translated, "candado", "lock");
+        translated = ReplaceWord(translated, "llaves", "keys");
+        translated = ReplaceWord(translated, "llave", "key");
+        translated = ReplaceWord(translated, "huecos", "pits");
+        translated = ReplaceWord(translated, "hueco", "pit");
+        translated = ReplaceWord(translated, "sombra", "shadow");
+        translated = ReplaceWord(translated, "jugador", "player");
+        translated = ReplaceWord(translated, "presiona", "press");
+        translated = ReplaceWord(translated, "mantén", "hold");
+        translated = ReplaceWord(translated, "objetivos", "objectives");
+        translated = ReplaceWord(translated, "libros", "books");
+        translated = ReplaceWord(translated, "encontrados", "found");
+        translated = ReplaceWord(translated, "minijuegos", "mini-games");
+        translated = ReplaceWord(translated, "vencidos", "beaten");
+        translated = ReplaceWord(translated, "portales", "portals");
+        translated = ReplaceWord(translated, "destruidos", "destroyed");
+        translated = ReplaceWord(translated, "llaves", "keys");
+        translated = ReplaceWord(translated, "gatitos", "kittens");
+        translated = ReplaceWord(translated, "rescatar", "rescue");
+        translated = ReplaceWord(translated, "ocultar", "hide");
+        translated = ReplaceWord(translated, "mostrar", "show");
+        return translated;
+    }
+
+    private static string TranslateDynamic(string value)
+    {
+        for (int i = 0; i < DynamicPrefixes.GetLength(0); i++)
+        {
+            string prefix = DynamicPrefixes[i, 0];
+            if (value.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                return TranslateDynamicSuffix(DynamicPrefixes[i, 1] + value.Substring(prefix.Length));
+        }
+        return value;
+    }
+
+    private static string TranslateDynamicSuffix(string value)
+    {
+        value = ReplaceIgnoreCase(value, " de energía disponible", " energy available");
+        value = ReplaceIgnoreCase(value, " circuito ", " circuit ");
+        value = ReplaceIgnoreCase(value, " cifras", " digits");
+        value = ReplaceIgnoreCase(value, " cifra", " digit");
+        value = ReplaceIgnoreCase(value, " piso ", " floor ");
+        value = ReplaceIgnoreCase(value, " de energía guardada en tus mejoras.", " energy stored in your upgrades.");
+        value = ReplaceIgnoreCase(value, " de energía", " more energy");
+        value = ReplaceIgnoreCase(value, " ¡cima alcanzada!", " Summit reached!");
+        value = ReplaceIgnoreCase(value, " ¡clave memorizada!", " Code memorized!");
+        value = ReplaceIgnoreCase(value, " ¡candado abierto!", " Lock opened!");
+        value = ReplaceIgnoreCase(value, " tienes la llave — al candado", " you have the key — go to the lock");
+        value = ReplaceIgnoreCase(value, " busca la llave", " find the key");
+        value = ReplaceIgnoreCase(value, " conectada. La secuencia se revisa al final.", " connected. The sequence is checked at the end.");
+        value = ReplaceIgnoreCase(value, " de las llaves.", " of the keys.");
+        value = ReplaceIgnoreCase(value, " Rebotes por piso: ", " Bounces per floor: ");
+        value = ReplaceIgnoreCase(value, " Vence a los jefes que faltan y los sellos cederán", " Defeat the remaining bosses and the seals will open");
+        value = ReplaceIgnoreCase(value, " Vence al jefe de la grieta que queda y el último sello cederá", " Defeat the last rift boss and the final seal will open");
+        return value;
+    }
+
+    private static string PreserveCapitalization(string source, string translated)
+    {
+        string trimmed = source.Trim();
+        if (trimmed.Length > 1 && trimmed == trimmed.ToUpperInvariant())
+            return translated.ToUpperInvariant();
+        return translated;
+    }
+
+    private static string ReplaceIgnoreCase(string source, string oldValue, string newValue)
+    {
+        int start = 0;
+        while (true)
+        {
+            int index = source.IndexOf(oldValue, start, StringComparison.OrdinalIgnoreCase);
+            if (index < 0) return source;
+            source = source.Substring(0, index) + newValue + source.Substring(index + oldValue.Length);
+            start = index + newValue.Length;
+        }
+    }
+
+    private static string ReplaceWord(string source, string oldValue, string newValue)
+    {
+        int start = 0;
+        while (true)
+        {
+            int index = source.IndexOf(oldValue, start, StringComparison.OrdinalIgnoreCase);
+            if (index < 0) return source;
+            int end = index + oldValue.Length;
+            bool leftBoundary = index == 0 || !char.IsLetterOrDigit(source[index - 1]);
+            bool rightBoundary = end >= source.Length || !char.IsLetterOrDigit(source[end]);
+            if (leftBoundary && rightBoundary)
+            {
+                source = source.Substring(0, index) + newValue + source.Substring(end);
+                start = index + newValue.Length;
+            }
+            else start = end;
+        }
+    }
+
+    private static Dictionary<string, string> BuildDictionary()
+    {
+        Dictionary<string, string> map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        Add(map,
+            "Fácil", "Easy", "Normal", "Normal", "Difícil", "Hard", "Infierno", "Hell",
+            "Bloqueado", "Locked", "Superado", "Completed", "Sellado", "Sealed",
+            "Jugar", "Play", "Volver", "Back", "Cerrar", "Close", "Salir", "Exit",
+            "Pausa", "Pause", "Pausar", "Pause", "Reanudar", "Resume", "Continuar", "Continue",
+            "Aceptar", "Accept", "Cancelar", "Cancel", "Confirmar", "Confirm", "Comprar", "Buy",
+            "Mejorar", "Upgrade", "Tienda", "Shop", "Habilidades", "Abilities", "Estadísticas", "Stats",
+            "Vida", "Health", "Daño", "Damage", "Potencia", "Power", "Velocidad", "Speed",
+            "Suerte", "Luck", "Alcance", "Range", "Monedas", "Coins", "Energía", "Energy",
+            "Flechas", "Arrows", "Flechas de luz", "Light arrows", "Sombra", "Shadow",
+            "Centro de energía", "Energy Core", "Centro de Energía", "Energy Core",
+            "Ronda", "Round", "Rondas", "Rounds", "Enemigo", "Enemy", "Enemigos", "Enemies",
+            "Grieta", "Rift", "Grietas", "Rifts", "Llave", "Key", "Llaves", "Keys",
+            "Candado", "Lock", "Candados", "Locks", "Hueco", "Pit", "Libro", "Book",
+            "Libros", "Books", "Estante", "Bookshelf", "Objetivos", "Objectives",
+            "Recompensa", "Reward", "Resultado", "Result", "Intento", "Attempt", "Nivel", "Level",
+            "Cifras", "Digits", "Código", "Code", "Cargar", "Load", "Guardar", "Save",
+            "Partida nueva", "New game", "Nueva partida", "New game", "Elegir partida", "Choose a save",
+            "Ranura", "Slot", "Borrar", "Delete", "Renombrar", "Rename", "Nombre", "Name",
+            "CRÉDITOS", "CREDITS", "REPOSITORIO", "REPOSITORY", "ITCH.IO", "ITCH.IO",
+            "ESC o X para cerrar · el juego sigue", "Press ESC or X to close · the game keeps running",
+            "Leer (E)", "Read (E)", "Se necesita del Centro de Energía", "The Energy Core is required",
+            "No hay flechas", "No arrows", "0 flechas", "0 arrows",
+            "La torre vuelve en ", "The tower returns in ", "El laberinto vuelve en ", "The maze returns in ",
+            "Recompensa:  elige la dificultad", "Reward: choose the difficulty",
+            "Resultado:  ¡cima alcanzada!", "Result: Summit reached!",
+            "Resultado:  ¡clave memorizada!", "Result: Code memorized!",
+            "Cifras encontradas:  3/3", "Digits found: 3/3",
+            "Busca tres cifras en el laberinto y recuérdalas.", "Find three digits in the maze and remember them.",
+            "MODO DE DISPARO\nApunta con el ratón y haz clic", "SHOOTING MODE\nAim with the mouse and click",
+            "PAUSAR", "PAUSE", "SALIR", "EXIT", "PARTIDA NUEVA", "NEW GAME", "INICIAR", "START",
+            "¿QUÉ TAN ALTO PESA LA TORRE?", "HOW HIGH DOES THE TOWER WEIGH?",
+            "Elige con qué fuerza te va a recibir. No se puede cambiar después: solo empezando de nuevo.",
+                "Choose how hard the tower will challenge you. This cannot be changed later without starting a new game.",
+            "La torre te deja pasar", "The tower lets you pass",
+            "Las hordas pegan y aguantan la mitad, y las grietas se cierran en 2500. Para conocer el camino sin que te cueste la vida.",
+                "Enemies deal and take half damage, and rifts close at 2,500 HP. Learn the way without risking your life.",
+            "La torre te mide  (recomendado)", "The tower tests you (recommended)",
+            "El equilibrio de siempre, tal cual está afinado. Grietas de 5000. Si no sabes cuál elegir, es esta.",
+                "The intended balance. Rifts have 5,000 HP. If you are unsure, choose this.",
+            "La torre te quiere afuera", "The tower wants you gone",
+            "Enemigos con el doble de vida y de daño, más rápidos, y grietas de 10000. Para cuando ya conozcas el descenso.",
+                "Enemies have twice the health and damage and move faster; rifts have 10,000 HP. For players who know the descent.",
+            "Se desbloquea al vencer la dificultad Difícil.", "Unlocked by beating Hard difficulty.",
+            "Por ellas brota la horda que defiende este piso de la torre", "The horde defending this floor pours through them.",
+            "EL CAMINO HACIA ABAJO", "THE PATH DOWN", "DESTRUYE LAS GRIETAS", "DESTROY THE RIFTS",
+            "LA PUERTA TE ESPERA", "THE DOOR AWAITS", "Los sellos ya cedieron. Lleva el Centro de Energía hasta la puerta y desciende un piso más",
+                "The seals are open. Bring the Energy Core to the door and descend to the next floor.",
+            "Derrota al primer enemigo", "Defeat the first enemy",
+            "Rompe la caja de suministros", "Break the supply crate",
+            "Recoge las flechas de luz", "Collect the light arrows",
+            "Recoge la habilidad Sombra", "Collect the Shadow ability",
+            "Acércate al Centro de Energía", "Approach the Energy Core",
+            "Empuja el Centro al hueco de salida", "Push the Core into the exit pit",
+            "Baja al primer nivel con el Centro", "Descend to the first floor with the Core",
+            "Una cosa más, que no sale de ninguna caja: los dados…", "One more thing, something you won't find in a crate: the dice…",
+            "Se necesita del Centro", "The Energy Core is required",
+            "Interactuar", "Interact", "Abrir", "Open", "Archivo de desafíos", "Challenge archive",
+            "Poderes", "Powers", "Mejoras", "Upgrades", "Compra", "Purchase", "Costo", "Cost",
+            "Tiempo", "Time", "Puntuación", "Score", "Vida restante", "Health remaining",
+            "¿Estás seguro?", "Are you sure?", "Game Over", "Game Over", "Victoria", "Victory",
+            "Maldición", "Curse", "Maldiciones", "Curses", "Dificultad", "Difficulty",
+            "Próxima ronda", "Next round", "Llamar ronda", "Start next round", "Esperar", "Wait",
+            "La siguiente horda se prepara para atacar", "The next horde is preparing to attack",
+            "¡Ronda adelantada!", "Round advanced!", "Sin flechas", "Out of arrows",
+            "Se guarda la sesión", "Session saved", "El juego sigue", "The game continues",
+            "Clic para continuar", "Click to continue", "Presiona E para interactuar", "Press E to interact",
+            "Empuja el Centro al hueco", "Push the Core into the pit", "Baja cuando estés listo", "Descend when you are ready",
+            "WASD para moverte", "WASD to move", "Mueve al jugador", "Move the player",
+            "Arco", "Bow", "Daga", "Dagger", "Disparo", "Shoot", "Cargar", "Charge",
+            "Piso", "Floor", "Torre", "Tower", "Libro de habilidades", "Ability book",
+            "Minijuego", "Mini-game", "Volver al combate", "Return to combat",
+            "Elige una opción", "Choose an option", "Elige una dificultad", "Choose a difficulty",
+            "Desbloqueado", "Unlocked", "Bloqueada", "Locked", "Reintentar", "Retry",
+            "Empezar", "Start", "Aceptar", "Accept", "Sí", "Yes", "No", "No");
+
+        Add(map,
+            "HASTA AQUÍ LLEGA EL VIAJE", "THE JOURNEY ENDS HERE FOR NOW",
+            "Despertaste a la Luna. Eso es todo lo que hay construido por ahora.", "You awakened the Moon. That is all that is built so far.",
+            "SEGUIR EXPLORANDO", "KEEP EXPLORING", "¡LOS HUEVOS GUARDABAN PREMIOS!", "THE EGGS HELD REWARDS!",
+            "Tres habilidades o mejoras · descubre qué te tocó", "Three abilities or upgrades · see what you got",
+            "Tres premios · recógelos o apuéstalos enteros", "Three prizes · collect them or bet them all",
+            "CIFRAS  0/3", "DIGITS  0/3", "PIEZAS  ", "PIECES  ",
+            "Pieza ", "Piece ", "Pieza conectada. La secuencia se revisa al final.", "Piece connected. The sequence is checked at the end.",
+            "La secuencia se revisa al final.", "The sequence is checked at the end.",
+            "Mantén el Centro dentro del tablero.", "Keep the Core inside the board.",
+            "META: número - número = resultado\nUne las 5 piezas en cualquier orden.",
+                "GOAL: number - number = result\nConnect all 5 pieces in any order.",
+            "El orden se revisa al final; no repitas ni cruces losetas.",
+                "The order is checked at the end; do not repeat or cross tiles.",
+            "Faltan de energía", "Energy missing", "Cubierto de nieve", "Covered in snow",
+            "[Espacio] para seguir", "[Space] to continue", "Bajar reja", "Lower the gate",
+            "AQUÍ NO", "NOT HERE", "Trampa electrificante (E)", "Electric trap (E)",
+            "CAMPO ELÉCTRICO · RADIO 3 CELDAS", "ELECTRIC FIELD · 3-CELL RADIUS",
+            "CONFIRMAR (", "CONFIRM (", "PANEL (F)", "PANEL (F)",
+            "DESPIERTA", "AWAKEN", "Tu energía entra en él y el corazón vuelve a latir.",
+                "Your energy flows into it, and its heart begins to beat again.",
+            "UN CORAZÓN DORMIDO", "A SLEEPING HEART",
+            "¡AGUANTASTE!", "YOU SURVIVED!", "EL VENENO TE GANÓ", "THE POISON GOT YOU",
+            "Aguanta  ", "Survive  ", "Fuego", "Fire", "La siguiente horda se prepara", "The next horde is preparing",
+            "LA SIGUIENTE HORDA SE PREPARA", "THE NEXT HORDE IS PREPARING",
+            "¡ALIADOS ATACAN LA GRIETA!", "ALLIES ARE ATTACKING THE RIFT!",
+            "¡SALIÓ!", "YOU WON!", "NO SALIÓ", "YOU LOST", "GIRANDO...", "SPINNING...",
+            "girando...", "spinning...", "cayó en ", "landed on ", "se lo lleva todo", "the house takes it all",
+            "se lo lleva la casa...", "the house takes it...", "se perdió todo", "everything was lost",
+            "el loot sigue ahí, multiplicado", "the loot is still there, multiplied",
+            "Flechas de luz", "Light arrows", "Flechas normales", "Normal arrows",
+            "No se puede cambiar después: solo empezando de nuevo.", "This cannot be changed later without starting a new game.",
+            "Los jefes de las grietas guardan sus llaves: abre los sellos y desciende un piso más",
+                "Rift bosses guard the keys. Open the seals and descend to the next floor.",
+            "Por ellas brota la horda que defiende este piso de la torre", "The horde defending this floor pours through them.",
+            "Ya tienes ", "You have ", "de las llaves.", "of the keys.",
+            "Vence a los jefes que faltan y los sellos cederán", "Defeat the remaining bosses and the seals will open.",
+            "Te falta una sola llave.", "You are missing just one key.",
+            "Vence al jefe de la grieta que queda y el último sello cederá", "Defeat the last rift boss and the final seal will open.",
+            "Los sellos ya cedieron.", "The seals are open.", "hasta la puerta", "to the door",
+            "Mantén presionado", "Hold", "clic izquierdo", "left click", "clic derecho", "right click",
+            "ratón", "mouse", "teclado", "keyboard", "mover", "move", "apunta", "aim",
+            "estés listo", "you are ready", "vuelve en", "returns in", "cifras", "digits",
+            "en cualquier orden", "in any order", "al final", "at the end", "en el tablero", "on the board",
+            "disponible", "available", "Capacidad", "Capacity", "Radio", "Radius",
+            "CONFIRMAR", "CONFIRM", "CANCELAR", "CANCEL", "ABRIR", "OPEN", "CERRAR", "CLOSE",
+            "COMPRAR", "BUY", "MEJORAR", "UPGRADE", "Tienda de habilidades", "Ability shop",
+            "Habilidad automática", "Automatic ability", "Objetivos", "Objectives", "Ocultar", "Hide", "Mostrar", "Show",
+            "NUEVA PARTIDA", "NEW GAME", "CARGAR PARTIDA", "LOAD GAME", "ELEGIR PARTIDA", "CHOOSE SAVE",
+            "¿QUÉ TAN ALTO PESA LA TORRE?", "HOW HIGH DOES THE TOWER WEIGH?");
+
+        Add(map,
+            "CONTROLES", "CONTROLS", "OBJETIVO", "GOAL", "DIFICULTAD", "DIFFICULTY",
+            "TEN EN CUENTA", "KEEP IN MIND", "APRENDES", "YOU WILL LEARN", "CÓMO SE JUEGA", "HOW TO PLAY",
+            "La eliges tú al empezar", "Choose before starting",
+            "Este libro no se deja abrir todavía. Los tres están encadenados: cada uno se abre cuando el anterior ya cedió.",
+                "This book is still sealed. The three are linked: each one opens after the previous challenge is completed.",
+            "Cuando lo superes, este se abre solo. No hay que volver a buscar nada.",
+                "Complete the previous challenge and this book will unlock. There is nothing else to find.",
+            "La clave y la llave son cosas distintas: la llave la suelta el guardián de una grieta. Hacen falta las dos, y del mismo color.",
+                "The code and the key are different things: a rift guardian drops the key. You need both, and they must match in color.",
+            "El Centro rueda con mucha inercia. Usa la daga para impulsarlo por el recorrido y corrige con cuidado: cada golpe puede mandarlo más lejos de lo esperado.",
+                "The Core rolls with strong momentum. Use your dagger to push it along the route and aim carefully: each hit can send it farther than expected.",
+            "Apunta con el ratón y golpea con CLIC DERECHO. Para empujarlo hacia una dirección, pégale desde el lado contrario. WASD no mueve al mago durante el desafío. El botón PAUSA congela el juego.",
+                "Aim with the mouse and strike with RIGHT CLICK. To push the Core in a direction, hit it from the opposite side. WASD does not move the mage during this challenge. PAUSE freezes the game.",
+            "Recoge la llave del recorrido y lleva el Centro hasta el candado antes de que se acabe el tiempo. Evita los huecos, la lava y los meteoritos.",
+                "Collect the key along the route and bring the Core to the lock before time runs out. Avoid pits, lava, and meteors.",
+            "Elige Fácil, Normal o Difícil antes de empezar. Cambian el recorrido, los peligros y el tiempo disponible.",
+                "Choose Easy, Normal, or Hard before starting. The route, hazards, and time limit change with difficulty.",
+            "La clave que aprendes al ganar corresponde al candado ", "The code you learn by winning belongs to the ",
+            "La llave física la suelta el guardián de la Grieta del mismo color. Caer no consume un intento.",
+                "The matching Rift guardian drops the physical key. Falling does not use an attempt.",
+            "Explora un laberinto de pasillos de piedra sobre lava, sin una ruta marcada. Las losas se desmoronan tras pisarlas, así que busca ramales con cuidado y evita romper suelo que luego puedas necesitar.",
+                "Explore a maze of stone corridors over lava with no marked route. Tiles crumble after you step on them, so search side paths carefully and avoid breaking floor you may need later.",
+            "WASD corrige suavemente el movimiento. Apunta con el ratón y golpea con CLIC DERECHO para impulsar con la daga. PAUSA congela el desafío; cerrar el libro también guarda la sesión.",
+                "Use WASD to adjust movement. Aim with the mouse and strike with RIGHT CLICK to push with the dagger. PAUSE freezes the challenge; closing the book also saves the session.",
+            "Encuentra tres cifras ocultas en distintos pasillos, recuérdalas en el orden marcado y llega al terminal antes de que se agote el tiempo.",
+                "Find three hidden digits in different corridors, remember them in the marked order, and reach the terminal before time runs out.",
+            "El reloj es igual al del primer minijuego; cambia el tamaño de las habitaciones y la rapidez con que se hunden las losas.",
+                "The timer works like the first mini-game; room size and how quickly tiles sink change with difficulty.",
+            "Caer te devuelve al inicio o al último checkpoint pagado con monedas y conserva las cifras que ya encontraste. Si se agota el reloj, el intento se reinicia desde cero. La llave física y el código del segundo candado son requisitos separados.",
+                "Falling returns you to the start or the last checkpoint bought with coins, while keeping digits you already found. If time runs out, the attempt resets. The physical key and the second lock's code are separate requirements.",
+            "Aguanta el tiempo que te pida sin que el veneno te deje sin vida. Ganar desbloquea una habilidad.",
+                "Survive for the required time without letting poison drain all your health. Winning unlocks an ability.",
+            "Este desafío no pertenece a este piso: está de paso. No abre ningún candado ni cuenta para los objetivos del nivel — se juega por la habilidad que enseña.",
+                "This challenge is temporary and does not belong to this floor. It does not open a lock or count toward level objectives; play it to earn the ability it teaches.",
+            "El Centro sigue a tu ratón. Arrástralo debajo de los botiquines que caen para curarte: cuando pasas cerca, el imán hace el resto. Un veneno verde te quita vida cada pocos segundos, así que quedarse quieto es perder.",
+                "The Core follows your mouse. Move it under falling medkits to heal: when it gets close, the magnet does the rest. Green poison drains health every few seconds, so standing still means losing.",
+            "Mueve el RATÓN y el Centro te sigue, con inercia: no se teletransporta, hay que anticipar dónde va a caer cada botiquín. El cursor cambia a una mano mientras juegas.",
+                "Move the MOUSE and the Core follows with momentum: it does not teleport, so anticipate where each medkit will land. The cursor changes to a hand while you play.",
+            "Cambian cuánto hay que aguantar, qué tan rápido caen las cosas y cuántas de ellas son serpientes.",
+                "Difficulty changes how long you must survive, how quickly objects fall, and how many of them are snakes.",
+            "Encuentra cinco piezas en el tablero 6×6: dos números, el signo -, el signo = y un resultado. Las cinco piezas quedan visibles; el Centro empieza en una loseta vacía.",
+                "Find five pieces on the 6×6 board: two numbers, a minus sign, an equals sign, and a result. All five pieces stay visible; the Core starts on an empty tile.",
+            "Apunta con el ratón y golpea con CLIC DERECHO para impulsar al Centro con la daga. PAUSA guarda la sesión; cerrar el libro también conserva el recorrido.",
+                "Aim with the mouse and strike with RIGHT CLICK to push the Core with the dagger. PAUSE saves the session; closing the book also keeps your route.",
+            "Conecta las cinco piezas en cualquier orden. Al final se comprueba si forman número - número = resultado; si la secuencia no sirve, el trazo se reinicia. Completarlo enseña la clave del tercer candado.",
+                "Connect the five pieces in any order. At the end, the game checks whether they form number - number = result. If the equation is wrong, the route resets. Completing it reveals the third lock's code.",
+            "La dificultad cambia el tiempo disponible para resolver el tablero.", "Difficulty changes the time available to solve the board.",
+            "Cada loseta recorrida queda unida por un trazo dorado. Puedes elegir cualquier pieza; no puedes cruzar el trazo ni volver sobre una loseta conectada. La posición de las piezas y tu recorrido se conservan al pausar.",
+                "Every tile you cross is joined by a golden line. You may choose any piece, but cannot cross the line or revisit a connected tile. The pieces and your route are saved when you pause.");
+
+        Add(map,
+            "Daga automática", "Auto dagger", "Hacha voladora", "Flying axe", "Dagas arrojadizas", "Throwing daggers",
+            "Disparo triple", "Triple shot", "Crossbow Automático", "Automatic crossbow", "Crossbow automático", "Automatic crossbow",
+            "Lluvia de meteoros", "Meteor shower", "Meteoros dirigidos", "Directed meteors",
+            "Hueso rebotante", "Bouncing bone", "Ráfaga de huesos", "Bone burst", "Tormenta eléctrica", "Lightning storm",
+            "Aura de espinas", "Thorns aura", "Orbe orbital", "Orbital orb", "Ventisca helada", "Ice blizzard",
+            "Vampiro acompañante", "Vampire companion", "Golpe congelante", "Freezing strike", "Trampas al morir", "Death traps",
+            "Maldición activa", "Curse active", "Sin objetivo", "No target", "Sin ruta", "No path",
+            "Reiniciar", "Restart", "Siguiente", "Next", "Anterior", "Previous", "Volver al menú", "Return to menu",
+            "Volver a jugar", "Play again", "Empezar de nuevo", "Start over", "Piso actual", "Current floor",
+            "Ronda máxima", "Highest round", "Enemigos restantes", "Enemies remaining", "Rift destruido", "Rift destroyed",
+            "Grieta destruida", "Rift destroyed", "Grietas restantes", "Rifts remaining", "Jefe", "Boss",
+            "Boss derrotado", "Boss defeated", "Centro dormido", "Sleeping Core", "Despierta", "Awaken",
+            "Libro abierto", "Book open", "Minijuego pausado", "Mini-game paused", "Progreso", "Progress",
+            "Código memorizado", "Code memorized", "Clave desbloqueada", "Code unlocked", "Llave encontrada", "Key found",
+            "Lleva el Centro de Energía hasta la puerta", "Bring the Energy Core to the door",
+            "Una cosa más, que no sale de ninguna caja: los dados...", "One more thing, something you won't find in a crate: the dice...",
+            "Una cosa más, que no sale de ninguna caja: los dados…", "One more thing, something you won't find in a crate: the dice…",
+            "Apuesta del piso", "Floor bet", "Apostar", "Bet", "Ruleta", "Wheel", "Dados", "Dice",
+            "Libro de desafíos", "Challenge book", "Archivo de desafíos", "Challenge archive",
+            "Ronda adelantada", "Round advanced", "La siguiente horda se prepara para atacar", "The next horde is preparing to attack",
+            "Empuja el Centro al hueco\n(clic derecho)", "Push the Core into the pit\n(right click)",
+            "Baja cuando\nestés listo", "Descend when\nyou are ready",
+            "WASD para moverte\nClic izquierdo para disparar", "WASD to move\nLeft click to shoot",
+            "Llegamos. Yo salí de esta torre; tu gato sigue adentro, encerrado hasta el fondo.\nHay que bajar limpiando, piso por piso, hasta que no les quede base. Y si caes, vuelves — sabiendo todo lo que ya sabías. Aquí morir solo cuesta tiempo.",
+                "We made it. I escaped this tower; your cat is still inside, imprisoned at the very bottom.\nWe have to fight our way down, floor by floor, until they have nowhere left to hide. If you fall, you come back knowing everything you learned. Death only costs time here.",
+            "Una cosa más, que no sale de ninguna caja: los dados. Al cerrar este mensaje, ábrelos con un clic en el botón que ves brillar; ahí te juegas lo que haya tirado en el piso.\nNo regalan nada: cambian lo que tienes por lo que te falta, y a veces te dejan sin las dos cosas.",
+                "One more thing, something you won't find in a crate: the dice. Close this message, then click the glowing button to open them; you can wager the loot scattered on the floor.\nThey give nothing away: trade what you have for what you need, but sometimes you lose both.",
+            "¿Ves lo que soltó? No son monedas: es energía, y la energía no se pierde nunca.\nAllá abajo todo lo que se rompe guarda algo así. Te dejo una caja de muestra.",
+                "See what it dropped? Those aren't coins; they're energy, and energy is never lost.\nEverything you break below holds something like this. Here's a sample crate.",
+            "La Sombra es un segundo tú, espalda con espalda: cuida lo que no estás mirando, y ya es tuya para siempre.\nLas flechas doradas no matan: cambian de bando al que tocan. Llegan contadas.",
+                "The Shadow is another you, back to back: it watches what you can't, and it is yours forever.\nGolden arrows don't kill; they turn whoever they hit to your side. You only get a few.",
+            "Abajo hay sellos que no ceden a la fuerza. Ceden a la paciencia, y la paciencia soy yo.\nDesde ahora vamos atados: si uno cae, cae el otro.",
+                "Below are seals that won't yield to force. They yield to patience, and I am patience.\nFrom now on, we're bound together: if one of us falls, so does the other.",
+            "El electroimán junto a tu retrato está encendido: cuando te acerques, vendré contigo. Puedes apagarlo o encenderlo desde ese botón o con N.\nNo sé seguirte. Empújame con tu daga —clic derecho— y bájame piso por piso.",
+                "The electromagnet by your portrait is on: when you get close, I'll come with you. Toggle it with that button or the N key.\nI can't follow you on my own. Push me with your dagger—right click—and take me down one floor at a time.",
+            "Ahí está tu entrada. Ahí abajo toman gatos de rehén — el tuyo está hasta el fondo, y si ves a otro preso en el camino, suéltalo.",
+                "There's your way in. They take cats hostage down there—yours is at the very bottom. Free any other prisoner you find along the way.",
+            "Yo no bajo: ahí abajo se llevan gatos, y no les voy a regalar otro. Pero no vas sin compañía.",
+                "I'm not going down there: they steal cats, and I'm not handing them another one. But you won't be alone.",
+            "Ella es mi coneja. Cuando la veas irse para algún lado, síguela: va a donde hay algo que vale la pena, aquí y en todos los pisos que sigan.\nEl Centro baja primero. Empújalo tú.",
+                "That's my rabbit. Follow her when she heads somewhere: she leads you to something worthwhile, here and on every floor below.\nThe Core goes down first. Push it yourself.",
+            "Déjame a mí.\nYa está abajo esperándote. Ahora sí: bájate tú.", "Leave it to me.\nIt's already waiting below. Now it's your turn to go down.",
+            "Eso es. Ya está abajo esperándote.\nAhora sí: bájate tú.", "That's it. It's waiting for you below.\nNow you can go down.",
+            "¡Espera! Se te olvidó lo que te dije de no ir solo.\nEl Centro baja contigo o no bajas: es tu compañero de viaje, no un mueble que dejas atrás.",
+                "Wait! You forgot what I said about not going alone.\nThe Core comes with you or you don't go down: it's your travel companion, not furniture you leave behind.",
+            "A ese hueco no.\nEse da a cualquier parte; el que abrió el meteorito es el que lleva al primer piso.",
+                "Not that pit.\nThat one leads anywhere; the one opened by the meteor is the way to the first floor.",
+            "Con la daga: clic derecho, y se mueve.\nPruébalo otra vez.", "Use the dagger: right click to move it.\nTry again.",
+            "Faltan ", "Missing ", "de energía", "energy", "ELIGE UNA DIFICULTAD", "CHOOSE A DIFFICULTY",
+            "ELIGE TU IDIOMA", "CHOOSE YOUR LANGUAGE", "MÉXICO", "MEXICO", "DIFICULTAD NORMAL", "NORMAL DIFFICULTY",
+            "El juego sigue", "The game continues", "Ventana cerrada", "Window closed");
+
+        Add(map,
+            "¿CÓMO PISAS LA TORRE?", "HOW WILL YOU MOVE THROUGH THE TOWER?",
+            "Elige cómo se mueven tú y las hordas. No se puede cambiar después: solo empezando de nuevo.",
+                "Choose how you and the hordes move. This cannot be changed later without starting a new game.",
+            "La torre tiene baldosas  (recomendado)", "The tower has tiles (recommended)",
+            "Tú y los enemigos caminan sobre la cuadrícula del piso: solo en cruz, y en diagonal apretando dos teclas. Siempre terminas centrado en una baldosa. Girar solo se puede al llegar al centro, así que hay que anticiparse — y los enemigos, al moverse en línea, son mucho más fáciles de adelantar con una flecha.\n\nSi no sabes cuál elegir, es esta.",
+                "You and the enemies move along the floor grid: in the four cardinal directions, or diagonally by pressing two keys. You always stop at the center of a tile. You can turn only when you reach its center, so plan ahead. Enemies move in straight lines, making them easier to outrun with an arrow.\n\nIf you are unsure, choose this.",
+            "Vas a donde apuntas", "Move wherever you aim",
+            "El movimiento de siempre: cualquier dirección, sin rieles.", "Classic movement: any direction, no grid.",
+            "El tramo es muy ancho: la reja no llegaría a la otra pared", "The gap is too wide: the grate cannot reach the other wall.",
+            "La reja necesita piso parejo de pared a pared", "The grate needs level floor from wall to wall.",
+            "El pasillo de salida tiene que quedar libre", "The exit corridor must stay clear.",
+            "Hace falta piso libre, sin huecos ni otra trampa", "There must be clear floor, with no pits or other traps.",
+            "Clic: colocar · R: girar · Esc: cancelar", "Click: place · R: rotate · Esc: cancel",
+            "Otro Centro de Energía espera en el umbral, frío y callado. No late solo: late con lo que le des.\nTienes ",
+                "Another Energy Core waits at the threshold, cold and silent. It cannot beat on its own; it beats with what you give it.\nYou have ",
+            "Darlo todo  (recomendado)", "Give everything (recommended)",
+            "Le entregas hasta la última chispa y subes desnudo. Él despierta rugiendo, y arriba te cubre la espalda mientras tú vuelves a crecer. Nada se pierde en el camino.",
+                "Give it your last spark and ascend with nothing. It awakens roaring and watches your back while you grow stronger again. Nothing is lost along the way.",
+            "Partir la mitad", "Split it in half",
+            "Media chispa para cada uno. Él abre los ojos, tú conservas tu filo — pero el camino se queda con algo de lo que mandes.",
+                "Half a spark for each of you. It opens its eyes and you keep your edge, but the journey takes a little of what you send.",
+            "Lo justo para que abra los ojos", "Just enough to wake it",
+            "Apenas lo suficiente para despertarlo. Lo que mandes mezquino, mezquino llega: gran parte se derrama antes de tocarlo.",
+                "Just enough to wake it. Give too little and little will arrive: much of it spills before reaching the Core.",
+            "Seguir solo", "Go alone",
+            "Subes entero y poderoso, y los primeros pisos caerán rápido. Él se queda aquí, apagado, y ya no vuelves por él en este viaje.",
+                "Ascend at full strength, and the first floors will fall quickly. The Core stays here, dormant, and you cannot return for it on this journey.",
+            "de energía guardada en tus mejoras.", "energy stored in your upgrades.",
+            "Recompensa:  elige la dificultad", "Reward: choose the difficulty",
+            "CAMPO ELÉCTRICO · RADIO 3 CELDAS", "ELECTRIC FIELD · 3-CELL RADIUS",
+            "Energía disponible:", "Energy available:", "A depositar:", "Deposit amount:",
+            "Clic: colocar · R: girar · Esc: cancelar", "Click: place · R: rotate · Esc: cancel",
+            "Faltan ", "Missing ", "de energía", "more energy",
+            "Aguanta  ", "Survive  ", "Vida  ", "Health  ",
+            "¡AGUANTASTE!", "YOU SURVIVED!", "EL VENENO TE GANÓ", "THE POISON GOT YOU",
+            "La Torre vuelve en ", "The tower returns in ", "El laberinto vuelve en ", "The maze returns in ",
+            "ELIGE TU PARTIDA", "CHOOSE YOUR GAME", "PARTIDA NUEVA", "NEW GAME",
+            "OBJETIVOS DEL TUTORIAL", "TUTORIAL OBJECTIVES", "OBJETIVOS · ¡LISTO!", "OBJECTIVES · COMPLETE",
+            "Libros encontrados", "Books found", "Minijuegos vencidos", "Mini-games beaten",
+            "Portales destruidos", "Portals destroyed", "Llaves en su candado", "Keys in their locks",
+            "Gatitos por rescatar", "Kittens to rescue", "OBJETIVOS · OCULTAR", "OBJECTIVES · HIDE",
+            "OBJETIVOS · MOSTRAR", "OBJECTIVES · SHOW", "OBJETIVOS: OCULTAR", "OBJECTIVES: HIDE",
+            "OBJETIVOS: MOSTRAR", "OBJECTIVES: SHOW", "Baja reja", "Lower the grate",
+            "FÁCIL", "EASY", "DIFÍCIL", "HARD", "NORMAL", "NORMAL",
+            "Clic: colocar", "Click: place", "Esc: cancelar", "Esc: cancel");
+        return map;
+    }
+
+    private static void Add(Dictionary<string, string> map, params string[] pairs)
+    {
+        for (int i = 0; i + 1 < pairs.Length; i += 2)
+            map[pairs[i]] = pairs[i + 1];
+    }
+}

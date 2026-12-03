@@ -120,6 +120,9 @@ public class LevelIntroSequence : MonoBehaviour
     /// juego tiene que seguir dibujándose mientras el jugador escribe.</summary>
     private IEnumerator WaitForRunChoice()
     {
+        GameLanguagePrompt.ShowAtRunStart();
+        while (GameLanguagePrompt.IsOpen) yield return null;
+
         // Ver el comentario de `RooftopTutorial.Run`: el que llegue primero la
         // muestra, el otro no hace nada.
         SaveSlotPanel.ShowIfNeeded();
