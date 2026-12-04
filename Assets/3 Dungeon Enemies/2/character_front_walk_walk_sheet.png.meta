@@ -1,25 +1,31 @@
 fileFormatVersion: 2
-guid: 207701ece5d667c468edf9c5ff1bdf61
+guid: 5fe8c03bf1a58f544a2df6596173dc65
 TextureImporter:
   internalIDToNameTable:
   - first:
-      213: -4009086310334153817
-    second: U_Walk_0
+      213: -2695209094765963338
+    second: Goblin_Walk_Side_0
   - first:
-      213: -2648376872383064187
-    second: U_Walk_1
+      213: -4119893347531485211
+    second: Goblin_Walk_Side_1
   - first:
-      213: -764003165941485920
-    second: U_Walk_2
+      213: 5958396423078871809
+    second: Goblin_Walk_Side_2
   - first:
-      213: 6818739885194633778
-    second: U_Walk_3
+      213: -1364293471449074778
+    second: Goblin_Walk_Side_3
   - first:
-      213: -5951623572059180443
-    second: U_Walk_4
+      213: -9159923154639293463
+    second: Goblin_Walk_Side_4
   - first:
-      213: -8036710771169646379
-    second: U_Walk_5
+      213: 4659649799650573449
+    second: Goblin_Walk_Side_5
+  - first:
+      213: -595688324937540520
+    second: Goblin_Walk_Side_6
+  - first:
+      213: 809522213957188393
+    second: Goblin_Walk_Side_7
   externalObjects: {}
   serializedVersion: 10
   mipmaps:
@@ -63,7 +69,7 @@ TextureImporter:
   spriteMeshType: 1
   alignment: 0
   spritePivot: {x: 0.5, y: 0.5}
-  spritePixelsToUnits: 32
+  spritePixelsToUnits: 70
   spriteBorder: {x: 0, y: 0, z: 0, w: 0}
   spriteGenerateFallbackPhysicsShape: 1
   alphaUsage: 1
@@ -92,13 +98,13 @@ TextureImporter:
     serializedVersion: 2
     sprites:
     - serializedVersion: 2
-      name: U_Walk_0
+      name: Goblin_Walk_Side_0
       rect:
         serializedVersion: 2
         x: 0
         y: 0
-        width: 32
-        height: 32
+        width: 38
+        height: 38
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -106,20 +112,20 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 
-      internalID: -4009086310334153817
+      spriteID: d3481f070f8554a987e933d86be154c4
+      internalID: -2695209094765963338
       vertices: []
-      indices: 
+      indices:
       edges: []
       weights: []
     - serializedVersion: 2
-      name: U_Walk_1
+      name: Goblin_Walk_Side_1
       rect:
         serializedVersion: 2
-        x: 32
+        x: 38
         y: 0
-        width: 32
-        height: 32
+        width: 38
+        height: 38
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -127,20 +133,20 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 
-      internalID: -2648376872383064187
+      spriteID: 57ced5ca5c035ce78fe2a901291da6f4
+      internalID: -4119893347531485211
       vertices: []
-      indices: 
+      indices:
       edges: []
       weights: []
     - serializedVersion: 2
-      name: U_Walk_2
+      name: Goblin_Walk_Side_2
       rect:
         serializedVersion: 2
-        x: 64
+        x: 76
         y: 0
-        width: 32
-        height: 32
+        width: 38
+        height: 38
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -148,20 +154,20 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 
-      internalID: -764003165941485920
+      spriteID: 1e031455eca45eacb54ea4f647a12116
+      internalID: 5958396423078871809
       vertices: []
-      indices: 
+      indices:
       edges: []
       weights: []
     - serializedVersion: 2
-      name: U_Walk_3
+      name: Goblin_Walk_Side_3
       rect:
         serializedVersion: 2
-        x: 96
+        x: 114
         y: 0
-        width: 32
-        height: 32
+        width: 38
+        height: 38
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -169,20 +175,20 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 
-      internalID: 6818739885194633778
+      spriteID: 6a7414263e5450f185c31f378d232f9a
+      internalID: -1364293471449074778
       vertices: []
-      indices: 
+      indices:
       edges: []
       weights: []
     - serializedVersion: 2
-      name: U_Walk_4
+      name: Goblin_Walk_Side_4
       rect:
         serializedVersion: 2
-        x: 128
+        x: 152
         y: 0
-        width: 32
-        height: 32
+        width: 38
+        height: 38
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -190,20 +196,20 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 
-      internalID: -5951623572059180443
+      spriteID: 8a5636d0730b577bb1091b1b86d9214a
+      internalID: -9159923154639293463
       vertices: []
-      indices: 
+      indices:
       edges: []
       weights: []
     - serializedVersion: 2
-      name: U_Walk_5
+      name: Goblin_Walk_Side_5
       rect:
         serializedVersion: 2
-        x: 160
+        x: 190
         y: 0
-        width: 32
-        height: 32
+        width: 38
+        height: 38
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -211,10 +217,52 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 
-      internalID: -8036710771169646379
+      spriteID: bf0c0d2884dc5aa09e15d567662b8566
+      internalID: 4659649799650573449
       vertices: []
-      indices: 
+      indices:
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Goblin_Walk_Side_6
+      rect:
+        serializedVersion: 2
+        x: 228
+        y: 0
+        width: 38
+        height: 38
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 0ec2a451eb335546a0681a6038df7740
+      internalID: -595688324937540520
+      vertices: []
+      indices:
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Goblin_Walk_Side_7
+      rect:
+        serializedVersion: 2
+        x: 266
+        y: 0
+        width: 38
+        height: 38
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c89dab4605f75d97bd3e04cc41808127
+      internalID: 809522213957188393
+      vertices: []
+      indices:
       edges: []
       weights: []
     outline: []
@@ -223,13 +271,13 @@ TextureImporter:
     spriteID: 5e97eb03825dee720800000000000000
     internalID: 0
     vertices: []
-    indices: 
+    indices:
     edges: []
     weights: []
     secondaryTextures: []
-  spritePackingTag: 
+  spritePackingTag:
   pSDRemoveMatte: 0
   pSDShowRemoveMatteOption: 0
-  userData: 
-  assetBundleName: 
-  assetBundleVariant: 
+  userData:
+  assetBundleName:
+  assetBundleVariant:

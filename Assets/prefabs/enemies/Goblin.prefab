@@ -76,8 +76,7 @@ SpriteRenderer:
   m_SortingLayerID: 0
   m_SortingLayer: 0
   m_SortingOrder: 4
-  m_Sprite: {fileID: -2648376872383064187, guid: 207701ece5d667c468edf9c5ff1bdf61,
-    type: 3}
+  m_Sprite: {fileID: 8567361598478078748, guid: be16a4db79883bd498b94ad8fdcb3a81, type: 3}
   m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_FlipX: 0
   m_FlipY: 0
@@ -163,6 +162,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c745956d09ab4f74084ebde74e4fde7e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  sideSpriteFacesRight: 1
+  syncWalkAnimationToMovement: 1
   moveSpeed: 1
   attackRange: 1
   attackCooldown: 0.5
@@ -248,7 +249,7 @@ MonoBehaviour:
   hasGroundShadow: 1
   groundShadowWidth: 0.26
   groundShadowHeight: 0.11
-  groundShadowYOffset: 0.11
+  groundShadowYOffset: 0.25
   groundShadowColor: {r: 0, g: 0, b: 0, a: 0.55}
   projectileIsExplosive: 0
   explosionRadius: 2.6

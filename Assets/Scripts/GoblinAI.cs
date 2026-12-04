@@ -304,6 +304,10 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
     private float attackTimer;
     private string currentState = "";
     private string lastDirection = "Down";
+    [Tooltip("Actívalo si los sprites de perfil de este prefab miran a la derecha de forma nativa. Los sprites antiguos miran a la izquierda.")]
+    [SerializeField] private bool sideSpriteFacesRight;
+    [Tooltip("Sincroniza los pasos con la distancia recorrida. Activado solo en los prefabs de goblin para que la animación no corra más rápido que su movimiento real.")]
+    [SerializeField] private bool syncWalkAnimationToMovement;
     private bool isDead;
     private bool isAssaultMode;
     private bool lastPathFindFailed;
@@ -2443,6 +2447,41 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
         hasApproachSlot = false;
     }
 
+    private void LateUpdate()
+    {
+        if (!syncWalkAnimationToMovement || isDead || rb == null)
+            return;
+
+        if (currentState != "Walk_Down" && currentState != "Walk_Up" && currentState != "Walk_Side")
+            return;
+
+        float movementSpeed = rb.velocity.magnitude;
+        float animationCycleDuration = GetCurrentWalkAnimationCycleDuration();
+
+        // Un ciclo de caminata por unidad recorrida: los enemigos que van más
+        // lento también mueven las patas más lento, y los rápidos no patinan.
+        float animationSpeed = movementSpeed < 0.03f
+            ? 0f
+            : Mathf.Clamp(movementSpeed * animationCycleDuration, 0f, 3.5f);
+
+        SetAnimSpeed(animationSpeed);
+    }
+
+    private float GetCurrentWalkAnimationCycleDuration()
+    {
+        if (animator != null)
+        {
+            AnimatorStateInfo state = animator.GetCurrentAnimatorStateInfo(0);
+            if (state.length > 0.01f)
+                return state.length;
+        }
+
+        if (proceduralAnimator is SpriteSheetAnimator spriteSheetAnimator)
+            return spriteSheetAnimator.CurrentCycleDuration;
+
+        return 1f;
+    }
+
     private void Update()
     {
         if (isDead) return;
@@ -4173,7 +4212,7 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
         else
         {
             lastDirection = "Side";
-            spriteRenderer.flipX = facing.x > 0;
+            spriteRenderer.flipX = sideSpriteFacesRight ? facing.x < 0 : facing.x > 0;
         }
     }
 
