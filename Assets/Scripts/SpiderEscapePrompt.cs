@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 /// <summary>
@@ -28,7 +29,7 @@ using UnityEngine.UI;
 /// atrapado ya está apretando el derecho a lo loco, y el izquierdo es el que
 /// tiene libre.
 /// </summary>
-public class SpiderEscapePrompt : MonoBehaviour
+public class SpiderEscapePrompt : MonoBehaviour, IPointerClickHandler
 {
     private static SpiderEscapePrompt current;
 
@@ -43,7 +44,9 @@ public class SpiderEscapePrompt : MonoBehaviour
     private Outline edge;
     private float sparkTimer;
 
-    private const float Size = 46f;
+    private const float ButtonWidth = 160f;
+    private const float ButtonHeight = 42f;
+    private const float IconWidth = 38f;
 
     // ====================== LA ANIMACION DE APURO ======================
     //
@@ -104,7 +107,10 @@ public class SpiderEscapePrompt : MonoBehaviour
     {
         if (counter == null) return;
 
-        counter.text = Mathf.Max(0, remaining).ToString();
+        int hitsLeft = Mathf.Max(0, remaining);
+        counter.text = hitsLeft == 1
+            ? "FALTA 1 DAGAZO"
+            : $"FALTAN {hitsLeft} DAGAZOS";
     }
 
     private static SpiderEscapePrompt Build(Transform player)
@@ -124,7 +130,7 @@ public class SpiderEscapePrompt : MonoBehaviour
         prompt.rect = (RectTransform)obj.transform;
         prompt.rect.anchorMin = prompt.rect.anchorMax = new Vector2(0.5f, 0.5f);
         prompt.rect.pivot = new Vector2(0.5f, 0.5f);
-        prompt.rect.sizeDelta = new Vector2(Size, Size);
+        prompt.rect.sizeDelta = new Vector2(ButtonWidth, ButtonHeight);
 
         Image face = obj.GetComponent<Image>();
         face.color = new Color(0.14f, 0.12f, 0.18f, 0.92f);
@@ -138,10 +144,11 @@ public class SpiderEscapePrompt : MonoBehaviour
         iconObject.transform.SetParent(obj.transform, false);
 
         RectTransform iconRect = (RectTransform)iconObject.transform;
-        iconRect.anchorMin = Vector2.zero;
-        iconRect.anchorMax = Vector2.one;
-        iconRect.offsetMin = new Vector2(7f, 7f);
-        iconRect.offsetMax = new Vector2(-7f, -7f);
+        iconRect.anchorMin = new Vector2(0f, 0f);
+        iconRect.anchorMax = new Vector2(0f, 1f);
+        iconRect.pivot = new Vector2(0f, 0.5f);
+        iconRect.anchoredPosition = new Vector2(5f, 0f);
+        iconRect.sizeDelta = new Vector2(IconWidth, -8f);
 
         Image icon = iconObject.GetComponent<Image>();
 
@@ -166,27 +173,28 @@ public class SpiderEscapePrompt : MonoBehaviour
         prompt.face = face;
         prompt.edge = edge;
 
-        // El número, en la esquina de abajo a la derecha: igual que el tilde
-        // del botón de la tele, una marca sobre el dibujo y no un segundo
-        // dibujo al lado.
+        // La etiqueta pixel deja claro que el número cuenta dagazos. El botón
+        // es una píldora horizontal para que texto e ícono se lean juntos sin
+        // taparse ni reducir la daga a un punto.
         GameObject countObject = new GameObject("Restantes",
             typeof(RectTransform), typeof(Text));
         countObject.transform.SetParent(obj.transform, false);
 
         RectTransform countRect = (RectTransform)countObject.transform;
-        countRect.anchorMin = new Vector2(1f, 0f);
-        countRect.anchorMax = new Vector2(1f, 0f);
-        countRect.pivot = new Vector2(1f, 0f);
-        countRect.anchoredPosition = new Vector2(-2f, 1f);
-        countRect.sizeDelta = new Vector2(20f, 16f);
+        countRect.anchorMin = Vector2.zero;
+        countRect.anchorMax = Vector2.one;
+        countRect.offsetMin = new Vector2(IconWidth + 10f, 2f);
+        countRect.offsetMax = new Vector2(-5f, -2f);
 
         prompt.counter = countObject.GetComponent<Text>();
         prompt.counter.font = UiFont.Pixel;
-        prompt.counter.fontSize = 14;
+        prompt.counter.fontSize = 10;
         prompt.counter.fontStyle = FontStyle.Bold;
-        prompt.counter.alignment = TextAnchor.LowerRight;
+        prompt.counter.alignment = TextAnchor.MiddleCenter;
         prompt.counter.color = new Color(1f, 0.95f, 0.8f);
         prompt.counter.raycastTarget = false;
+        prompt.counter.horizontalOverflow = HorizontalWrapMode.Overflow;
+        prompt.counter.verticalOverflow = VerticalWrapMode.Overflow;
 
         Outline countEdge = countObject.AddComponent<Outline>();
         countEdge.effectColor = new Color(0f, 0f, 0f, 0.9f);
@@ -253,8 +261,14 @@ public class SpiderEscapePrompt : MonoBehaviour
         sparkRect.pivot = new Vector2(0.5f, 0.5f);
 
         float angle = Random.Range(0f, Mathf.PI * 2f);
-        float radius = Size * 0.5f;
-        sparkRect.anchoredPosition = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * radius;
+        Vector2 direction = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+        float halfWidth = rect.rect.width * 0.5f;
+        float halfHeight = rect.rect.height * 0.5f;
+        float radius = Mathf.Min(
+            halfWidth / Mathf.Max(Mathf.Abs(direction.x), 0.001f),
+            halfHeight / Mathf.Max(Mathf.Abs(direction.y), 0.001f));
+        Vector2 from = direction * radius;
+        sparkRect.anchoredPosition = from;
         sparkRect.sizeDelta = Vector2.one * Random.Range(3f, 6f);
 
         Image art = spark.GetComponent<Image>();
@@ -264,7 +278,6 @@ public class SpiderEscapePrompt : MonoBehaviour
         // El vuelo lo hace `HudSparkParticle`, el mismo que usan las chispas
         // de "ya se puede" de la tira de habilidades: sale del borde, se
         // frena, gira y se apaga. No hace falta otro.
-        Vector2 from = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * radius;
         Vector2 to = from.normalized * (radius + Random.Range(14f, 26f));
 
         spark.AddComponent<HudSparkParticle>().Setup(from, to,
@@ -280,6 +293,14 @@ public class SpiderEscapePrompt : MonoBehaviour
         }
 
         if (melee != null) melee.RequestSwing();
+    }
+
+    /// <summary>Añade clic derecho al botón sin duplicar el clic izquierdo
+    /// que ya procesa `Button.onClick`.</summary>
+    public void OnPointerClick(PointerEventData eventData)
+    {
+        if (eventData != null && eventData.button == PointerEventData.InputButton.Right)
+            Swing();
     }
 
     /// <summary>Sigue al jugador. En `LateUpdate` porque la Araña le mueve el

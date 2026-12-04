@@ -496,6 +496,18 @@ public class Shop : MonoBehaviour
         };
     }
 
+    /// <summary>Trampas comprables que también se muestran en la barra rápida
+    /// del HUD. Comparten costes y callbacks con la tienda completa.</summary>
+    public List<ShopRowData> GetQuickTrapShopRows()
+    {
+        return new List<ShopRowData>
+        {
+            new ShopRowData { isVisible = () => !AlreadyPlacingSomething(), label = "Trampa de Pinchos", icon = AbilityIconFactory.SpikeCluster(ShopRowIconSize, new Color(0.7f, 0.7f, 0.75f)), getCost = () => spikeTrapCost, getPurchases = () => 0, maxLevel = 0, buy = BuySpikeTrap },
+            new ShopRowData { isVisible = () => !AlreadyPlacingSomething(), label = "Trampa electrificante", icon = QuickShopIconFactory.Bolt(ShopRowIconSize, new Color(0.76f, 0.48f, 1f)), getCost = () => electrifyingTrapCost, getPurchases = () => 0, maxLevel = 0, buy = BuyElectrifyingTrap },
+            new ShopRowData { isVisible = () => !AlreadyPlacingSomething() && !InsecticideField.IsPlacedForFloor(ProceduralLevelSeed.Seed), label = "Insecticida azul · 3×3", icon = QuickShopIconFactory.Bolt(ShopRowIconSize, new Color(0.35f, 0.76f, 1f)), getCost = () => InsecticideField.PurchaseCost, getPurchases = () => 0, maxLevel = 0, buy = BuyInsecticideField },
+        };
+    }
+
     /// <summary>Filas de las habilidades especiales para el panel grande
     /// rediseñado — mismo motivo que `GetGeneralShopRows` para vivir acá
     /// adentro.

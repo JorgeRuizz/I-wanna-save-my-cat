@@ -920,18 +920,31 @@ public class Arrow : MonoBehaviour
 
         if (other.CompareTag("Hole")) return;
 
-        // El Centro de Energía tiene un collider (trigger) desde que se le
-        // agregó la posibilidad de empujarlo con la daga — sin este chequeo,
-        // cualquier flecha (¡hasta una de Vórtice, que mata al instante!)
-        // podría dañarlo o destruirlo directo, algo que nunca se pidió y que
-        // dejaría al jugador perder su propio objetivo por accidente. La
-        // daga lo sigue pudiendo empujar (ver PlayerMelee, que no pasa por
-        // acá) y los goblins lo siguen pudiendo dañar de siempre (atacan por
-        // distancia, tampoco pasan por acá).
-        // En DIFICIL si lo danan (ver `GameDifficulty.FriendlyFireOnEnergyCenter`):
-        // ahi el Centro deja de ser una pared amiga y hay que cuidarlo tambien
-        // del propio jugador.
-        if (other.CompareTag("EnergyCenter") && !GameDifficulty.FriendlyFireOnEnergyCenter) return;
+        // El Centro no recibe daño de las flechas del jugador en dificultades
+        // sin fuego amigo. La Sombra sí puede golpearlo: su flecha lo empuja
+        // con fuerza reducida como su daga; en Difícil se conserva además el
+        // daño de fuego amigo que ya se permite para las flechas del jugador.
+        // Resolver por componente también cubre colliders hijos sin tag.
+        EnergyCenterEffects struckCenter = other.GetComponentInParent<EnergyCenterEffects>();
+        if (struckCenter != null)
+        {
+            if (struckCenter.IsBookReadingLocked || struckCenter.IsBookReadingAbsorbed)
+                return;
+
+            if (isShadow) ApplyShadowCenterArrowPush(struckCenter);
+
+            if (!GameDifficulty.FriendlyFireOnEnergyCenter)
+            {
+                if (!isShadow) return;
+
+                isCollectible = false;
+                hasHit = true;
+                ArrowFx.Burst(transform.position, 10, ArrowTypeColors.Of(arrowType),
+                    0.12f, 0.25f, 0.22f);
+                Destroy(gameObject);
+                return;
+            }
+        }
 
         if (isLanded)
         {
@@ -1097,6 +1110,21 @@ public class Arrow : MonoBehaviour
             : (Vector2)transform.right;
 
         HitWall(transform.position, heading);
+    }
+
+    private void ApplyShadowCenterArrowPush(EnergyCenterEffects energyCenter)
+    {
+        if (energyCenter == null) return;
+
+        PlayerMelee melee = owner != null ? owner.GetComponent<PlayerMelee>() : null;
+        float force = melee != null ? melee.EnergyCenterPushForce : 8f;
+        float duration = melee != null ? melee.EnergyCenterPushDuration : 0.4f;
+        Vector2 direction = rb != null && rb.velocity.sqrMagnitude > 0.0001f
+            ? rb.velocity.normalized
+            : (Vector2)transform.right;
+
+        energyCenter.ApplyKnockback(direction * force * ShadowClone.DamageMultiplier,
+            duration);
     }
 
     /// <summary>Cuánto más pegan las especiales según la ronda actual — 1 en la

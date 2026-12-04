@@ -460,13 +460,27 @@ public class PlayerController : MonoBehaviour, IKnockbackable
 
         bool isMoving = moveInput.sqrMagnitude > 0.01f;
 
-        if (facingOverride.HasValue)
+        Vector2 movementFacing = moveInput;
+        if (movementFacing.sqrMagnitude <= 0.01f && railHasTarget)
+            movementFacing = new Vector2(railDir.x, railDir.y);
+
+        // Al caminar, la orientación del cuerpo sigue la dirección del paso,
+        // aunque el arco cargado esté apuntando en sentido contrario. Sin
+        // esta prioridad, `PlayerAttack` dejaba el override del mouse por
+        // encima del movimiento y el jugador caminaba de espaldas hasta soltar
+        // el disparo. El dash conserva prioridad porque fija el rumbo de su
+        // desplazamiento durante toda la maniobra.
+        if (dashTimer > 0f && facingOverride.HasValue)
         {
             facingDirection = facingOverride.Value;
         }
-        else if (isMoving)
+        else if (movementFacing.sqrMagnitude > 0.01f)
         {
-            facingDirection = moveInput;
+            facingDirection = movementFacing;
+        }
+        else if (facingOverride.HasValue)
+        {
+            facingDirection = facingOverride.Value;
         }
 
         // RESBALAR NO ES CAMINAR.

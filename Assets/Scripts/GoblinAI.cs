@@ -2871,7 +2871,10 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
             else if (animateWhileStationary) HoverInPlace();
             else rb.velocity = Vector2.zero;
 
-            SetFacing((realTargetPos - myPos).normalized);
+            Vector2 attackFacing = (realTargetPos - myPos).normalized;
+            SetFacing(attackFacing);
+            if (isRangedAttacker && proceduralAnimator is SpriteSheetAnimator)
+                UpdateAnimation(attackFacing);
             SetAnimSpeed(tooClose || animateWhileStationary || IsSettlingIntoSlot(myPos) ? 1f : 0f);
 
             if (attackTimer <= 0f)
@@ -2880,7 +2883,7 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
                 {
                     // La línea ya se validó antes de entrar a la rama de
                     // ataque; si está despejada, dispara con su lógica normal.
-                    FireRangedAttack(myPos, realTargetPos);
+                    BeginRangedAttack(myPos, realTargetPos);
                 }
                 else
                 {
@@ -2948,7 +2951,7 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
     /// estaba el objetivo AL DISPARAR (sin homing, mismo criterio que el
     /// resto de los proyectiles de este juego) — el daño lo tira el
     /// proyectil recién si de verdad llega a tocar al jugador, no acá.</summary>
-    private void FireRangedAttack(Vector2 origin, Vector2 targetPos)
+    private void FireRangedAttack(Vector2 origin, Vector2 targetPos, Sprite sourceSprite = null)
     {
         Vector2 dir = (targetPos - origin).normalized;
         GameObject go = new GameObject("ProyectilEnemigo");
@@ -2959,7 +2962,7 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
         // en cámara lenta, no solo la cadencia de disparo.
         projectile.Launch(origin, dir, projectileSpeed * externalSlowFactor, minAttackDamage, maxAttackDamage, projectileHitRadius,
             projectileLifetime, projectileSprite, projectileScale, projectileSpinDegreesPerSecond, projectileColor,
-            0.4f, attackSourceName, spriteRenderer.sprite);
+            0.4f, attackSourceName, sourceSprite != null ? sourceSprite : spriteRenderer.sprite);
 
         // Si este bicho cambio de bando, su tiro tambien (ver
         // `EnemyProjectile.MarkAsFiredByAlly`). Va antes de configurar la
@@ -2973,6 +2976,28 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
                 explosionKnockbackDuration, explosionParticleColor, fireTickDamageMin, fireTickDamageMax,
                 fireTickInterval, fireDuration, fireSpreadRadius, fireSpreadCheckInterval);
         }
+    }
+
+    /// <summary>El Goblin Mago conjura antes de lanzar. Los atacantes a
+    /// distancia sin cuadros de conjuro conservan el disparo inmediato.</summary>
+    private void BeginRangedAttack(Vector2 origin, Vector2 targetPos)
+    {
+        SpriteSheetAnimator sheetAnimator = proceduralAnimator as SpriteSheetAnimator;
+        if (sheetAnimator != null && sheetAnimator.PlayCast(() =>
+            {
+                if (!isDead)
+                    FireRangedAttack(transform.position, targetPos,
+                        spriteRenderer != null ? spriteRenderer.sprite : null);
+            }, () =>
+            {
+                if (isDead) return;
+                string resumeState = "Walk_" + lastDirection;
+                sheetAnimator.Play(resumeState);
+                currentState = resumeState;
+            }))
+            return;
+
+        FireRangedAttack(origin, targetPos);
     }
 
     /// <summary>Quite lateral para esquivar flechas (el Vampiro). Devuelve
@@ -4205,6 +4230,9 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
     private void SetFacing(Vector2 facing)
     {
         if (facing == Vector2.zero) return;
+        if (proceduralAnimator is SpriteSheetAnimator activeSheet
+            && activeSheet.IsPlayingOneShot)
+            return;
 
         if (Mathf.Abs(facing.y) >= Mathf.Abs(facing.x))
         {
@@ -4220,12 +4248,20 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
 
     private void UpdateAnimation(Vector2 facing)
     {
+        // Conserva el conjuro de una sola reproducción hasta que termine.
+        if (proceduralAnimator is SpriteSheetAnimator activeSheet
+            && activeSheet.IsPlayingOneShot)
+            return;
+
         if (facing == Vector2.zero) return;
 
         SetFacing(facing);
 
         string state = "Walk_" + lastDirection;
-        if (state != currentState)
+        bool sheetNeedsState = proceduralAnimator is SpriteSheetAnimator sheetAnimator
+            && !sheetAnimator.IsPlayingOneShot
+            && sheetAnimator.CurrentState != state;
+        if (state != currentState || sheetNeedsState)
         {
             PlayAnim(state);
             currentState = state;

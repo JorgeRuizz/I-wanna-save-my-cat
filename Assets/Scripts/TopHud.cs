@@ -73,8 +73,13 @@ public class TopHud : MonoBehaviour
         public GameObject row;
     }
 
+    private GameObject playerRow;
     private GameObject energyRow;
     private GameObject roundRow;
+    private GameObject ammoRow;
+    private bool respawnBarsHidden;
+    private bool playerRowWasActiveBeforeRespawn;
+    private bool ammoRowWasActiveBeforeRespawn;
 
     private Image playerFill, energyFill, roundFill, ammoFill;
     private Text playerText, energyText, roundText, ammoText;
@@ -121,6 +126,7 @@ public class TopHud : MonoBehaviour
 
         UpdateRoundBar();
         UpdateAmmoBar();
+        UpdateRespawnBarVisibility();
     }
 
     /// <summary>Vuelve a buscar el Centro de Energia mientras no lo haya.
@@ -229,6 +235,7 @@ public class TopHud : MonoBehaviour
         BuildButtonRow(panelRoot.transform);
 
         BarParts playerBar = BuildStatBar(panelRoot.transform, QuickShopIconFactory.Heart(iconSize, playerHpColor), playerHpColor, HeartRow());
+        playerRow = playerBar.row;
         playerFill = playerBar.fill;
         playerText = playerBar.text;
 
@@ -256,6 +263,7 @@ public class TopHud : MonoBehaviour
         }
 
         BarParts ammoBar = BuildStatBar(panelRoot.transform, QuickShopIconFactory.ArrowUp(iconSize, ammoColor), ammoColor, AmmoRow());
+        ammoRow = ammoBar.row;
         ammoFill = ammoBar.fill;
         ammoText = ammoBar.text;
     }
@@ -506,6 +514,43 @@ public class TopHud : MonoBehaviour
             && energyCenterHealth.CurrentHealth > 0;
 
         if (energyRow.activeSelf != hasCenter) energyRow.SetActive(hasCenter);
+    }
+
+    /// <summary>Durante la reaparición con el gato y los segundos de inmunidad
+    /// posteriores, oculta las filas de barras para despejar la pantalla. Los
+    /// botones de pausa/tienda siguen visibles. Las filas de Centro y ronda se
+    /// vuelven a calcular con sus reglas normales antes de restaurarse.</summary>
+    private void UpdateRespawnBarVisibility()
+    {
+        bool shouldHide = RespawnCatCinematic.IsPlaying
+            || RespawnImmunity.IsActiveFor(playerHealth);
+
+        if (shouldHide)
+        {
+            if (!respawnBarsHidden)
+            {
+                playerRowWasActiveBeforeRespawn = playerRow != null && playerRow.activeSelf;
+                ammoRowWasActiveBeforeRespawn = ammoRow != null && ammoRow.activeSelf;
+                respawnBarsHidden = true;
+            }
+
+            SetRowActive(playerRow, false);
+            SetRowActive(energyRow, false);
+            SetRowActive(roundRow, false);
+            SetRowActive(ammoRow, false);
+            return;
+        }
+
+        if (!respawnBarsHidden) return;
+
+        SetRowActive(playerRow, playerRowWasActiveBeforeRespawn);
+        SetRowActive(ammoRow, ammoRowWasActiveBeforeRespawn);
+        respawnBarsHidden = false;
+    }
+
+    private static void SetRowActive(GameObject row, bool active)
+    {
+        if (row != null && row.activeSelf != active) row.SetActive(active);
     }
 
     private void UpdateEnergyBar(int current, int max)

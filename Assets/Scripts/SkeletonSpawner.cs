@@ -222,8 +222,10 @@ public class SkeletonSpawner : MonoBehaviour
         //
         // Las medidas salen del sprite y no de numeros sueltos: alto 1 unidad
         // local (28 pixeles a 28 por unidad) con el pivote en 0.07, asi que
-        // el centro del cuerpo esta a 0.43 del pivote. El radio cubre del
-        // tobillo a la coronilla.
+        // el centro del cuerpo esta a 0.43 del pivote. El radio se amplía para
+        // cubrir el cuerpo completo a la escala 2 del prefab; el valor previo
+        // dejaba fuera el pecho y parte de la cabeza, y las flechas parecían
+        // atravesar al Esqueleto.
         CircleCollider2D hitbox = body.GetComponent<CircleCollider2D>();
         if (hitbox != null)
         {
@@ -233,7 +235,7 @@ public class SkeletonSpawner : MonoBehaviour
             hitbox.offset = new Vector2(hitbox.offset.x,
                 spriteHeight * 0.5f - pivotY);
 
-            hitbox.radius = spriteHeight * 0.34f;
+            hitbox.radius = spriteHeight * 0.48f;
         }
 
         // ====================== LA BARRA, SOBRE LA CABEZA ======================

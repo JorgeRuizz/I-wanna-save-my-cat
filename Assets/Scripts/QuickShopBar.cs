@@ -113,6 +113,7 @@ public class QuickShopBar : MonoBehaviour
 
         BuildEntries();
         specialRows = shop.GetAbilityShopRows();
+        specialRows.AddRange(shop.GetQuickTrapShopRows());
         BuildUI();
         RefreshAll();
 
@@ -517,6 +518,7 @@ public class QuickShopBar : MonoBehaviour
         iconImg.raycastTarget = false;
 
         GameObject levelBadge = CreateUIObject("NextLevelBadge", buttonObj.transform);
+        levelBadge.SetActive(data.maxLevel > 0);
         RectTransform badgeRect = levelBadge.GetComponent<RectTransform>();
         badgeRect.anchorMin = new Vector2(1f, 1f);
         badgeRect.anchorMax = new Vector2(1f, 1f);
@@ -618,11 +620,19 @@ public class QuickShopBar : MonoBehaviour
         }
 
         int previousLevel = data.getPurchases();
+        int previousCurrency = Currency.Amount;
         data.buy?.Invoke();
         int currentLevel = data.getPurchases();
         if (currentLevel > previousLevel)
         {
             clickRevealText = $"¡{data.label} · Nv. {currentLevel} comprado!";
+            clickRevealTarget = null;
+            clickRevealForce = true;
+            clickRevealTimer = clickRevealDuration;
+        }
+        else if (data.maxLevel == 0 && Currency.Amount < previousCurrency)
+        {
+            clickRevealText = $"¡{data.label} comprada!";
             clickRevealTarget = null;
             clickRevealForce = true;
             clickRevealTimer = clickRevealDuration;
@@ -636,8 +646,11 @@ public class QuickShopBar : MonoBehaviour
         if (data == null || data.buy == null || data.IsLocked || data.getCost == null || data.getPurchases == null)
             return false;
 
+        if (data.isVisible != null && !data.isVisible()) return false;
+
         int purchases = data.getPurchases();
-        return purchases < data.maxLevel && Currency.Amount >= data.getCost();
+        bool hasStock = data.maxLevel == 0 || purchases < data.maxLevel;
+        return hasStock && Currency.Amount >= data.getCost();
     }
 
     private void Update()
@@ -689,8 +702,10 @@ public class QuickShopBar : MonoBehaviour
             && specialButtons[hoveredSpecialIndex].root.activeInHierarchy)
         {
             ShopRowData data = specialRows[hoveredSpecialIndex];
-            int nextLevel = data.getPurchases() + 1;
-            ShowNameLabel($"{data.label} · Nv. {nextLevel}", specialButtons[hoveredSpecialIndex].rect);
+            string label = data.maxLevel > 0
+                ? $"{data.label} · Nv. {data.getPurchases() + 1}"
+                : data.label;
+            ShowNameLabel(label, specialButtons[hoveredSpecialIndex].rect);
         }
         else if (hoveredIndex >= 0 && buttons != null && hoveredIndex < buttons.Length)
         {
@@ -747,8 +762,8 @@ public class QuickShopBar : MonoBehaviour
             refs.button.interactable = affordable;
             if (affordable)
             {
-                int nextLevel = data.getPurchases() + 1;
-                refs.levelText.text = $"N{nextLevel}";
+                if (data.maxLevel > 0)
+                    refs.levelText.text = $"N{data.getPurchases() + 1}";
                 refs.costText.text = data.getCost().ToString();
                 refs.costText.color = costTextColor;
                 refs.costText.fontStyle = FontStyle.Bold;

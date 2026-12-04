@@ -3,10 +3,9 @@ using UnityEngine;
 
 /// <summary>
 /// Agujero negro de la Flecha de Vórtice. Atrae en línea recta a enemigos,
-/// aliados convertidos, al jugador y al centro de energía; los objetivos se
-/// encogen conforme se acercan y mueren al llegar al núcleo. Los enemigos
-/// sueltan su botín en una explosión amplia. El dibujo del vórtice puede girar,
-/// pero los objetivos no orbitan ni rotan durante la succión.
+/// aliados convertidos, al jugador y al centro de energía. Los enemigos
+/// normales mueren al llegar al núcleo; los jefes quedan contenidos allí hasta
+/// que se apaga. El dibujo puede girar, pero los objetivos no orbitan ni rotan.
 /// </summary>
 public class VortexEffect : MonoBehaviour
 {
@@ -22,6 +21,7 @@ public class VortexEffect : MonoBehaviour
         public Vector3 originalScale;
         public Quaternion originalRotation;
         public Vector2 startPosition;
+        public bool isBoss;
 
         public float duration;  // cuánto tarda en ser tragado, en segundos
         public float elapsed;
@@ -1006,8 +1006,9 @@ public class VortexEffect : MonoBehaviour
             Transform tr = body.transform;
             Vector2 offset = (Vector2)tr.position - center;
             float dist = offset.magnitude;
+            bool isBoss = body.GetComponentInParent<LastStandBossIdentity>() != null;
 
-            if (dist <= killRadius)
+            if (dist <= killRadius && !isBoss)
             {
                 // Ya estaba prácticamente encima del centro: se lo traga de
                 // una, no hay espiral que valga la pena dibujar. Chance de
@@ -1056,6 +1057,7 @@ public class VortexEffect : MonoBehaviour
                 originalScale = tr.localScale,
                 originalRotation = tr.rotation,
                 startPosition = tr.position,
+                isBoss = isBoss,
                 duration = duration,
                 elapsed = 0f
             };
@@ -1111,6 +1113,16 @@ public class VortexEffect : MonoBehaviour
 
             // Se encoge de forma continua durante el trayecto hacia el centro.
             s.tr.localScale = s.originalScale * Mathf.Lerp(1f, minAbsorbScale, progress);
+
+            // El vórtice inmoviliza a los jefes, pero no los mata. Al alcanzar
+            // el núcleo quedan sujetos en el centro y se liberan junto con el
+            // resto de atrapados cuando termina o se destruye este efecto.
+            if (s.isBoss && (Vector2.Distance(pos, center) <= killRadius || p >= 1f))
+            {
+                goblin.MoveWhileVortexCaught(center);
+                s.tr.localScale = s.originalScale * minAbsorbScale;
+                continue;
+            }
 
             // Dos condiciones de "tragado", y las dos están garantizadas: el
             // radio baja siempre y llega a 0 en p=1. Se chequea el radio

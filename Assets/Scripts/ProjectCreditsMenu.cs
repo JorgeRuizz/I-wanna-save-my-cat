@@ -15,10 +15,8 @@ public class ProjectCreditsMenu : MonoBehaviour
     private const string FacebookButtonName = "FacebookSeguir";
     private const string OverlayCanvasName = "CanvasCreditosProyecto";
 
-    // Repositorio público del proyecto. El enlace de Itch se añadirá cuando
-    // exista la página del juego.
     private const string RepositoryUrl = "https://github.com/JorgeRuizz/I-wanna-save-my-cat";
-    private const string ItchIoUrl = "";
+    private const string ItchIoUrl = "https://jorgeruizz.itch.io/i-wanna-save-my-cat";
     private const string FacebookUrl = "https://www.facebook.com/profile.php?id=61596818685792";
 
     private static ProjectCreditsMenu instance;
@@ -116,6 +114,7 @@ public class ProjectCreditsMenu : MonoBehaviour
         button.targetGraphic = background;
         button.colors = MenuButtonColors();
         button.onClick.AddListener(() => Application.OpenURL(FacebookUrl));
+        root.AddComponent<FacebookButtonSparkEffect>();
 
         GameObject labelObject = new GameObject("IconoFacebook", typeof(RectTransform), typeof(Text));
         labelObject.transform.SetParent(root.transform, false);

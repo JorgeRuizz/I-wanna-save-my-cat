@@ -143,6 +143,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c745956d09ab4f74084ebde74e4fde7e, type: 3}
   m_Name:
   m_EditorClassIdentifier:
+  sideSpriteFacesRight: 1
   syncWalkAnimationToMovement: 1
   moveSpeed: 1
   attackRange: 1
