@@ -264,6 +264,7 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
     private DifficultyLevel difficultyScaleAppliedFor;
     private Animator animator;
     private IEnemyAnimator proceduralAnimator;
+    private GoblinDeathSheetAnimator deathSheetAnimator;
     private SpriteRenderer spriteRenderer;
     private Collider2D col;
 
@@ -1960,6 +1961,7 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
         rb = GetComponent<Rigidbody2D>();
         health = GetComponent<Health>();
         animator = GetComponent<Animator>();
+        deathSheetAnimator = GetComponent<GoblinDeathSheetAnimator>();
         // Sin Animator (ej. la Serpiente, que anima ciclando sprites
         // generados por código en vez de con un Animator Controller armado a
         // mano) — PlayAnim/SetAnimSpeed usan esto en su lugar.
@@ -4235,6 +4237,20 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
     /// cicla sprites generados por código.</summary>
     private void PlayAnim(string state)
     {
+        if (state == "Death_Down" && deathSheetAnimator != null)
+        {
+            // Detén el clip de caminata antes de que pueda sobrescribir los
+            // sprites que va cambiando GoblinDeathSheetAnimator.
+            if (animator != null)
+                animator.enabled = false;
+
+            if (deathSheetAnimator.PlayDeath())
+                return;
+
+            if (animator != null)
+                animator.enabled = true;
+        }
+
         if (animator != null) animator.Play(state);
         else proceduralAnimator?.Play(state);
     }
