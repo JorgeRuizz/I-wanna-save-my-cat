@@ -1,25 +1,31 @@
 fileFormatVersion: 2
-guid: 82530bb79f616c443aa82de96960d5f4
+guid: e257b9ac308f4a84d9fe4c6d44982f49
 TextureImporter:
   internalIDToNameTable:
   - first:
-      213: -6486419780738374814
-    second: S_Walk_0
+      213: -3245426117366367034
+    second: Goblin_Walk_Down_0
   - first:
-      213: 623712257120239520
-    second: S_Walk_1
+      213: 7539249144680211514
+    second: Goblin_Walk_Down_1
   - first:
-      213: 1556825751644493017
-    second: S_Walk_2
+      213: -4275685421546308302
+    second: Goblin_Walk_Down_2
   - first:
-      213: 3715194652417247120
-    second: S_Walk_3
+      213: -438870831280855736
+    second: Goblin_Walk_Down_3
   - first:
-      213: 3171907327690987403
-    second: S_Walk_4
+      213: 4304184079197231311
+    second: Goblin_Walk_Down_4
   - first:
-      213: 8712610202006430328
-    second: S_Walk_5
+      213: 5515904642566019613
+    second: Goblin_Walk_Down_5
+  - first:
+      213: -5723711508747968780
+    second: Goblin_Walk_Down_6
+  - first:
+      213: -7714835838639536498
+    second: Goblin_Walk_Down_7
   externalObjects: {}
   serializedVersion: 10
   mipmaps:
@@ -38,7 +44,7 @@ TextureImporter:
     externalNormalMap: 0
     heightScale: 0.25
     normalMapFilter: 0
-  isReadable: 1
+  isReadable: 0
   streamingMipmaps: 0
   streamingMipmapsPriority: 0
   grayScaleToAlpha: 0
@@ -63,7 +69,7 @@ TextureImporter:
   spriteMeshType: 1
   alignment: 0
   spritePivot: {x: 0.5, y: 0.5}
-  spritePixelsToUnits: 32
+  spritePixelsToUnits: 73
   spriteBorder: {x: 0, y: 0, z: 0, w: 0}
   spriteGenerateFallbackPhysicsShape: 1
   alphaUsage: 1
@@ -92,13 +98,13 @@ TextureImporter:
     serializedVersion: 2
     sprites:
     - serializedVersion: 2
-      name: S_Walk_0
+      name: Goblin_Walk_Down_0
       rect:
         serializedVersion: 2
         x: 0
         y: 0
-        width: 32
-        height: 32
+        width: 38
+        height: 38
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -106,20 +112,20 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 
-      internalID: -6486419780738374814
+      spriteID: 7eea3aa6127a582bbce7e14ce91c8a8f
+      internalID: -3245426117366367034
       vertices: []
-      indices: 
+      indices:
       edges: []
       weights: []
     - serializedVersion: 2
-      name: S_Walk_1
+      name: Goblin_Walk_Down_1
       rect:
         serializedVersion: 2
-        x: 32
+        x: 38
         y: 0
-        width: 32
-        height: 32
+        width: 38
+        height: 38
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -127,20 +133,20 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 
-      internalID: 623712257120239520
+      spriteID: 8dd6dc21d0165d67a125e74f9b959667
+      internalID: 7539249144680211514
       vertices: []
-      indices: 
+      indices:
       edges: []
       weights: []
     - serializedVersion: 2
-      name: S_Walk_2
+      name: Goblin_Walk_Down_2
       rect:
         serializedVersion: 2
-        x: 64
+        x: 76
         y: 0
-        width: 32
-        height: 32
+        width: 38
+        height: 38
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -148,20 +154,20 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 
-      internalID: 1556825751644493017
+      spriteID: 92dbef95f4215128b5201b06b551a3f6
+      internalID: -4275685421546308302
       vertices: []
-      indices: 
+      indices:
       edges: []
       weights: []
     - serializedVersion: 2
-      name: S_Walk_3
+      name: Goblin_Walk_Down_3
       rect:
         serializedVersion: 2
-        x: 96
+        x: 114
         y: 0
-        width: 32
-        height: 32
+        width: 38
+        height: 38
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -169,20 +175,20 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 
-      internalID: 3715194652417247120
+      spriteID: 4b0c051bd18452a7a3edeb7783473696
+      internalID: -438870831280855736
       vertices: []
-      indices: 
+      indices:
       edges: []
       weights: []
     - serializedVersion: 2
-      name: S_Walk_4
+      name: Goblin_Walk_Down_4
       rect:
         serializedVersion: 2
-        x: 128
+        x: 152
         y: 0
-        width: 32
-        height: 32
+        width: 38
+        height: 38
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -190,20 +196,20 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 
-      internalID: 3171907327690987403
+      spriteID: 2205d6bfe1fc5fb2b0ae2ecaae317a48
+      internalID: 4304184079197231311
       vertices: []
-      indices: 
+      indices:
       edges: []
       weights: []
     - serializedVersion: 2
-      name: S_Walk_5
+      name: Goblin_Walk_Down_5
       rect:
         serializedVersion: 2
-        x: 160
+        x: 190
         y: 0
-        width: 32
-        height: 32
+        width: 38
+        height: 38
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -211,10 +217,52 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 
-      internalID: 8712610202006430328
+      spriteID: 1803fcb9239654b6be41f4dff7694354
+      internalID: 5515904642566019613
       vertices: []
-      indices: 
+      indices:
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Goblin_Walk_Down_6
+      rect:
+        serializedVersion: 2
+        x: 228
+        y: 0
+        width: 38
+        height: 38
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 063868195c51576d890d3899967e6208
+      internalID: -5723711508747968780
+      vertices: []
+      indices:
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Goblin_Walk_Down_7
+      rect:
+        serializedVersion: 2
+        x: 266
+        y: 0
+        width: 38
+        height: 38
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 84cd854b7d92580a8f87553c8a661a92
+      internalID: -7714835838639536498
+      vertices: []
+      indices:
       edges: []
       weights: []
     outline: []
@@ -223,13 +271,13 @@ TextureImporter:
     spriteID: 5e97eb03825dee720800000000000000
     internalID: 0
     vertices: []
-    indices: 
+    indices:
     edges: []
     weights: []
     secondaryTextures: []
-  spritePackingTag: 
+  spritePackingTag:
   pSDRemoveMatte: 0
   pSDShowRemoveMatteOption: 0
-  userData: 
-  assetBundleName: 
-  assetBundleVariant: 
+  userData:
+  assetBundleName:
+  assetBundleVariant:

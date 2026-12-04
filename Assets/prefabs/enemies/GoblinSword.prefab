@@ -143,6 +143,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c745956d09ab4f74084ebde74e4fde7e, type: 3}
   m_Name:
   m_EditorClassIdentifier:
+  syncWalkAnimationToMovement: 1
   moveSpeed: 1
   attackRange: 1
   attackCooldown: 1.1
@@ -221,7 +222,7 @@ MonoBehaviour:
   hasGroundShadow: 1
   groundShadowWidth: 0.26
   groundShadowHeight: 0.11
-  groundShadowYOffset: 0.11
+  groundShadowYOffset: 0.25
   groundShadowColor: {r: 0, g: 0, b: 0, a: 0.55}
   projectileIsExplosive: 0
   explosionRadius: 2.6
@@ -311,6 +312,8 @@ MonoBehaviour:
   - {fileID: 3222734716335500266, guid: 9edaa8592513be642af1b01af004efb2, type: 3}
   - {fileID: 4809631689952516722, guid: 9edaa8592513be642af1b01af004efb2, type: 3}
   - {fileID: -2395969105639802502, guid: 9edaa8592513be642af1b01af004efb2, type: 3}
+  - {fileID: 5708933254442249055, guid: 9edaa8592513be642af1b01af004efb2, type: 3}
+  - {fileID: 6927408109631148505, guid: 9edaa8592513be642af1b01af004efb2, type: 3}
   walkUpFrames:
   - {fileID: -4229279257153554916, guid: 4f4585b4683acdf458dca450ed574d87, type: 3}
   - {fileID: 2273406488244081501, guid: 4f4585b4683acdf458dca450ed574d87, type: 3}
@@ -318,6 +321,8 @@ MonoBehaviour:
   - {fileID: 2259865420786397224, guid: 4f4585b4683acdf458dca450ed574d87, type: 3}
   - {fileID: 1422357617734180081, guid: 4f4585b4683acdf458dca450ed574d87, type: 3}
   - {fileID: 4503382450541049672, guid: 4f4585b4683acdf458dca450ed574d87, type: 3}
+  - {fileID: 7640246625929422095, guid: 4f4585b4683acdf458dca450ed574d87, type: 3}
+  - {fileID: 5741131147892923955, guid: 4f4585b4683acdf458dca450ed574d87, type: 3}
   walkSideFrames:
   - {fileID: -4897259860285420299, guid: e76170bb1a7d59b4abd3bc5672bf43db, type: 3}
   - {fileID: -7722503980150605546, guid: e76170bb1a7d59b4abd3bc5672bf43db, type: 3}
@@ -325,5 +330,7 @@ MonoBehaviour:
   - {fileID: -4630637793909913356, guid: e76170bb1a7d59b4abd3bc5672bf43db, type: 3}
   - {fileID: 2025314298765834504, guid: e76170bb1a7d59b4abd3bc5672bf43db, type: 3}
   - {fileID: -7598090797392762861, guid: e76170bb1a7d59b4abd3bc5672bf43db, type: 3}
+  - {fileID: 8155823814036631367, guid: e76170bb1a7d59b4abd3bc5672bf43db, type: 3}
+  - {fileID: 5096581895800572558, guid: e76170bb1a7d59b4abd3bc5672bf43db, type: 3}
   deathSprite: {fileID: 7152045206312516748, guid: a73e8049f545a3549871daaf3afd77e2,
     type: 3}
