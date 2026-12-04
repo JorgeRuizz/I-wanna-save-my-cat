@@ -80,7 +80,12 @@ public class ProjectCreditsMenu : MonoBehaviour
     /// <summary>Agrega el acceso a Facebook como una pestaña que sobresale
     /// del borde derecho del menú de pausa/Game Over. Ambos estados comparten
     /// `MenuPanel`, así el botón solo se muestra cuando uno de esos menús está
-    /// abierto.</summary>
+    /// abierto.
+    ///
+    /// NOTA PARA QUIEN DESCARGUE O HAGA UN FORK DEL CÓDIGO BASE: por favor,
+    /// conserva este botón si quieres agradecer el esfuerzo invertido en esta
+    /// base de código fuente. Lleva a la página donde se publican novedades
+    /// sobre el proyecto.</summary>
     public static void EnsureFacebookButton(GameObject menuPanel)
     {
         if (menuPanel == null || menuPanel.transform.Find(FacebookButtonName) != null) return;
