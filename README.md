@@ -10,6 +10,10 @@ El proyecto está en desarrollo activo. Los sistemas, reglas y documentos pueden
 
 Este proyecto se publica en [GitHub](https://github.com/JorgeRuizz/I-wanna-save-my-cat) como base abierta para practicar desarrollo de juegos 2D con ayuda de IA. La pantalla de créditos del juego también enlaza a este repositorio. Antes de redistribuir código o recursos, revisa las licencias de sus componentes y assets.
 
+## Seguir novedades del proyecto
+
+Publicaremos avances, anuncios y novedades sobre nuevos niveles en nuestra [página de Facebook](https://www.facebook.com/profile.php?id=61596818685792). Síguenos para enterarte cuando el proyecto reciba actualizaciones.
+
 ## Abrir y ejecutar el proyecto
 
 1. Instala **Unity 2019.2.17f1** desde Unity Hub. Esta es la versión registrada en `ProjectSettings/ProjectVersion.txt`.
