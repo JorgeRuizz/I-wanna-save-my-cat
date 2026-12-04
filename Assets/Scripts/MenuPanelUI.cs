@@ -205,6 +205,10 @@ public class MenuPanelUI : MonoBehaviour
             Canvas.ForceUpdateCanvases();
             LayoutRebuilder.ForceRebuildLayoutImmediate(statsRect);
         }
+
+        // La pestaña de Facebook se agrega al final para que quede por encima
+        // del fondo y fuera del borde del panel, sin entrar al reflow de botones.
+        ProjectCreditsMenu.EnsureFacebookButton(menuPanelObj);
     }
 
     /// <summary>Contenedor cuadrado con borde liso (nada de esquinas

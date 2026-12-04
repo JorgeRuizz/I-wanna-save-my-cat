@@ -12,12 +12,14 @@ using UnityEngine.UI;
 public class ProjectCreditsMenu : MonoBehaviour
 {
     private const string MenuButtonName = "Créditos";
+    private const string FacebookButtonName = "FacebookSeguir";
     private const string OverlayCanvasName = "CanvasCreditosProyecto";
 
     // Repositorio público del proyecto. El enlace de Itch se añadirá cuando
     // exista la página del juego.
     private const string RepositoryUrl = "https://github.com/JorgeRuizz/I-wanna-save-my-cat";
     private const string ItchIoUrl = "";
+    private const string FacebookUrl = "https://www.facebook.com/profile.php?id=61596818685792";
 
     private static ProjectCreditsMenu instance;
 
@@ -72,6 +74,61 @@ public class ProjectCreditsMenu : MonoBehaviour
         labelRect.offsetMin = new Vector2(10f, 2f);
         labelRect.offsetMax = new Vector2(-10f, -2f);
         label.text = "CRÉDITOS";
+        label.raycastTarget = false;
+    }
+
+    /// <summary>Agrega el acceso a Facebook como una pestaña que sobresale
+    /// del borde derecho del menú de pausa/Game Over. Ambos estados comparten
+    /// `MenuPanel`, así el botón solo se muestra cuando uno de esos menús está
+    /// abierto.</summary>
+    public static void EnsureFacebookButton(GameObject menuPanel)
+    {
+        if (menuPanel == null || menuPanel.transform.Find(FacebookButtonName) != null) return;
+
+        GameObject root = new GameObject(FacebookButtonName,
+            typeof(RectTransform), typeof(Image), typeof(Button), typeof(Outline));
+        root.transform.SetParent(menuPanel.transform, false);
+
+        RectTransform rect = root.GetComponent<RectTransform>();
+        rect.anchorMin = new Vector2(1f, 0.5f);
+        rect.anchorMax = new Vector2(1f, 0.5f);
+        rect.pivot = new Vector2(0f, 0.5f);
+        rect.anchoredPosition = new Vector2(0f, 172f);
+        rect.sizeDelta = new Vector2(46f, 46f);
+
+        Image background = root.GetComponent<Image>();
+        background.sprite = UIPanelFactory.RoundedWhite();
+        background.type = Image.Type.Sliced;
+        background.color = new Color(0.086f, 0.455f, 0.91f, 1f);
+        background.raycastTarget = true;
+
+        Outline outline = root.GetComponent<Outline>();
+        outline.effectColor = new Color(1f, 0.82f, 0.24f, 1f);
+        outline.effectDistance = new Vector2(2f, -2f);
+        outline.useGraphicAlpha = true;
+
+        Button button = root.GetComponent<Button>();
+        button.targetGraphic = background;
+        button.colors = MenuButtonColors();
+        button.onClick.AddListener(() => Application.OpenURL(FacebookUrl));
+
+        GameObject labelObject = new GameObject("IconoFacebook", typeof(RectTransform), typeof(Text));
+        labelObject.transform.SetParent(root.transform, false);
+        RectTransform labelRect = labelObject.GetComponent<RectTransform>();
+        labelRect.anchorMin = Vector2.zero;
+        labelRect.anchorMax = Vector2.one;
+        labelRect.offsetMin = new Vector2(2f, -1f);
+        labelRect.offsetMax = new Vector2(-2f, 1f);
+
+        Text label = labelObject.GetComponent<Text>();
+        label.font = LoadPixelFont(menuPanel.transform);
+        label.fontSize = 34;
+        label.fontStyle = FontStyle.Bold;
+        label.alignment = TextAnchor.MiddleCenter;
+        label.horizontalOverflow = HorizontalWrapMode.Overflow;
+        label.verticalOverflow = VerticalWrapMode.Overflow;
+        label.text = "f";
+        label.color = Color.white;
         label.raycastTarget = false;
     }
 
