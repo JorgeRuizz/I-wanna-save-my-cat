@@ -161,6 +161,16 @@ public class HoleFallHazard : MonoBehaviour
 
         if (state == State.Falling)
         {
+            // La gracia del gato también detiene una caída ya iniciada. El
+            // jugador queda sobre el centro del hueco y vuelve a caer solo si
+            // la inmunidad termina antes de que salga de esa celda.
+            if (RespawnImmunity.IsActiveFor(health))
+            {
+                RecoverFromFall(false);
+                SetGroundShadow(false);
+                return;
+            }
+
             UpdateFalling();
             return;
         }
@@ -176,6 +186,7 @@ public class HoleFallHazard : MonoBehaviour
         if (!onHole)
         {
             holeTimer = 0f;
+            SetGroundShadow(true);
 
             // Piso firme: se anota como lugar al que volver. Se exige tambien
             // que la celda sea caminable para no guardar un punto adentro de una
@@ -208,6 +219,15 @@ public class HoleFallHazard : MonoBehaviour
                 hasSafePosition = true;
             }
 
+            return;
+        }
+
+        // Durante la inmunidad de respawn, los huecos funcionan como suelo
+        // temporal: permiten cruzar, pero no inician la caída.
+        if (RespawnImmunity.IsActiveFor(health))
+        {
+            holeTimer = 0f;
+            SetGroundShadow(false);
             return;
         }
 
@@ -489,7 +509,8 @@ public class HoleFallHazard : MonoBehaviour
         return false;
     }
 
-    /// <summary>Deshace la caída y devuelve al jugador a piso firme.
+    /// <summary>Deshace la caída. El rescate y reintento van a piso firme;
+    /// la inmunidad lo devuelve al centro del hueco y lo mantiene flotando.
     ///
     /// Es casi lo mismo que hace `HandleRetryConfirmed` (el reintento después de
     /// morir) y eso no es casualidad: las dos tienen que desarmar exactamente el
@@ -498,7 +519,7 @@ public class HoleFallHazard : MonoBehaviour
     /// componentes de control— porque ahí el jugador reaparece de cero y de eso
     /// se encarga `PlayerDeathHandler`, mientras que acá nunca llegó a morir y
     /// nadie más va a venir a prenderle nada.</summary>
-    private void RecoverFromFall()
+    private void RecoverFromFall(bool placeOnSafeGround = true)
     {
         state = State.Idle;
         fallTimer = 0f;
@@ -514,12 +535,18 @@ public class HoleFallHazard : MonoBehaviour
         transform.rotation = Quaternion.identity;
         if (spriteRenderer != null) spriteRenderer.color = normalColor;
 
-        // La caída lo dejó en el centro del hueco, así que hay que sacarlo de
-        // ahí o se cae de nuevo en el acto. Mismo rescate que usa el reintento
-        // — y ahora de verdad el mismo: antes acá se buscaba la celda más
-        // cercana DESDE EL FONDO DEL POZO, que con un hueco grande puede caer
-        // del otro lado del borde por el que se acababa de caer.
-        PlaceOnSafeGround();
+        // Los rescates van a piso firme para evitar el bucle de caída. La
+        // inmunidad conserva el centro del hueco para que pueda salir por sus
+        // propios medios mientras el escudo siga activo.
+        if (placeOnSafeGround)
+        {
+            PlaceOnSafeGround();
+        }
+        else
+        {
+            transform.position = new Vector3(holeCenter.x, holeCenter.y,
+                transform.position.z);
+        }
 
         if (rb != null) rb.velocity = Vector2.zero;
         if (bodyCollider != null) bodyCollider.enabled = true;
@@ -530,7 +557,8 @@ public class HoleFallHazard : MonoBehaviour
 
         // El polvo de la llegada sale de donde quedó parado: es lo que levanta
         // al ser depositado de vuelta en el borde.
-        ArrowFx.Burst(transform.position, 12, voidDustColor, 0.1f, 0.3f, 0.3f);
+        if (placeOnSafeGround)
+            ArrowFx.Burst(transform.position, 12, voidDustColor, 0.1f, 0.3f, 0.3f);
     }
 
     /// <summary>Deja al jugador parado en piso del que no se va a caer solo.

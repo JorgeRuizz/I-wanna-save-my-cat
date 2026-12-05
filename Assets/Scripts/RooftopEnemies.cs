@@ -112,6 +112,24 @@ public static class RooftopEnemies
         Health enemyHealth = enemy.GetComponent<Health>();
 
         bool wasConverted = false;
+
+        // ====================== MURIO DE VERDAD, NO DESAPARECIO ======================
+        //
+        // EL DEFECTO: `wasDefeated` se deducia de `enemy == null`, y un
+        // enemigo puede quedar en null por motivos que no son "el jugador lo
+        // mato": el jugador murio y la limpieza se lo llevo, o el goblin se
+        // cayo a un hueco. En los dos casos el tutorial daba la pelea por
+        // ganada y el Gato decia "¿Ves lo que solto?" senialando un piso
+        // vacio — que es justo lo reportado.
+        //
+        // Ahora se anota la muerte CUANDO PASA, escuchando al propio enemigo.
+        // Un dato que llega del hecho no se puede confundir con una ausencia.
+        bool reallyDied = false;
+        if (enemyHealth != null)
+        {
+            enemyHealth.OnDied.AddListener(() => reallyDied = true);
+        }
+
         float timeout = Timeout;
 
         while (enemy != null && timeout > 0f)
@@ -135,7 +153,7 @@ public static class RooftopEnemies
             yield return null;
         }
 
-        bool wasDefeated = enemy == null
+        bool wasDefeated = reallyDied
             || (enemyHealth != null && enemyHealth.CurrentHealth <= 0);
         defeated?.Invoke(wasDefeated);
         converted?.Invoke(wasConverted);

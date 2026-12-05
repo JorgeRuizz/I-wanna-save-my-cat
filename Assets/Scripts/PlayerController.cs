@@ -7,6 +7,16 @@ public class PlayerController : MonoBehaviour, IKnockbackable
 {
     [SerializeField] private float moveSpeed = 3f;
 
+    [Header("Arte nuevo del jugador")]
+    [SerializeField] private Texture2D walkDownSheet;
+    [SerializeField] private Texture2D walkUpSheet;
+    [SerializeField] private Texture2D walkSideSheet;
+    [SerializeField] private Texture2D idleDownSheet;
+    [SerializeField] private Texture2D idleUpSheet;
+    [SerializeField] private Texture2D idleSideSheet;
+    [SerializeField, Min(0.01f)] private float walkFrameDuration = 0.12f;
+    [SerializeField, Min(0.01f)] private float idleFrameDuration = 0.18f;
+
     [Header("Resbalar sobre la nieve (Tormenta de Nieve de las Grietas, ver SnowField)")]
     [Tooltip("Qué tan rápido alcanza la velocidad que querés sobre la nieve MENOS resbalosa (la semi-líquida). Más alto = responde más.")]
     [SerializeField] private float iceAccelerationMax = 14f;
@@ -26,6 +36,20 @@ public class PlayerController : MonoBehaviour, IKnockbackable
     private Vector2 moveInput;
     private Vector2 facingDirection = Vector2.down;
     private string currentState = "";
+    private Sprite[] walkDownFrames;
+    private Sprite[] walkUpFrames;
+    private Sprite[] walkSideFrames;
+    private Sprite[] idleDownFrames;
+    private Sprite[] idleUpFrames;
+    private Sprite[] idleSideFrames;
+    private Sprite[] displayedFrames;
+    private string displayedVisualState = "";
+    private int displayedFrameIndex;
+    private float displayedFrameTimer;
+    private float displayedFrameDuration;
+    private UnityEngine.UI.Image hudPortrait;
+    private int hudPortraitFrameIndex;
+    private float hudPortraitFrameTimer;
 
     private Vector2 knockbackVelocity;
     private float knockbackTimer;
@@ -125,6 +149,23 @@ public class PlayerController : MonoBehaviour, IKnockbackable
     public Vector2 KnockbackVelocity => knockbackVelocity;
     public float KnockbackTimeRemaining => knockbackTimer;
     public bool FirePassThroughActive => firePassThroughActive;
+
+    /// <summary>Fotograma del arte del player para una orientación dada. La
+    /// Sombra usa el mismo ciclo, pero consulta la dirección opuesta.</summary>
+    public Sprite GetVisualSpriteForFacing(Vector2 direction)
+    {
+        bool moving = IsMoving;
+        Sprite[] frames;
+        if (Mathf.Abs(direction.y) >= Mathf.Abs(direction.x))
+            frames = direction.y > 0f
+                ? (moving ? walkUpFrames : idleUpFrames)
+                : (moving ? walkDownFrames : idleDownFrames);
+        else
+            frames = moving ? walkSideFrames : idleSideFrames;
+
+        if (frames == null || frames.Length == 0) return spriteRenderer != null ? spriteRenderer.sprite : null;
+        return frames[Mathf.Clamp(displayedFrameIndex, 0, frames.Length - 1)];
+    }
 
     /// <summary>Un impacto fuerte permite atravesar el fuego que ya se está
     /// cruzando. El permiso dura solo mientras el jugador permanezca sobre
@@ -359,6 +400,13 @@ public class PlayerController : MonoBehaviour, IKnockbackable
         rb = GetComponent<Rigidbody2D>();
         animator = GetComponent<Animator>();
         spriteRenderer = GetComponent<SpriteRenderer>();
+        walkDownFrames = SliceHorizontalSheet(walkDownSheet, 8);
+        walkUpFrames = SliceHorizontalSheet(walkUpSheet, 8);
+        walkSideFrames = SliceHorizontalSheet(walkSideSheet, 8);
+        idleDownFrames = SliceHorizontalSheet(idleDownSheet, 7);
+        idleUpFrames = SliceHorizontalSheet(idleUpSheet, 8);
+        idleSideFrames = SliceHorizontalSheet(idleSideSheet, 8);
+        ApplyHudPortrait();
 
         // El jugador es un cuerpo parado en el piso como cualquier otro: misma
         // banda, mismo criterio de ancla (ver `GroundDepth`). Su orden no
@@ -1012,14 +1060,177 @@ public class PlayerController : MonoBehaviour, IKnockbackable
         else
         {
             direction = "Side";
-            spriteRenderer.flipX = facingDirection.x > 0;
+            // La hoja lateral nueva mira hacia la derecha por defecto; solo
+            // se espeja cuando el jugador camina hacia la izquierda.
+            spriteRenderer.flipX = facingDirection.x < 0;
         }
 
         string state = (isMoving ? "Walk_" : "Idle_") + direction;
         if (state != currentState)
         {
-            animator.Play(state);
+            if (animator != null && animator.runtimeAnimatorController != null)
+                animator.Play(state);
             currentState = state;
+        }
+
+        SetVisualState(state);
+    }
+
+    private void SetVisualState(string state)
+    {
+        if (displayedVisualState == state) return;
+
+        displayedVisualState = state;
+        displayedFrameIndex = 0;
+        displayedFrameTimer = 0f;
+        displayedFrameDuration = state.StartsWith("Walk_")
+            ? Mathf.Max(0.01f, walkFrameDuration)
+            : Mathf.Max(0.01f, idleFrameDuration);
+
+        string direction = state.Substring(state.IndexOf('_') + 1);
+        bool walking = state.StartsWith("Walk_");
+        switch (direction)
+        {
+            case "Up": displayedFrames = walking ? walkUpFrames : idleUpFrames; break;
+            case "Side": displayedFrames = walking ? walkSideFrames : idleSideFrames; break;
+            default: displayedFrames = walking ? walkDownFrames : idleDownFrames; break;
+        }
+
+        ApplyDisplayedFrame();
+    }
+
+    private void LateUpdate()
+    {
+        TickHudPortrait();
+
+        if (displayedFrames == null || displayedFrames.Length == 0 || spriteRenderer == null) return;
+
+        if (displayedFrames.Length > 1)
+        {
+            displayedFrameTimer += Time.deltaTime;
+            while (displayedFrameTimer >= displayedFrameDuration)
+            {
+                displayedFrameTimer -= displayedFrameDuration;
+                displayedFrameIndex = (displayedFrameIndex + 1) % displayedFrames.Length;
+            }
+        }
+
+        ApplyDisplayedFrame();
+    }
+
+    private void ApplyDisplayedFrame()
+    {
+        if (spriteRenderer != null && displayedFrames != null && displayedFrames.Length > 0)
+            spriteRenderer.sprite = displayedFrames[Mathf.Clamp(displayedFrameIndex, 0, displayedFrames.Length - 1)];
+    }
+
+    private Sprite[] SliceHorizontalSheet(Texture2D texture, int frameCount)
+    {
+        if (texture == null || frameCount <= 0 || texture.width % frameCount != 0)
+            return null;
+
+        int frameWidth = texture.width / frameCount;
+        int frameHeight = texture.height;
+        if (frameWidth <= 0 || frameHeight <= 0) return null;
+
+        // El jugador y el Goblin tienen escala raíz 2. Los sprites del Goblin
+        // usan 73 PPU y un fotograma de 38 px: su alto visible queda cerca de
+        // 1.1 unidades. Normalizamos las hojas del jugador a esa misma altura
+        // mundial para que las que miden 38–42 px no cambien de tamaño al
+        // cambiar de dirección. Usar solo frameHeight hacía que el jugador
+        // midiera dos losetas; multiplicarlo sin margen lo dejó más pequeño
+        // visualmente que el Goblin. El filtrado Point conserva el pixel art.
+        texture.filterMode = FilterMode.Point;
+        Sprite[] frames = new Sprite[frameCount];
+        float rootScale = Mathf.Max(0.01f, Mathf.Abs(transform.lossyScale.y));
+        // SUBIO DE 1.1 A 1.3. El 1.1 salió de igualar la altura del Goblin, y
+        // la cuenta estaba bien, pero en pantalla el mago quedó chico: es el
+        // personaje que el jugador mira todo el tiempo y no tiene por qué
+        // medir lo mismo que la tropa. No se toca nada más —ni el collider,
+        // ni la sombra, ni el ancla de profundidad— porque todo eso cuelga de
+        // la escala raíz, que sigue igual: lo único que cambia es a qué altura
+        // mundial se normalizan las hojas.
+        const float GoblinReferenceWorldHeight = 1.3f;
+        float pixelsPerUnit = frameHeight * rootScale / GoblinReferenceWorldHeight;
+        for (int i = 0; i < frameCount; i++)
+        {
+            frames[i] = Sprite.Create(texture,
+                new Rect(i * frameWidth, 0, frameWidth, frameHeight),
+                new Vector2(0.5f, 0.5f), pixelsPerUnit, 0, SpriteMeshType.FullRect);
+            if (frames[i] != null) frames[i].name = texture.name + "_Frame_" + i;
+        }
+
+        return frames;
+    }
+
+    private void ApplyHudPortrait()
+    {
+        if (idleSideFrames == null || idleSideFrames.Length == 0) return;
+        GameObject portraitObject = GameObject.Find("PortraitImage");
+        hudPortrait = portraitObject != null
+            ? portraitObject.GetComponent<UnityEngine.UI.Image>()
+            : null;
+        if (hudPortrait == null) return;
+
+        hudPortrait.sprite = idleSideFrames[0];
+        hudPortraitFrameIndex = 0;
+        hudPortraitFrameTimer = 0f;
+
+        // ====================== MIRANDO A LA DERECHA ======================
+        //
+        // Acá se NEGABA la escala en X, con el comentario de que el contenedor
+        // del retrato estaba espejado y había que compensarlo. Ese contenedor
+        // ya no está espejado —en la escena su escala y la de su padre son
+        // (1,1,1)— así que la compensación dejó de compensar nada: lo único
+        // que hacía era dar vuelta al personaje, y por eso miraba a la
+        // izquierda.
+        //
+        // Se fuerza POSITIVO en vez de borrar la línea: así el retrato mira a
+        // la derecha aunque alguien vuelva a espejar el contenedor, que es la
+        // intención que el código original tenía.
+        Vector3 portraitScale = hudPortrait.rectTransform.localScale;
+        portraitScale.x = Mathf.Abs(portraitScale.x);
+        hudPortrait.rectTransform.localScale = portraitScale;
+
+        // Y MAS CHICO. Eran 64 sobre un marco de ~88: el dibujo lo llenaba
+        // casi entero y se leía como un sprite pegado encima del HUD en vez
+        // de un retrato adentro de su marco. Con 44 queda la mitad del marco
+        // y el borde vuelve a verse.
+        hudPortrait.rectTransform.sizeDelta = new Vector2(44f, 44f);
+    }
+
+    private void TickHudPortrait()
+    {
+        if (hudPortrait == null || idleSideFrames == null || idleSideFrames.Length == 0)
+            return;
+
+        hudPortraitFrameTimer += Time.deltaTime;
+        float frameDuration = Mathf.Max(0.01f, idleFrameDuration);
+        while (hudPortraitFrameTimer >= frameDuration)
+        {
+            hudPortraitFrameTimer -= frameDuration;
+            hudPortraitFrameIndex = (hudPortraitFrameIndex + 1) % idleSideFrames.Length;
+        }
+
+        hudPortrait.sprite = idleSideFrames[hudPortraitFrameIndex];
+    }
+
+    private void OnDestroy()
+    {
+        DestroyFrames(walkDownFrames);
+        DestroyFrames(walkUpFrames);
+        DestroyFrames(walkSideFrames);
+        DestroyFrames(idleDownFrames);
+        DestroyFrames(idleUpFrames);
+        DestroyFrames(idleSideFrames);
+    }
+
+    private static void DestroyFrames(Sprite[] frames)
+    {
+        if (frames == null) return;
+        for (int i = 0; i < frames.Length; i++)
+        {
+            if (frames[i] != null) Destroy(frames[i]);
         }
     }
 }

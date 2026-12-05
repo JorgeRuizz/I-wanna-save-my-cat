@@ -447,9 +447,36 @@ public class SlimeLootStomach : MonoBehaviour
         // Lo que acaba de salir de una division indivisible esta protegido un
         // rato: ver `PickupBase.MakeSlimeProof`.
         if (!pickup.CanBeSwallowedBySlime) return;
+
+        // ====================== UN SLIME ALIADO NO TE ROBA ======================
+        //
+        // Tragarse el botin es lo que hace al Slime un problema: te quita
+        // cosas y hay que perseguirlo. Un Slime que la Flecha de Luz paso a
+        // tu bando ya no es un problema —pelea con vos— asi que seguir
+        // levantandote las flechas del piso convierte tu propio aliado en un
+        // ladron, y encima uno al que no podes matar para recuperarlas.
+        //
+        // Lo que ya llevaba tragado NO se le saca: se lo trago cuando era
+        // enemigo, y lo suelta al morir como cualquier otro. Lo que para es
+        // que siga recogiendo.
+        if (IsConvertedAlly()) return;
         if (pickup.IsScattering && !(pickup is CoinPickup)) return;
         Take(pickup);
     }
+
+    /// <summary>Si este Slime cambio de bando.
+    ///
+    /// Se le pregunta a `GoblinAI`, que es quien lleva la cuenta del bando
+    /// para todos los enemigos: una segunda forma de saberlo seria una
+    /// segunda forma de equivocarse.</summary>
+    private bool IsConvertedAlly()
+    {
+        if (brainForAlly == null) brainForAlly = GetComponent<GoblinAI>();
+
+        return brainForAlly != null && brainForAlly.IsConvertedAlly;
+    }
+
+    private GoblinAI brainForAlly;
 
     private void Take(PickupBase pickup)
     {

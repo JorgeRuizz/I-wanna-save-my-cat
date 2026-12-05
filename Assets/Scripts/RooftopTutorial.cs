@@ -170,13 +170,36 @@ public class RooftopTutorial : MonoBehaviour
         // la frase llegaba justo antes de la demostración de sí misma.
 
         // --------------------------------------- el primero, para aprender
-        yield return StartCoroutine(RooftopEnemies.SpawnOneAndWait(
-            CellCenter(roofCenter), 0, null,
-            defeated =>
-            {
-                if (defeated)
-                    LevelObjectivesPanel.CompleteTutorialObjective((int)TutorialGoal.DefeatFirstEnemy);
-            }));
+        //
+        // ====================== Y SI NO LO MATA, OTRO ======================
+        //
+        // La leccion no se puede saltear: todo lo que viene despues —el Gato
+        // seniala la energia que el enemigo solto, y la caja llega como
+        // respuesta a la pelea que el jugador acaba de tener— se apoya en que
+        // esa pelea HAYA OCURRIDO. Si el jugador muere o se cae al hueco, no
+        // ocurrio, y seguir de largo deja al Gato hablando de algo que no
+        // paso.
+        //
+        // Se vuelve a intentar en vez de saltear. El tope existe para que un
+        // caso raro —sin prefab de goblin, por ejemplo— no deje el tutorial
+        // dando vueltas para siempre: a la tercera sigue igual, que es peor
+        // que la frase descolocada pero mucho mejor que quedarse trabado.
+        const int IntentosPrimerEnemigo = 3;
+        bool primeroVencido = false;
+
+        for (int intento = 0; intento < IntentosPrimerEnemigo && !primeroVencido; intento++)
+        {
+            if (skipped) yield break;
+
+            yield return StartCoroutine(RooftopEnemies.SpawnOneAndWait(
+                CellCenter(roofCenter), 0, null,
+                defeated =>
+                {
+                    primeroVencido = defeated;
+                    if (defeated)
+                        LevelObjectivesPanel.CompleteTutorialObjective((int)TutorialGoal.DefeatFirstEnemy);
+                }));
+        }
 
         // EL GATO HABLA ANTES DE QUE EL JUGADOR RECOJA NADA, señalando lo que
         // quedó en el piso.

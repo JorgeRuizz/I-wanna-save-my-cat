@@ -23,11 +23,10 @@ using UnityEngine.UI;
 ///
 /// ====================== LA LISTA SE ORDENA CON UN CLIC POR RENGLON ======================
 ///
-/// "Una lista ordenable con clics", y la forma más corta de eso con tres
-/// elementos es: clic en un renglón, sube un lugar. No hace falta arrastrar
-/// —que es más difícil de usar y mucho más de implementar— ni dos botones por
-/// fila: con tres elementos, tocar el que quieres arriba hasta que esté
-/// arriba son dos clics como máximo.
+/// "Una lista ordenable con clics", y la forma más corta de eso es: clic en
+/// un renglón, sube un lugar. No hace falta arrastrar —que es más difícil de
+/// usar y mucho más de implementar— ni dos botones por fila: con cuatro
+/// elementos, tocar el que quieres arriba funciona en tres clics como máximo.
 /// </summary>
 public static class RabbitCodexEntry
 {

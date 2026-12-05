@@ -8727,8 +8727,7 @@ SpriteRenderer:
   m_SortingLayerID: 0
   m_SortingLayer: 0
   m_SortingOrder: 4
-  m_Sprite: {fileID: 2847894867104497665, guid: fb565bfa5cf72144489b0763f05f434d,
-    type: 3}
+  m_Sprite: {fileID: 0}
   m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_FlipX: 0
   m_FlipY: 0
@@ -8736,7 +8735,7 @@ SpriteRenderer:
   m_Size: {x: 1, y: 1}
   m_AdaptiveModeThreshold: 0.5
   m_SpriteTileMode: 0
-  m_WasSpriteAssigned: 1
+  m_WasSpriteAssigned: 0
   m_MaskInteraction: 0
   m_SpriteSortPoint: 0
 --- !u!4 &497937095
@@ -8805,6 +8804,14 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   moveSpeed: 5
+  walkDownSheet: {fileID: 2800000, guid: 040df59a919ea8946813cae404d6043a, type: 3}
+  walkUpSheet: {fileID: 2800000, guid: f86c58c768feed745938cd3054df92f2, type: 3}
+  walkSideSheet: {fileID: 2800000, guid: e4254f84982050647ab5721c90a297f5, type: 3}
+  idleDownSheet: {fileID: 2800000, guid: 0884a245584853549b3cd7ee02e5857c, type: 3}
+  idleUpSheet: {fileID: 2800000, guid: 23183e94f2146d64786c78cd7836245c, type: 3}
+  idleSideSheet: {fileID: 2800000, guid: 32f77efe0952aab41abfdf8850020da1, type: 3}
+  walkFrameDuration: 0.12
+  idleFrameDuration: 0.18
   iceAccelerationMax: 14
   iceAccelerationMin: 5
   carryLateralControl: 1.15
@@ -9060,10 +9067,6 @@ MonoBehaviour:
   shockWobble: 3.5
   shockSpinRange: {x: 1100, y: 1900}
   shockCorpsePause: 1
-  deadSpriteFrame: 3
-  deadSprite: {fileID: 9193826506098663565, guid: 47b4cd4693be826459a3727792c2c0f3,
-    type: 3}
-  bakedDeadSpriteFrame: 3
   lastStandPunishmentRadius: 10
 --- !u!114 &497937106
 MonoBehaviour:
@@ -23318,7 +23321,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1281168972}
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 0, y: -0.11, z: 0}
+  m_LocalPosition: {x: 0, y: -0.28, z: 0}
   m_LocalScale: {x: 1, y: 0.94, z: 1}
   m_Children: []
   m_Father: {fileID: 497937095}
@@ -37519,8 +37522,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 4135054462130562094, guid: f9a611a1d84e5434cbe274127348c0a8,
-    type: 3}
+  m_Sprite: {fileID: 0}
   m_Type: 0
   m_PreserveAspect: 0
   m_FillCenter: 1

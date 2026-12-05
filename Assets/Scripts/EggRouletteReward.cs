@@ -89,6 +89,14 @@ public class EggRouletteReward : MonoBehaviour
             return;
         }
 
+        // ScreenBannerFactory construye en el Canvas de juego, que recibe el
+        // post-proceso del espejo roto. La ruleta es interactiva y debe quedar
+        // en Overlay para verse completa y recibir los clics de sus botones.
+        Canvas overlay = TopmostCanvas.GetMatchingGameCanvas(
+            "CanvasRuletaHuevos", TopmostCanvas.Order.EggRoulette);
+        if (overlay != null && parts.Rect != null)
+            parts.Rect.SetParent(overlay.transform, false);
+
         CenterAndWiden(parts);
 
         EggRouletteReward show = parts.Root.AddComponent<EggRouletteReward>();

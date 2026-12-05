@@ -49,6 +49,10 @@ public static class TopmostCanvas
         /// nada debería taparlo.</summary>
         public const int Speech = 5100;
 
+        /// <summary>La ruleta de huevos queda por encima del efecto de espejos
+        /// rotos y de los controles que podrían quedar debajo.</summary>
+        public const int EggRoulette = 5200;
+
         /// <summary>El menú (que es también el Game Over) cuando el cristal
         /// está roto. Lo más alto de todo: mientras está abierto, es la
         /// pantalla.</summary>

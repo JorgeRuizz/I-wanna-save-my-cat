@@ -22,8 +22,8 @@ using UnityEngine;
 ///
 /// ====================== Y EL DEFECTO POR DEFECTO ES EL PEDIDO ======================
 ///
-/// "Por defecto debe estar en perseguir los huevos de pascua": el orden de
-/// fábrica es exactamente el que la coneja ya tenía, con los huevos primero.
+/// "Por defecto debe estar en perseguir los huevos de pascua": los huevos
+/// siguen primero y los candelabros apagados ocupan la prioridad siguiente.
 /// O sea que un jugador que no toque nada no nota ningún cambio — y eso es
 /// una condición, no una casualidad: un ajuste que cambia el juego sin que
 /// nadie lo pida es un ajuste mal puesto.
@@ -32,6 +32,9 @@ public enum RabbitHelpKind
 {
     /// <summary>Los huevos de pascua escondidos.</summary>
     Huevos,
+
+    /// <summary>Candelabros apagados, incluso cuando la niebla oculta su dibujo.</summary>
+    Candelabros,
 
     /// <summary>Los gatitos enjaulados y los cofres abiertos, alternando
     /// entre los dos (ver `EasterRabbit.TryTierTwo`).</summary>
@@ -48,6 +51,7 @@ public static class RabbitHelpOrder
     private static readonly RabbitHelpKind[] Default =
     {
         RabbitHelpKind.Huevos,
+        RabbitHelpKind.Candelabros,
         RabbitHelpKind.GatitosYCofres,
         RabbitHelpKind.Cajas,
     };
@@ -69,6 +73,7 @@ public static class RabbitHelpOrder
     // partida vieja habria dejado la coneja con el orden de la partida
     // anterior, y eso no se nota hasta que molesta.
     private static string cachedFrom;
+    private static bool migratedLegacyOrder;
 
     private static void EnsureLoaded()
     {
@@ -76,6 +81,7 @@ public static class RabbitHelpOrder
 
         cachedFrom = PlayerProgress.RabbitHelpOrder;
         Deserialize(cachedFrom);
+        if (migratedLegacyOrder) Store();
     }
 
     private static void Store()
@@ -175,20 +181,37 @@ public static class RabbitHelpOrder
     public static void Deserialize(string stored)
     {
         Reset();
+        migratedLegacyOrder = false;
 
-        if (string.IsNullOrEmpty(stored) || stored.Length != Default.Length) return;
+        if (string.IsNullOrEmpty(stored)) return;
+
+        // Los guardados anteriores tenían tres prioridades: huevos,
+        // gatitos/cofres y cajas. Conserva ese orden personalizado e incorpora
+        // candelabros al final, sin reinterpretar sus IDs.
+        bool legacy = stored.Length == 3;
+        if (!legacy && stored.Length != Default.Length) return;
 
         List<RabbitHelpKind> read = new List<RabbitHelpKind>(Default.Length);
 
         for (int i = 0; i < stored.Length; i++)
         {
             int value = stored[i] - '0';
-            if (value < 0 || value >= Default.Length) return;
+            if (value < 0 || value >= (legacy ? 3 : Default.Length)) return;
 
-            RabbitHelpKind kind = (RabbitHelpKind)value;
+            RabbitHelpKind kind = legacy
+                ? (value == 0 ? RabbitHelpKind.Huevos
+                    : value == 1 ? RabbitHelpKind.GatitosYCofres
+                    : RabbitHelpKind.Cajas)
+                : (RabbitHelpKind)value;
             if (read.Contains(kind)) return;
 
             read.Add(kind);
+        }
+
+        if (legacy)
+        {
+            read.Add(RabbitHelpKind.Candelabros);
+            migratedLegacyOrder = true;
         }
 
         order.Clear();
@@ -201,6 +224,7 @@ public static class RabbitHelpOrder
         switch (kind)
         {
             case RabbitHelpKind.Huevos: return "Huevos de pascua";
+            case RabbitHelpKind.Candelabros: return "Candelabros apagados";
             case RabbitHelpKind.GatitosYCofres: return "Gatitos y cofres";
             case RabbitHelpKind.Cajas: return "Cajas de loot";
         }

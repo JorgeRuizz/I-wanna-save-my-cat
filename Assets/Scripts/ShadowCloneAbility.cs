@@ -107,7 +107,6 @@ public class ShadowCloneAbility : MonoBehaviour
     [Header("Referencias (se autocompletan solas si las dejás en None)")]
     [SerializeField] private PlayerController playerController;
     [SerializeField] private SpriteRenderer playerSprite;
-    [SerializeField] private Animator playerAnimator;
 
     /// <summary>Si el jugador la quiere prendida. Arranca en true: una
     /// habilidad recien ganada tiene que estar funcionando, no esperando a que
@@ -172,8 +171,6 @@ public class ShadowCloneAbility : MonoBehaviour
     /// veria un mueble chispeando con la Sombra ya sana, o al reves.</summary>
     public Vector2 JamProbe => transform.position;
     private SpriteRenderer shadowSprite;
-    private Animator shadowAnimator;
-    private string currentState = "";
     private bool shadowInFront;
 
     /// <summary>Lo consulta `ShadowClone.Active`, que es lo que mira cada
@@ -228,7 +225,6 @@ public class ShadowCloneAbility : MonoBehaviour
 
         if (playerController == null) playerController = GetComponent<PlayerController>();
         if (playerSprite == null) playerSprite = GetComponent<SpriteRenderer>();
-        if (playerAnimator == null) playerAnimator = GetComponent<Animator>();
         playerAttack = GetComponent<PlayerAttack>();
         playerMelee = GetComponent<PlayerMelee>();
         energyCenterEffects = FindObjectOfType<EnergyCenterEffects>();
@@ -268,17 +264,9 @@ public class ShadowCloneAbility : MonoBehaviour
         // que es para cuerpos de verdad, no para una mancha plana.
         if (playerSprite != null) groundShadowRenderer.sortingOrder = playerSprite.sortingOrder - 2;
 
-        // Mismo Animator Controller que el jugador — así la sombra tiene
-        // exactamente los mismos clips y basta con pedirle el estado de la
-        // dirección contraria (ver UpdateMirroredAnimation). Si por lo que sea
-        // el jugador no tuviera Animator, la sombra se queda copiando cuadro a
-        // cuadro el sprite que esté mostrando el jugador: se ve igual, nada
-        // más que de frente en vez de de espaldas.
-        if (playerAnimator != null && playerAnimator.runtimeAnimatorController != null)
-        {
-            shadowAnimator = shadow.AddComponent<Animator>();
-            shadowAnimator.runtimeAnimatorController = playerAnimator.runtimeAnimatorController;
-        }
+        // El player cicla las hojas azules en runtime. Copiar su controller
+        // antiguo volvería a dibujar los sprites que estamos retirando; la
+        // sombra tintada copia el cuadro ya animado del player en cada Update.
 
         shadow.SetActive(false);
 
@@ -379,10 +367,6 @@ public class ShadowCloneAbility : MonoBehaviour
         {
             shadow.SetActive(shouldShow);
             ResetNormalFollowPath();
-
-            // Al prenderse de nuevo, el Animator vuelve al estado por defecto
-            // del controller — hay que volver a pedirle el nuestro.
-            currentState = "";
         }
 
         // El temblor y las chispas (ver `ShadowJamEffect`). Se le avisa
@@ -856,34 +840,24 @@ public class ShadowCloneAbility : MonoBehaviour
     {
         Vector2 mirrored = mirror ? ShadowClone.Mirror(facing) : facing;
 
-        string direction;
         if (Mathf.Abs(mirrored.y) >= Mathf.Abs(mirrored.x))
         {
-            direction = mirrored.y > 0f ? "Up" : "Down";
             shadowSprite.flipX = false;
         }
         else
         {
-            direction = "Side";
-            shadowSprite.flipX = mirrored.x > 0f;
+            // Las hojas nuevas miran a la derecha por defecto, igual que el
+            // sprite del jugador; invertir a la izquierda requiere flipX.
+            shadowSprite.flipX = mirrored.x < 0f;
         }
 
-        if (shadowAnimator == null)
-        {
-            // Sin Animator Controller propio: respaldo que copia el cuadro
-            // que esté mostrando el jugador (ver Awake).
-            if (playerSprite != null) shadowSprite.sprite = playerSprite.sprite;
-            return;
-        }
-
-        bool moving = playerController != null && playerController.IsMoving;
-        string state = (moving ? "Walk_" : "Idle_") + direction;
-
-        if (state != currentState)
-        {
-            shadowAnimator.Play(state);
-            currentState = state;
-        }
+        // Usa el mismo ciclo azul con la orientación opuesta del player, como
+        // hacía el controller compartido antes de retirar las hojas antiguas.
+        Sprite mirroredSprite = playerController != null
+            ? playerController.GetVisualSpriteForFacing(mirrored)
+            : null;
+        if (mirroredSprite != null) shadowSprite.sprite = mirroredSprite;
+        else if (playerSprite != null) shadowSprite.sprite = playerSprite.sprite;
     }
 
     private static Sprite groundShadowSprite;

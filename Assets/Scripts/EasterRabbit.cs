@@ -90,6 +90,13 @@ public class EasterRabbit : MonoBehaviour, IFreezable, IVortexSuckable, IKnockba
         EasterRabbit rabbit = obj.AddComponent<EasterRabbit>();
         rabbit.BuildBody();
         rabbit.companionAnchor = follow;
+
+        // El botiquin que la sigue cuando esta malherida. Se agrega aca y no
+        // en la escena para que no dependa de que nadie se acuerde de
+        // arrastrarlo, igual que el resto de las piezas del jugador (ver
+        // `PlayerController.Awake`). Es UNO para toda la partida: se cuida
+        // solo de no duplicarse.
+        RabbitHealButton.Ensure();
         rabbit.random = new System.Random(Random.Range(0, int.MaxValue));
         current = rabbit;
 
@@ -713,6 +720,63 @@ public class EasterRabbit : MonoBehaviour, IFreezable, IVortexSuckable, IKnockba
         health.Kill(sourceName, true);
     }
 
+    /// <summary>Un punto de vida, de un orbe que la rozo.
+    ///
+    /// DE A UNO, y por eso tiene su propio metodo en vez de reusar el del
+    /// Lazo: el del Lazo multiplica por tres y saca un cartel rosa, que es su
+    /// idioma. Este saca el verde de curacion que el juego ya usa cuando la
+    /// Flecha de Rayo carga al Centro (ver `HitFeedback.ShowHealPopup`), que
+    /// es lo pedido.
+    ///
+    /// Con la vida llena no hace nada Y NO SACA CARTEL: un "+0 HP" flotando
+    /// cada vez que el orbe pasa seria ruido permanente mientras caminas
+    /// junto a ella.</summary>
+    public void HealFromOrb(Vector2 at)
+    {
+        if (!IsCompanion || health == null || health.CurrentHealth <= 0) return;
+        if (health.CurrentHealth >= health.MaxHealth) return;
+
+        int before = health.CurrentHealth;
+        health.Heal(1);
+
+        int healed = health.CurrentHealth - before;
+        if (healed <= 0) return;
+
+        HitFeedback.ShowHealPopup(at, healed);
+    }
+
+    /// <summary>Si le falta tanta vida como para que valga la pena ofrecerle
+    /// el botiquin. Ver `RabbitHealButton`.</summary>
+    public bool NeedsFirstAid => IsCompanion && health != null
+        && health.CurrentHealth > 0 && health.MaxHealth > 0
+        && health.CurrentHealth < health.MaxHealth * HealButtonThreshold;
+
+    /// <summary>Por debajo de que fraccion de vida aparece el botiquin.</summary>
+    public const float HealButtonThreshold = 0.33f;
+
+    /// <summary>La cura del botiquin: la deja entera.
+    ///
+    /// ENTERA Y NO UN PEDAZO, porque es un botiquin: lo que el icono promete
+    /// es que despues de usarlo el problema se resolvio. Curarla a medias
+    /// dejaria el boton puesto y al jugador apretandolo tres veces seguidas.
+    ///
+    /// Devuelve cuanto curo, o cero si no habia nada que curar.</summary>
+    public int HealFromFirstAid()
+    {
+        if (!IsCompanion || health == null || health.CurrentHealth <= 0) return 0;
+
+        int before = health.CurrentHealth;
+        health.Heal(health.MaxHealth);
+
+        int healed = health.CurrentHealth - before;
+        if (healed <= 0) return 0;
+
+        HitFeedback.ShowHealPopup(transform.position, healed);
+        ArrowFx.Burst(transform.position, 20, HitFeedback.HealInk, 0.14f, 0.5f, 0.45f);
+
+        return healed;
+    }
+
     public void HealFromLasso(int baseAmount)
     {
         if (!IsCompanion || health == null || health.CurrentHealth <= 0 || baseAmount <= 0) return;
@@ -846,26 +910,26 @@ public class EasterRabbit : MonoBehaviour, IFreezable, IVortexSuckable, IKnockba
     /// jugador y la coneja terminaba pegada a el toda la partida: el defecto
     /// reportado.
     ///
-    /// Ahora hay tres escalones y se bajan en orden. El segundo ya existia
-    /// —no es un escalon nuevo— y el tercero es el que hace que casi siempre
-    /// haya algo que mostrar:
+    /// Ahora hay cuatro escalones y se bajan en orden:
     ///
     ///   1. HUEVOS DE PASCUA. Lo mas facil de perderse del piso entero: no
     ///      brillan, no suenan y no avisan nada (ver `SecretEgg`).
     ///
-    ///   2. GATITOS ENJAULADOS y COFRES ABIERTOS SIN RECOGER, alternando.
+    ///   2. CANDELABROS APAGADOS, aunque la niebla oculte sus sprites.
+    ///
+    ///   3. GATITOS ENJAULADOS y COFRES ABIERTOS SIN RECOGER, alternando.
     ///      El cofre entra solo cuando de verdad hay algo tirado: su bandera
     ///      se prende al abrirse solo, que pasa unicamente al superar la
     ///      ronda record (ver `Chest.IsOpenAndUncollected`).
     ///
-    ///   3. CAJAS DE LOOT. Las que quedan en pie.
+    ///   4. CAJAS DE LOOT. Las que quedan en pie.
     ///
     /// Y alternar no es sortear por tirada: el escalon 2 se queda con lo que
     /// eligio hasta que eso desaparece, y recien entonces cambia de tipo.
     /// Sorteando cada vez que replanifica, una jaula a la izquierda y un
     /// cofre a la derecha la harian ir y venir sin llevar a ningun lado.
     ///
-    /// Si no hay NADA en los tres escalones, recien ahi vuelve al jugador.</summary>
+    /// Si no hay NADA en los cuatro escalones, recien ahi vuelve al jugador.</summary>
     /// <summary>Lo que el escalon 2 eligio la ultima vez, para no soltarlo
     /// hasta que desaparezca. 0 = no hay nada elegido.</summary>
     private int tier2Id;
@@ -935,6 +999,22 @@ public class EasterRabbit : MonoBehaviour, IFreezable, IVortexSuckable, IKnockba
                 for (int i = 0; i < eggs.Count; i++)
                     if (eggs[i] != null) candidates.Add(eggs[i].transform);
 
+                return Nearest(player, out target);
+            }
+
+            case RabbitHelpKind.Candelabros:
+            {
+                candidates.Clear();
+                Candelabra[] candelabras = FindObjectsOfType<Candelabra>();
+                for (int i = 0; i < candelabras.Length; i++)
+                {
+                    Candelabra candelabra = candelabras[i];
+                    if (candelabra != null && !candelabra.IsLit)
+                        candidates.Add(candelabra.transform);
+                }
+
+                // FogCloak solo apaga renderers, así que la coneja conserva el
+                // destino sin revelar por accidente el área oscura.
                 return Nearest(player, out target);
             }
 

@@ -220,7 +220,16 @@ public class TowerProgressHud : MonoBehaviour
 
         TrySnapAboveMinimap();
 
-        bool paused = UiFind.AnyPanelOpen(menuPanel, shopPanel);
+        // ====================== Y TAMBIEN CON LA RULETA ======================
+        //
+        // Esta lista estaba escrita a mano y solo tenia el menu y la tienda,
+        // asi que apostando el botin del piso la torre y su lava se quedaban
+        // dibujadas encima de la ruleta. Es el mismo descuido que el minimapa
+        // ya habia tenido, y por eso la lista vive en UN solo lado
+        // (`FullScreenPanels.ContentWindowOpen`): la ventana que se agregue
+        // maniana la heredan los tres sin que nadie se acuerde.
+        bool paused = UiFind.AnyPanelOpen(menuPanel, shopPanel)
+            || FullScreenPanels.ContentWindowOpen;
         if (root.activeSelf == paused)
         {
             root.SetActive(!paused);

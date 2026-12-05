@@ -205,6 +205,29 @@ public class OrbitalOrbsAbility : MonoBehaviour
 
         foreach (Collider2D hit in hits)
         {
+            // ====================== A LA CONEJA LA CURAN ======================
+            //
+            // EL PEDIDO
+            //
+            //   "La coneja tambien se cura de 1 hp en 1 hp cuando player tiene
+            //    la habilidad orbes orbitales y alguno de estos orbes golpean
+            //    a la coneja. En ningun lado se explica, a menos que player ya
+            //    golpeo por primera vez con esta habilidad a la coneja: sale
+            //    un texto +1hp verde igual al texto que sale al centro cuando
+            //    player lo golpea con flecha electrificante."
+            //
+            // DE A UNO, Y SIN AVISO PREVIO. Es un secreto que se descubre
+            // rozandola, y el unico momento en que el juego lo cuenta es
+            // justo cuando pasa: ese "+1 HP" verde es toda la explicacion.
+            // Por eso tiene que ser EL MISMO cartel que el del Centro
+            // (`HitFeedback.ShowHealPopup`) — si fuera otro, el jugador
+            // tendria que aprender dos cosas en vez de reconocer una.
+            //
+            // Va ANTES de buscar la vida del enemigo: la Coneja no es un
+            // blanco valido para `EnemyTargeting`, asi que si no se
+            // preguntara aca no pasaria nada en absoluto.
+            if (TryHealRabbit(hit, position)) continue;
+
             Health health = EnemyTargeting.GetHealth(hit) ?? BreakableNear(hit);
             if (health == null) continue;
 
@@ -213,6 +236,27 @@ public class OrbitalOrbsAbility : MonoBehaviour
             health.TakeDamage(damage, position, "Orbe Orbital", isCrit: isCrit);
             FreezeOnHitSystem.TryApply(health);
         }
+    }
+
+    /// <summary>Si lo que el orbe rozo es la Coneja, le devuelve un punto de
+    /// vida. Devuelve true para que el orbe no siga buscando que lastimarle.
+    ///
+    /// SOLO LA COMPANIERA, no cualquier coneja: `EasterRabbit.Companion` ya
+    /// contesta esa pregunta —y contesta null si la de este piso todavia no
+    /// es tuya— asi que no hay una segunda definicion de "tu coneja".
+    ///
+    /// Y solo si le falta vida: con la barra llena el orbe no hace nada y no
+    /// saca ningun cartel, que es lo que corresponde cuando no paso nada.</summary>
+    private static bool TryHealRabbit(Collider2D hit, Vector2 point)
+    {
+        if (hit == null) return false;
+
+        EasterRabbit rabbit = hit.GetComponentInParent<EasterRabbit>();
+        if (rabbit == null || rabbit != EasterRabbit.Companion) return false;
+
+        rabbit.HealFromOrb(point);
+
+        return true;
     }
 
     /// <summary>Las cajas, cofres y libreros que el orbe roza.

@@ -62,6 +62,11 @@ public sealed class LocalizedTextRuntime : MonoBehaviour
             Text text = texts[i];
             if (text == null || !text.gameObject.scene.IsValid() || IsLanguagePrompt(text.transform)) continue;
 
+            // Su dueño se encarga: ver `SelfLocalizedText`. Tocarlo seria
+            // pelearse con quien lo reescribe, y esa pelea se ve como un
+            // texto parpadeando entre los dos idiomas.
+            if (text.GetComponent<SelfLocalizedText>() != null) continue;
+
             int id = text.GetInstanceID();
             Binding binding;
             if (!bindings.TryGetValue(id, out binding))

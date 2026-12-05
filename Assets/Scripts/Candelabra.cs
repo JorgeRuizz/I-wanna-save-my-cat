@@ -59,6 +59,10 @@ public class Candelabra : MonoBehaviour
     private Transform player;
     private float sparkTimer;
 
+    /// <summary>La coneja puede priorizar candelabros apagados aunque
+    /// `FogCloak` tenga ocultos sus sprites.</summary>
+    public bool IsLit => lit;
+
     public static Candelabra Create(Vector2 at, DarkZone zone)
     {
         GameObject obj = new GameObject("Candelabro");

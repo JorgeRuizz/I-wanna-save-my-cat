@@ -135,7 +135,7 @@ public class LightningChainRunner : MonoBehaviour
         if (restored > 0)
         {
             target.Heal(restored);
-            ShowHealPopup(point, restored);
+            HitFeedback.ShowHealPopup(point, restored);
         }
 
         ArrowFx.Burst(point, 14, new Color(0.5f, 1f, 0.7f), 0.14f, 0.35f, 0.3f);
@@ -144,15 +144,6 @@ public class LightningChainRunner : MonoBehaviour
         // se lastima". Un Centro con la vida llena tampoco tiene que recibir el
         // golpe.
         return true;
-    }
-
-    private static void ShowHealPopup(Vector2 point, int restored)
-    {
-        DamageNumber prefab = HitFeedback.FindSharedDamageNumberPrefab();
-        if (prefab == null) return;
-
-        DamageNumber popup = Object.Instantiate(prefab, (Vector3)point + Vector3.up * 0.4f, Quaternion.identity);
-        popup.Setup("+" + restored + " HP", new Color(0.45f, 1f, 0.6f), scaleOverride: 1f);
     }
 
     private IEnumerator RunChain()

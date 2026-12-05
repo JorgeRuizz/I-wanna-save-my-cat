@@ -61,15 +61,6 @@ public class PlayerDeathHandler : MonoBehaviour
     [Tooltip("Cuánto se queda el cadáver tirado en el piso antes de que salte el Game Over. Es el motivo entero de que esta muerte tenga rama propia: con la pantalla saliendo al instante, toda la animación quedaba tapada.")]
     [SerializeField] private float shockCorpsePause = 1f;
 
-    [Tooltip("Qué cuadro de D_Death.png se usa como cuerpo tirado en el piso.\n\nNO es el último, y por eso es un número y no \"el final\": esta animación de muerte se DISUELVE. El cuadro 7 tiene 4 píxeles opacos de 1024 — está prácticamente vacío, y horneando ése el jugador desaparecía al terminar la caída. Del 4 en adelante ya es puro desvanecido (104, 65, 22 y 4 píxeles); el 3 es el último con el cuerpo entero.")]
-    [SerializeField] private int deadSpriteFrame = 3;
-
-    [Tooltip("El sprite de jugador MUERTO que queda tirado en el piso. Lo hornea solo el OnValidate de abajo desde D_Death.png, así que no hace falta arrastrarlo — pero sí hay que abrir la escena en Unity y GUARDARLA una vez para que quede grabado. Sin esto el cuerpo queda igual tirado, solo que con el último sprite que tenía en vez de con el de muerte.")]
-    [SerializeField] private Sprite deadSprite;
-
-    [Tooltip("Con qué cuadro se horneó el sprite de arriba. Lo lleva el OnValidate para darse cuenta de que cambiaste Dead Sprite Frame y volver a hornear; no se toca a mano.")]
-    [SerializeField] private int bakedDeadSpriteFrame = -1;
-
     [Tooltip("Castigo por perder contra el jefe de una Grieta (ver LastStandPunishment) — si al morir hay un jefe TODAVÍA VIVO dentro de este radio, se asume que fue ese el que lo mató y esa Grieta vuelve a aparecer sana al reintentar.")]
     [SerializeField] private float lastStandPunishmentRadius = 10f;
 
@@ -543,57 +534,8 @@ public class PlayerDeathHandler : MonoBehaviour
     {
         transform.rotation = originalRotation * Quaternion.Euler(0f, 0f, 90f);
 
-        if (deadSprite != null && spriteRenderer != null) spriteRenderer.sprite = deadSprite;
-
         ArrowFx.Burst(transform.position, 8, new Color(0.7f, 0.9f, 1f), 0.13f, 0.3f, 0.35f);
     }
-
-#if UNITY_EDITOR
-    /// <summary>Hornea el sprite de muerto desde la hoja del personaje. Mismo
-    /// patrón que `ProceduralLevelGenerator.BakeTilesetReferences` y por el
-    /// mismo motivo: `AssetDatabase` NO EXISTE en un build, así que buscar el
-    /// sprite en tiempo de ejecución andaría en el Editor y devolvería null en
-    /// el juego compilado. Se resuelve acá y queda guardado en la escena como
-    /// una referencia común.
-    ///
-    /// Busca el cuadro por su NÚMERO (`deadSpriteFrame`), no el último de la
-    /// hoja. La primera versión agarraba el de índice más alto dando por hecho
-    /// que el final de una animación de muerte es el cuerpo ya caído, y en
-    /// esta hoja es al revés: el personaje se disuelve, así que el último
-    /// cuadro está vacío y el jugador desaparecía.
-    ///
-    /// El número se parsea en vez de ordenar los nombres como texto porque
-    /// "D_Death_10" ordenaría antes que "D_Death_9" si algún día se reparte la
-    /// hoja en más cuadros.</summary>
-    private void OnValidate()
-    {
-        // Se vuelve a hornear si todavía no hay sprite O si cambiaste el
-        // cuadro en el Inspector — si no, tocar el número no haría nada y
-        // parecería que el campo está roto.
-        if (deadSprite != null && bakedDeadSpriteFrame == deadSpriteFrame) return;
-
-        Object[] assets = UnityEditor.AssetDatabase.LoadAllAssetsAtPath(DeathSheetPath);
-        if (assets == null) return;
-
-        foreach (Object asset in assets)
-        {
-            Sprite sprite = asset as Sprite;
-            if (sprite == null) continue;
-
-            int underscore = sprite.name.LastIndexOf('_');
-            if (underscore < 0 || !int.TryParse(sprite.name.Substring(underscore + 1), out int index)) continue;
-            if (index != deadSpriteFrame) continue;
-
-            deadSprite = sprite;
-            bakedDeadSpriteFrame = deadSpriteFrame;
-
-            UnityEditor.EditorUtility.SetDirty(this);
-            return;
-        }
-    }
-
-    private const string DeathSheetPath = "Assets/1 Characters/1/D_Death.png";
-#endif
 
     private IEnumerator DeathEffectRoutine()
     {

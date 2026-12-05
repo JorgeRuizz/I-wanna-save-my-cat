@@ -274,11 +274,14 @@ public class LevelObjectivesPanel : MonoBehaviour
         // —recoger o apostar— y la lista de objetivos no tiene nada que ver
         // con habilidades ni da ninguna informacion util en ese momento: es
         // ruido al lado de lo unico que el jugador tiene que leer.
+        // La lista de ventanas de contenido vive en UN solo lado
+        // (`FullScreenPanels.ContentWindowOpen`): aca estaba repetida a mano
+        // —el libro, la ruleta y los huevos, uno por uno— y repetirla es
+        // justamente como se le escapo la torre al HUD de los pisos. Con el
+        // embudo, la ventana que se agregue maniana la hereda sola.
         bool shouldShow = !waitingForFirstLevelIntro
             && !FullScreenPanels.MenuOpen
-            && !AbilityBookWindow.IsOpen
-            && !EggRouletteReward.IsOpen
-            && !LuckyDicePanel.IsOpen;
+            && !FullScreenPanels.ContentWindowOpen;
         if (root.activeSelf != shouldShow) root.SetActive(shouldShow);
 
         if (!shouldShow) return;
@@ -318,10 +321,19 @@ public class LevelObjectivesPanel : MonoBehaviour
             && riftsLeft == 0
             && (riftsTotal == 0 || keys >= riftsTotal);
 
+        // ====================== TRADUCE EL PANEL, NO EL BARRIDO ======================
+        //
+        // Este panel se refresca cada medio segundo y `LocalizedTextRuntime`
+        // barre cada 0.4: uno escribia espaniol, el otro ingles, y lo que se
+        // veia era la lista cambiando de idioma varias veces por segundo. Ver
+        // `SelfLocalizedText`, que es la marca que saca al barrido de encima.
+        SelfLocalizedText.Mark(title);
+        if (body != null) SelfLocalizedText.Mark(body);
+
         bool hasTutorialObjectives = TutorialLevel.IsActive && tutorialObjectives.Count > 0;
-        title.text = hasTutorialObjectives
+        title.text = GameLanguage.Translate(hasTutorialObjectives
             ? "OBJETIVOS DEL TUTORIAL"
-            : allDone ? "OBJETIVOS · ¡LISTO!" : "OBJETIVOS";
+            : allDone ? "OBJETIVOS · ¡LISTO!" : "OBJETIVOS");
         title.color = allDone ? Done : TitleInk;
         if (toggleIcon != null) toggleIcon.sprite = expanded ? eyeOpen : eyeClosed;
 
@@ -338,7 +350,7 @@ public class LevelObjectivesPanel : MonoBehaviour
                 LineRaw(objective.Text, string.Empty, objective.Complete);
             }
 
-            body.text = builder.ToString();
+            body.text = GameLanguage.Translate(builder.ToString());
             return;
         }
 
@@ -354,7 +366,7 @@ public class LevelObjectivesPanel : MonoBehaviour
         // Por eso va al final y con otra palabra: "sueltos", no "faltan".
         if (catsLeft > 0) LineRaw("Gatitos por rescatar", catsLeft.ToString(), false);
 
-        body.text = builder.ToString();
+        body.text = GameLanguage.Translate(builder.ToString());
     }
 
     private void Line(string label, int have, int total)

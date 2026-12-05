@@ -58,6 +58,33 @@ public class HitFeedback : MonoBehaviour
     /// El resultado se cachea en un estático y eso es seguro: lo que se
     /// guarda es una referencia al ASSET del Prefab, no a un objeto de la
     /// escena, así que sobrevive intacta a recargar el nivel.</summary>
+    /// <summary>El verde de "te curaron". Un solo valor para todo el juego.
+    ///
+    /// Vivia adentro de `LightningBoltFx`, que es donde nacio: la Flecha de
+    /// Rayo cura al Centro en vez de lastimarlo. Cuando aparecio el segundo
+    /// caso —los Orbes Orbitales curando a la Coneja— copiar el color habria
+    /// sido tener dos verdes que el dia de maniana se separan.</summary>
+    public static readonly Color HealInk = new Color(0.45f, 1f, 0.6f);
+
+    /// <summary>"+N HP" en verde, encima de ese punto.
+    ///
+    /// Es EL MISMO cartel que sale cuando la Flecha de Rayo carga al Centro,
+    /// y eso es a proposito: las dos cosas son lo mismo desde la silla del
+    /// jugador —algo tuyo recibio vida en vez de danio— y tienen que leerse
+    /// igual sin que haga falta aprender dos lenguajes.</summary>
+    public static void ShowHealPopup(Vector2 point, int restored)
+    {
+        if (restored <= 0) return;
+
+        DamageNumber prefab = FindSharedDamageNumberPrefab();
+        if (prefab == null) return;
+
+        DamageNumber popup = Object.Instantiate(prefab,
+            (Vector3)point + Vector3.up * 0.4f, Quaternion.identity);
+
+        popup.Setup("+" + restored + " HP", HealInk, scaleOverride: 1f);
+    }
+
     public static DamageNumber FindSharedDamageNumberPrefab()
     {
         if (sharedDamageNumberPrefab != null) return sharedDamageNumberPrefab;

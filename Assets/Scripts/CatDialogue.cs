@@ -160,10 +160,18 @@ public class CatDialogue : MonoBehaviour
             return;
         }
 
-        current.speakerText.text = speaker;
+        // TRADUCE AL ESCRIBIR, no despues. La maquina de escribir reescribe
+        // el cuerpo cada cuadro mientras revela (ver `ApplyReveal`), asi que
+        // una traduccion aplicada por fuera no sobrevivia ni un cuadro — y
+        // por eso el tutorial entero se quedaba en espaniol. Ver
+        // `SelfLocalizedText`.
+        SelfLocalizedText.Mark(current.speakerText);
+        SelfLocalizedText.Mark(current.bodyText);
+
+        current.speakerText.text = GameLanguage.Translate(speaker);
 
         // Empieza en cero: la línea nueva se escribe, no aparece.
-        current.fullBody = body ?? string.Empty;
+        current.fullBody = GameLanguage.Translate(body ?? string.Empty);
         current.ambient = ambient;
         current.revealedChars = 0f;
         current.ApplyReveal();

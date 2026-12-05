@@ -262,8 +262,15 @@ check('AbilityToggleCheck' not in read('LootMagnetHud.cs'),
       'volvio el tilde a la tira derecha, que es de habilidades sin dos '
       'estados que marcar')
 
-check('EggRouletteReward.IsOpen' in OBJECTIVES,
-      'la lista de objetivos sigue encima de la ventana de los huevos')
+# LA LISTA YA NO NOMBRA LAS VENTANAS UNA POR UNA. Repetirlas a mano es como
+# se le escapo la torre de los pisos con la ruleta abierta, asi que ahora
+# todas preguntan por el mismo embudo. Se comprueba las dos mitades: que la
+# lista use el embudo, y que la ventana de los huevos este adentro.
+check('FullScreenPanels.ContentWindowOpen' in OBJECTIVES,
+      'la lista de objetivos no usa el embudo de ventanas de contenido')
+check('EggRouletteReward.IsOpen' in read('FullScreenPanels.cs'),
+      'la ventana de los huevos no esta en el embudo, asi que la lista de '
+      'objetivos se quedaria encima')
 
 # La ruleta y los huevos comparten el morado: el aura de fondo en las dos, y
 # el estallido en el momento del tiro.

@@ -890,6 +890,12 @@ public class MirrorShade : MonoBehaviour
         if (bowTimer > 0f) bowTimer -= Time.deltaTime;
         if (playerHealth == null) return;
 
+        // No iniciar ataques mientras está vigente la inmunidad de respawn.
+        // Se consulta también el componente dueño de la gracia para cubrir el
+        // cuadro anterior a que Health.IsInvulnerable sea actualizado.
+        if (playerHealth.IsInvulnerable || RespawnImmunity.IsActiveFor(playerHealth))
+            return;
+
         float distance = Vector2.Distance(player.position, transform.position);
 
         // ====================== LAS DOS ARMAS, SIN TURNARSE ======================
@@ -990,6 +996,13 @@ public class MirrorShade : MonoBehaviour
             if (playerHealth.CurrentHealth <= 0) return;
 
             if (((Vector2)playerTransform.position - next).sqrMagnitude > 0.25f) return;
+
+            if (playerHealth.IsInvulnerable || RespawnImmunity.IsActiveFor(playerHealth))
+            {
+                ArrowFx.Burst(transform.position, 5, Silhouette, 0.08f, 0.25f, 0.15f);
+                Destroy(gameObject);
+                return;
+            }
 
             playerHealth.TakeDamage(ArrowDamage, transform.position,
                 "La flecha de tu reflejo", null);
