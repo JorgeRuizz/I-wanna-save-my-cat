@@ -81,14 +81,36 @@ public class WhipAbility : MonoBehaviour
     /// velocidad, y el cooldown baja a poco más de la mitad.</summary>
     [SerializeField] private float rangePerLevel = 0.12f;
     [SerializeField] private float speedPerLevel = 0.14f;
+
+    /// <summary>Cuanto se queda electrocutado un enemigo golpeado, sin mejoras.
+    ///
+    /// Pedido: "cada hit deja electrocutado sin poder moverse al enemigo por
+    /// unos cortos segundos mejorable en los 5 niveles de mejora".
+    ///
+    /// Corto a proposito: el latigo pega CUATRO veces por uso (ver
+    /// `Volley`), asi que un segundo por golpe ya encadena cuatro segundos
+    /// de enemigo quieto. Con las cinco mejoras llega a %.1f s, que es donde
+    /// el combo empieza a sentirse y todavia no es una carcel.</summary>
+    [SerializeField] private float baseShockSeconds = 0.55f;
+
+    [SerializeField] private float shockSecondsPerLevel = 0.21f;
     [SerializeField] private float cooldownPerLevel = 0.13f;
 
     /// <summary>El nivel en que aparecen las diagonales.</summary>
     public const int DiagonalLevel = 5;
 
-    private static readonly Color Leather = new Color(0.46f, 0.28f, 0.16f);
-    private static readonly Color LeatherLit = new Color(0.68f, 0.44f, 0.24f);
-    private static readonly Color Crack = new Color(1f, 0.92f, 0.7f);
+    // ====================== EL LATIGO ES ELECTRICO ======================
+    //
+    // Pedido: "hay que darle un aspecto de electricidad al latigo, como si
+    // fuera el lazo electrico pero lanzado como latigazo".
+    //
+    // Los tres tonos salen del azul del Centro (`EnergyCenterEffects`
+    // 0.6, 0.9, 1) y no de una paleta nueva: el lazo, las chispas del Centro
+    // y ahora el latigo son la misma electricidad, y eso se lee solo. Del
+    // mango a la punta va de oscuro a blanco, igual que un filamento.
+    private static readonly Color Leather = new Color(0.18f, 0.34f, 0.62f);
+    private static readonly Color LeatherLit = new Color(0.42f, 0.74f, 1f);
+    private static readonly Color Crack = new Color(0.86f, 0.98f, 1f);
 
     private float cooldownTimer;
     private bool lashing;
@@ -134,6 +156,10 @@ public class WhipAbility : MonoBehaviour
         // tambien, y si el chequeo viviera despues, una habilidad perdida
         // dejaria su icono prendido para siempre.
         TickHudRow();
+
+        // Tambien antes del `return`: un enemigo electrocutado tiene que
+        // soltarse aunque el jugador pierda el latigo en el medio.
+        TickElectrocution();
 
         if (!PlayerProgress.WhipUnlocked) return;
 
@@ -240,6 +266,10 @@ public class WhipAbility : MonoBehaviour
 
         for (int i = 0; i < order.Count; i++)
         {
+            // Se corta ANTES de cada latigazo: muerto o cayendo, los que
+            // falten no salen.
+            if (OutOfAction()) break;
+
             yield return Lash(order[i], range, outSeconds, backSeconds);
 
             if (i < order.Count - 1) yield return new WaitForSeconds(gap);
@@ -266,6 +296,15 @@ public class WhipAbility : MonoBehaviour
         // ---- sale ----
         while (elapsed < outSeconds)
         {
+            // Y el que ya salio se recoge en el acto: esperar a que termine
+            // de extenderse serian dos decimas de cuerda saliendo de un
+            // cuerpo que se esta cayendo.
+            if (OutOfAction())
+            {
+                Destroy(obj);
+                yield break;
+            }
+
             elapsed += Time.deltaTime;
             float t = Mathf.Clamp01(elapsed / outSeconds);
 
@@ -364,7 +403,111 @@ public class WhipAbility : MonoBehaviour
 
             health.TakeDamage(damage, transform.position, "Látigo",
                 isCrit: isCrit);
+
+            Electrocute(health);
         }
+    }
+
+    /// <summary>Si el jugador dejo de estar en condiciones de dar latigazos.
+    ///
+    /// Pedido: "el latigazo debe cancelarse cuando player va cayendo a un
+    /// hueco o ya murio, que no quede la animacion corriendo porque dura
+    /// algunos segundos al ser latigazo en las 4 direcciones".
+    ///
+    /// Y hacia falta de verdad: apagar el componente —que es lo que hace
+    /// `PlayerDeathHandler` al morir— NO detiene una corrutina que ya esta
+    /// corriendo. El latigo seguia saliendo del cadaver.</summary>
+    private bool OutOfAction()
+    {
+        if (ownHealth == null) ownHealth = GetComponent<Health>();
+        if (ownHealth != null && ownHealth.CurrentHealth <= 0) return true;
+
+        // `HoleFallHazard` se le agrega al jugador por codigo (ver
+        // `PlayerDeathHandler.Awake`), asi que se busca cada vez que haga
+        // falta en vez de en un `Awake` que correria antes de que exista.
+        if (holeFall == null) holeFall = GetComponent<HoleFallHazard>();
+
+        return holeFall != null && holeFall.IsFalling;
+    }
+
+    private Health ownHealth;
+    private HoleFallHazard holeFall;
+
+    // ====================== la electrocucion ======================
+
+    /// <summary>A quien tiene electrocutado y hasta cuando.
+    ///
+    /// SE LLEVA UNA LISTA Y NO UNA CORRUTINA POR ENEMIGO: una corrutina
+    /// muere con el componente —y `PlayerDeathHandler` apaga las habilidades
+    /// al morir—, asi que el enemigo se quedaria frenado para siempre. Con
+    /// la lista, `OnDisable` los suelta a todos de una.</summary>
+    private readonly Dictionary<GoblinAI, float> shocked = new Dictionary<GoblinAI, float>();
+
+    private readonly List<GoblinAI> shockExpired = new List<GoblinAI>();
+
+    /// <summary>Cuanto dura el calambre con las mejoras puestas.</summary>
+    public float ShockSeconds()
+    {
+        return baseShockSeconds + Level() * shockSecondsPerLevel;
+    }
+
+    /// <summary>Deja al enemigo clavado en el sitio.
+    ///
+    /// USA `SetSlowFactor`, que es el embudo con DUENIO que ya usan la
+    /// trampa electrificante y el campo de ralentizacion del Centro. Dos
+    /// latigazos seguidos sobre el mismo enemigo no se pelean: el segundo
+    /// solo corre la hora de soltarlo.
+    ///
+    /// No es un freno absoluto sino el 5% de su velocidad, que es el piso
+    /// que ese embudo permite. En pantalla es lo mismo —un goblin al 5% esta
+    /// quieto— y a cambio no hace falta un segundo mecanismo que pueda
+    /// olvidarse de soltar a alguien.</summary>
+    private void Electrocute(Health target)
+    {
+        if (target == null) return;
+
+        GoblinAI enemy = target.GetComponent<GoblinAI>();
+        if (enemy == null) enemy = target.GetComponentInParent<GoblinAI>();
+        if (enemy == null) return;
+
+        enemy.SetSlowFactor(this, 0.05f);
+        shocked[enemy] = Time.time + ShockSeconds();
+
+        ArrowFx.Burst(enemy.transform.position, 6, LeatherLit, 0.07f, 0.22f, 0.3f);
+    }
+
+    private void TickElectrocution()
+    {
+        if (shocked.Count == 0) return;
+
+        shockExpired.Clear();
+
+        foreach (KeyValuePair<GoblinAI, float> entry in shocked)
+            if (entry.Key == null || Time.time >= entry.Value) shockExpired.Add(entry.Key);
+
+        for (int i = 0; i < shockExpired.Count; i++)
+        {
+            GoblinAI enemy = shockExpired[i];
+            if (enemy != null) enemy.ClearSlowFactor(this);
+            shocked.Remove(enemy);
+        }
+    }
+
+    /// <summary>Se sueltan TODOS. Si esta habilidad se apaga —al morir el
+    /// jugador, al cambiar de nivel— un enemigo con el calambre puesto se
+    /// quedaria frenado el resto de la partida.</summary>
+    private void ReleaseAllShocked()
+    {
+        foreach (KeyValuePair<GoblinAI, float> entry in shocked)
+            if (entry.Key != null) entry.Key.ClearSlowFactor(this);
+
+        shocked.Clear();
+        shockExpired.Clear();
+    }
+
+    private void OnDisable()
+    {
+        ReleaseAllShocked();
     }
 
     // ====================== el dibujo ======================

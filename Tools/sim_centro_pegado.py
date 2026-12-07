@@ -86,20 +86,51 @@ ANCHO_CENTRO = (float(re.search(r'm_Size: \{x: ([0-9.]+)', PREFAB).group(1))
 
 
 
-def ancho_dibujado(rel, ancho_frame, ppu, escala):
-    """El ancho que el sprite OCUPA, no el del archivo.
+def hoja_del_jugador():
+    """La hoja de idle que la ESCENA tiene puesta, buscada por su guid.
 
-    Se mide del PNG y no se estima: el cuadro del jugador es de 32x32 pero su
-    dibujo ocupa 13 pixeles de ancho, asi que estimarlo por el cuadro da mas
-    del doble y la cuenta de "se montan los dibujos" saldria mal."""
+    Se resuelve por guid y no por ruta: el mago ya cambio de skin una vez y la
+    ruta vieja (`1 Characters/1/D_Idle.png`) dejo de existir, lo que reventaba
+    este simulador antes de medir nada."""
+    guid = re.search(r'idleDownSheet: \{fileID: \d+, guid: ([0-9a-f]+)',
+                     SCENE).group(1)
+
+    for base, _dirs, files in os.walk(os.path.join(ROOT, 'Assets')):
+        for name in files:
+            if not name.endswith('.png.meta'):
+                continue
+
+            meta = os.path.join(base, name)
+            if guid in io.open(meta, encoding='utf-8').read():
+                return meta[:-5]
+
+    raise AssertionError('no se encontro la hoja de idle con guid ' + guid)
+
+
+def ancho_dibujado(ruta):
+    """El ancho que el sprite OCUPA en el mundo, no el del archivo.
+
+    Se mide del PNG y no se estima: el cuadro es cuadrado pero el dibujo del
+    mago ocupa una fraccion de su ancho, asi que estimarlo por el cuadro da
+    mas del doble y la cuenta de "se montan los dibujos" saldria mal.
+
+    La conversion sale de `SliceHorizontalSheet`: los cuadros son cuadrados
+    (`frameWidth = frameHeight = texture.height`) y la PPU se calcula para que
+    el cuadro mida `GoblinReferenceWorldHeight`, asi que la escala de la raiz
+    se cancela y un pixel vale `ALTO_REFERENCIA / lado_del_cuadro`."""
     from PIL import Image
-    im = Image.open(os.path.join(ROOT, rel)).convert('RGBA')
-    caja = im.crop((0, 0, ancho_frame, im.size[1])).getbbox()
-    return (caja[2] - caja[0]) / float(ppu) * escala
+    im = Image.open(ruta).convert('RGBA')
+    lado = im.size[1]
+    caja = im.crop((0, 0, lado, lado)).getbbox()
+
+    return (caja[2] - caja[0]) * ALTO_REFERENCIA / float(lado)
 
 
-ANCHO_JUGADOR = ancho_dibujado(
-    os.path.join('Assets', '1 Characters', '1', 'D_Idle.png'), 32, 32, 2.0)
+ALTO_REFERENCIA = float(re.search(r'GoblinReferenceWorldHeight = ([0-9.]+)f',
+                                  read(os.path.join('Assets', 'Scripts',
+                                                    'PlayerController.cs'))).group(1))
+
+ANCHO_JUGADOR = ancho_dibujado(hoja_del_jugador())
 
 TOPE_DAGAZO = ALCANCE + RADIO_CENTRO
 MONTAN = (ANCHO_JUGADOR + ANCHO_CENTRO) / 2.0

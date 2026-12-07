@@ -204,8 +204,18 @@ check('PlayerPreviewWindow.WalkingControlsVisible' in ESCORT,
       'el pad moveria al mago en CUALQUIER bloqueo, no solo con su ventana — '
       'el arpon de la arania dejaria de atrapar')
 
-check('if (PlayerInputLock.IsLocked) moveInput = BookEscortInput.Current;' in PLAYER,
-      'el jugador no lee el pad')
+# Se mide la RELACION y no la forma: el bloque tiene una sonda adentro, asi
+# que exigir el `if` de una linea hacia fallar esto sin que nada se rompiera.
+check(PLAYER.count('BookEscortInput.Current') == 1,
+      'el pad se lee en %d lugares: tiene que haber uno solo'
+      % PLAYER.count('BookEscortInput.Current'))
+
+_candado = PLAYER.find('if (PlayerInputLock.IsLocked)')
+_pad = PLAYER.find('moveInput = BookEscortInput.Current;')
+
+check(_candado >= 0 and _pad > _candado and _pad - _candado < 120,
+      'el jugador no lee el pad adentro del candado: fuera de el, el pad lo '
+      'moveria en CUALQUIER bloqueo')
 
 # Las maldiciones tienen que seguir aplicando: si el pad entrara DESPUES de
 # `TransformInput`, abrir el libro seria una forma de escaparle a los

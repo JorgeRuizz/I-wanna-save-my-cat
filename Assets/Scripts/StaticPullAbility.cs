@@ -90,10 +90,7 @@ public class StaticPullAbility : MonoBehaviour
     /// terminaría de acomodarse nunca.</summary>
     private const float MinimumPullSpeed = 1.1f;
 
-    /// <summary>A qué distancia del jugador deja de acercarse.</summary>
-    private const float StopDistance = 2.1f;
-
-    /// <summary>Y cuánto se exigen de separación entre ellos cuando son
+    /// <summary>Cuánta separación se exigen entre ellos cuando son
     /// varios.</summary>
     private const float MinSeparation = 2.3f;
 

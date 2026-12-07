@@ -37,6 +37,13 @@ public class HoleFallHazard : MonoBehaviour
     /// muerte completa.</summary>
     public const string SourceName = "Hueco";
 
+    /// <summary>Si el jugador esta cayendo AHORA.
+    ///
+    /// Existe para que las habilidades largas se puedan cortar: un latigazo
+    /// de cuatro tiempos (ver `WhipAbility`) seguia corriendo mientras el
+    /// mago se hundia en el pozo.</summary>
+    public bool IsFalling => state == State.Falling;
+
     [Header("Antes de caer — cuánto puede quedarse parado en el hueco antes de que sea tarde para rectificar. Corto a propósito (pensado en milisegundos, no en segundos): con 1s completo se sentía como que el jugador se quedaba flotando parado sobre el hueco un rato largo antes de que pasara algo.")]
     [SerializeField] private float graceDuration = 0.15f;
 

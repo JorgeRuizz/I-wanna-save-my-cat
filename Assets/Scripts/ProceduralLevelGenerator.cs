@@ -4253,6 +4253,52 @@ public class ProceduralLevelGenerator : MonoBehaviour
             return wallsTilemap.GetCellCenterWorld(cell3);
         }
 
+        // ============ EL ULTIMO RECURSO NO PUEDE SER A CIEGAS ============
+        //
+        // Aca se devolvia el centro de la zona TAL CUAL: sin mirar si era
+        // piso abierto y sin mirar `propCells`. Con las ocho tiradas
+        // fallidas —una zona apretada, o ya llena de props— la caja
+        // aterrizaba encima de lo que hubiera ahi.
+        //
+        // Y lo que suele haber ahi es el Centro de Energia: se coloca ANTES
+        // que las cajas (ver el orden en `Generate`) y `FindFreeCenterSpot`
+        // lo deja justo en esa clase de sitio despejado.
+        //
+        // EL DEFECTO REPORTADO SALIA DE AHI: "la caja spawneara en la misma
+        // cuadricula del piso que el centro de energia y quedo atorado (...)
+        // le pego dagazos y solo rota en si mismo". La caja se anota como
+        // obstaculo (`RefreshObstacleCell`), asi que la celda del Centro
+        // deja de ser caminable, el YoYo no encuentra camino y el dagazo no
+        // tiene a donde lanzarlo.
+        //
+        // Ahora se busca en anillos desde el centro de la zona —el mismo
+        // recorrido que `FindFreeCenterSpot`— y se devuelve la primera celda
+        // libre de verdad, anotandola como ocupada.
+        for (int radius = 1; radius <= 8; radius++)
+        {
+            for (int dx = -radius; dx <= radius; dx++)
+            {
+                for (int dy = -radius; dy <= radius; dy++)
+                {
+                    // Solo el borde del anillo: el interior ya se recorrio.
+                    if (Mathf.Abs(dx) != radius && Mathf.Abs(dy) != radius) continue;
+
+                    Vector2Int candidate = new Vector2Int(center.x + dx, center.y + dy);
+                    if (!IsOpenFloorCell(candidate)) continue;
+
+                    Vector3Int candidate3 = new Vector3Int(candidate.x, candidate.y, 0);
+                    if (propCells.Contains(candidate3)) continue;
+
+                    propCells.Add(candidate3);
+
+                    return wallsTilemap.GetCellCenterWorld(candidate3);
+                }
+            }
+        }
+
+        // Ni una celda libre en diecisiete por diecisiete: la zona esta
+        // tapada de verdad. Se devuelve el centro como antes, que es lo
+        // unico que queda, pero ya no es el camino normal sino el imposible.
         return wallsTilemap.GetCellCenterWorld(new Vector3Int(center.x, center.y, 0));
     }
 

@@ -110,7 +110,16 @@ MAX_LEVEL = int(num(REGISTRY, 'MaxLevel', ';'))
 # es una medida de CUERPOS, no un numero suelto.
 GOBLIN = io.open(os.path.join(HERE, '..', 'Assets', 'prefabs', 'enemies',
                               'Goblin.prefab'), encoding='utf-8').read()
-RADIO_GOBLIN = (float(re.search(r'm_Radius: ([0-9.]+)', GOBLIN).group(1))
+# EL CUERPO ES EL COLLIDER, no el dibujo: el contagio lo detecta un
+# `OverlapCircle`, que ve colliders. Y es un `BoxCollider2D` —el prefab no
+# tiene ningun `m_Radius`, por eso este simulador reventaba antes de medir—,
+# asi que el radio equivalente es la mitad del lado por la escala de la raiz.
+#
+# Se busca DENTRO del bloque del collider a proposito: el primer `m_Size` del
+# archivo es el del SpriteRenderer (el dibujo, 0.53), y tomar ese da un cuerpo
+# del doble del real.
+_box = GOBLIN[GOBLIN.index('BoxCollider2D:'):]
+RADIO_GOBLIN = (float(re.search(r'm_Size: \{x: ([0-9.]+)', _box).group(1)) / 2.0
                 * float(re.search(r'm_LocalScale: \{x: ([0-9.]+)', GOBLIN).group(1)))
 SEP_RADIO = num(read('GoblinAI.cs'), 'separationRadius')
 SEP_PESO = num(read('GoblinAI.cs'), 'separationWeight')

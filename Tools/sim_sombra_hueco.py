@@ -194,9 +194,15 @@ print('--- las piezas ---')
 check('private void HideBothShadows()' in HOLE,
       'las dos sombras se apagan por separado: una de las dos se va a '
       'olvidar el dia que alguien toque una')
-check(HOLE.count('HideBothShadows();') == 2,
-      'el apagado no corre las dos veces que tiene que correr: al empezar la '
-      'caida y en cada cuadro de la caida')
+# POR LUGAR Y NO POR CUENTA. Son tres: al empezar la caida, al principio del
+# cuadro de caida y la reafirmacion en `LateUpdate` —que se agrego despues de
+# escribir esto y hacia fallar la cuenta exacta sin que nada se rompiera.
+_late = HOLE[HOLE.index('private void LateUpdate'):]
+_late = _late[:_late.index(chr(10) + '    private', 10)]
+
+check('HideBothShadows();' in _late,
+      'no se reafirma en `LateUpdate`: el duenio de la sombra tambien corre '
+      'ahi, y un apagado en `Update` no le gana')
 
 arranque = HOLE[HOLE.index('private void StartFalling'):]
 arranque = arranque[:arranque.index('private void HideBothShadows')]
@@ -211,9 +217,16 @@ check(cayendo.index('HideBothShadows();') < 200,
       'intermedio alcanzaria a verse')
 
 # Y no se invento otra forma de buscar la sombra.
-check(HOLE.count('transform.Find("Shadow")') == 1,
-      'hay mas de una busqueda de la sombra por nombre en este archivo: tiene '
-      'que pasar por `SetGroundShadow`')
+# PRENDER Y APAGAR pasa por un solo lugar. Buscarla para MIRARLA no: la
+# sonda de `LateUpdate` necesita leer si alguien la volvio a prender, y para
+# eso `SetGroundShadow` no sirve porque solo escribe.
+_funnel = HOLE[HOLE.index('private void SetGroundShadow'):]
+_funnel = _funnel[:_funnel.index(chr(10) + '    private', 10)]
+
+check(HOLE.count('shadow.gameObject.SetActive(') == 1
+      and 'shadow.gameObject.SetActive(on);' in _funnel,
+      'hay mas de un lugar que prende o apaga la sombra: tiene que pasar por '
+      '`SetGroundShadow`')
 print('     un solo apagado, un solo lugar que busca la sombra por nombre   OK')
 
 

@@ -948,6 +948,23 @@ public class Arrow : MonoBehaviour
         EnergyCenterEffects struckCenter = other.GetComponentInParent<EnergyCenterEffects>();
         if (struckCenter != null)
         {
+            // ============ DE CERCA, LA FLECHA LE PASA POR ENCIMA ============
+            //
+            // El Centro es chiquito y el Lazo lo estaciona pegado al
+            // jugador, asi que se cruza en casi todos los tiros. Disparado desde encima suyo, la flecha lo ignora
+            // entero: no lo daña, no lo empuja y no se gasta.
+            //
+            // Se mide contra `startPosition` —de donde SALIO la flecha— y no
+            // contra donde esta ahora: lo que decide es si el Centro estaba
+            // encima de quien disparo, no si la flecha lo alcanzo despues de
+            // volar media sala. Por eso sigue valiendo apuntarle de lejos.
+            //
+            // Vale para el jugador y para la Sombra sin preguntarlo: cada
+            // flecha trae su propio punto de salida.
+            if (Vector2.Distance(startPosition, struckCenter.transform.position)
+                <= struckCenter.CloseQuartersRadius)
+                return;
+
             if (struckCenter.IsBookReadingLocked || struckCenter.IsBookReadingAbsorbed)
                 return;
 

@@ -3074,6 +3074,32 @@ public class EnergyCenterEffects : MonoBehaviour, IKnockbackable
     /// sea que tiemble para siempre.</summary>
     private const float StaticPullRestDistance = 1.05f;
 
+    /// <summary>Hasta dónde se considera que el Centro está ENCIMA de quien
+    /// dispara, y por lo tanto las flechas le pasan por arriba.
+    ///
+    /// Pedido: "si el centro de energía está muy cerca (colisión con player o
+    /// sombra) debido al lazo de energía activo o simplemente por cercanía:
+    /// las flechas deben ser inmunes al centro (...) pero si el centro está
+    /// lejos y player aun dispara a su posición las flechas sí deben
+    /// impactar".
+    ///
+    /// SALE DE LOS DOS NUMEROS QUE YA MANDAN, no de uno nuevo:
+    ///
+    ///   · `StaticPullRestDistance` — a esta distancia exacta estaciona el
+    ///     Lazo al Centro (ver `DriftTowardPlayer`), o sea la causa principal
+    ///     de que se cruce en el tiro. Si mañana se acorta la correa, esto la
+    ///     sigue solo.
+    ///   · `collisionRadius` — el cuerpo del propio Centro. Sin él, un Centro
+    ///     estacionado justo en el límite queda medio adentro y medio afuera
+    ///     de la regla, y eso parpadea tiro a tiro.
+    ///
+    /// Es PROPIEDAD y no constante a propósito: así lee el radio serializado
+    /// de verdad, el del prefab, en vez de una copia del número.
+    ///
+    /// Da 1.5: el cuerpo del Centro estacionado llega hasta ahí. Más allá ya
+    /// no está "encima" de nadie y la flecha le pega como siempre.</summary>
+    public float CloseQuartersRadius => StaticPullRestDistance + collisionRadius;
+
     public void DriftTowardPlayer(Vector2 playerPosition, float distance)
     {
         if (isDead || isFallingIntoHole || bookReadingLocked || distance <= 0f || isDodging) return;
