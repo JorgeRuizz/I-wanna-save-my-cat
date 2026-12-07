@@ -473,13 +473,38 @@ print('   bloqueador invisible (alfa %s) que si recibe clics' % m.group(1))
 exigir('obj.AddComponent<ClickThroughMarker>()' in bloques,
        'el pedazo tendria que marcarse como "tapa pero no se aprieta"')
 exigir('badge.AddComponent<Button>' in bloques,
-       'el boton tendria que ser la pastilla, no el pedazo entero')
+       'la pastilla tendria que seguir siendo un boton: es la que dice cuanto '
+       'falta')
 
-m = re.search(r'private Cell BuildCell\(RectTransform parent, int row, int column\)'
-              r'(.*?)' + chr(10) + r'    \}', bloques, re.S)
-exigir(m is not None and 'AddComponent<Button>' not in m.group(1),
-       'el pedazo entero NO puede ser un boton: un clic en cualquier parte '
-       'de la pantalla pagaria sin querer')
+# ====================== LA SECCION ENTERA SI PAGA ======================
+#
+# Esta regla era la contraria —"el boton es la pastilla y nada mas"— y se dio
+# vuelta a pedido: "yo quiero que toda la seccion del espejo al darle clic
+# pueda repararla". Con el espejo encima, acertarle a un circulito en el medio
+# del pedazo es justo cuando peor se ve.
+#
+# LO QUE VUELVE SEGURO EL CLIC GRANDE ES LA LLAVE DEL COBRO, no el tamanio del
+# boton: `Pay` no cobra si no estas en modo reparacion, asi que un clic
+# peleando no paga nada. Eso es lo que se mide.
+exigir('Button repararTodo = obj.AddComponent<Button>();' in bloques,
+       'la seccion entera dejo de reparar al clic')
+
+cobro = bloques[bloques.index('private void Pay(int index)'):]
+cobro = cobro[:cobro.index(chr(10) + '    private', 10)]
+
+exigir('!MirrorRepairHud.CanRepair) return;' in cobro,
+       'el cobro no pregunta si estas en modo reparacion: con la seccion '
+       'entera clickeable, un clic peleando pagaria una moneda sin querer')
+
+# CONTROL: un cobro sin la llave, como estaria si se hubiera agrandado el
+# boton y nada mas. La misma prueba de arriba, corrida contra el.
+sin_llave = ('private void Pay(int index)' + chr(10) + '    {' + chr(10)
+             + '        if (grid == null) return;' + chr(10)
+             + '        if (!grid.PayOne(index)) return;')
+control('!MirrorRepairHud.CanRepair) return;' in sin_llave,
+        'un `Pay` sin la llave del modo reparacion deberia ser rechazado: con '
+        'la seccion entera clickeable, cada ataque pagaria una moneda')
+print('   control ok: un cobro sin la llave del modo reparacion no pasa')
 print('   el pedazo tapa, la pastilla cobra: son dos zonas distintas')
 
 # --- y el ataque pasa cuando no es la pastilla ---
@@ -643,9 +668,19 @@ control(1 - mitad >= 0.99,
         'camino: se apagaba en el aire mientras otras seguian moviendose, en '
         'vez de irse a opacidad entera' % ((1 - mitad) * 100))
 
-# Suben, no bajan.
-exigir('Vector2.up' in pegamento, 'las tiras tendrian que subir')
-exigir('Vector2.down' not in pegamento, 'no deberian bajar')
+# ====================== Y SE VAN POR LOS CUATRO RUMBOS ======================
+#
+# Tambien al revez de como estaba escrito aca ("no deberian bajar"): se pidio
+# que se fueran para los cuatro lados "para que se vea mas random la
+# animacion". Lo que no puede faltar es la otra mitad del cambio: la distancia
+# tiene que medirse contra el lado por el que la tira se va, o una que sale de
+# costado se destruye todavia dentro del cuadro.
+exigir('Vector2.up, Vector2.down, Vector2.left, Vector2.right,' in pegamento,
+       'las tiras no se van por los cuatro rumbos')
+exigir('private static float DistanceToEdge(Strip strip, Vector2 exit,' in pegamento
+       and 'canvasWidth' in pegamento,
+       'la distancia se sigue midiendo siempre contra el alto: una tira de '
+       'costado se cortaria en seco dentro del cuadro')
 
 # Y la reparacion ocurre DESPUES de que se van.
 m = re.search(r'private IEnumerator Run\(.*?\n    \}', pegamento, re.S)

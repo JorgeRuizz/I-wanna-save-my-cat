@@ -153,6 +153,34 @@ public class MirrorRepairHud : MonoBehaviour
         Image background = barObject.GetComponent<Image>();
         background.color = Panel;
 
+        // ====================== EL PANEL NO SE COME LOS CLICS ======================
+        //
+        // Reporte: "no me deja reparar el espejo en la seccion que coincide
+        // justo arriba en el medio con el hud del espejo roto (...) creo que
+        // una parte invisible del hud de pausa esta tapando al boton".
+        //
+        // Era esto, y era justo esta linea la que faltaba. Un `Image` de
+        // Unity recibe clics por omision, asi que este panel de 210x30 se
+        // comia todo lo que cayera adentro suyo — no solo donde hay un
+        // boton, tambien el tramo vacio de la izquierda, que en combate no
+        // tiene NADA (las dos lecturas solo existen reparando, ver
+        // `RefreshRepairModeVisual`). Y este Canvas esta deliberadamente por
+        // encima del de los pedazos (ver `TopmostCanvas.Order`), asi que el
+        // clic no llegaba al pedazo de abajo: la seccion de arriba al centro
+        // no se podia reparar por su parte alta.
+        //
+        // APAGARLO NO DESARMA EL MENU: los tres controles —reparar, pausa y
+        // salir— son `Image` + `Button` propios y siguen recibiendo el clic
+        // cada uno en sus 26x26. Lo unico que cambia es que el panel de
+        // atras deja de contar como superficie clickeable, que es lo que un
+        // panel nunca tendria que haber sido.
+        //
+        // Y de paso arregla la otra mitad, la que no se habia reportado: con
+        // el panel comiendose los clics tampoco se podia disparar hacia
+        // arriba al centro mientras el espejo estuviera roto, porque el arco
+        // pregunta `PointerOverUi.BlocksAttack()` antes de soltar la flecha.
+        background.raycastTarget = false;
+
         Outline border = barObject.AddComponent<Outline>();
         border.effectColor = Edge;
         border.effectDistance = new Vector2(1f, -1f);
