@@ -28,8 +28,11 @@ public class FirestormAttack : MonoBehaviour, IRiftAttack, IStormCloudOwner
 
     /// <summary>El fuego va por ENCIMA del piso y de la nieve pero por debajo
     /// de lo que camina — es una capa sobre el suelo, igual que la nieve, pero
-    /// tiene que verse si cae sobre nieve todavía sin derretir.</summary>
-    public const int FlameSortingOrder = 2;
+    /// tiene que verse si cae sobre nieve todavía sin derretir.
+    ///
+    /// Sale de `GroundDepth` y ya no de un 2 escrito acá: era el único de los
+    /// tres fuegos que empataba con el botín.</summary>
+    public const int FlameSortingOrder = GroundDepth.FlameOrder;
 
     private static readonly Color EmberTint = new Color(1f, 0.72f, 0.55f);
 

@@ -890,6 +890,26 @@ public class Arrow : MonoBehaviour
     {
         if (player == null || owner == null) return;
 
+        // ============ MIENTRAS EL JUGADOR ESTA MUERTO, LA FLECHA NO LO SIGUE ============
+        //
+        // Reporte: "cuando respawneo a veces aparecen un monton de flechas
+        // donde player murio y donde gato lo va respawnear: muchas flechas
+        // todas centradas en el piso y giradas en diferentes angulos (...)
+        // siempre vuelve a recogerlas".
+        //
+        // Una flecha aterrizada tiene iman y va hacia el jugador. Al morir,
+        // `PlayerDeathHandler` suspende la recogida — pero esa suspension
+        // vive en `PickupBase`, y una flecha NO es un `PickupBase`: es el
+        // proyectil mismo, que se queda clavado y recogible. Asi que era la
+        // unica cosa del juego que seguia persiguiendo al cadaver, y se
+        // amontonaba sobre el —y despues sobre el punto de reaparicion—
+        // mientras nadie podia levantarla.
+        //
+        // Se pregunta por el MISMO embudo que usa el resto del botin, no por
+        // una bandera propia: dos formas de decir "ahora no se recoge" se
+        // desincronizan solas.
+        if (PickupBase.CollectionSuspended) return;
+
         float dist = Vector2.Distance(transform.position, player.position);
 
         if (dist <= pickupDistance)

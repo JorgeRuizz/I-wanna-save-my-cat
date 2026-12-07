@@ -193,6 +193,11 @@ public class SpiderHarpoonWeb : MonoBehaviour
     private PlayerController victimController;
     private bool holdingPlayer;
 
+    /// <summary>Los colliders del jugador que se apagaron para el arrastre,
+    /// para volver a prenderlos exactamente los mismos.</summary>
+    private readonly System.Collections.Generic.List<Collider2D> ghosted
+        = new System.Collections.Generic.List<Collider2D>();
+
     private LineRenderer thread;
     private SpriteRenderer head;
 
@@ -331,8 +336,32 @@ public class SpiderHarpoonWeb : MonoBehaviour
                     GoblinAI brain = spider.GetComponent<GoblinAI>();
                     float sprint = brain != null ? brain.MoveSpeed * 1.6f : 6f;
 
-                    spider.position = Vector2.MoveTowards(spider.position,
-                        rift.position, sprint * Time.deltaTime);
+                    // ====================== PERO NUNCA FUERA DEL NIVEL ======================
+                    //
+                    // Reporte: "la arania se quedo trabada afuera del mapa".
+                    // Esta carrera es en LINEA RECTA hacia la Grieta —a
+                    // proposito, puede cruzar paredes— pero con la Grieta en
+                    // otra sala esa recta puede pasar por fuera del nivel, y
+                    // ahi se quedaba.
+                    //
+                    // Si el paso entero sale, se prueban los ejes por
+                    // separado: asi se desliza por el borde y sigue
+                    // acercandose en vez de frenarse en seco. Es el mismo
+                    // recurso que usa el rebote de las monedas.
+                    Vector2 from = spider.position;
+                    Vector2 to = Vector2.MoveTowards(from, rift.position,
+                        sprint * Time.deltaTime);
+
+                    if (!GridRails.IsInsideMap(to))
+                    {
+                        Vector2 onlyX = new Vector2(to.x, from.y);
+                        Vector2 onlyY = new Vector2(from.x, to.y);
+
+                        to = GridRails.IsInsideMap(onlyX) ? onlyX
+                            : GridRails.IsInsideMap(onlyY) ? onlyY : from;
+                    }
+
+                    spider.position = to;
                 }
             }
 
@@ -424,6 +453,31 @@ public class SpiderHarpoonWeb : MonoBehaviour
             transform.position = victim.position;
             DrawThread(spider.position, victim.position);
 
+            // ============ EL HUECO Y EL VACIO GANAN AL TIRON ============
+            //
+            // Pedido: "si en el transcurso hay un hueco entre las rooms y
+            // player cae en dicho hueco (aunque tenga pared) esto debe
+            // contar como muerte para el player y respawn en lugar seguro".
+            //
+            // Sobre un hueco alcanza con SOLTARLO: `HoleFallHazard` ya mira
+            // la celda del tilemap y se encarga. En el vacio —fuera del
+            // nivel— no hay celda de hueco que pisar, asi que hay que
+            // empujarlo a caer a mano.
+            bool overHole = LavaTerrain.IsHole(victim.position);
+            bool inVoid = !GridRails.IsInsideMap(victim.position);
+
+            if (overHole || inVoid)
+            {
+                if (inVoid)
+                {
+                    HoleFallHazard fall = victim.GetComponent<HoleFallHazard>();
+                    if (fall != null) fall.ForceFall();
+                }
+
+                brokeFree = true;
+                break;
+            }
+
             yield return null;
         }
 
@@ -431,6 +485,23 @@ public class SpiderHarpoonWeb : MonoBehaviour
         SpiderEscapePrompt.Hide();
 
         if (carrier != null) carrier.SetMovementSuppressed(false);
+
+        // ============ Y LA ARANIA VUELVE AL NIVEL ============
+        //
+        // "La arania debe volver al nivel fuera del vacio para poder seguir
+        // peleando contra player". Terminado el agarre puede haber quedado
+        // dentro de un muro o fuera del mapa, y ahi se quedaba trabada sin
+        // nadie que la sacara: su movimiento normal estuvo suprimido todo el
+        // tiron, asi que no tiene como volver sola.
+        if (spider != null && GridRails.Ready
+            && (!GridRails.IsInsideMap(spider.position)
+                || !GridRails.IsCellSafe(spider.position)))
+        {
+            Vector2 back = GridRails.NearestSafeCellCenter(spider.position);
+
+            if (GridRails.IsInsideMap(back) && GridRails.IsCellSafe(back))
+                spider.position = new Vector3(back.x, back.y, spider.position.z);
+        }
 
         // ---- se soltó: la tela se rompe y no hay mordisco ----
         if (brokeFree)
@@ -529,6 +600,33 @@ public class SpiderHarpoonWeb : MonoBehaviour
         holdingPlayer = true;
         dragHolds++;
         PlayerInputLock.Acquire();
+
+        // ============ MIENTRAS LO ARRASTRAN, EL JUGADOR ES UN FANTASMA ============
+        //
+        // Pedido: "dejemos la funcionalidad que la arania pueda atravesar las
+        // paredes y llevarte (...), en esos momentos desactivar colisiones de
+        // otros tipos vs el player y que quede como fantasma".
+        //
+        // Sin esto el tiron empuja al jugador CONTRA cada muro que haya en el
+        // camino y el agarre no avanza ni se suelta.
+        //
+        // Los huecos NO se apagan con esto: `HoleFallHazard` mira la celda
+        // del tilemap, no un collider, asi que caerse sigue valiendo — que es
+        // justo lo que el pedido quiere que pase.
+        ghosted.Clear();
+        if (victim != null)
+        {
+            victim.GetComponentsInChildren(true, ghosted);
+            for (int i = ghosted.Count - 1; i >= 0; i--)
+            {
+                if (ghosted[i] == null || !ghosted[i].enabled || ghosted[i].isTrigger)
+                {
+                    ghosted.RemoveAt(i);
+                    continue;
+                }
+                ghosted[i].enabled = false;
+            }
+        }
     }
 
     /// <summary>Y lo suelta. IDEMPOTENTE a propósito.
@@ -547,6 +645,14 @@ public class SpiderHarpoonWeb : MonoBehaviour
         if (dragHolds > 0) dragHolds--;
         if (victimController != null) victimController.ReleaseCarry(this);
         PlayerInputLock.Release();
+
+        // Y VUELVEN LOS COLLIDERS, exactamente los que se apagaron. Esto
+        // corre tambien desde `OnDestroy`, asi que un jugador no puede
+        // quedarse fantasma para el resto de la partida.
+        for (int i = 0; i < ghosted.Count; i++)
+            if (ghosted[i] != null) ghosted[i].enabled = true;
+
+        ghosted.Clear();
     }
 
     private void OnDestroy()

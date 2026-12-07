@@ -77,12 +77,13 @@ SpriteRenderer:
   m_SortingLayerID: 0
   m_SortingLayer: 0
   m_SortingOrder: 4
-  m_Sprite: {fileID: 8567361598478078748, guid: be16a4db79883bd498b94ad8fdcb3a81, type: 3}
+  m_Sprite: {fileID: 8567361598478078748, guid: be16a4db79883bd498b94ad8fdcb3a81,
+    type: 3}
   m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_FlipX: 0
   m_FlipY: 0
   m_DrawMode: 0
-  m_Size: {x: 1, y: 1}
+  m_Size: {x: 0.53333336, y: 0.53333336}
   m_AdaptiveModeThreshold: 0.5
   m_SpriteTileMode: 0
   m_WasSpriteAssigned: 1
@@ -163,8 +164,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c745956d09ab4f74084ebde74e4fde7e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  sideSpriteFacesRight: 1
-  syncWalkAnimationToMovement: 1
   moveSpeed: 1
   attackRange: 1
   attackCooldown: 0.5
@@ -178,14 +177,30 @@ MonoBehaviour:
   waypointReachedDistance: 0.15
   barricadeDetourCostMultiplier: 2.5
   barricadeAttackRange: 1.1
+  avoidsSpikeTraps: 0
+  assaultMoveSpeedMultiplier: 1.5
+  assaultDamageMultiplier: 2
+  assaultTint: {r: 1, g: 0.42, b: 0.38, a: 1}
+  canDodgeArrows: 0
+  dodgeSpeed: 6.5
+  dodgeDuration: 0.22
+  dodgeCooldown: 2.4
+  dodgeAimDot: 0.85
+  dodgeChancePerSecond: 2.2
+  dodgeMaxDistance: 9
   aggroDuration: 5
   stuckCheckInterval: 0.5
   stuckDistanceThreshold: 0.1
   unstuckNudgeDuration: 0.25
+  gridBodyRadiusCap: 0.36
+  gridBodyCenterOnSprite: -0.08
+  hurtboxSizeOnSprite: {x: 0.33, y: 0.48}
+  hurtboxCenterOnSprite: {x: 0, y: 0.047}
   separationRadius: 0.5
   separationWeight: 0.6
   coinPickupPrefab: {fileID: -76438239387613175, guid: 84cba5fcd279dee45bc8f62a8384ccaa,
     type: 3}
+  coinDropChance: 0.45
   coinValue: 1
   minCoinDrop: 0
   maxCoinDrop: 2
@@ -226,6 +241,9 @@ MonoBehaviour:
   crateDustColor: {r: 0.6, g: 0.45, b: 0.3, a: 1}
   crateSpawnZ: -1
   attackSourceName: Goblin
+  appliesBurnOnHit: 0
+  burnTickInterval: 0.8
+  burnDuration: 2.6
   appliesPoisonOnHit: 0
   poisonTickInterval: 3
   poisonDuration: 10
@@ -269,6 +287,16 @@ MonoBehaviour:
   healthBarSize: {x: 0.32, y: 0.04}
   healthBarColor: {r: 1, g: 0.14515862, b: 0, a: 0.67058825}
   showDebugGizmos: 1
+  retreatStartDelayMax: 0.6
+  sideSpriteFacesRight: 1
+  syncWalkAnimationToMovement: 1
+  riftDefenseRadius: 9
+  riftDefenseThreatRadius: 3.5
+  riftDefenseCommitSeconds: 4
+  allyStatMultiplier: 3
+  allySpeedMultiplier: 2.2
+  allyHealthBarColor: {r: 0.35, g: 0.9, b: 0.4, a: 1}
+  groundCrawlerSortingOrder: 3
 --- !u!61 &6665602734947995701
 BoxCollider2D:
   m_ObjectHideFlags: 0
@@ -286,8 +314,8 @@ BoxCollider2D:
   m_SpriteTilingProperty:
     border: {x: 0, y: 0, z: 0, w: 0}
     pivot: {x: 0.5, y: 0.5}
-    oldSize: {x: 1, y: 1}
-    newSize: {x: 1, y: 1}
+    oldSize: {x: 0.53333336, y: 0.53333336}
+    newSize: {x: 0.53333336, y: 0.53333336}
     adaptiveTilingThreshold: 0.5
     drawMode: 0
     adaptiveTiling: 0
@@ -319,6 +347,22 @@ MonoBehaviour:
     type: 3}
   damageNumberSpawnOffset: {x: 0, y: 0.3, z: 0}
   frozenColor: {r: 0.6, g: 0.85, b: 1, a: 1}
+--- !u!114 &991847360275510462
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6665602734947995697}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a9a09c0c8af84f5eb8de4e8bc3b415f7, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  spriteRenderer: {fileID: 6665602734947995703}
+  deathSheet: {fileID: 2800000, guid: fa1a655d277110547a3901706ecfecde, type: 3}
+  frameDuration: 0.18
+  pixelsPerUnit: 141
 --- !u!1 &6665602736156397872
 GameObject:
   m_ObjectHideFlags: 0
@@ -417,20 +461,3 @@ MonoBehaviour:
   showOnlyWhileDamaged: 0
   hideDelayAfterLastHit: 5
   visualRoot: {fileID: 0}
-
---- !u!114 &991847360275510462
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 6665602734947995697}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: a9a09c0c8af84f5eb8de4e8bc3b415f7, type: 3}
-  m_Name: ''
-  m_EditorClassIdentifier: ''
-  spriteRenderer: {fileID: 6665602734947995703}
-  deathSheet: {fileID: 2800000, guid: fa1a655d277110547a3901706ecfecde, type: 3}
-  frameDuration: 0.18
-  pixelsPerUnit: 126

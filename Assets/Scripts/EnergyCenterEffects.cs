@@ -507,6 +507,7 @@ public class EnergyCenterEffects : MonoBehaviour, IKnockbackable
     private const float YoYoRelaunchCooldown = 0.12f;
 
     private Transform yoYoPlayer;
+    private PlayerController yoYoPlayerController;
     private bool yoYoActive;
     private bool yoYoReturning;
     private float yoYoOutboundDistance;
@@ -572,6 +573,7 @@ public class EnergyCenterEffects : MonoBehaviour, IKnockbackable
     private const float LaunchSpeedFactor = 2.6f;
     private float yoYoLaunchSpeed;
     private float yoYoBoltRefresh;
+    private float catBondSparkTimer;
     private LineRenderer yoYoGlow;
     private LineRenderer yoYoCore;
     private Material yoYoMaterial;
@@ -1279,20 +1281,28 @@ public class EnergyCenterEffects : MonoBehaviour, IKnockbackable
             ? 0f
             : Mathf.Clamp01(healPulseRemaining / healPulseTotal);
         float strength = t * t;
+        bool catBondActive = LuckyCatBuff.Active
+            && TrappedCat.ActiveEscort != null
+            && StaticPullAbility.IsConnectedTo(this);
 
         if (yoYoGlow != null)
         {
-            float width = 0.14f * (1f + (HealPulseWidthFactor - 1f) * strength);
+            float baseWidth = catBondActive ? 0.34f : 0.14f;
+            float width = baseWidth * (1f + (HealPulseWidthFactor - 1f) * strength);
             yoYoGlow.startWidth = width;
             yoYoGlow.endWidth = width;
             yoYoGlow.startColor = Color.Lerp(
-                new Color(0.15f, 0.55f, 1f, 0.55f), HealPulseColor, strength);
+                catBondActive
+                    ? new Color(0.12f, 0.72f, 1f, 0.96f)
+                    : new Color(0.15f, 0.55f, 1f, 0.55f),
+                HealPulseColor, strength);
             yoYoGlow.endColor = yoYoGlow.startColor;
         }
 
         if (yoYoCore != null)
         {
-            float width = 0.045f * (1f + (HealPulseWidthFactor - 1f) * strength);
+            float baseWidth = catBondActive ? 0.095f : 0.045f;
+            float width = baseWidth * (1f + (HealPulseWidthFactor - 1f) * strength);
             yoYoCore.startWidth = width;
             yoYoCore.endWidth = width;
         }
@@ -1687,6 +1697,24 @@ public class EnergyCenterEffects : MonoBehaviour, IKnockbackable
         line.material = yoYoMaterial;
     }
 
+    /// <summary>De donde sale la cuerda del lado del jugador: su raiz.
+    ///
+    /// Se cachea el `PlayerController` porque esto corre cada 0.045 s, y se
+    /// revalida contra el Transform por si el jugador cambio (reaparicion,
+    /// Sombra). Si no hubiera controlador, cae al transform de siempre.</summary>
+    private Vector3 YoYoPlayerAnchor()
+    {
+        if (yoYoPlayer == null) return transform.position;
+
+        if (yoYoPlayerController == null
+            || yoYoPlayerController.transform != yoYoPlayer)
+            yoYoPlayerController = yoYoPlayer.GetComponent<PlayerController>();
+
+        return yoYoPlayerController != null
+            ? yoYoPlayerController.RootAnchor
+            : yoYoPlayer.position;
+    }
+
     private void UpdateYoYoBolt()
     {
         if (yoYoGlow == null || yoYoPlayer == null) return;
@@ -1713,7 +1741,50 @@ public class EnergyCenterEffects : MonoBehaviour, IKnockbackable
         yoYoBoltRefresh -= boltDelta;
         if (yoYoBoltRefresh > 0f) return;
         yoYoBoltRefresh = 0.045f;
-        Vector3 a = yoYoPlayer.position + Vector3.forward * -0.1f;
+        bool catBondActive = LuckyCatBuff.Active
+            && TrappedCat.ActiveEscort != null
+            && StaticPullAbility.IsConnectedTo(this);
+
+        // La escolta del gato convierte el lazo en una descarga visible,
+        // comparable a un rayo de habilidad: una corona azul intensa y un
+        // núcleo casi blanco. Se restaura el aspecto normal al desconectarse.
+        if (yoYoGlow != null)
+        {
+            float width = catBondActive ? 0.34f : 0.14f;
+            Color color = catBondActive
+                ? new Color(0.12f, 0.72f, 1f, 0.96f)
+                : new Color(0.15f, 0.55f, 1f, 0.55f);
+            yoYoGlow.startWidth = width;
+            yoYoGlow.endWidth = width;
+            yoYoGlow.startColor = color;
+            yoYoGlow.endColor = color;
+        }
+        if (yoYoCore != null)
+        {
+            float width = catBondActive ? 0.095f : 0.045f;
+            Color color = catBondActive
+                ? new Color(0.88f, 0.99f, 1f, 1f)
+                : new Color(0.7f, 0.95f, 1f, 1f);
+            yoYoCore.startWidth = width;
+            yoYoCore.endWidth = width;
+            yoYoCore.startColor = color;
+            yoYoCore.endColor = color;
+        }
+        // ============== LA CUERDA SALE DE LA RAIZ, NO DE LA CARA ==============
+        //
+        // Se enganchaba en `yoYoPlayer.position`, que es el transform, y el
+        // transform esta en el MEDIO del cuadro del sprite. Con la skin
+        // nueva el medio del cuadro cae a la altura de la cara: la cuerda
+        // salia de la boca del mago.
+        //
+        // `RootAnchor` la baja a la zona pelvica — la "raiz" —, que es de
+        // donde tiene que brotar. El punto lo da el jugador y no una resta
+        // escrita aca, porque depende de su tamanio y ese ya cambio una vez.
+        //
+        // SOLO CAMBIA EL DIBUJO. El largo de la cuerda, el tope de cinco
+        // losas y el tiron siguen midiendose contra el transform: mover el
+        // extremo visual no tiene por que mover el alcance.
+        Vector3 a = YoYoPlayerAnchor() + Vector3.forward * -0.1f;
         Vector3 b = transform.position + Vector3.forward * -0.1f;
         for (int i = 0; i < 9; i++)
         {
@@ -1728,11 +1799,28 @@ public class EnergyCenterEffects : MonoBehaviour, IKnockbackable
             // corte contra la pared no se leería como una decisión.
             if (!yoYoRopeTaut && i > 0 && i < 8)
             {
-                float jitter = Mathf.Sin(boltTime * 45f + i * 17f) * 0.08f;
-                p += Vector3.right * jitter + Vector3.up * Mathf.Cos(boltTime * 38f + i * 11f) * 0.08f;
+                float voltage = catBondActive ? 0.20f : 0.08f;
+                float jitter = Mathf.Sin(boltTime * (catBondActive ? 72f : 45f) + i * 17f) * voltage;
+                p += Vector3.right * jitter + Vector3.up * Mathf.Cos(boltTime * (catBondActive ? 63f : 38f) + i * 11f) * voltage;
             }
             yoYoGlow.SetPosition(i, p);
             yoYoCore.SetPosition(i, p);
+        }
+
+        if (catBondActive)
+        {
+            catBondSparkTimer -= boltDelta;
+            if (catBondSparkTimer <= 0f)
+            {
+                catBondSparkTimer = 0.075f;
+                Vector2 along = Vector2.Lerp(YoYoPlayerAnchor(), transform.position, Random.value);
+                ArrowFx.Burst(along, 7, new Color(0.12f, 0.72f, 1f), 0.12f, 0.34f, 0.32f);
+                ArrowFx.Burst(along, 4, new Color(0.9f, 1f, 1f), 0.08f, 0.24f, 0.18f);
+            }
+        }
+        else
+        {
+            catBondSparkTimer = 0f;
         }
     }
 
@@ -2525,6 +2613,30 @@ public class EnergyCenterEffects : MonoBehaviour, IKnockbackable
         // `TryResolve` ademas necesita que la celda central SEA un hueco para
         // saber a que pozo lo manda.
         if (!HoleSupport.LostSupport(restPosition, collisionRadius, HoleProbe)) return false;
+
+        // El gato comparte su rescate con el Centro solo si sigue libre y el
+        // Lazo continúa unido en este instante. Se busca una loseta segura
+        // centrada antes de consumir el rescate, para no salvarlo en el borde
+        // del mismo hueco.
+        TrappedCat escort = LuckyCatBuff.Active ? TrappedCat.ActiveEscort : null;
+        if (escort != null && StaticPullAbility.IsConnectedTo(this))
+        {
+            Vector3 safeLocal = FindCenteredSafeRespawn(transform.position);
+            Vector3 safeWorld = transform.parent != null
+                ? transform.parent.TransformPoint(safeLocal)
+                : safeLocal;
+
+            if (IsSafeSpot(safeWorld) && escort.TryHoleRescueEnergyCenter(safeWorld))
+            {
+                StopCenterMotion();
+                restPosition = safeLocal;
+                transform.localPosition = safeLocal;
+                RememberSafeRest();
+                ArrowFx.Burst(safeWorld, 24, new Color(0.2f, 0.78f, 1f), 0.16f, 0.42f, 0.48f);
+                ArrowFx.Burst(safeWorld, 12, Color.white, 0.10f, 0.28f, 0.24f);
+                return false;
+            }
+        }
 
         ReportedHoleFall = true;
         ReportedHoleFallCell = cell;

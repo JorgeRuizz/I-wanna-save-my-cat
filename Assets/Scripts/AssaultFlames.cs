@@ -61,8 +61,11 @@ public class AssaultFlames : MonoBehaviour
     [SerializeField] private int deathFireDamageMax = 5;
 
     /// <summary>Mismo orden que las llamas de la Tormenta de Fuego: encima del
-    /// piso y de la nieve, debajo de lo que camina.</summary>
-    private const int FlameSortingOrder = 3;
+    /// piso y de la nieve, debajo de lo que camina.
+    ///
+    /// Ahora lo dice el embudo y no este comentario: decía "mismo orden que
+    /// la Tormenta" y no lo era — esto estaba en 3 y la Tormenta en 2.</summary>
+    private const int FlameSortingOrder = GroundDepth.FlameOrder;
 
     private Health health;
     private float particleTimer;

@@ -1164,9 +1164,37 @@ public class EasterRabbit : MonoBehaviour, IFreezable, IVortexSuckable, IKnockba
                     out Vector2 besidePlayer)
                 || !TryBuildCurvedRoute(transform.position, besidePlayer, route))
             {
-                waitTimer = 0.45f;
-                waitingForNextDecision = true;
-                return;
+                // ============ SI NO SE LLEGA AL ANCLA, SE ORBITA AL JUGADOR ============
+                //
+                // Reporte: "la coneja a veces se queda esquineada porque
+                // quiere ir a otra room que esta brincando la pared donde se
+                // atoro".
+                //
+                // `GuideAnchor` adelanta el ancla hacia la cosa que esta
+                // senialando con una RESTA DE VECTORES, y una resta no sabe
+                // de paredes: cuando el huevo —o la jaula, o el cofre— esta
+                // en otra sala, el ancla cae del otro lado del muro.
+                // `TryFindNearbyCell` prueba 40 celdas alrededor de ese punto
+                // exigiendo camino, no encuentra ninguna, y el unico plan B
+                // era esperar 0.45s y repetir. Como el ancla se recalcula
+                // igual cada vez, volvia a fallar: la coneja se quedaba en el
+                // rincon mas cercano a la pared, para siempre.
+                //
+                // EL JUGADOR SIEMPRE ES ALCANZABLE —la coneja viene
+                // siguiendolo—, asi que el plan B es orbitarlo a el. Deja de
+                // apuntar a la pared y vuelve a caminar; cuando el jugador
+                // cruce la puerta, el ancla adelantada se vuelve alcanzable
+                // sola y la guia sigue como si nada.
+                orbitNow = OrbitCellsFor(Vector2.zero);
+
+                if (!TryFindNearbyCell(companionAnchor.position, 1, orbitNow, true,
+                        out besidePlayer)
+                    || !TryBuildCurvedRoute(transform.position, besidePlayer, route))
+                {
+                    waitTimer = 0.45f;
+                    waitingForNextDecision = true;
+                    return;
+                }
             }
 
             routeIndex = 0;

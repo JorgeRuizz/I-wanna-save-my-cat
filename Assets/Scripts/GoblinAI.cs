@@ -286,6 +286,19 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
     private bool hasApproachSlot;
     private Vector2 approachStand;
     private float aggroTimer;
+
+    /// <summary>Cuanto dura la defensa propia de un aliado convertido.
+    ///
+    /// Pedido: "serian 3 segundos de defensa en caso de recibir golpe de
+    /// otro enemigo, si pasa la defensa y ya no lo estan golpeando entonces
+    /// si seguir a la siguiente prioridad".
+    ///
+    /// Cada golpe nuevo lo reinicia, asi que mientras le sigan pegando no
+    /// suelta al agresor.</summary>
+    private const float AllySelfDefenseSeconds = 3f;
+
+    private Targetable selfDefenseTarget;
+    private float selfDefenseTimer;
     private Vector2 spawnPoint;
     private bool isRetreating;
     // Durante la retirada, a cuál grieta/spawn está yendo AHORA — puede no
@@ -516,6 +529,8 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
         if (!WasConvertedByLight) return false;
 
         isConvertedAlly = false;
+        selfDefenseTarget = null;
+        selfDefenseTimer = 0f;
         convertedByLight = false;
 
         // Lo que dependía de ser aliado: a quién iba y por dónde.
@@ -2395,6 +2410,11 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
     private void HandleTookDamage(int amount, Vector2 sourcePosition)
     {
         if (isDead) return;
+
+        // LA PRIORIDAD #1 DE UN ALIADO ES DEFENDERSE, y va antes que todo lo
+        // demas de este metodo: lo reportado es un convertido al que estaban
+        // golpeando y que igual se iba contra otro enemigo lejano.
+        if (isConvertedAlly) NoteAllyWasAttacked(sourcePosition);
         if (EnergyCenterCounterAttackSources.Contains(health.LastDamageSourceName)) return;
 
         // SI ESTA ATACANDO UN CENTRO DE ENERGIA, aguanta unos cuantos golpes
@@ -2420,6 +2440,29 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
 
         ResetEnergyCenterPatience();
         aggroTimer = aggroDuration;
+    }
+
+    /// <summary>Un aliado convertido acaba de recibir un golpe: se queda con
+    /// el agresor por `AllySelfDefenseSeconds`.
+    ///
+    /// SOLO CUENTA EL GOLPE DE UN ENEMIGO. Una flecha perdida del jugador no
+    /// tiene por que mandar al aliado a buscar a nadie — se descarta con
+    /// `PlayerMelee.IsManualPlayerAttack`, el mismo embudo que usan la coneja
+    /// y la caida al hueco para preguntar lo mismo.
+    ///
+    /// EL AGRESOR SE DEDUCE DE LA POSICION del golpe y no de su nombre:
+    /// `Health` guarda de donde vino el daño, y el hostil mas cercano a ese
+    /// punto es quien pego. Sirve igual para el que pega cuerpo a cuerpo y
+    /// para el que dispara, porque la posicion es la del proyectil.</summary>
+    private void NoteAllyWasAttacked(Vector2 sourcePosition)
+    {
+        if (PlayerMelee.IsManualPlayerAttack(health.LastDamageSourceName)) return;
+
+        Targetable attacker = Targetable.FindNearestHostile(sourcePosition, transform);
+        if (attacker == null) return;
+
+        selfDefenseTarget = attacker;
+        selfDefenseTimer = AllySelfDefenseSeconds;
     }
 
     /// <summary>Si en este momento su objetivo es un Centro de Energia.</summary>
@@ -2604,10 +2647,41 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
         // (attackBarricade), así que apenas la rompe sigue con este objetivo. ---
         if (isConvertedAlly)
         {
-            // Aliado: busca enemigos, no cosas del jugador. Y el aggro no
-            // aplica — que le peguen no lo hace volver con los suyos.
-            if (shouldRecalc)
+            if (selfDefenseTimer > 0f) selfDefenseTimer -= Time.deltaTime;
+
+            // El compromiso se cae si el agresor murio o cambio de bando:
+            // perseguir a un aliado seria peor que no defenderse.
+            if (selfDefenseTarget != null)
             {
+                GoblinAI attackerAi = selfDefenseTarget.GetComponent<GoblinAI>();
+
+                if (!selfDefenseTarget.isActiveAndEnabled
+                    || (attackerAi != null && attackerAi.IsConvertedAlly))
+                {
+                    selfDefenseTarget = null;
+                    selfDefenseTimer = 0f;
+                }
+            }
+
+            // ============ DEFENDERSE GANA SIEMPRE ============
+            //
+            // Y GANA EN EL ACTO, sin esperar a `shouldRecalc`. Esa espera es
+            // justo lo reportado: el aliado se quedaba comprometido con un
+            // enemigo lejano mientras otro le pegaba al lado, porque el
+            // blanco solo se revisaba al tocar recalculo de camino.
+            if (selfDefenseTarget != null && selfDefenseTimer > 0f)
+            {
+                if (currentTarget != selfDefenseTarget)
+                {
+                    currentTarget = selfDefenseTarget;
+                    path = null;
+                }
+            }
+            else if (shouldRecalc)
+            {
+                // Ya nadie lo golpea: vuelve a la prioridad de siempre, el
+                // hostil mas cercano. Y el aggro no aplica — que le peguen no
+                // lo hace volver con los suyos.
                 Targetable newTarget = Targetable.FindNearestHostile(transform.position, transform);
                 if (newTarget != currentTarget)
                 {

@@ -1,7 +1,8 @@
 using UnityEngine;
 
 /// <summary>
-/// Con el gato rescatado encima, casi todos los golpes fallan.
+/// Con el gato rescatado encima, casi todos los golpes al jugador fallan; el
+/// Centro comparte la misma esquiva mientras permanezca conectado al Lazo.
 ///
 /// ====================== EL PEDIDO ======================
 ///
@@ -53,9 +54,16 @@ public static class LuckyCatDodge
     {
         if (health == null || !LuckyCatBuff.Active) return false;
 
-        // SOLO EL MAGO. El gato le presta sus poderes a él, no a los Centros
-        // ni a los aliados.
-        if (!health.CompareTag("Player")) return false;
+        bool player = health.CompareTag("Player");
+        EnergyCenterEffects center = player ? null : health.GetComponent<EnergyCenterEffects>();
+        bool bondedCenter = center != null
+            && TrappedCat.ActiveEscort != null
+            && StaticPullAbility.IsConnectedTo(center);
+
+        // El poder normalmente protege al jugador. Tras liberar al gato,
+        // también comparte la esquiva con el Centro mientras el lazo esté
+        // realmente conectado; el resto de aliados conserva su comportamiento.
+        if (!player && !bondedCenter) return false;
 
         if (Random.value > DodgeChance) return false;
 

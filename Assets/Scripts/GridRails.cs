@@ -118,6 +118,21 @@ public static class GridRails
         return GridPathfinder.IsWalkableWorld(world, maps);
     }
 
+    /// <summary>Si ese punto cae DENTRO del nivel.
+    ///
+    /// ES OTRA PREGUNTA QUE "SE PUEDE PISAR", y hay que hacer las dos.
+    /// `IsCellFree` e `IsCellSafe` solo miran si algo BLOQUEA, y afuera del
+    /// mapa no hay tiles: no hay nada que bloquee, asi que las dos contestan
+    /// que si. Un vortice pegado al borde empujaba el respawn para afuera y
+    /// todos los filtros lo dejaban pasar.</summary>
+    public static bool IsInsideMap(Vector2 world)
+    {
+        Tilemap[] maps = BlockingTilemaps;
+        if (maps == null || maps.Length == 0 || maps[0] == null) return true;
+
+        return maps[0].cellBounds.Contains(maps[0].WorldToCell(world));
+    }
+
     /// <summary>El centro de la celda pisable más cercana, sin huecos. Para
     /// sacar a un cuerpo de un lugar imposible — es el mismo rescate que ya
     /// usan `GoblinAI` (para un goblin que el Vórtice dejó fuera del piso) y
@@ -127,7 +142,22 @@ public static class GridRails
         Tilemap[] maps = SafeTilemaps;
         if (maps == null) return world;
 
-        return GridPathfinder.FindNearestWalkable(world, maps, 8);
+        // ============ EL RADIO ERA 8, Y 8 NO ALCANZABA ============
+        //
+        // `FindNearestWalkable` busca en anillos y DEVUELVE EL PUNTO TAL CUAL
+        // si no encuentra nada: un fallo mudo. Con radio 8, a un cuerpo que
+        // quedo a mas de ocho celdas del piso —el caso del Vortice que
+        // empujaba el respawn fuera del mapa— se le devolvia la posicion
+        // imposible como si fuera buena, y ahi reaparecia.
+        //
+        // Subirlo no cuesta nada en el caso normal: la busqueda corta en el
+        // PRIMER anillo con piso, asi que un cuerpo apenas descolocado sigue
+        // resolviendose en uno o dos anillos. El radio grande solo se paga
+        // cuando de verdad hace falta, que es una vez por muerte rara.
+        //
+        // Y teletransportar lejos es el mal menor: lo contrario es dejar a
+        // alguien fuera del mapa, que no se arregla jugando.
+        return GridPathfinder.FindNearestWalkable(world, maps, 40);
     }
 
     /// <summary>Ruta segura para un movimiento automático dentro del gameplay,

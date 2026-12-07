@@ -79,6 +79,27 @@ public static class GroundDepth
     /// nunca pueden ocupar el mismo lugar.</summary>
     public const int FloorOverlayOrder = 1;
 
+    /// <summary>EL FUEGO DEL PISO: llamas de la Tormenta, del Asalto y el
+    /// fuego morado del Esqueleto.
+    ///
+    /// LA REGLA, que los tres ya decian querer con sus propias palabras
+    /// ("encima del piso y de la nieve, debajo de lo que camina"): un cuerpo
+    /// que se esta quemando tiene que dibujarse ENCIMA de la llama que pisa.
+    /// Al reves, la llama le tapa la cara y deja de leerse quien se quema.
+    ///
+    /// POR QUE EXISTE LA CONSTANTE Y NO TRES NUMEROS. Porque ya habian
+    /// derivado: `AssaultFlames` decia "mismo orden que la Tormenta" y usaba
+    /// 3 mientras la Tormenta usaba 2, y el fuego morado del Esqueleto se
+    /// habia quedado en 7 — por encima del jugador, que es el defecto
+    /// reportado. Un numero por archivo no se puede mantener parejo.
+    ///
+    /// POR QUE 3 Y NO 2. En 2 estan el botin, las puertas y las trampas, y
+    /// una llama SI puede caer sobre un botin tirado: empatar ahi deja que
+    /// la Y decida quien va delante, y eso se ve como parpadeo. En 3 solo
+    /// hay sombras y burbujas de lava, que nunca comparten celda con una
+    /// llama.</summary>
+    public const int FlameOrder = 3;
+
     // ====================== POR QUE EL ESQUELETO NO TIENE BANDA PROPIA ======================
     //
     // Se probó, se midió y se descartó (L3-04). El pedido era "la calavera

@@ -8804,12 +8804,12 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   moveSpeed: 5
-  walkDownSheet: {fileID: 2800000, guid: 040df59a919ea8946813cae404d6043a, type: 3}
-  walkUpSheet: {fileID: 2800000, guid: f86c58c768feed745938cd3054df92f2, type: 3}
-  walkSideSheet: {fileID: 2800000, guid: e4254f84982050647ab5721c90a297f5, type: 3}
-  idleDownSheet: {fileID: 2800000, guid: 0884a245584853549b3cd7ee02e5857c, type: 3}
-  idleUpSheet: {fileID: 2800000, guid: 23183e94f2146d64786c78cd7836245c, type: 3}
-  idleSideSheet: {fileID: 2800000, guid: 32f77efe0952aab41abfdf8850020da1, type: 3}
+  walkDownSheet: {fileID: 2800000, guid: 93743c34f22b7a642b1631aa40700521, type: 3}
+  walkUpSheet: {fileID: 2800000, guid: fd293a116e2e70042b934c133aa0aa17, type: 3}
+  walkSideSheet: {fileID: 2800000, guid: 5905cfe82c48f4f4d848957e45f08d4b, type: 3}
+  idleDownSheet: {fileID: 2800000, guid: e1a1c6b6eff74f11a01fc93a198d5491, type: 3}
+  idleUpSheet: {fileID: 2800000, guid: ed50ba71406e46acb09c4129bedc0232, type: 3}
+  idleSideSheet: {fileID: 2800000, guid: 5a23895f355a4c43b92027c4f6a546d9, type: 3}
   walkFrameDuration: 0.12
   idleFrameDuration: 0.18
   iceAccelerationMax: 14

@@ -388,6 +388,13 @@ public class VortexEffect : MonoBehaviour
     /// caminar sirve, y no exactamente sobre la línea.</summary>
     private const float RespawnClearanceMargin = 1.15f;
 
+    /// <summary>Cuantas direcciones se prueban al apartar un reaparecido.
+    ///
+    /// Doce son una cada 30 grados: suficiente para rodear un vortice pegado
+    /// a una pared o a una esquina sin que el abanico se note caro —esto
+    /// corre una vez por muerte, no por cuadro—.</summary>
+    private const int RespawnPushTries = 12;
+
     private PlayerController influenceVictim;
 
     private Transform swirlHolder;
@@ -663,9 +670,60 @@ public class VortexEffect : MonoBehaviour
             : away.normalized;
         if (away.sqrMagnitude < 0.0001f) away = Vector2.right;
 
-        Vector2 target = closest.center + away * (clearance * 1.05f);
+        float reach = clearance * 1.05f;
 
-        return GridRails.Ready ? GridRails.NearestSafeCellCenter(target) : target;
+        if (!GridRails.Ready) return closest.center + away * reach;
+
+        // ============ EN ABANICO, Y NUNCA FUERA DEL MAPA ============
+        //
+        // EL BUG: "por un bug con las flechas vortice estoy respawneando
+        // afuera del mapa, me respawnea gato y vuelvo a morir sin poder
+        // meterme al mapa otra vez".
+        //
+        // Se empujaba EN LINEA RECTA seis o siete celdas desde el vortice.
+        // Con el vortice cerca de un borde, esa recta sale del mapa — y el
+        // rescate no salvaba, porque `FindNearestWalkable` busca 8 celdas
+        // alrededor del destino y, si no encuentra nada, DEVUELVE EL PUNTO
+        // TAL CUAL. O sea que el punto de afuera volvia intacto y ahi
+        // reaparecian el mago y el gato.
+        //
+        // Ahora la direccion ideal es solo el PRIMER intento: si cae fuera
+        // del piso, se abre en abanico alrededor del vortice hasta encontrar
+        // una celda que exista. Un vortice pegado al borde te aparta por el
+        // costado, no hacia afuera.
+        float baseDeg = Mathf.Atan2(away.y, away.x) * Mathf.Rad2Deg;
+
+        for (int i = 0; i < RespawnPushTries; i++)
+        {
+            // 0, +30, -30, +60, -60... Se prueba primero lo mas parecido a
+            // la direccion ideal y se va abriendo.
+            float deg = baseDeg + ((i + 1) / 2) * (360f / RespawnPushTries)
+                * (i % 2 == 1 ? 1f : -1f);
+            Vector2 dir = new Vector2(Mathf.Cos(deg * Mathf.Deg2Rad),
+                Mathf.Sin(deg * Mathf.Deg2Rad));
+
+            Vector2 candidate = GridRails.NearestSafeCellCenter(
+                closest.center + dir * reach);
+
+            if (!GridRails.IsInsideMap(candidate)) continue;
+            if (!GridRails.IsCellSafe(candidate)) continue;
+            if (IsInsideRespawnClearance(candidate)) continue;
+
+            return candidate;
+        }
+
+        // ULTIMO RECURSO: una celda que exista cerca de donde murio, aunque
+        // quede adentro del alcance del vortice.
+        //
+        // ES EL MAL MENOR, Y NO ESTA DE MAS DECIR POR QUE. Reaparecer cerca
+        // del remolino es recuperable: se reaparece con inmunidad y se puede
+        // caminar hacia afuera. Reaparecer FUERA DEL MAPA no se arregla
+        // jugando — es el bucle reportado. Entre los dos, siempre el piso.
+        Vector2 nearDeath = GridRails.NearestSafeCellCenter(wanted);
+
+        return GridRails.IsInsideMap(nearDeath) && GridRails.IsCellSafe(nearDeath)
+            ? nearDeath
+            : wanted;
     }
 
     /// <summary>La distancia a la que este vórtice deja de poder pelearse

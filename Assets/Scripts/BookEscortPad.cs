@@ -125,8 +125,28 @@ public class BookEscortPad : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
         obj.AddComponent<BookEscortPad>().direction = direction;
     }
 
+    /// <summary>Avisa UNA VEZ por partida que el pad recibio un clic.
+    ///
+    /// SONDA, NO ARREGLO. Reporte: "al dar clic en el hud para mover al
+    /// player o activar habilidades no funciona". La cadena entera esta
+    /// bien leida en el codigo —el raycaster existe con bloqueo en None, el
+    /// EventSystem esta vivo, el tooltip no atrapa raycasts, el pad declara
+    /// las interfaces de puntero y el libro toma `PlayerInputLock`—, asi
+    /// que el corte esta en algo que solo se ve corriendo.
+    ///
+    /// Esta linea parte la cadena en dos: si aparece, el clic SI llega al
+    /// boton y el problema esta de `BookEscortInput` para abajo; si no
+    /// aparece, el clic nunca llega y el problema es el raycast.</summary>
+    private static bool avisoClic;
+
     public void OnPointerDown(PointerEventData eventData)
     {
+        if (!avisoClic)
+        {
+            avisoClic = true;
+            Debug.Log("BookEscortPad: el clic SI llega al boton (" + direction + ").", this);
+        }
+
         BookEscortInput.Set(direction, true);
     }
 

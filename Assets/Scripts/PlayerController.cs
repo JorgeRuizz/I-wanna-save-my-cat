@@ -43,6 +43,7 @@ public class PlayerController : MonoBehaviour, IKnockbackable
     private Sprite[] idleUpFrames;
     private Sprite[] idleSideFrames;
     private Sprite[] displayedFrames;
+    private static bool avisoPadLlego;
     private string displayedVisualState = "";
     private int displayedFrameIndex;
     private float displayedFrameTimer;
@@ -149,6 +150,119 @@ public class PlayerController : MonoBehaviour, IKnockbackable
     public Vector2 KnockbackVelocity => knockbackVelocity;
     public float KnockbackTimeRemaining => knockbackTimer;
     public bool FirePassThroughActive => firePassThroughActive;
+
+    /// <summary>La altura mundial a la que se normalizan TODAS las hojas del
+    /// jugador, sin importar cuantos pixeles midan.
+    ///
+    /// ====================== POR QUE 1.12 Y NO 1.3 ======================
+    ///
+    /// Pedido: "hay que hacer mas chico el tamanio del personaje para que se
+    /// acomode bien a la cuadricula del piso".
+    ///
+    /// Y el numero no se eligio a ojo, sale de medir el arte contra la
+    /// celda. El dibujo del mago ocupa 44 de los 52 px del cuadro, o sea el
+    /// 84.6% de su alto. Con 1.3 eso daba:
+    ///
+    ///     44/52 * 1.3 = 1.10 celdas DE ANCHO
+    ///
+    /// — mas ancho que la casilla. Un personaje mas ancho que la celda no se
+    /// puede ver "sentado" en una celda por mucho que el paso sea exacto:
+    /// siempre pisa dos. Con 1.12 queda en 0.95 celdas de ancho, adentro de
+    /// la casilla y con margen a la vista.
+    ///
+    /// Sigue siendo mas grande que el Goblin (1.07 de alto, 0.90 de ancho),
+    /// que es lo que se queria al subirlo de 1.1 en su momento: es el
+    /// personaje que uno mira todo el tiempo.
+    ///
+    /// VIVE ACA —y no adentro del cortador— porque `RootAnchor` y
+    /// `ChestHeightLocal` salen de el. Al cambiar este numero, el rayo del
+    /// Centro y la altura del arco se acomodan solos; si fueran distancias
+    /// escritas a mano habria que volver a medir las tres cosas.</summary>
+    private const float GoblinReferenceWorldHeight = 1.12f;
+
+    /// <summary>En que fila del cuadro esta la pelvis, como fraccion del
+    /// alto.
+    ///
+    /// NO ESTA ELEGIDA A OJO: en la hoja de reposo lateral (52 px de alto)
+    /// la silueta es una sola masa hasta la fila 43 y se parte en dos
+    /// piernas en la 44. Esa particion ES la pelvis, y se midio sobre el
+    /// arte.</summary>
+    private const float PelvisRowFraction = 44f / 52f;
+
+    /// <summary>La "raiz": el punto de la zona pelvica, en coordenadas de
+    /// mundo. De aca salen los efectos que tienen que leerse anclados al
+    /// cuerpo bajo y no a la cara.
+    ///
+    /// POR QUE NO ALCANZA `transform.position`. El sprite tiene pivote al
+    /// centro, asi que el transform cae en el MEDIO del cuadro — y con esta
+    /// skin el medio del cuadro es la cara. El lazo del Centro de Energia
+    /// salia de la boca justamente por eso.
+    ///
+    /// Se deriva de `GoblinReferenceWorldHeight` en vez de ser una distancia
+    /// fija para que no haya que volver a medirla cada vez que el jugador
+    /// cambie de tamanio, como ya paso una vez.</summary>
+    public Vector3 RootAnchor => transform.position
+        + Vector3.down * BelowTransform(PelvisRowFraction);
+
+    /// <summary>A cuantas unidades por DEBAJO del transform queda una fila
+    /// del cuadro.
+    ///
+    /// SE MIDE DESDE LOS PIES Y NO DESDE EL CENTRO DEL CUADRO. Antes el
+    /// pivote estaba al centro y alcanzaba con restar 0.5; ahora el pivote
+    /// se corre para que los pies apoyen en el borde de la celda (ver
+    /// `SliceHorizontalSheet`), asi que el centro del cuadro ya no es el
+    /// transform. El punto fijo pasó a ser la linea de los pies, que queda
+    /// exactamente a media celda, y todo lo demas se cuelga de ahi.
+    ///
+    /// Si esto no se hubiera actualizado, el rayo del Centro y el arco
+    /// habrian quedado 2 px corridos: son las dos cosas que salen de aca.</summary>
+    private static float BelowTransform(float rowFraction)
+    {
+        return HalfCell
+            - (FeetRowFraction - rowFraction) * GoblinReferenceWorldHeight;
+    }
+
+    /// <summary>En que fila del cuadro esta el pecho, como fraccion del alto.
+    ///
+    /// MEDIDA SOBRE EL ARTE, igual que la pelvis: en la hoja de reposo
+    /// lateral la cara termina en la fila 26, los hombros van de la 27 a la
+    /// 32 y las MANOS empiezan en la 33. La 34 es la primera fila de torso
+    /// con las manos ya presentes — o sea, donde un personaje sostiene un
+    /// arco.</summary>
+    private const float ChestRowFraction = 34f / 52f;
+
+    /// <summary>En que fila del cuadro apoyan los pies.
+    ///
+    /// Es la fila dibujada MAS BAJA de las seis hojas: en reposo el mago
+    /// llega a la 50 y caminando a la 51. Se toma la mas baja para que
+    /// ningun cuadro se hunda por debajo de la loseta — flotar un pixel se
+    /// perdona, hundirse es justo lo reportado.</summary>
+    private const float FeetRowFraction = 51f / 52f;
+
+    /// <summary>Media cuadricula. El piso usa celdas de 1 unidad
+    /// (`Grid.cellSize` en la escena), asi que el borde de abajo de la celda
+    /// esta a esta distancia del centro.</summary>
+    private const float HalfCell = 0.5f;
+
+    /// <summary>Altura del pecho respecto del transform, en unidades LOCALES
+    /// del jugador (las de sus hijos, que es donde cuelga el arco).
+    ///
+    /// POR QUE NO UN NUMERO EN LA ESCENA. `PlayerAttack.bowCenterHeight`
+    /// tenia 0.133, que con la escala raiz 2 son 0.266 unidades de mundo por
+    /// ENCIMA del transform. Y el transform esta en el medio del cuadro, que
+    /// con esta skin es la cara: el arco quedaba a la altura del sombrero.
+    ///
+    /// Derivarlo del arte en vez de corregir el numero a mano significa que
+    /// no hay que volver a medirlo cuando el jugador cambie de tamanio, y
+    /// que no hace falta tocar la escena para arreglarlo.</summary>
+    public float ChestHeightLocal
+    {
+        get
+        {
+            float rootScale = Mathf.Max(0.01f, Mathf.Abs(transform.lossyScale.y));
+            return -BelowTransform(ChestRowFraction) / rootScale;
+        }
+    }
 
     /// <summary>Fotograma del arte del player para una orientación dada. La
     /// Sombra usa el mismo ciclo, pero consulta la dirección opuesta.</summary>
@@ -400,12 +514,12 @@ public class PlayerController : MonoBehaviour, IKnockbackable
         rb = GetComponent<Rigidbody2D>();
         animator = GetComponent<Animator>();
         spriteRenderer = GetComponent<SpriteRenderer>();
-        walkDownFrames = SliceHorizontalSheet(walkDownSheet, 8);
-        walkUpFrames = SliceHorizontalSheet(walkUpSheet, 8);
-        walkSideFrames = SliceHorizontalSheet(walkSideSheet, 8);
-        idleDownFrames = SliceHorizontalSheet(idleDownSheet, 7);
-        idleUpFrames = SliceHorizontalSheet(idleUpSheet, 8);
-        idleSideFrames = SliceHorizontalSheet(idleSideSheet, 8);
+        walkDownFrames = SliceHorizontalSheet(walkDownSheet, nameof(walkDownSheet));
+        walkUpFrames = SliceHorizontalSheet(walkUpSheet, nameof(walkUpSheet));
+        walkSideFrames = SliceHorizontalSheet(walkSideSheet, nameof(walkSideSheet));
+        idleDownFrames = SliceHorizontalSheet(idleDownSheet, nameof(idleDownSheet));
+        idleUpFrames = SliceHorizontalSheet(idleUpSheet, nameof(idleUpSheet));
+        idleSideFrames = SliceHorizontalSheet(idleSideSheet, nameof(idleSideSheet));
         ApplyHudPortrait();
 
         // El jugador es un cuerpo parado en el piso como cualquier otro: misma
@@ -417,7 +531,21 @@ public class PlayerController : MonoBehaviour, IKnockbackable
         // Que la sombra no se dibuje encima de un muro que esta abajo. El
         // oval es hijo de la escena con su desfase ya puesto, asi que el
         // componente lo lee de ahi y no hay nada que configurar.
-        GroundShadowHug.Attach(transform.Find("Shadow"));
+        // LA SOMBRA ACOMPANIA A LOS PIES. Al subir el sprite para que apoye
+        // en el borde de la celda, el ovalo se habria quedado 2 px mas abajo
+        // y se vería despegado. Va ANTES de `Attach` a proposito:
+        // `GroundShadowHug` toma esta posicion como su desfase de reposo en
+        // su `Awake`, que corre dentro del `AddComponent`.
+        Transform ownShadow = transform.Find("Shadow");
+        if (ownShadow != null)
+        {
+            float rootScaleY = Mathf.Max(0.01f, Mathf.Abs(transform.lossyScale.y));
+            Vector3 shadowLocal = ownShadow.localPosition;
+            shadowLocal.y = -HalfCell / rootScaleY;
+            ownShadow.localPosition = shadowLocal;
+        }
+
+        GroundShadowHug.Attach(ownShadow);
 
         rb.gravityScale = 0f;
         rb.freezeRotation = true;
@@ -477,7 +605,22 @@ public class PlayerController : MonoBehaviour, IKnockbackable
         // VA ANTES DE LAS MALDICIONES A PROPOSITO: con los controles
         // invertidos, el pad se invierte igual que el teclado. Si entrara
         // despues, el libro seria una forma de escaparle a la maldicion.
-        if (PlayerInputLock.IsLocked) moveInput = BookEscortInput.Current;
+        if (PlayerInputLock.IsLocked)
+        {
+            moveInput = BookEscortInput.Current;
+
+            // SONDA (ver `BookEscortPad.OnPointerDown`): la otra mitad de la
+            // cadena. Si sale esta linea y el mago igual no se mueve, lo que
+            // come el movimiento esta mas abajo —una maldicion, el fuego
+            // magico, un congelamiento—; si no sale pero si salio la del
+            // pad, el que falla es el candado o la visibilidad del pad.
+            if (!avisoPadLlego && moveInput.sqrMagnitude > 0.01f)
+            {
+                avisoPadLlego = true;
+                Debug.Log("PlayerController: la direccion del pad SI llega ("
+                    + moveInput + ").", this);
+            }
+        }
 
         // LAS MALDICIONES DE LAS GRIETAS OPINAN ACA Y EN NINGUN OTRO LADO.
         // Este es el unico punto del juego donde se lee el teclado, asi que
@@ -1124,14 +1267,47 @@ public class PlayerController : MonoBehaviour, IKnockbackable
             spriteRenderer.sprite = displayedFrames[Mathf.Clamp(displayedFrameIndex, 0, displayedFrames.Length - 1)];
     }
 
-    private Sprite[] SliceHorizontalSheet(Texture2D texture, int frameCount)
+    private Sprite[] SliceHorizontalSheet(Texture2D texture, string sheetName)
     {
-        if (texture == null || frameCount <= 0 || texture.width % frameCount != 0)
+        // POR QUE AVISA. Antes devolvia null callado, y como el
+        // SpriteRenderer se queda con el sprite que ya tenga puesto, una
+        // hoja sin asignar o mal cortada se ve EXACTAMENTE igual que "el
+        // cambio de skin no se aplico": el personaje viejo en pantalla y la
+        // consola limpia. Avisar aca convierte eso en una linea de consola
+        // que dice cual hoja es y por que.
+        if (texture == null)
+        {
+            Debug.LogWarning("PlayerController: la hoja '" + sheetName
+                + "' no esta asignada en la escena; se queda el sprite "
+                + "anterior.", this);
             return null;
+        }
 
-        int frameWidth = texture.width / frameCount;
+        // ============== LA CANTIDAD DE CUADROS SE DEDUCE, NO SE FIJA ==============
+        //
+        // Antes venia escrita en cada llamada: 8, 8, 8, 7, 8, 8. Esos numeros
+        // salian de las hojas viejas, y el 7 era el peor: una hoja de reposo
+        // nueva con 4 o con 8 cuadros no cortaba, devolvia null y se quedaba
+        // el sprite anterior — el mismo fallo mudo que costo una sesion
+        // entera de buscar a ciegas.
+        //
+        // Los cuadros de este juego son CUADRADOS (ver
+        // Assets/Docs/ESTILO_PIXEL.md), asi que la cantidad ya esta en la
+        // imagen: ancho / alto. Deducirla hace que mande el arte y que el
+        // codigo se adapte, en vez de obligar al arte a adivinar un numero.
         int frameHeight = texture.height;
-        if (frameWidth <= 0 || frameHeight <= 0) return null;
+        if (frameHeight <= 0 || texture.width % frameHeight != 0)
+        {
+            Debug.LogWarning("PlayerController: la hoja '" + sheetName
+                + "' (" + texture.name + ") mide " + texture.width + "x"
+                + texture.height + ", y el ancho no es un multiplo del alto: "
+                + "los cuadros tienen que ser cuadrados. Se queda el sprite "
+                + "anterior.", this);
+            return null;
+        }
+
+        int frameWidth = frameHeight;
+        int frameCount = texture.width / frameHeight;
 
         // El jugador y el Goblin tienen escala raíz 2. Los sprites del Goblin
         // usan 73 PPU y un fotograma de 38 px: su alto visible queda cerca de
@@ -1150,13 +1326,29 @@ public class PlayerController : MonoBehaviour, IKnockbackable
         // ni la sombra, ni el ancla de profundidad— porque todo eso cuelga de
         // la escala raíz, que sigue igual: lo único que cambia es a qué altura
         // mundial se normalizan las hojas.
-        const float GoblinReferenceWorldHeight = 1.3f;
         float pixelsPerUnit = frameHeight * rootScale / GoblinReferenceWorldHeight;
+        // ============ EL PIVOTE NO VA AL CENTRO ============
+        //
+        // Reporte: "player sigue quedando descuadrado al caminar: llega unos
+        // pixeles mas abajo de los limites de la cuadricula".
+        //
+        // Con el pivote al centro, el transform cae en el MEDIO del cuadro y
+        // los pies quedan a 0.53 unidades por debajo — media celda es 0.50,
+        // asi que el mago se hundia ~2 px de pantalla bajo la loseta. La
+        // grilla estaba bien (los cuatro tilemaps comparten origen y ancla);
+        // lo que estaba corrido era el dibujo contra su propio transform.
+        //
+        // Se baja el pivote para que el sprite suba: asi los pies apoyan
+        // EXACTAMENTE en el borde de abajo de la celda que ocupa.
+        float halfCellPixels = HalfCell * frameHeight / GoblinReferenceWorldHeight;
+        float pivotY = 1f - (FeetRowFraction * frameHeight + 0.5f - halfCellPixels)
+            / frameHeight;
+
         for (int i = 0; i < frameCount; i++)
         {
             frames[i] = Sprite.Create(texture,
                 new Rect(i * frameWidth, 0, frameWidth, frameHeight),
-                new Vector2(0.5f, 0.5f), pixelsPerUnit, 0, SpriteMeshType.FullRect);
+                new Vector2(0.5f, pivotY), pixelsPerUnit, 0, SpriteMeshType.FullRect);
             if (frames[i] != null) frames[i].name = texture.name + "_Frame_" + i;
         }
 
@@ -1178,18 +1370,22 @@ public class PlayerController : MonoBehaviour, IKnockbackable
 
         // ====================== MIRANDO A LA DERECHA ======================
         //
-        // Acá se NEGABA la escala en X, con el comentario de que el contenedor
-        // del retrato estaba espejado y había que compensarlo. Ese contenedor
-        // ya no está espejado —en la escena su escala y la de su padre son
-        // (1,1,1)— así que la compensación dejó de compensar nada: lo único
-        // que hacía era dar vuelta al personaje, y por eso miraba a la
-        // izquierda.
+        // El contenedor `PortraitMask` TIENE la escala en x en -1. Yo habia
+        // escrito que estaba en 1, y estaba mal: lo medi sobre el nodo
+        // equivocado —la imagen en vez de su padre—. Por eso forzar el
+        // positivo dejaba el retrato espejado igual: -1 por +1 sigue siendo
+        // -1, y el mago seguia mirando a la izquierda.
         //
-        // Se fuerza POSITIVO en vez de borrar la línea: así el retrato mira a
-        // la derecha aunque alguien vuelva a espejar el contenedor, que es la
-        // intención que el código original tenía.
+        // Fijar el signo a mano es volver a equivocarse la proxima vez que
+        // alguien toque el contenedor o entre arte nuevo. Se calcula el
+        // signo que deja la escala ACUMULADA positiva, o sea el retrato tal
+        // como esta dibujado — y las hojas de esta skin miran a la derecha.
+        float parentSign = 1f;
+        for (Transform t = hudPortrait.rectTransform.parent; t != null; t = t.parent)
+            if (t.localScale.x < 0f) parentSign = -parentSign;
+
         Vector3 portraitScale = hudPortrait.rectTransform.localScale;
-        portraitScale.x = Mathf.Abs(portraitScale.x);
+        portraitScale.x = parentSign * Mathf.Abs(portraitScale.x);
         hudPortrait.rectTransform.localScale = portraitScale;
 
         // Y MAS CHICO. Eran 64 sobre un marco de ~88: el dibujo lo llenaba
@@ -1197,6 +1393,21 @@ public class PlayerController : MonoBehaviour, IKnockbackable
         // de un retrato adentro de su marco. Con 44 queda la mitad del marco
         // y el borde vuelve a verse.
         hudPortrait.rectTransform.sizeDelta = new Vector2(44f, 44f);
+
+        // Y UNOS PIXELES MAS ARRIBA, a pedido: quedaba hundido contra el
+        // resto del HUD. Se fija la altura en vez de sumarle, porque esto
+        // puede correr mas de una vez y sumando se iria subiendo solo.
+        //
+        // EL TECHO NO ES LIBRE: `PortraitMask` es un Mask de verdad, asi que
+        // RECORTA a sus hijos. Desde la posicion vieja (-12) hay 27 px hasta
+        // el borde de arriba; pasados esos, al mago le corta el sombrero en
+        // seco. Por eso se sube a 0 y no mas: levanta la cabeza y deja 15 px
+        // de aire. Para que asome POR FUERA del marco habria que sacar la
+        // imagen de `PortraitMask` y ponerla despues de `PortraitFrame`,
+        // que hoy se dibuja encima.
+        Vector2 portraitPos = hudPortrait.rectTransform.anchoredPosition;
+        portraitPos.y = 0f;
+        hudPortrait.rectTransform.anchoredPosition = portraitPos;
     }
 
     private void TickHudPortrait()

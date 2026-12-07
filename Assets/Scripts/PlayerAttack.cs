@@ -83,6 +83,19 @@ public class PlayerAttack : MonoBehaviour
     [SerializeField] private LineRenderer aimArc;
     [SerializeField] private float bowDistance = 0.65f;
     [SerializeField] private float bowCenterHeight = 0.25f;
+
+    /// <summary>A que altura se dibuja el arco, en unidades locales.
+    ///
+    /// SALE DEL ARTE, NO DE LA ESCENA. El campo de arriba quedo en 0.133,
+    /// que con la escala raiz 2 son 0.266 unidades POR ENCIMA del transform
+    /// — y el transform cae en el medio del cuadro del sprite, o sea en la
+    /// cara. De ahi que el arco se viera a la altura del sombrero.
+    ///
+    /// `ChestHeightLocal` lo baja al pecho, medido sobre la hoja. El campo
+    /// serializado se conserva como ultimo recurso por si este componente
+    /// terminara en algo que no sea el jugador.</summary>
+    private float BowCenterHeight =>
+        playerController != null ? playerController.ChestHeightLocal : bowCenterHeight;
     [SerializeField] private float bowWidth = 0.3f;
     [SerializeField] private float bowCurveAmount = 0.03f;
     [SerializeField] private int bowCurveSegments = 7;
@@ -576,7 +589,7 @@ public class PlayerAttack : MonoBehaviour
         bool showNockedArrow = hasAmmo && !nockedArrowHiddenAfterShot;
         bool showEmptyAmmoWarning = isHoldingAimClick && !hasAmmo;
         BowVisual.UpdateAim(aim, chargeT, EquippedArrowTint(), bowVisualScale, bowDistance,
-            bowCenterHeight, hasAmmo, showNockedArrow, showEmptyAmmoWarning,
+            BowCenterHeight, hasAmmo, showNockedArrow, showEmptyAmmoWarning,
             PlayerProgress.CrossbowUnlocked, GetNockedArrowSprite(), GetNockedArrowScale());
 
         // Y LA CURVA VIEJA SE APAGA EN VEZ DE BORRARSE. El `LineRenderer` esta
@@ -594,7 +607,7 @@ public class PlayerAttack : MonoBehaviour
         aimArc.positionCount = bowCurveSegments;
 
         Vector2 perpendicular = new Vector2(-aim.y, aim.x);
-        Vector2 origin = new Vector2(0f, bowCenterHeight);
+        Vector2 origin = new Vector2(0f, BowCenterHeight);
         Vector2 center = origin + aim * bowDistance;
 
         // Mantiene el barrido del relleno en un sentido consistente (abajo->arriba o
@@ -693,7 +706,7 @@ public class PlayerAttack : MonoBehaviour
         PlayerBowVisual visual = BowVisual;
         bowVisibleUntil = Time.time + BowPostShotVisibleSeconds;
         visual.UpdateAim(direction, chargeT, EquippedArrowTint(), bowVisualScale, bowDistance,
-            bowCenterHeight, true, true, false, PlayerProgress.CrossbowUnlocked,
+            BowCenterHeight, true, true, false, PlayerProgress.CrossbowUnlocked,
             GetNockedArrowSprite(), GetNockedArrowScale());
         Vector3 spawnPosition = visual.NockedArrowCenter;
 

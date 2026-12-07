@@ -73,6 +73,7 @@ public class HoleFallHazard : MonoBehaviour
     private PlayerAttack playerAttack;
     private PlayerMelee playerMelee;
     private ShadowCloneAbility shadowClone;
+    private bool shadowReenableReported;
     private Rigidbody2D rb;
     private Collider2D bodyCollider;
     private SpriteRenderer spriteRenderer;
@@ -238,11 +239,68 @@ public class HoleFallHazard : MonoBehaviour
         }
     }
 
+    /// <summary>La sombra otra vez, DESPUES de que corra todo el mundo.
+    ///
+    /// POR QUE NO ALCANZABA CON `Update`. El intento anterior (L3-01) la
+    /// reafirmaba en cada cuadro de `UpdateFalling`, que corre en la fase
+    /// `Update`. Pero Unity DIBUJA despues de `LateUpdate`: cualquier duenio
+    /// que la prenda en su propio `LateUpdate` gana igual, porque la
+    /// reafirmacion llegaba una fase tarde. De ahi que el defecto volviera
+    /// aunque el codigo ya decia "se apaga todos los cuadros".
+    ///
+    /// Esta es la ultima palabra antes de dibujar.
+    ///
+    /// Y SE DEJA UN AVISO. Si al llegar aca la sombra estaba prendida de
+    /// nuevo, alguien la reactivo despues de nuestro `Update`. El aviso sale
+    /// una sola vez por caida y lo nombra, para que la proxima no haya que
+    /// buscarlo a ciegas: la vez pasada se cerro sin encontrar al
+    /// culpable.</summary>
+    private void LateUpdate()
+    {
+        if (state != State.Falling)
+        {
+            shadowReenableReported = false;
+            return;
+        }
+
+        Transform shadow = transform.Find("Shadow");
+        if (shadow != null && shadow.gameObject.activeSelf && !shadowReenableReported)
+        {
+            shadowReenableReported = true;
+            Debug.LogWarning("HoleFallHazard: la sombra del jugador se volvio a "
+                + "prender despues del Update de la caida; alguien la reactiva "
+                + "en LateUpdate.", this);
+        }
+
+        HideBothShadows();
+    }
+
+    /// <summary>Tira al jugador desde afuera, sin que haya pisado un hueco.
+    ///
+    /// EXISTE POR LA ARANIA. Su telarania lo arrastra atravesando paredes, y
+    /// puede dejarlo en el VACIO —fuera del nivel—, donde no hay celda de
+    /// hueco que pisar y por lo tanto nada que dispare la caida sola. El
+    /// pedido es explicito: "si es llevado al vacio afuera del mapa o en un
+    /// hueco, en ese momento player se cae y el respawn en el ultimo piso
+    /// seguro".
+    ///
+    /// Reusa la caida de siempre y por eso hereda su respawn: `lastSafePosition`
+    /// solo se anota sobre piso caminable, asi que una pared atravesada nunca
+    /// cuenta como lugar seguro.</summary>
+    public void ForceFall()
+    {
+        if (state == State.Falling || holesTilemap == null) return;
+        if (health != null && health.CurrentHealth <= 0) return;
+
+        StartFalling(holesTilemap.WorldToCell(transform.position));
+    }
+
     private void StartFalling(Vector3Int cell)
     {
         state = State.Falling;
         fallTimer = 0f;
         holeTimer = 0f;
+        shadowReenableReported = false;
 
         // El punto de impacto NO es el centro de la celda pisada: es lo que
         // haya DEBAJO (ver `HoleFall`). Pisando la ceja de un pozo —el borde

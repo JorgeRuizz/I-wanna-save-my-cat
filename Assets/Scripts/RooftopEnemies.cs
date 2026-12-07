@@ -124,10 +124,34 @@ public static class RooftopEnemies
         //
         // Ahora se anota la muerte CUANDO PASA, escuchando al propio enemigo.
         // Un dato que llega del hecho no se puede confundir con una ausencia.
+        // ============ Y QUE LO HAYA MATADO EL JUGADOR ============
+        //
+        // Escuchar la muerte no alcanzo, y el reporte volvio: "si player
+        // muere por el primer goblin o se cae al hueco, el gato se adelanta".
+        //
+        // Porque CAERSE A UN HUECO TAMBIEN ES MORIR. `EnemyHoleFall` termina
+        // en `health.Kill(cause)`, que dispara `OnDied` igual que un
+        // flechazo. Cambiar "desaparecio" por "murio" quito la mitad de los
+        // casos falsos y dejo la otra mitad.
+        //
+        // Lo que el tutorial necesita saber no es si el goblin murio: es si
+        // LO MATO EL JUGADOR. Eso ya lo sabe contestar
+        // `PlayerMelee.IsManualPlayerAttack` —daga y flechas—, que es el
+        // mismo embudo que usan `EnemyHoleFall` y la coneja para la misma
+        // pregunta.
+        //
+        // La causa se guarda EN EL MOMENTO de morir y no se lee despues:
+        // `LastDamageSourceName` se queda pegado y el cadaver puede
+        // destruirse antes de que lleguemos a leerlo.
         bool reallyDied = false;
+        string deathSource = null;
         if (enemyHealth != null)
         {
-            enemyHealth.OnDied.AddListener(() => reallyDied = true);
+            enemyHealth.OnDied.AddListener(() =>
+            {
+                reallyDied = true;
+                deathSource = enemyHealth.LastDamageSourceName;
+            });
         }
 
         float timeout = Timeout;
@@ -154,7 +178,7 @@ public static class RooftopEnemies
         }
 
         bool wasDefeated = reallyDied
-            || (enemyHealth != null && enemyHealth.CurrentHealth <= 0);
+            && PlayerMelee.IsManualPlayerAttack(deathSource);
         defeated?.Invoke(wasDefeated);
         converted?.Invoke(wasConverted);
 

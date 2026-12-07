@@ -69,7 +69,7 @@ TextureImporter:
   spriteMeshType: 1
   alignment: 0
   spritePivot: {x: 0.5, y: 0.5}
-  spritePixelsToUnits: 73
+  spritePixelsToUnits: 67
   spriteBorder: {x: 0, y: 0, z: 0, w: 0}
   spriteGenerateFallbackPhysicsShape: 1
   alphaUsage: 1
@@ -103,8 +103,8 @@ TextureImporter:
         serializedVersion: 2
         x: 0
         y: 0
-        width: 38
-        height: 38
+        width: 32
+        height: 32
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -122,10 +122,10 @@ TextureImporter:
       name: Goblin_Walk_Down_1
       rect:
         serializedVersion: 2
-        x: 38
+        x: 32
         y: 0
-        width: 38
-        height: 38
+        width: 32
+        height: 32
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -143,10 +143,10 @@ TextureImporter:
       name: Goblin_Walk_Down_2
       rect:
         serializedVersion: 2
-        x: 76
+        x: 64
         y: 0
-        width: 38
-        height: 38
+        width: 32
+        height: 32
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -164,10 +164,10 @@ TextureImporter:
       name: Goblin_Walk_Down_3
       rect:
         serializedVersion: 2
-        x: 114
+        x: 96
         y: 0
-        width: 38
-        height: 38
+        width: 32
+        height: 32
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -185,10 +185,10 @@ TextureImporter:
       name: Goblin_Walk_Down_4
       rect:
         serializedVersion: 2
-        x: 152
+        x: 128
         y: 0
-        width: 38
-        height: 38
+        width: 32
+        height: 32
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -206,10 +206,10 @@ TextureImporter:
       name: Goblin_Walk_Down_5
       rect:
         serializedVersion: 2
-        x: 190
+        x: 160
         y: 0
-        width: 38
-        height: 38
+        width: 32
+        height: 32
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -227,10 +227,10 @@ TextureImporter:
       name: Goblin_Walk_Down_6
       rect:
         serializedVersion: 2
-        x: 228
+        x: 192
         y: 0
-        width: 38
-        height: 38
+        width: 32
+        height: 32
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -248,10 +248,10 @@ TextureImporter:
       name: Goblin_Walk_Down_7
       rect:
         serializedVersion: 2
-        x: 266
+        x: 224
         y: 0
-        width: 38
-        height: 38
+        width: 32
+        height: 32
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}

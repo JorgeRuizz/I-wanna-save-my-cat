@@ -375,9 +375,24 @@ public class CoinPickup : PickupBase
         if (valueLabel != null) valueLabel.gameObject.SetActive(false);
     }
 
+    /// <summary>La caida al hueco, EN TIEMPO SIN ESCALAR.
+    ///
+    /// EL BUG: "dejo monedas y flechas muy pequenias en el suelo sin poderlas
+    /// agarrar".
+    ///
+    /// `BeginVoidFall` apaga el collider y empieza a encoger la moneda hacia
+    /// cero. Con `Time.deltaTime`, una pausa a mitad de esa animacion —morir,
+    /// la ruleta, la tienda— congelaba el reloj y la moneda se quedaba para
+    /// siempre: diminuta, sin collider y sin destruirse. Un fantasma en el
+    /// piso que no se puede levantar.
+    ///
+    /// EL RESULTADO YA ESTA DECIDIDO cuando esto empieza: la moneda se cayo
+    /// al hueco y se va a perder. Lo que queda es dibujo, y el dibujo no
+    /// tiene por que esperar a que el mundo corra. Es el mismo criterio que
+    /// usa el rayo del Centro con el libro abierto.</summary>
     private void UpdateVoidFall()
     {
-        voidFallTimer += Time.deltaTime;
+        voidFallTimer += Time.unscaledDeltaTime;
         float t = Mathf.Clamp01(voidFallTimer / VoidFallDuration);
         float eased = t * t;
         transform.position = voidFallStartPosition + Vector3.down * (0.42f * eased);

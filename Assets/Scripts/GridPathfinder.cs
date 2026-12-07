@@ -387,7 +387,23 @@ public static class GridPathfinder
         Tilemap grid = obstacleTilemaps[0];
         Vector2Int origin = ToCell(grid, world);
 
-        if (IsWalkable(origin, obstacleTilemaps, false, extraBlockedCell)) return CellCenter(grid, origin);
+        // ============ Y QUE LA CELDA EXISTA ============
+        //
+        // EL BUG: "por un bug con las flechas vortice estoy respawneando
+        // afuera del mapa (...) y vuelvo a morir sin poder meterme al mapa
+        // otra vez".
+        //
+        // `IsWalkable` solo pregunta si hay algo que BLOQUEE. Fuera del mapa
+        // no hay ningun tile, asi que contesta "caminable" — y esta funcion,
+        // que existe justamente para sacar a un cuerpo de un lugar imposible,
+        // devolvia el punto de afuera como si fuera bueno. Ahi reaparecian el
+        // mago y el gato.
+        //
+        // `FindPath`, en esta misma clase, SIEMPRE lo valido (ver las dos
+        // llamadas a `cellBounds.Contains`). Era esta la que faltaba.
+        if (InBounds(grid, origin)
+            && IsWalkable(origin, obstacleTilemaps, false, extraBlockedCell))
+            return CellCenter(grid, origin);
 
         for (int radius = 1; radius <= maxRingRadius; radius++)
         {
@@ -402,6 +418,7 @@ public static class GridPathfinder
                     if (Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dy)) != radius) continue;
 
                     Vector2Int cell = origin + new Vector2Int(dx, dy);
+                    if (!InBounds(grid, cell)) continue;
                     if (!IsWalkable(cell, obstacleTilemaps, false, extraBlockedCell)) continue;
 
                     float dist = dx * dx + dy * dy;
@@ -425,6 +442,17 @@ public static class GridPathfinder
         if (obstacleTilemaps == null || obstacleTilemaps.Length == 0 || obstacleTilemaps[0] == null) return world;
         Tilemap grid = obstacleTilemaps[0];
         return CellCenter(grid, ToCell(grid, world));
+    }
+
+    /// <summary>Si la celda existe en el mapa.
+    ///
+    /// "Caminable" y "existe" son preguntas distintas y hay que hacer las
+    /// dos: afuera del nivel no hay tiles, asi que no hay nada que bloquee y
+    /// `IsWalkable` contesta que si.</summary>
+    private static bool InBounds(Tilemap grid, Vector2Int cell)
+    {
+        return grid != null
+            && grid.cellBounds.Contains(new Vector3Int(cell.x, cell.y, 0));
     }
 
     private static bool IsWalkable(Vector2Int cell, Tilemap[] obstacleTilemaps)

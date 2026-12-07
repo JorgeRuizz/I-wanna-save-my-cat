@@ -55,7 +55,10 @@ public class SkeletonPurpleFire : MonoBehaviour
     private const float DamageRadius = 0.55f;
     private const int MinDamage = 2;
     private const int MaxDamage = 4;
-    private const int FlameSortingOrder = 7;
+    /// <summary>EL DEFECTO REPORTADO: estaba en 7, o sea POR ENCIMA del
+    /// jugador (4). El fuego morado le tapaba el cuerpo mientras se quemaba.
+    /// No había comentario que justificara el 7; era un número suelto.</summary>
+    private const int FlameSortingOrder = GroundDepth.FlameOrder;
 
     /// <summary>Lo que tiene que esperar entre una respuesta y la siguiente.
     ///

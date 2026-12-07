@@ -860,6 +860,18 @@ public class TrappedCat : MonoBehaviour
     /// adelantar, así que el rescate sería gratis.</summary>
     public bool TryHoleRescue(Vector3 playerPosition)
     {
+        return TryHoleRescueAt(playerPosition, false);
+    }
+
+    /// <summary>El gato puede usar el mismo rescate para sacar al Centro de
+    /// Energía de un hueco si todavía lo tiene enlazado al jugador.</summary>
+    public bool TryHoleRescueEnergyCenter(Vector3 centerPosition)
+    {
+        return TryHoleRescueAt(centerPosition, true);
+    }
+
+    private bool TryHoleRescueAt(Vector3 rescuedPosition, bool rescuedCenter)
+    {
         // EL GATO TE AGARRA SIEMPRE, PASE LO QUE PASE.
         //
         // Antes se negaba en dos casos, y los dos terminaban en el peor final
@@ -897,16 +909,18 @@ public class TrappedCat : MonoBehaviour
         // estallido encima, un salto instantáneo se lee como un borrón — y
         // cualquier vuelo real llegaría tarde, que es justo lo que no puede
         // pasar.
-        transform.position = new Vector3(playerPosition.x, playerPosition.y, transform.position.z);
+        transform.position = new Vector3(rescuedPosition.x, rescuedPosition.y, transform.position.z);
         hoverTarget = transform.position;
         relocateTimer = 0f;
         pausing = false;
 
-        ArrowFx.Burst(playerPosition, 30, glowColor, 0.2f, 0.5f, 0.7f);
-        ArrowFx.Burst(playerPosition, 14, Color.white, 0.14f, 0.35f, 0.4f);
+        ArrowFx.Burst(rescuedPosition, 30, glowColor, 0.2f, 0.5f, 0.7f);
+        ArrowFx.Burst(rescuedPosition, 14, Color.white, 0.14f, 0.35f, 0.4f);
 
-        ShowBanner("¡TE TENGO!",
-            "Yo me encargo. Para eso me sacaste de esa jaula.");
+        ShowBanner(rescuedCenter ? "¡SALVÉ AL CENTRO!" : "¡TE TENGO!",
+            rescuedCenter
+                ? "El lazo sigue unido. No dejaré caer su energía."
+                : "Yo me encargo. Para eso me sacaste de esa jaula.");
 
         // Y arranca la despedida. `Min` y no una asignación directa: si al gato
         // ya le quedaba menos que esto, se va cuando le tocaba — esto solo
