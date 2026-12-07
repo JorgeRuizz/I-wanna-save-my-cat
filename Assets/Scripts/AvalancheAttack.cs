@@ -87,6 +87,10 @@ public class AvalancheAttack : MonoBehaviour, IRiftAttack
     /// poder deshacerlo. Ver `UpdateWindUp`.</summary>
     private Vector3 shakeOffset;
 
+    /// <summary>Cuando avanzo el tiempo de juego por ultima vez, en reloj
+    /// de pared. Ver `FrozenEffectWatchdog`.</summary>
+    private float lastAdvance;
+
     /// <summary>Chispas por segundo del aviso, a pleno temblor. Antes era una
     /// tirada por cuadro, que a 60 fps daba unas treinta por segundo: este
     /// numero conserva ese ritmo pero deja de depender de los cuadros.</summary>
@@ -123,6 +127,17 @@ public class AvalancheAttack : MonoBehaviour, IRiftAttack
         // este corte va igual y primero: mientras el juego este pausado,
         // este ataque no tiene nada que hacer, y depender de que nadie
         // vuelva a escribir una linea por cuadro es depender de la suerte.
+        // Y SI LLEVA DEMASIADO TIEMPO REAL DETENIDA, SE LIMPIA. La guarda de
+        // abajo deja a la nube sin ningun reloj mientras el juego no avance:
+        // sin esto, una nube congelada a mitad de su animacion de entrada se
+        // queda pequeña en pantalla para siempre. Ver `FrozenEffectWatchdog`.
+        if (FrozenEffectWatchdog.IsStuck(ref lastAdvance, "La Avalancha"))
+        {
+            IsRunning = false;
+            Destroy(gameObject);
+            return;
+        }
+
         if (Time.deltaTime <= 0f) return;
 
         PositionCloud();

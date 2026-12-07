@@ -13,6 +13,7 @@ public class RiftTornadoAttack : MonoBehaviour, IRiftAttack
     public bool IsRunning { get; private set; }
 
     private SpriteRenderer launchCloudRenderer;
+    private float lastAdvance;
     private Transform launchCloud;
     private Vector2 launchPoint;
     private float tension01;
@@ -112,6 +113,16 @@ public class RiftTornadoAttack : MonoBehaviour, IRiftAttack
     private void Update()
     {
         if (!IsRunning) return;
+
+        // Mismo motivo que en la Avalancha: detras de la guarda de abajo el
+        // ataque se queda sin reloj. Ver `FrozenEffectWatchdog`.
+        if (FrozenEffectWatchdog.IsStuck(ref lastAdvance, "La nube de los Tornados"))
+        {
+            IsRunning = false;
+            Destroy(gameObject);
+            return;
+        }
+
         if (Time.deltaTime <= 0f) return;
 
         if (!released)
@@ -215,6 +226,7 @@ public class RiftTornado : MonoBehaviour
     private float travelled;
     private float orbitClock;
     private bool stopped;
+    private float lastAdvance;
     private SpriteRenderer cloudRenderer;
     private Tilemap[] obstacles;
 
@@ -308,7 +320,16 @@ public class RiftTornado : MonoBehaviour
 
     private void Update()
     {
-        if (!IsRunning || Time.deltaTime <= 0f) return;
+        if (!IsRunning) return;
+
+        if (FrozenEffectWatchdog.IsStuck(ref lastAdvance, "Un tornado"))
+        {
+            IsRunning = false;
+            Destroy(gameObject);
+            return;
+        }
+
+        if (Time.deltaTime <= 0f) return;
 
         orbitClock += Time.deltaTime;
         if (!stopped) UpdateTravel();

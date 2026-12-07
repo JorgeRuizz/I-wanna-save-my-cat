@@ -56,6 +56,10 @@ public class AngryCloud : MonoBehaviour
     private float driftSpeed;
     private float driftDirection = 1f;
     private float driftChangeTimer;
+
+    /// <summary>Cuando avanzo el tiempo de juego por ultima vez, en reloj
+    /// de pared. Ver `FrozenEffectWatchdog`.</summary>
+    private float lastAdvance;
     private float throwTimer;
     private float riseSpeed;
     private bool reachedTop;
@@ -131,6 +135,16 @@ public class AngryCloud : MonoBehaviour
         // cualquier linea que trabaje POR CUADRO —el parpadeo de
         // `UpdateElectrified`, sin ir mas lejos— seguiria viva con el juego
         // detenido.
+        // Y SI LLEVA DEMASIADO TIEMPO REAL DETENIDA, SE VA. El corte de
+        // abajo la deja sin reloj mientras el juego no avance, y una nube
+        // congelada no tiene como terminar nunca. Ver
+        // `FrozenEffectWatchdog`.
+        if (FrozenEffectWatchdog.IsStuck(ref lastAdvance, "Una nube de tormenta"))
+        {
+            Destroy(gameObject);
+            return;
+        }
+
         if (Time.deltaTime <= 0f) return;
 
         // La vuelta al portal va PRIMERO y corta todo lo demas: una nube que
