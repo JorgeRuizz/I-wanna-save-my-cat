@@ -145,12 +145,29 @@ public static class ScreenBannerFactory
     public static Parts Build(string name, Vector2 anchoredPosition, int headlineFontSize, int subtitleFontSize,
         Color headlineColor, Color subtitleColor, Color backgroundColor, Color accentColor)
     {
-        GameObject canvasObj = GameObject.Find("Canvas");
-        if (canvasObj == null) return null;
+        // ============ LOS CARTELES VAN FUERA DEL CRISTAL ROTO ============
+        //
+        // Pedido: "todas las alertas de mensajes deben estar por encima del
+        // efecto espejo roto".
+        //
+        // Colgaban del Canvas del juego, que está en Screen Space - Camera:
+        // ahí el post-proceso del espejo (`MirrorShatterEffect`) los agarra
+        // igual que al mundo y los devuelve partidos y corridos. Y por la
+        // regla 6.1 TODO cartel del juego sale de acá, así que moverlo una
+        // vez los saca a todos.
+        //
+        // `GetMatchingGameCanvas` copia la escala del Canvas del juego, así
+        // que ningún cartel cambia de tamaño ni de lugar al mudarse. Quien
+        // necesite otro orden lo reubica después, como ya hace la ruleta de
+        // huevos.
+        Canvas overlay = TopmostCanvas.GetMatchingGameCanvas(
+            "CanvasCarteles", TopmostCanvas.Order.Banner);
+
+        if (overlay == null) return null;
 
         Parts parts = new Parts();
 
-        parts.Root = CreateUIObject(name, canvasObj.transform);
+        parts.Root = CreateUIObject(name, overlay.transform);
         parts.Rect = parts.Root.GetComponent<RectTransform>();
         parts.Rect.anchorMin = new Vector2(0.5f, 1f);
         parts.Rect.anchorMax = new Vector2(0.5f, 1f);

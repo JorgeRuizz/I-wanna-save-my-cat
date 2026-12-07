@@ -115,7 +115,12 @@ public class SpiderEscapePrompt : MonoBehaviour, IPointerClickHandler
 
     private static SpiderEscapePrompt Build(Transform player)
     {
-        GameObject canvas = GameObject.Find("Canvas");
+        // Fuera del cristal roto, igual que los carteles: este Canvas se
+        // compone despues de la camara, asi que el post-proceso del espejo
+        // no lo deforma. Ver `TopmostCanvas.Order.Banner`.
+        Canvas canvasComp = TopmostCanvas.GetMatchingGameCanvas(
+            "CanvasCarteles", TopmostCanvas.Order.Banner);
+        GameObject canvas = canvasComp != null ? canvasComp.gameObject : null;
         if (canvas == null) return null;
 
         UiAboveWorld.Ensure();

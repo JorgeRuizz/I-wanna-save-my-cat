@@ -628,7 +628,12 @@ public static class RiftCurse
     /// vuelta intacto, sabe hacer esto.</summary>
     private static void SuppressStats()
     {
-        statsBackup = StaticFieldDump.Capture(typeof(PlayerProgress));
+        // SIN LO QUE EL GATO PRESTA. Si la maldicion cae durante el modo
+        // gatito, una foto cruda guardaria los poderes prestados como
+        // propios — el mismo bug que `LuckyCatBuff.CleanProgressForSave`
+        // cierra del otro lado. Y sin gato activo devuelve exactamente la
+        // foto cruda de siempre.
+        statsBackup = LuckyCatBuff.CleanProgressForSave();
 
         System.Reflection.FieldInfo[] fields = typeof(PlayerProgress).GetFields(
             System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);

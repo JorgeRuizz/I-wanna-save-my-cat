@@ -190,6 +190,57 @@ public class LuckyCatBuff : MonoBehaviour
             : AbilityPickup.IsUnlocked(type);
     }
 
+    /// <summary>Los stats del jugador SIN lo que el gato le presta, para que
+    /// el guardado no grabe los superpoderes.
+    ///
+    /// ====================== EL BUG QUE CIERRA ======================
+    ///
+    /// Reporte: "cerre el juego mientras tenia el trapped cat rescatado
+    /// activo y se guardo el estado de mis mejoras pero no el gato: aparecí
+    /// sin el gato activo pero si con las mejoras".
+    ///
+    /// Exacto. `Restore` devuelve todo al terminar, y `OnDestroy` lo llama
+    /// al cambiar de escena o morir — pero el ARCHIVO se escribe con los
+    /// numeros inflados puestos, y la foto para devolverlos vive en memoria.
+    /// Cerrar el juego con el gato activo grababa las habilidades prestadas
+    /// como propias, para siempre.
+    ///
+    /// ====================== POR QUE ESTE CAMINO ======================
+    ///
+    /// Es el mismo que ya existia para la maldicion que PONE LAS MEJORAS EN
+    /// CERO (ver `RiftCurse.StatsBackupForSave`, y el comentario de
+    /// `SaveSlots` que lo explica): un bonus temporal no puede dejar rastro
+    /// permanente en el archivo, ni para arriba ni para abajo.
+    ///
+    /// Y se arma devolviendo SOLO lo que vive en `PlayerProgress`, que es lo
+    /// unico que el guardado escribe: los dos bonos y los flags. Las demas
+    /// mejoras del gato (velocidad, danio, alcance) viven en componentes y
+    /// no se guardan, asi que no hay nada que protegerles.
+    ///
+    /// NO TIENE EFECTOS: se devuelve, se fotografia y se vuelve a prestar lo
+    /// MISMO —no se sortea nada nuevo—, asi que guardar no le cambia los
+    /// poderes al jugador.</summary>
+    public static StaticFieldDump CleanProgressForSave()
+    {
+        StaticFieldDump conPrestamo = StaticFieldDump.Capture(typeof(PlayerProgress));
+
+        if (instance == null || instance.remaining <= 0f) return conPrestamo;
+
+        PlayerProgress.CritChanceBonus = Mathf.Max(0f,
+            PlayerProgress.CritChanceBonus - instance.appliedCritChance);
+        PlayerProgress.ArrowChanceBonus = Mathf.Max(0f,
+            PlayerProgress.ArrowChanceBonus - instance.appliedLuck);
+
+        instance.RestoreUnlocks();
+        instance.RestoreUpgrades();
+
+        StaticFieldDump limpio = StaticFieldDump.Capture(typeof(PlayerProgress));
+
+        conPrestamo.Restore(typeof(PlayerProgress));
+
+        return limpio;
+    }
+
     public static void CancelAll()
     {
         // La muerte y "Empezar de Nuevo" también llaman esto como red de

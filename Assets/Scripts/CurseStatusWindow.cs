@@ -229,7 +229,12 @@ public class CurseStatusWindow : MonoBehaviour
 
     private static CurseStatusWindow Build()
     {
-        GameObject canvasObject = GameObject.Find("Canvas");
+        // Fuera del cristal roto, igual que los carteles: este Canvas se
+        // compone despues de la camara, asi que el post-proceso del espejo
+        // no lo deforma. Ver `TopmostCanvas.Order.Banner`.
+        Canvas canvasComp = TopmostCanvas.GetMatchingGameCanvas(
+            "CanvasCarteles", TopmostCanvas.Order.Banner);
+        GameObject canvasObject = canvasComp != null ? canvasComp.gameObject : null;
         if (canvasObject == null) return null;
 
         UiAboveWorld.Ensure();

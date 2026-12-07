@@ -435,8 +435,16 @@ public static class SaveSlots
             // ceros, y al cargar no habria nada que restaurar: el jugador
             // perdia TODO lo comprado, de verdad y para siempre. Es el unico
             // dano permanente que una maldicion podria hacer, y se tapa aca.
+            //
+            // Y LO MISMO POR ARRIBA, que faltaba. El "modo gatito" presta
+            // habilidades y mejoras un rato (ver `LuckyCatBuff`): guardar en
+            // ese rato grababa los poderes prestados como propios, y la foto
+            // para devolverlos vive en memoria — o sea que cerrar el juego
+            // con el gato activo te dejaba los superpoderes para siempre.
+            // `CleanProgressForSave` entrega los numeros de verdad sin
+            // cambiarle nada al jugador.
             playerProgress = RiftCurse.StatsBackupForSave
-                             ?? StaticFieldDump.Capture(typeof(PlayerProgress)),
+                             ?? LuckyCatBuff.CleanProgressForSave(),
             playerAmmo = StaticFieldDump.Capture(typeof(PlayerAmmo)),
             energyCenterUpgrades = CaptureCenterUpgrades(),
             chakraProgress = StaticFieldDump.Capture(typeof(ChakraProgress)),

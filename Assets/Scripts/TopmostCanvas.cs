@@ -45,6 +45,19 @@ public static class TopmostCanvas
         /// no sus botones no se podrían apretar.</summary>
         public const int RepairHud = 5000;
 
+        /// <summary>Los carteles del juego: todo lo que arma
+        /// `ScreenBannerFactory`, que por la regla 6.1 es TODO cartel.
+        ///
+        /// Pedido: "todas las alertas de mensajes deben estar por encima del
+        /// efecto espejo roto". Colgaban del Canvas del juego, así que el
+        /// post-proceso del cristal los partía igual que al mundo — y un
+        /// aviso que no se puede leer no es un aviso.
+        ///
+        /// POR DEBAJO DEL REFLEJO a propósito: lo que dice el espejo es la
+        /// instrucción para repararlo, y un cartel de paso no debería
+        /// taparla.</summary>
+        public const int Banner = 5050;
+
         /// <summary>Lo que dice el reflejo. Es un mensaje para leer, y casi
         /// nada debería taparlo.</summary>
         public const int Speech = 5100;
