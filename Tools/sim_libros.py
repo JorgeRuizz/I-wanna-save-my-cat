@@ -128,9 +128,19 @@ def source_checks():
     if 'MeasureWindow' not in window:
         bad.append('el libro sigue siendo de tamanio fijo')
 
+    # SE PREGUNTA POR EL EMBUDO, NO POR EL NOMBRE. Aca se exigia leer
+    # `AbilityBookWindow.IsOpen` literal, y eso quedo al reves: la lista de
+    # ventanas de contenido se unifico en `FullScreenPanels.ContentWindowOpen`
+    # —el libro incluido— justamente para que nadie la repita, y hay otro
+    # simulador (`sim_ruleta_y_slime_aliado`) que PROHIBE nombrarlas a mano
+    # aca. Los dos no podian pasar a la vez.
     objectives = io.open(os.path.join(SRC, 'LevelObjectivesPanel.cs'), encoding='utf-8').read()
-    if 'AbilityBookWindow.IsOpen' not in objectives:
+    paneles = io.open(os.path.join(SRC, 'FullScreenPanels.cs'), encoding='utf-8').read()
+
+    if 'FullScreenPanels.ContentWindowOpen' not in objectives:
         bad.append('los objetivos no se esconden con el libro abierto')
+    elif 'AbilityBookWindow.IsOpen' not in paneles:
+        bad.append('el embudo de ventanas de contenido se olvido del libro')
 
     return bad
 

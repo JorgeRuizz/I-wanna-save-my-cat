@@ -25,6 +25,21 @@ public class RestartOnKey : MonoBehaviour
         // copia de ese estado acá sería una copia que algún día se desfasa.
         if (TrapPlacer.IsPlacing) return;
 
+        // ============ CON UN MINIJUEGO ABIERTO, LA R ES SUYA ============
+        //
+        // Reporte: "minijuegos abiertos al presionar R deben reiniciar
+        // minijuego, no gameplay real".
+        //
+        // Y no es solo que reiniciara lo que no debia: recargar la escena
+        // mientras se juega un desafio del libro TIRA LA PARTIDA ENTERA por
+        // querer repetir un desafio. De las dos lecturas de la tecla, la que
+        // el jugador quiere decir ahi es obvia.
+        //
+        // Se le pregunta a `BookMiniGameRuntime`, que es quien sabe cual de
+        // los cinco esta vivo, igual que para pausarlo. Si contesta que si,
+        // la recarga no pasa.
+        if (BookMiniGameRuntime.RestartLive()) return;
+
         SceneManager.LoadScene(SceneManager.GetActiveScene().name);
     }
 }

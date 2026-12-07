@@ -117,7 +117,8 @@ public static class FullScreenPanels
             return AbilityBookWindow.IsOpen
                 || BookshelfArchiveWindow.IsOpen
                 || LuckyDicePanel.IsOpen
-                || EggRouletteReward.IsOpen;
+                || EggRouletteReward.IsOpen
+                || EnergyCenterBankPanel.IsOpen;
         }
     }
 

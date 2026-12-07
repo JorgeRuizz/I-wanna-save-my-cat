@@ -167,6 +167,29 @@ public class LuckyCatBuff : MonoBehaviour
     /// muere, reinicia el nivel con R o arranca de nuevo. Sin esto, morir en
     /// pleno modo gatito dejaría los poderes prestados puestos para siempre
     /// (o peor: el snapshot viejo apuntando a stats que ya no existen).</summary>
+    /// <summary>Si el jugador YA TENIA esta habilidad antes de que el gato
+    /// se la prestara. Con el modo gatito apagado es la pregunta de siempre.
+    ///
+    /// EXISTE POR LA TIENDA. Reporte: "al tener al trapped cat rescatado (...)
+    /// no deben salir las habilidades como desbloqueadas en la tienda, porque
+    /// deja comprar mejoras pero cuando el gato se va no puedo usar esas
+    /// habilidades otra vez".
+    ///
+    /// El buff prende los flags de desbloqueo de verdad —tiene que hacerlo,
+    /// o las habilidades prestadas no se podrian usar— asi que desde afuera
+    /// una prestada y una propia se ven iguales. La unica que sabe la
+    /// diferencia es esta clase, que guardo el estado anterior en
+    /// `unlockSnapshot` justamente para poder devolverlo.</summary>
+    public static bool WasOwnedBeforeLoan(SpecialAbilityType type)
+    {
+        if (!Active || instance == null) return AbilityPickup.IsUnlocked(type);
+
+        bool had;
+        return instance.unlockSnapshot.TryGetValue(type, out had)
+            ? had
+            : AbilityPickup.IsUnlocked(type);
+    }
+
     public static void CancelAll()
     {
         // La muerte y "Empezar de Nuevo" también llaman esto como red de

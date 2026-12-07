@@ -72,8 +72,56 @@ public class EggRouletteReward : MonoBehaviour
     private bool ownsPause;
     private int grantedCount;
 
+    /// <summary>Mientras el jugador este muerto, la ruleta no se abre.
+    ///
+    /// EL BUG: "cuando muere player justo rompiendo el ultimo huevo de
+    /// pascua, no debe salir la animacion de recompensa de los huevos hasta
+    /// que player respawnee porque se encaman los 2 menus: game over y
+    /// ruleta de recompensa de huevos".
+    ///
+    /// El huevo tarda medio segundo en llamar a `Open` (ver
+    /// `SecretEgg`): tiempo de sobra para morir en el medio.</summary>
+    private static bool suppressedForGameOver;
+
+    /// <summary>Que el premio quedo debiendose. La interfaz no puede borrar
+    /// una recompensa: lo mismo que ya hace `Open` cuando no hay Canvas.</summary>
+    private static bool pendingOpen;
+
+    public static void SuppressForGameOver()
+    {
+        suppressedForGameOver = true;
+    }
+
+    /// <summary>El jugador volvio: si quedo un premio debiendose, ahora si.
+    /// La llama `PlayerDeathHandler` al confirmar el reintento, junto a las
+    /// otras dos supresiones de game over.</summary>
+    public static void ResumeAfterGameOver()
+    {
+        suppressedForGameOver = false;
+
+        if (!pendingOpen) return;
+
+        pendingOpen = false;
+        Open();
+    }
+
+    /// <summary>Partida nueva: lo que quedo debiendose de la anterior se
+    /// olvida. Los huevos se reparten de nuevo, asi que arrastrar el premio
+    /// seria regalarlo dos veces.</summary>
+    public static void ForgetPending()
+    {
+        suppressedForGameOver = false;
+        pendingOpen = false;
+    }
+
     public static void Open()
     {
+        if (suppressedForGameOver)
+        {
+            pendingOpen = true;
+            return;
+        }
+
         ScreenBannerFactory.Parts parts = ScreenBannerFactory.Build("RuletaDeHuevos",
             Vector2.zero, ScreenBannerFactory.StoryHeadlineFontSize,
             ScreenBannerFactory.StorySubtitleFontSize);

@@ -115,6 +115,46 @@ public static class EnemyTargeting
         return GetHealth((Component)hit);
     }
 
+    /// <summary>Lo mismo que `GetHealth`, pero contando TAMBIEN las cajas de
+    /// botin.
+    ///
+    /// ====================== POR QUE NO VA ADENTRO DE `GetHealth` ======================
+    ///
+    /// Porque `GetHealth` no contesta "a quien puedo danar": contesta "esto
+    /// es un enemigo valido". Lo usan tambien los que ELIGEN blanco —la daga
+    /// automatica del Centro, el rayo encadenado buscando su proximo salto,
+    /// la punteria de los meteoritos dirigidos—, y meter las cajas ahi los
+    /// pondria a perseguir cajas en vez de enemigos.
+    ///
+    /// Asi que son dos preguntas distintas y hay dos metodos. Este es el de
+    /// "golpe de area que ademas revienta lo que haya en el medio".
+    ///
+    /// ====================== Y POR QUE ES UN METODO Y NO UNA COPIA ======================
+    ///
+    /// Porque ya habia una: `FlyingAxesAbility` resolvia la caja a mano antes
+    /// de preguntar por aca. Al pedir que los meteoritos hicieran lo mismo,
+    /// la copia iba a ser la segunda y la tercera. Ahora las hachas y los dos
+    /// meteoritos del jugador salen de la misma linea.
+    ///
+    /// SE PREGUNTA POR LA CAJA PRIMERO: su `Collider2D` puede estar en un
+    /// hijo, asi que se sube con `GetComponentInParent` — un `GetComponent` a
+    /// secas se la perderia.</summary>
+    public static Health GetHealthIncludingCrates(Component hit)
+    {
+        if (hit == null) return null;
+
+        BreakableCrate crate = hit.GetComponentInParent<BreakableCrate>();
+        if (crate != null)
+        {
+            Health crateHealth = crate.GetComponent<Health>();
+            return (crateHealth != null && crateHealth.CurrentHealth > 0)
+                ? crateHealth
+                : null;
+        }
+
+        return GetHealth(hit);
+    }
+
     /// <summary>Como `GetHealth`, pero en dificultad DIFICIL incluye tambien al
     /// Centro de Energia.
     ///

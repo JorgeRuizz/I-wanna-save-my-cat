@@ -77,6 +77,28 @@ public class BreakableMirror : MonoBehaviour
 
     private bool broken;
 
+    /// <summary>Cada cuánto cambia el dibujo de la electricidad del marco.
+    ///
+    /// ====================== LO QUE LO HACE "MAGICO" ======================
+    ///
+    /// El espejo volvió a su paleta violeta de fuerza enemiga (ver
+    /// `MirrorSpriteFactory`), y el morado solo no alcanza: un rectángulo
+    /// violeta quieto es un rectángulo violeta. Lo que lo lee como magia es
+    /// que las descargas del marco SE MUEVAN.
+    ///
+    /// Son dos dibujos que se alternan, no una animación de muchos cuadros:
+    /// a 24 x 26 píxeles, dos filamentos distintos turnándose ya dan el
+    /// chisporroteo, y cada cuadro extra sería un sprite más en memoria por
+    /// una diferencia que nadie puede ver.
+    ///
+    /// 0.22 s es a propósito un ritmo irregular contra los 60 cuadros por
+    /// segundo del juego: una electricidad que late en redondo se lee como
+    /// un parpadeo de interfaz, no como una descarga.</summary>
+    private const float MagicFrameInterval = 0.22f;
+
+    private float magicFrameTimer;
+    private bool alternateMagicFrame;
+
     /// <summary>El reflejo ya cobró y está yéndose; el cristal se arregla
     /// cuando termine (ver `MirrorShade.SinkAway`).
     ///
@@ -185,6 +207,8 @@ public class BreakableMirror : MonoBehaviour
         if (broken) return;
 
         broken = true;
+        alternateMagicFrame = false;
+        magicFrameTimer = 0f;
         sprite.sprite = MirrorSpriteFactory.Broken;
 
         ArrowFx.Burst((Vector2)transform.position, 28,
@@ -208,7 +232,27 @@ public class BreakableMirror : MonoBehaviour
 
     private void Update()
     {
+        TickMagicFrame();
         TickReflection();
+    }
+
+    /// <summary>Alterna los dos dibujos de la electricidad.
+    ///
+    /// Usa `Time.deltaTime` y no el sin escalar: con el juego en pausa el
+    /// espejo se queda quieto, como todo lo demás. Una pared que chisporrotea
+    /// detrás de un menú pausado se lee como que el juego no se pausó.</summary>
+    private void TickMagicFrame()
+    {
+        if (sprite == null) return;
+
+        magicFrameTimer += Time.deltaTime;
+        if (magicFrameTimer < MagicFrameInterval) return;
+
+        magicFrameTimer %= MagicFrameInterval;
+        alternateMagicFrame = !alternateMagicFrame;
+        sprite.sprite = broken
+            ? (alternateMagicFrame ? MirrorSpriteFactory.BrokenAlternate : MirrorSpriteFactory.Broken)
+            : (alternateMagicFrame ? MirrorSpriteFactory.WholeAlternate : MirrorSpriteFactory.Whole);
     }
 
     /// <summary>Pararse enfrente con la Sombra prendida devuelve un reflejo
@@ -256,6 +300,8 @@ public class BreakableMirror : MonoBehaviour
         if (!broken) return;
 
         broken = false;
+        alternateMagicFrame = false;
+        magicFrameTimer = 0f;
         sprite.sprite = MirrorSpriteFactory.Whole;
 
         // El reflejo se va hundiéndose, no de un plumazo: es la misma salida

@@ -677,14 +677,58 @@ exigir('TopmostCanvas.Order.RepairHud' in tablero,
 # LA ESCALA DE ORDENES, en un solo lado y con los pedazos DEBAJO del tablero:
 # si fuera al reves, los pedazos se comerian los clics de pausa y salir.
 _ordenes = dict(re.findall(r'public const int (\w+) = (\d+);', encima))
-exigir(len(_ordenes) == 4, 'tendrian que estar los cuatro ordenes declarados')
+# NO SE CUENTAN, SE RELACIONAN. Aca se exigia que fueran exactamente
+# cuatro, y eso envejecio mal: la escala crecio —la ruleta de huevos, y
+# ahora la ventana del bug de la pared— y el simulador se ponia en rojo por
+# un cambio correcto. Lo que importa no es cuantos son: es que esten TODOS
+# los que alguien usa, que ninguno empate, y que el orden entre ellos sea
+# el que tiene que ser.
+_usados = set()
+for _archivo in os.listdir(SCRIPTS):
+    if _archivo.endswith('.cs'):
+        _usados.update(re.findall(r'TopmostCanvas\.Order\.(\w+)', leer(_archivo)))
+
+exigir(not (_usados - set(_ordenes)),
+       'hay ordenes usados que no estan declarados: %s'
+       % ', '.join(sorted(_usados - set(_ordenes))))
+exigir(len(set(_ordenes.values())) == len(_ordenes),
+       'hay dos ordenes con el mismo numero: un empate lo desempata Unity '
+       'sola y el de arriba cambia solo')
+
+# LA VENTANA DEL BUG DE LA PARED, por encima del cristal: su chiste entero
+# depende de que se LEA, y partida en pedazos se vuelve un error de verdad.
+exigir(int(_ordenes.get('WallBug', 0)) > int(_ordenes.get('Shards', 0)),
+       'la ventana del bug de la pared quedaria DENTRO del cristal roto')
+exigir(int(_ordenes.get('WallBug', 0)) < int(_ordenes.get('Menu', 0)),
+       'la ventana del bug taparia al game over, que es quien la descarta')
+
+# Y QUE DE VERDAD SE MUDE. Declarar el orden no sirve de nada si la ventana
+# sigue colgando del Canvas del juego: ahi el post-proceso la agarra igual.
+_bug = sin_comentarios(leer('BugAlertWindow.cs'))
+exigir('TopmostCanvas.GetMatchingGameCanvas(' in _bug
+       and 'TopmostCanvas.Order.WallBug' in _bug,
+       'la ventana del bug no cuelga del Canvas en Overlay')
+exigir('GameObject.Find("Canvas")' not in _bug,
+       'la ventana del bug sigue buscando el Canvas del juego, que es el que '
+       'el cristal roto deforma')
+
+# En este archivo `control` recibe el ESTADO ROTO y exige que no se de.
+control(int(_ordenes.get('WallBug', 0)) < int(_ordenes.get('Shards', 0)),
+        'con la ventana del bug por debajo de los pedazos, el post-proceso '
+        'la devolveria partida: su chiste es PARECER un error del sistema, '
+        'no serlo')
+control('TopmostCanvas.Order.WallBug' in _bug
+        and 'GameObject.Find("Canvas")' in _bug,
+        'declarar el orden pero seguir colgando del Canvas del juego: el '
+        'numero no sirve de nada si la camara la sigue dibujando')
 exigir(int(_ordenes.get('Shards', 0)) < int(_ordenes.get('RepairHud', 0)),
        'los pedazos tienen que quedar DEBAJO del tablero, si no se comen '
        'los clics de pausa y salir')
 exigir(int(_ordenes.get('RepairHud', 0)) < int(_ordenes.get('Speech', 0)),
        'lo que dice el reflejo va arriba de todo: es lo que hay que leer')
-print('   ordenes: pedazos %s < tablero %s < mensajes %s'
-      % (_ordenes.get('Shards'), _ordenes.get('RepairHud'), _ordenes.get('Speech')))
+print('   ordenes: pedazos %s < tablero %s < mensajes %s < bug %s < menu %s'
+      % (_ordenes.get('Shards'), _ordenes.get('RepairHud'),
+         _ordenes.get('Speech'), _ordenes.get('WallBug'), _ordenes.get('Menu')))
 
 control(int(_ordenes.get('Shards', 0)) > int(_ordenes.get('RepairHud', 0)),
         'con los pedazos arriba del tablero, pausa y salir no se podrian '
@@ -1160,7 +1204,6 @@ print('   el menu se muda a un Canvas en Overlay y vuelve a su lugar exacto')
 # El orden: por encima de todo lo demas de la pantalla.
 _ordenes = dict(re.findall(r'public const int (\w+) = (\d+);',
                            sin_comentarios(leer('TopmostCanvas.cs'))))
-exigir(len(_ordenes) == 4, 'tendrian que estar los cuatro ordenes declarados')
 exigir(int(_ordenes['Menu']) > max(int(_ordenes[k]) for k in _ordenes if k != 'Menu'),
        'el menu tiene que quedar por encima de todo: mientras esta abierto, '
        'es la pantalla')

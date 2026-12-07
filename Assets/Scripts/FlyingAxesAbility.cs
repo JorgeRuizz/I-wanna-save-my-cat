@@ -292,13 +292,12 @@ public class FlyingAxesAbility : MonoBehaviour
 
         foreach (Collider2D hit in hits)
         {
-            // Las hachas también pueden romper cajas de loot. Se resuelve
-            // por componente de la caja y usa el mismo Health que el resto
-            // de armas; no se amplía el blanco a estantes ni decoración.
-            BreakableCrate crate = hit.GetComponentInParent<BreakableCrate>();
-            Health health = crate != null
-                ? crate.GetComponent<Health>()
-                : EnemyTargeting.GetHealth(hit);
+            // Las hachas también pueden romper cajas de loot. Esto estaba
+            // resuelto acá a mano; ahora sale del embudo
+            // (`EnemyTargeting.GetHealthIncludingCrates`), que es el mismo
+            // que usan los meteoritos desde que se les pidió lo mismo. No se
+            // amplía el blanco a estantes ni decoración.
+            Health health = EnemyTargeting.GetHealthIncludingCrates(hit);
             if (health == null || alreadyHit.Contains(health)) continue;
 
             alreadyHit.Add(health);

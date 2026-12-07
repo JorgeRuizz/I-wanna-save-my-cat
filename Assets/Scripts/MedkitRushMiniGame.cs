@@ -356,6 +356,23 @@ public class MedkitRushMiniGame : MonoBehaviour
         };
     }
 
+    /// <summary>Vuelve a empezar este desafio desde cero: mismo recorrido,
+    /// misma dificultad, sin haber perdido.
+    ///
+    /// EXISTE POR LA R. Reporte: "minijuegos abiertos al presionar R deben
+    /// reiniciar minijuego, no gameplay real". Antes esa tecla recargaba la
+    /// escena entera, asi que reintentar un desafio costaba la partida.
+    ///
+    /// No inventa nada: es la MISMA llamada que ya hace "VOLVER A INTENTAR"
+    /// del menu de derrota, y `Create` se encarga de borrar lo que
+    /// haya.</summary>
+    public void Restart()
+    {
+        if (hostPage == null) return;
+
+        Create(hostPage, ballSprite, difficulty, seed, null);
+    }
+
     private static MedkitRushMiniGame Create(RectTransform page, Sprite ballSprite,
         DifficultyLevel level, int seed, AbilityBookProgress.Session saved)
     {

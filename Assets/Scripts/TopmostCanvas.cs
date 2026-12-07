@@ -53,6 +53,19 @@ public static class TopmostCanvas
         /// rotos y de los controles que podrían quedar debajo.</summary>
         public const int EggRoulette = 5200;
 
+        /// <summary>La ventana del bug de la pared.
+        ///
+        /// POR ENCIMA DEL CRISTAL ROTO porque su chiste entero depende de
+        /// que se LEA: es una ventana de sistema operativo fingiendo que el
+        /// juego se rompió (ver `BugAlertWindow`), y salir partida en
+        /// pedazos detrás del vidrio la convierte en un error de verdad en
+        /// vez de uno fingido.
+        ///
+        /// Y por DEBAJO del menú, que la descarta al abrirse
+        /// (`DismissForGameOver`): si el jugador se murió, lo que importa es
+        /// el game over.</summary>
+        public const int WallBug = 5250;
+
         /// <summary>El menú (que es también el Game Over) cuando el cristal
         /// está roto. Lo más alto de todo: mientras está abierto, es la
         /// pantalla.</summary>

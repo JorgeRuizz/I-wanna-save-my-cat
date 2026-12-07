@@ -51,6 +51,22 @@ public static class BookMiniGameRuntime
             BalanceMiniGame.PauseLive();
     }
 
+    /// <summary>Reinicia el desafio vivo, si hay uno. Devuelve si hizo algo.
+    ///
+    /// MISMA FORMA QUE `PauseLive`: un solo lugar que sabe cual de los cinco
+    /// esta corriendo. Quien aprieta la tecla no tiene por que conocerlos.</summary>
+    public static bool RestartLive()
+    {
+        if (MedkitRushMiniGame.Live != null) MedkitRushMiniGame.Live.Restart();
+        else if (CircuitCodeMiniGame.Live != null) CircuitCodeMiniGame.Live.Restart();
+        else if (AscentMiniGame.Live != null) AscentMiniGame.Live.Restart();
+        else if (AshBridgeMiniGame.Live != null) AshBridgeMiniGame.Live.Restart();
+        else if (BalanceMiniGame.Live != null) BalanceMiniGame.Live.Restart();
+        else return false;
+
+        return true;
+    }
+
     public static bool HasPausedSessionFor(int floor, int game)
     {
         return !IsLiveFor(floor, game)

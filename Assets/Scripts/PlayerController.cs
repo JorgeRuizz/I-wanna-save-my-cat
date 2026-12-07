@@ -547,6 +547,12 @@ public class PlayerController : MonoBehaviour, IKnockbackable
 
         GroundShadowHug.Attach(ownShadow);
 
+        // El acceso al banco del Centro, abajo a la derecha. Va acá porque
+        // este es el punto en que hay gameplay —y por lo tanto Centro al que
+        // guardarle monedas—; es idempotente, así que no importa cuántas
+        // veces se llame.
+        EnergyCenterBankHud.Ensure();
+
         rb.gravityScale = 0f;
         rb.freezeRotation = true;
 

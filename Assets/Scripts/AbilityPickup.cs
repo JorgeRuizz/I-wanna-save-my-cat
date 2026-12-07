@@ -334,6 +334,18 @@ public class AbilityPickup : PickupBase
         }
     }
 
+    /// <summary>Si la habilidad es DEL JUGADOR, no prestada por el gatito.
+    ///
+    /// `IsUnlocked` contesta "¿se puede usar ahora?" y eso incluye lo que el
+    /// modo gatito presta por un rato (ver `LuckyCatBuff`). Esta contesta
+    /// "¿es suya?", que es lo que hay que preguntar antes de venderle una
+    /// MEJORA: una mejora es permanente y la habilidad prestada no, asi que
+    /// comprarla mientras el gato esta era tirar las monedas.</summary>
+    public static bool IsOwned(SpecialAbilityType type)
+    {
+        return LuckyCatBuff.WasOwnedBeforeLoan(type);
+    }
+
     public static bool IsUnlocked(SpecialAbilityType type)
     {
         switch (type)

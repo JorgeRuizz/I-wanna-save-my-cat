@@ -1641,6 +1641,23 @@ public class BalanceMiniGame : MonoBehaviour
     /// TODO LO QUE SE CREA ACÁ ES DE LA VENTANA Y MUERE CON ELLA. Lo que se
     /// crea en `Build` es del desafío y sobrevive. Esa línea es la que hace
     /// que cerrar el libro no sea pausar.</summary>
+    /// <summary>Vuelve a empezar este desafio desde cero: mismo recorrido,
+    /// misma dificultad, sin haber perdido.
+    ///
+    /// EXISTE POR LA R. Reporte: "minijuegos abiertos al presionar R deben
+    /// reiniciar minijuego, no gameplay real". Antes esa tecla recargaba la
+    /// escena entera, asi que reintentar un desafio costaba la partida.
+    ///
+    /// No inventa nada: es la MISMA llamada que ya hace "VOLVER A INTENTAR"
+    /// del menu de derrota, y `Create` se encarga de borrar lo que
+    /// haya.</summary>
+    public void Restart()
+    {
+        if (hostPage == null) return;
+
+        Create(hostPage, ballSprite, gameIndex, difficulty, seed, null);
+    }
+
     private void Attach(RectTransform page)
     {
         if (page == null) return;

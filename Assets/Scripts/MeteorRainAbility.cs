@@ -255,7 +255,11 @@ public class MeteorRainAbility : MonoBehaviour
 
         foreach (Collider2D hit in hits)
         {
-            Health health = EnemyTargeting.GetHealth(hit);
+            // Y LAS CAJAS DE BOTIN TAMBIEN, a pedido. Va solo en el golpe:
+            // la punteria sigue preguntando por `GetHealth`, porque un
+            // meteorito que persigue cajas en vez de enemigos no es lo
+            // que se pidio.
+            Health health = EnemyTargeting.GetHealthIncludingCrates(hit);
             if (health == null) continue;
 
             int baseDamage = Mathf.Max(1, Mathf.RoundToInt(Random.Range(minDamage, maxDamage + 1) * multiplier));

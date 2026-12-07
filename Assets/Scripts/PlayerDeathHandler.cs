@@ -74,6 +74,7 @@ public class PlayerDeathHandler : MonoBehaviour
     {
         OverlaySpeechBubble.ResumeAfterGameOver();
         AbilityUnlockBanner.ResumeAfterGameOver();
+        EggRouletteReward.ForgetPending();
 
         // ====================== Y LA RECOGIDA, QUE FALTABA ======================
         //
@@ -246,6 +247,11 @@ public class PlayerDeathHandler : MonoBehaviour
         RespawnCatCinematic.DismissCurrentPhrase();
         OverlaySpeechBubble.SuppressForGameOver();
         AbilityUnlockBanner.SuppressForGameOver();
+
+        // Y LA RULETA DE LOS HUEVOS. Si el ultimo huevo se rompio justo al
+        // morir, su premio llega medio segundo tarde y se encimaria con el
+        // game over. Queda debiendose hasta que el jugador vuelva.
+        EggRouletteReward.SuppressForGameOver();
         BugAlertWindow.DismissForGameOver();
 
         // ====================== EL MINIJUEGO SE CIERRA, NO SE DEJA PAUSADO ======================
@@ -756,6 +762,7 @@ public class PlayerDeathHandler : MonoBehaviour
     {
         OverlaySpeechBubble.ResumeAfterGameOver();
         AbilityUnlockBanner.ResumeAfterGameOver();
+        EggRouletteReward.ResumeAfterGameOver();
         transform.rotation = originalRotation;
 
         if (spriteRenderer != null)

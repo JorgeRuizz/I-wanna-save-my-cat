@@ -45,14 +45,33 @@ public static class BugAlertWindow
 
         shownThisRun = true;
 
-        GameObject canvasObj = GameObject.Find("Canvas");
-        if (canvasObj == null)
+        // ============ FUERA DEL CRISTAL ROTO ============
+        //
+        // Pedido: "con espejos rotos cuando salga la ventana del bug de la
+        // pared: la ventana debe salir por encima del efecto del espejo
+        // rojo".
+        //
+        // Colgaba del Canvas del juego, que esta en Screen Space - Camera:
+        // ahi el post-proceso del cristal (`MirrorShatterEffect`) la agarra
+        // igual que al mundo y la devuelve partida y corrida. Para esta
+        // ventana eso es peor que feo — todo su chiste es parecer un error
+        // del sistema, y salir rota detras del vidrio la vuelve un error de
+        // verdad.
+        //
+        // Se muda al mismo Canvas en Overlay que ya usan el menu, el tablero
+        // de reparacion y la ruleta (`TopmostCanvas`), que se compone
+        // DESPUES de la camara. `GetMatchingGameCanvas` le copia la escala
+        // del Canvas del juego, asi que mudarla no le cambia el tamanio.
+        Canvas overlay = TopmostCanvas.GetMatchingGameCanvas(
+            "CanvasBugDePared", TopmostCanvas.Order.WallBug);
+
+        if (overlay == null)
         {
             onClose?.Invoke();
             return;
         }
 
-        Build(canvasObj.transform, onClose);
+        Build(overlay.transform, onClose);
     }
 
     public static void ResetForNewRun()
