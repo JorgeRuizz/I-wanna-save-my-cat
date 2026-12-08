@@ -6,7 +6,8 @@ Una aventura 2D de acción, magia y fantasía con estética pixel art. Explora m
 
 El proyecto está en desarrollo activo. Los sistemas, reglas y documentos pueden cambiar entre versiones.
 
-Si te interesa participar te puedo dar acceso de coladorador y seguir el desarrollo en equipo dentro del mismo repositorio (cualquier tipo de aportación es buena), mánda mensaje a la [página de Facebook](https://www.facebook.com/profile.php?id=61596818685792) y te doy acceso como colaborador y beneficios compartidos en caso de haber alguno.
+Si te interesa colaborar en este mismo proyecto, puedes solicitar acceso al repositorio para participar directamente en el desarrollo. Cualquier tipo de aportación es bienvenida. En caso de que el proyecto genere beneficios, estos se compartirán entre sus colaboradores. Para participar, envía un mensaje a nuestra [página de Facebook](https://www.facebook.com/profile.php?id=61596818685792) y te proporcionaré acceso.
+
 
 ## Repositorio y atribución
 
