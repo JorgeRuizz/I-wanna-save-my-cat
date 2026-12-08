@@ -115,10 +115,10 @@ check('GraphicRegistry.GetGraphicsForCanvas(canvas)' in RUNTIME,
 sync = RUNTIME[RUNTIME.find('private static void Sync(Binding binding)'):]
 sync = sync[:sync.find(chr(10) + '    private', 10)]
 
-check('if (current == binding.output) return;' in sync,
+check('current == binding.output) return;' in sync,
       'no hay salida corta para el texto que ya esta traducido: se pagaria el '
       'diccionario entero por texto y por cuadro')
-check('if (current != binding.source)' in sync,
+check('current != binding.source)' in sync,
       'no distingue "el dueno reescribio lo mismo" de "hay texto nuevo": un '
       'contador que se rearma igual cada cuadro volveria a traducirse siempre')
 
@@ -279,9 +279,25 @@ for origen, texto in fuentes:
 # diccionario, y un control que las deje puestas no tiene dientes. Asi que el
 # traductor de "antes" se construye con el `GameLanguage.cs` del ultimo
 # commit, tal cual estaba.
-ANTES = cob.Traductor(subprocess.check_output(
-    ['git', 'show', 'HEAD:Assets/Scripts/GameLanguage.cs'],
-    cwd=RAIZ).decode('utf-8'))
+def _antes_del_arreglo():
+    """El `GameLanguage.cs` de ANTES de que este arreglo existiera.
+
+    No sirve anclarlo a `HEAD`: en cuanto el arreglo se commitea, `HEAD` ya lo
+    trae y el control se queda sin dientes. Se busca en la historia el commit
+    que partio el salvavidas en `Salvage` —el que hizo el cambio— y se toma su
+    padre.
+    """
+    commit = subprocess.check_output(
+        ['git', 'log', '-S', 'private static string Salvage', '--format=%h',
+         '--', 'Assets/Scripts/GameLanguage.cs'],
+        cwd=RAIZ).decode('utf-8').split()[-1]
+
+    return subprocess.check_output(
+        ['git', 'show', commit + '~1:Assets/Scripts/GameLanguage.cs'],
+        cwd=RAIZ).decode('utf-8')
+
+
+ANTES = cob.Traductor(_antes_del_arreglo())
 
 
 def se_queda_en_espaniol(texto, traductor=None, sin_arreglo=False):
@@ -425,6 +441,131 @@ control(sin_traducir_bloque > 0,
         % (sin_traducir_bloque, len(TUTORIAL)))
 
 
+
+# ======================================================================
+# 4. Y QUE NO SE BORRE NINGUNO
+# ======================================================================
+#
+# Reporte, del lote siguiente: "ahora no puedo ver muchos textos al estar en
+# ingles: no salen textos de slots, tampoco los de stats en menu resumen de
+# partida o game over y botones del menu, textos de dialogos".
+#
+# Era este barrido. El apunte nacia con su traduccion SIN CALCULAR y `Sync`
+# solo traducia cuando el texto habia cambiado respecto de la fuente; para un
+# texto que ya tenia contenido al descubrirlo, las dos eran iguales, no se
+# traducia, y la ultima linea escribia la traduccion vacia encima. Se borraba.
+print('')
+print('--- 4. ningun texto se borra ---')
+
+check('public bool translated;' in RUNTIME,
+      'el apunte no dice si su traduccion ya esta calculada: sin eso, `Sync` '
+      'puede escribir una traduccion que nadie calculo')
+check('output = GameLanguage.Translate(text.text),' in RUNTIME,
+      'el apunte nace sin traducir: el texto que ya tiene contenido al '
+      'descubrirlo se borra')
+check('if (!binding.translated || current != binding.source)' in RUNTIME,
+      'la bandera no manda en la decision de traducir')
+check('if (binding.translated && current == binding.output) return;' in RUNTIME,
+      'la salida corta no mira la bandera: un apunte sin traducir podria '
+      'salirse sin hacer nada')
+
+
+# ---- el modelo: `Bind` + `Sync`, cuadro a cuadro ----
+class Apunte(object):
+    def __init__(self, texto, inicializa):
+        self.texto = texto
+        self.source = texto
+
+        if inicializa:
+            self.output = traducir_falso(texto)
+            self.translated = True
+        else:
+            self.output = None
+            self.translated = False
+
+
+def traducir_falso(texto):
+    """Un traductor de juguete: alcanza para ver quien se borra."""
+    if not texto:
+        return texto
+
+    return {'RANURA 1': 'SLOT 1', 'Tiempo sobrevivido:': 'Time survived:',
+            'PAUSAR': 'PAUSE'}.get(texto, texto)
+
+
+def sync(apunte, con_bandera):
+    """Espejo de `Sync`. `con_bandera=False` es como estaba."""
+    current = apunte.texto
+
+    if con_bandera:
+        if apunte.translated and current == apunte.output:
+            return
+        if not apunte.translated or current != apunte.source:
+            apunte.source = current
+            apunte.output = traducir_falso(current)
+            apunte.translated = True
+    else:
+        if current == apunte.output:
+            return
+        if current != apunte.source:
+            apunte.source = current
+            apunte.output = traducir_falso(current)
+
+    # Unity convierte un `null` en cadena vacia al escribirlo.
+    apunte.texto = apunte.output if apunte.output is not None else ''
+
+
+def en_pantalla(arreglado, escribe_al_nacer, reescribe=False, cuadros=4):
+    """Que dice el texto despues de `cuadros` cuadros del barrido.
+
+    `escribe_al_nacer`: el dueno puso su contenido en el mismo cuadro en que
+    se creo el objeto, que es lo que hace cualquier ventana armada por codigo.
+    """
+    contenido = 'RANURA 1'
+
+    apunte = Apunte(contenido if escribe_al_nacer else '', arreglado)
+
+    for cuadro in range(cuadros):
+        if cuadro == 0 and not escribe_al_nacer:
+            apunte.texto = contenido          # el dueno escribe al cuadro 1
+        if reescribe:
+            apunte.texto = contenido          # un contador, todos los cuadros
+
+        sync(apunte, arreglado)
+
+    return apunte.texto
+
+
+CASOS = [
+    ('ya tenia su texto al nacer (ranuras, stats, botones)', True, False),
+    ('nace vacio y su dueno lo escribe despues', False, False),
+    ('su dueno lo reescribe todos los cuadros (un contador)', True, True),
+]
+
+print('     %-54s %-12s %s' % ('caso', 'antes', 'ahora'))
+
+borrados_antes = 0
+for nombre, al_nacer, reescribe in CASOS:
+    antes = en_pantalla(False, al_nacer, reescribe)
+    ahora = en_pantalla(True, al_nacer, reescribe)
+
+    if not antes:
+        borrados_antes += 1
+
+    print('     %-54s %-12s %s'
+          % (nombre, repr(antes) if antes else 'VACIO', repr(ahora)))
+
+    check(bool(ahora), 'el caso "%s" sigue quedando vacio' % nombre)
+    check(ahora == traducir_falso('RANURA 1'),
+          'el caso "%s" no termina traducido: dice %r' % (nombre, ahora))
+
+control(borrados_antes > 0,
+        'sin la bandera: %d de los %d casos terminan VACIOS —los que ya '
+        'tenian su texto cuando el barrido los descubrio, o sea las ranuras, '
+        'los stats, los botones del menu y los dialogos— y no se recuperan, '
+        'porque el "" se toma como fuente nueva y la original se pierde'
+        % (borrados_antes, len(CASOS)))
+
 print('')
 for f in fallos:
     print('  FALLA: %s' % f)
@@ -432,7 +573,7 @@ for c in controles:
     print('  falla esperada: %s' % c)
 
 print('')
-if not fallos and len(controles) >= 6:
+if not fallos and len(controles) >= 9:
     print('RESULTADO: OK (lo nuevo pasa, los %d controles fallan)' % len(controles))
 else:
     print('RESULTADO: MAL')

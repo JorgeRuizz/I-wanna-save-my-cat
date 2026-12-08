@@ -60,6 +60,32 @@ public sealed class LocalizedTextRuntime : MonoBehaviour
         public Text text;
         public string source;
         public string output;
+
+        /// <summary>Si `output` ya es la traducción de `source`.
+        ///
+        /// ====================== EL DEFECTO QUE CIERRA ======================
+        ///
+        /// Reporte: "ahora no puedo ver muchos textos al estar en inglés: no
+        /// salen textos de slots, tampoco los de stats en menú resumen de
+        /// partida o game over y botones del menú, textos de diálogos".
+        ///
+        /// El apunte nacía con `output` en `null` —nadie lo había calculado
+        /// todavía— y `Sync` solo traducía cuando el texto había CAMBIADO
+        /// respecto de la fuente. Para un texto que ya tenía su contenido
+        /// cuando se lo descubrió, las dos cosas eran iguales: no se traducía,
+        /// y la última línea escribía `output` igual. O sea `null`: el texto
+        /// se borraba.
+        ///
+        /// Y no se recuperaba. Al cuadro siguiente el texto decía "" y eso se
+        /// tomaba como fuente nueva, así que la fuente original se perdía: el
+        /// rótulo quedaba vacío para siempre. Por eso se veía en los textos
+        /// que se escriben una vez —las ranuras, los stats, los botones del
+        /// menú, los diálogos— y no en los contadores, que su dueño reescribe
+        /// y así volvían solos.
+        ///
+        /// Esta bandera lo vuelve imposible de escribir: mientras esté en
+        /// `false`, `Sync` traduce antes de tocar la pantalla.</summary>
+        public bool translated;
     }
 
     private static LocalizedTextRuntime instance;
@@ -233,7 +259,16 @@ public sealed class LocalizedTextRuntime : MonoBehaviour
             return null;
         }
 
-        binding = new Binding { text = text, source = text.text };
+        // CON SU TRADUCCION YA HECHA. Un apunte recién nacido cuyo texto ya
+        // tiene contenido es el caso que se borraba: ver `Binding.translated`.
+        binding = new Binding
+        {
+            text = text,
+            source = text.text,
+            output = GameLanguage.Translate(text.text),
+            translated = true,
+        };
+
         bindings.Add(id, binding);
         order.Add(binding);
 
@@ -257,12 +292,16 @@ public sealed class LocalizedTextRuntime : MonoBehaviour
         if (binding == null || binding.text == null) return;
 
         string current = binding.text.text;
-        if (current == binding.output) return;
+        if (binding.translated && current == binding.output) return;
 
-        if (current != binding.source)
+        // LA BANDERA VA PRIMERO en el `or`: sin traducción calculada hay que
+        // calcularla, diga lo que diga la comparación con la fuente. Es
+        // exactamente el caso que borraba el texto (ver `Binding.translated`).
+        if (!binding.translated || current != binding.source)
         {
             binding.source = current;
             binding.output = GameLanguage.Translate(current);
+            binding.translated = true;
         }
 
         if (binding.text.text != binding.output) binding.text.text = binding.output;
@@ -279,6 +318,8 @@ public sealed class LocalizedTextRuntime : MonoBehaviour
             if (binding == null || binding.text == null) continue;
 
             binding.output = GameLanguage.Translate(binding.source);
+            binding.translated = true;
+
             if (binding.text.text != binding.output) binding.text.text = binding.output;
         }
 
