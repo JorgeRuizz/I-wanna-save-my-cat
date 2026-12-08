@@ -381,11 +381,18 @@ control(not b2.apunta,
 
 check('public static bool AllowsMovement => Allows && movementHolds <= 0;' in LOCK,
       'el permiso de caminar no sale del mismo lugar que el de actuar')
-check('if (!PlayerInputLock.AllowsMovement) moveInput = Vector2.zero;' in PLAYER,
+# SE MIDE LA RELACION Y NO LA LINEA. El anulado dejo de ser de una sola linea
+# cuando se le agrego la excepcion del pad de la ventanita (que mueve al mago
+# con el libro abierto, ver `PlayerInputLock.AllowsEscortMovement`); lo que
+# importa sigue siendo lo mismo: que consulte el permiso de piernas y que
+# ponga el input en cero.
+check('!PlayerInputLock.AllowsMovement' in PLAYER,
       'el jugador no consulta el bloqueo de piernas')
+check('moveInput = Vector2.zero;' in PLAYER,
+      'el bloqueo de piernas ya no pone el input en cero')
 
 # Y se anula el INPUT, que es de donde nace tambien el paso de cuadricula.
-pos_anula = PLAYER.index('if (!PlayerInputLock.AllowsMovement) moveInput = Vector2.zero;')
+pos_anula = PLAYER.index('!PlayerInputLock.AllowsMovement')
 pos_curse = PLAYER.index('moveInput = RiftCurse.TransformInput(moveInput);')
 check(pos_curse < pos_anula,
       'se anula el input ANTES de la maldicion: el paso borracho podria '

@@ -632,9 +632,12 @@ public class PlayerController : MonoBehaviour, IKnockbackable
         // VA ANTES DE LAS MALDICIONES A PROPOSITO: con los controles
         // invertidos, el pad se invierte igual que el teclado. Si entrara
         // despues, el libro seria una forma de escaparle a la maldicion.
+        bool fromEscortPad = false;
+
         if (PlayerInputLock.IsLocked)
         {
             moveInput = BookEscortInput.Current;
+            fromEscortPad = moveInput.sqrMagnitude > 0.01f;
 
             // SONDA (ver `BookEscortPad.OnPointerDown`): la otra mitad de la
             // cadena. Si sale esta linea y el mago igual no se mueve, lo que
@@ -672,7 +675,20 @@ public class PlayerController : MonoBehaviour, IKnockbackable
         // proposito —es media celda— porque cortarlo en seco lo dejaria
         // descolocado entre dos casillas, que es justo lo que el modo de
         // rieles existe para evitar.
-        if (!PlayerInputLock.AllowsMovement) moveInput = Vector2.zero;
+        // ====================== Y LAS FLECHAS DE LA VENTANITA PASAN ======================
+        //
+        // Esta linea es la que borraba el pad: el libro toma el bloqueo
+        // completo, el bloqueo completo tambien quita las piernas, y lo que
+        // las cuatro flechas acababan de escribir se perdia aca.
+        //
+        // `AllowsEscortMovement` es mas estrecho que "hay un bloqueo": pide
+        // que TODOS los bloqueos que haya sean del libro. Con la arania
+        // encima o aturdido, el mago se queda quieto igual que siempre.
+        if (!PlayerInputLock.AllowsMovement
+            && !(fromEscortPad && PlayerInputLock.AllowsEscortMovement))
+        {
+            moveInput = Vector2.zero;
+        }
 
         ApplyCurseSize();
 

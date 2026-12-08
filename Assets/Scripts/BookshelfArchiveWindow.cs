@@ -50,6 +50,27 @@ public class BookshelfArchiveWindow : MonoBehaviour
     private int selectedGame;
     private bool releasedInput;
 
+    /// <summary>La cierra porque el jugador se murió.
+    ///
+    /// ====================== POR QUE AL EMPEZAR LA MUERTE ======================
+    ///
+    /// Reporte: "al morir teniendo abierta la interfaz del bookshelf hay que
+    /// cerrar el bookshelf y volver a la partida normal para terminar de ver
+    /// la animación de muerte del player y seguido de eso el menú game over".
+    ///
+    /// El minijuego y los paneles de las trampas ya se cerraban solos en
+    /// `PlayerDeathHandler.HandleDied`; esta ventana no estaba en esa lista y
+    /// se quedaba encima, tapando la muerte. Y el Game Over llega después de
+    /// la animación, así que lo que el jugador veía era su ventana del
+    /// estante y nada más, hasta que la cerraba a mano.
+    ///
+    /// Se llama desde el MISMO lugar que las otras: el arranque de la muerte,
+    /// antes de que el cuerpo se voltee.</summary>
+    public static void CloseForPlayerDeath()
+    {
+        if (current != null) current.Close();
+    }
+
     public static BookshelfArchiveWindow Open()
     {
         if (current != null) current.Close();

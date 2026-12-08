@@ -382,12 +382,58 @@ public abstract class PickupBase : MonoBehaviour
         }
 
         if (mapas != null && !GridPathfinder.IsWalkableWorld(position, mapas)) return false;
-        return !IsScatterLandingBlocked(position);
+        if (IsScatterLandingBlocked(position)) return false;
+
+        // ====================== Y EL CAMINO TAMBIEN CUENTA ======================
+        //
+        // Reporte: "las monedas deben chocar [con] el bookshelf: actualmente
+        // lo atraviesan y cruzan el pasillo".
+        //
+        // Hasta acá solo se miraba DONDE CAE. El vuelo es una interpolación
+        // recta desde donde salió, así que un destino limpio del otro lado de
+        // un librero daba por bueno un trayecto que lo atraviesa entero: la
+        // moneda pasaba por adentro del mueble y aterrizaba en el pasillo de
+        // enfrente.
+        //
+        // Se usa la MISMA regla para el camino que para el aterrizaje
+        // (`IsScatterLandingBlocked`, que ya conoce la huella de cada
+        // mueble), así que no hay dos criterios que se puedan desincronizar:
+        // lo que no sirve para caer tampoco sirve para cruzar.
+        return !IsScatterPathBlocked(position);
     }
 
     /// <summary>Si el punto caminable más cercano cae dentro del área visual
     /// de un objeto que oculta el pickup, busca la primera celda libre a su
     /// alrededor.</summary>
+    /// <summary>Si el vuelo recto hasta ahí cruza un mueble.
+    ///
+    /// Se muestrea el segmento en pasos de un quinto de celda: más fino no
+    /// cambia el resultado —la huella más angosta del juego es más ancha que
+    /// eso— y más grueso deja colar la esquina de un librero.
+    ///
+    /// SI EL ORIGEN YA ESTA ADENTRO DE UN MUEBLE no se mira nada: es el caso
+    /// normal de lo que suelta el propio librero al romperse, y ahí exigir un
+    /// camino limpio rechazaría todos los destinos y el botín se quedaría
+    /// amontonado en su celda.</summary>
+    private bool IsScatterPathBlocked(Vector2 target)
+    {
+        if (IsScatterLandingBlocked(scatterFrom)) return false;
+
+        float distance = Vector2.Distance(scatterFrom, target);
+        int steps = Mathf.CeilToInt(distance / ScatterPathStep);
+
+        for (int i = 1; i <= steps; i++)
+        {
+            Vector2 point = Vector2.Lerp(scatterFrom, target, i / (float)steps);
+
+            if (IsScatterLandingBlocked(point)) return true;
+        }
+
+        return false;
+    }
+
+    private const float ScatterPathStep = 0.2f;
+
     private Vector2 FindNearestClearScatterLanding(Vector2 origin)
     {
         if (scatterObstacles == null || scatterObstacles[0] == null) return origin;

@@ -57,6 +57,50 @@ public static class PlayerInputLock
         holds++;
     }
 
+    // ====================== EL LIBRO SE ANOTA APARTE ======================
+    //
+    // Reporte: "sigue sin funcionar el HUD para mover al player en la cam
+    // preview cuando esta abierto un minijuego: hay 4 flechas para moverse en
+    // todas direcciones pero doy clic y no funciona".
+    //
+    // El clic SI llegaba. `PlayerController` lee las flechas y las mete en
+    // `moveInput`... y tres lineas mas abajo `if (!AllowsMovement) moveInput =
+    // Vector2.zero;` las borraba, porque el libro toma el bloqueo completo y
+    // el bloqueo completo tambien quita las piernas. O sea que el pad nunca
+    // movio al mago desde que existe.
+    //
+    // No alcanza con dejar pasar el movimiento cuando hay bloqueo: la arania
+    // y el aturdimiento usan ESTE MISMO contador, y ahi el mago tiene que
+    // quedarse quieto — es justo lo que esos dos hacen.
+    //
+    // Asi que el libro se anota tambien en su propio contador, y lo que se
+    // pregunta es si TODO lo que lo tiene agarrado es libro. Con la arania
+    // encima, el pad deja de moverlo, que es lo correcto.
+    private static int bookHolds;
+
+    /// <summary>El bloqueo del libro: el teclado pasa a ser de la bola, pero
+    /// las flechas de la ventanita siguen pudiendo mover al mago.</summary>
+    public static void AcquireForBook()
+    {
+        holds++;
+        bookHolds++;
+    }
+
+    public static void ReleaseForBook()
+    {
+        Release();
+
+        bookHolds--;
+        if (bookHolds < 0) bookHolds = 0;
+    }
+
+    /// <summary>Si las flechas de la ventanita pueden mover al mago.
+    ///
+    /// Pide que haya un bloqueo, que TODOS los que hay sean del libro, y que
+    /// nadie le haya quitado las piernas por otro lado.</summary>
+    public static bool AllowsEscortMovement => holds > 0 && holds == bookHolds
+        && movementHolds <= 0 && !SaveSlotPanel.IsNamingRun;
+
     public static void Release()
     {
         holds--;
@@ -107,5 +151,11 @@ public static class PlayerInputLock
     {
         holds = 0;
         movementHolds = 0;
+
+        // EL DEL LIBRO TAMBIEN, y no es un detalle: dejandolo colgado, el
+        // siguiente bloqueo que entre —la arania, por ejemplo— cumpliria
+        // `holds == bookHolds` sin ser del libro, y el pad movería al mago
+        // mientras lo tienen agarrado.
+        bookHolds = 0;
     }
 }

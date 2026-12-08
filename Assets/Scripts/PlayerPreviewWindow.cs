@@ -150,9 +150,12 @@ public class PlayerPreviewWindow : MonoBehaviour
         current.previewClickAction = onPreviewClick != null
             ? onPreviewClick
             : current.PauseMiniGameAndReturnToFight;
+        // UN TEXTO VACIO QUIERE DECIR "SIN CARTEL", y es lo que pide el
+        // minijuego: ahi la ventanita no es un boton, es un pad para mover al
+        // mago, y un cartel pegado al cursor lo tapa.
         current.previewTooltipText = challengeRunning
-            ? "Usa el botón azul de arriba a la derecha para pausar el minijuego."
-            : string.IsNullOrEmpty(tooltipText)
+            ? null
+            : string.IsNullOrEmpty(tooltipText) && allowPreviewClick
                 ? "Pausar minijuego y volver a la pelea"
                 : tooltipText;
         current.previewClickEnabled = allowPreviewClick && !challengeRunning;
@@ -298,7 +301,9 @@ public class PlayerPreviewWindow : MonoBehaviour
         // esconde solo mientras el libro está abierto (ver `Minimap`), pero
         // lo que venga después no tiene por qué saberlo.
         uiRoot.transform.SetAsLastSibling();
-        BuildTooltip(canvas);
+        // Sin texto no se arma: no alcanza con dejarlo en blanco, porque el
+        // recuadro del cartel igual aparecería pegado al cursor.
+        if (!string.IsNullOrEmpty(previewTooltipText)) BuildTooltip(canvas);
     }
 
     private void BuildStatusOverlay(Transform parent)

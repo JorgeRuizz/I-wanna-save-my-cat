@@ -273,6 +273,12 @@ public class PlayerDeathHandler : MonoBehaviour
         ElectrifyingTrapPanelUI.CloseForPlayerDeath();
         InsecticidePanelUI.CloseForPlayerDeath();
 
+        // Y LA VENTANA DEL ESTANTE, que faltaba en esta lista: se quedaba
+        // abierta encima de la muerte y habia que cerrarla a mano para ver
+        // la animacion y el Game Over. Ver
+        // `BookshelfArchiveWindow.CloseForPlayerDeath`.
+        BookshelfArchiveWindow.CloseForPlayerDeath();
+
         // La maldicion que estuviera encima se corta y el mundo vuelve a la
         // normalidad. Revivir con los controles invertidos de la vida anterior
         // seria el peor estado imposible de todos: el jugador no tendria forma

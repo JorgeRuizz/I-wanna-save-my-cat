@@ -268,7 +268,7 @@ public class AbilityBookWindow : MonoBehaviour
         if (releasedInput) return;
 
         releasedInput = true;
-        PlayerInputLock.Release();
+        PlayerInputLock.ReleaseForBook();
     }
 
     private void OnDestroy()
@@ -331,7 +331,10 @@ public class AbilityBookWindow : MonoBehaviour
         // recibiendo golpes (ver `PlayerInputLock`, que explica por qué es un
         // interruptor y no apagar sus componentes). WASD pasa a ser de la
         // bola; los goblins siguen pegando.
-        PlayerInputLock.Acquire();
+        // DEL LIBRO, y por eso no es `Acquire` a secas: las cuatro flechas de
+        // la ventanita tienen que poder mover al mago mientras dura (ver
+        // `PlayerInputLock.AllowsEscortMovement`).
+        PlayerInputLock.AcquireForBook();
 
         // EL HUD DEL JUEGO SE VA DE LA PANTALLA mientras dura el minijuego
         // (ver `GameplayHudHider`): barras, menu, tienda y lo demas estorban
@@ -371,9 +374,18 @@ public class AbilityBookWindow : MonoBehaviour
             && info.BuildPlayArea != null;
         if (previewForChallenge)
         {
-            PlayerPreviewWindow.Open(null,
-                "Usa el botón azul de arriba a la derecha para pausar el minijuego.",
-                true, false);
+            // ====================== SIN CARTEL ENCIMA ======================
+            //
+            // Reporte: "hay un label que sale encimado al mouse cuando estoy
+            // encima de la preview (...) ese label hay que quitarlo para que
+            // me deje usar el hud de la preview cam".
+            //
+            // Decía "usá el botón azul para pausar", que es justo lo que NO
+            // se quiere hacer estando encima de la ventanita: ahí lo que se
+            // quiere es mover al mago con las flechas. Y encima aparecía
+            // pegado al cursor, tapando el pad que uno está tratando de
+            // apretar.
+            PlayerPreviewWindow.Open(null, null, true, false);
         }
         else if (previewClickAction != null || !string.IsNullOrEmpty(previewTooltipText))
             PlayerPreviewWindow.Open(previewClickAction, previewTooltipText);
