@@ -175,7 +175,13 @@ print('')
 print('--- el Centro se mueve ---')
 
 minimo = math.degrees(math.asin(min(1.0, DRAG / SLOPE)))
-minimo_viejo = math.degrees(math.asin(min(1.0, 6.0 / SLOPE)))
+
+# EL CONTROL SE MIDE CON LA CUESTA DE SU EPOCA, no con la de ahora. El defecto
+# viejo era un rozamiento de 6 contra una cuesta de 15; midiendolo contra la
+# cuesta nueva (mas empinada, ver `barrido_viga.py`) el control se queda sin
+# dientes y deja de contar lo que paso.
+SLOPE_VIEJA = 15.0
+minimo_viejo = math.degrees(math.asin(min(1.0, 6.0 / SLOPE_VIEJA)))
 
 print('     rozamiento %.1f contra cuesta %.0f: hacen falta %.0f grados para '
       'que ruede' % (DRAG, SLOPE, minimo))
@@ -189,9 +195,9 @@ check(DRAG > 0.0,
       'botiquin: seria una canica en un vidrio')
 
 control(minimo_viejo >= 20.0,
-        'con el rozamiento de antes (6) hacian falta %.0f grados de los %.0f '
-        'que existen, solo para que empezara a moverse'
-        % (minimo_viejo, MAX_TILT))
+        'con el rozamiento de antes (6) contra la cuesta de entonces (%.0f) '
+        'hacian falta %.0f grados de los %.0f que existen, solo para que '
+        'empezara a moverse' % (SLOPE_VIEJA, minimo_viejo, MAX_TILT))
 
 
 # ======================================================================
@@ -263,8 +269,12 @@ check(duro >= 0.35,
       % (duro * 100))
 
 # El control: el rozamiento viejo, con el cursor ya fuera.
+_slope_ahora = SLOPE
+SLOPE = SLOPE_VIEJA
 clavado = intercept_rate(LENTO, drag=6.0)
-print('     con el rozamiento de antes (6) y sin cursor: %.0f%%' % (clavado * 100))
+SLOPE = _slope_ahora
+print('     con el rozamiento y la cuesta de antes (6 y %.0f): %.0f%%'
+      % (SLOPE_VIEJA, clavado * 100))
 control(clavado < facil * 0.8,
         'con el rozamiento viejo el Centro queda casi clavado: intercepta el '
         '%.0f%% contra el %.0f%% de ahora' % (clavado * 100, facil * 100))
@@ -431,29 +441,64 @@ print('--- como se pierde ---')
 check('tiltDegrees = Mathf.Sign(tiltDegrees) * MaxTiltDegrees;' in GAME,
       'el angulo no topea: pasarse seria perder, y el angulo ahora lo pone '
       'el jugador con una tecla')
-check('if (Mathf.Abs(at.x - pivotX) > half)' in GAME,
-      'no se pierde por dejar caer el Centro del borde')
+# ====================== EL MUNDO YA NO SE CAE ======================
+#
+# Esta regla se dio vuelta a pedido: "para representar que el mundo no puede
+# caer hay que poner fuego en los extremos de la balanza y asi cuando el mundo
+# va a caerse va a ser sostenido y empujado con el fuego hacia el otro
+# extremo". Antes se media que llegar al borde PERDIA; ahora se mide que lo
+# devuelva.
+check('if (Mathf.Abs(fromPivot) > edge)' in GAME
+      and 'FlareEdgeFire' in GAME,
+      'el fuego de las puntas no sostiene al mundo')
+check('Lose();' not in GAME.split('FlareEdgeFire(Mathf.Sign(fromPivot));')[0]
+      .split('float edge = half - EdgeFireMargin;')[-1],
+      'llegar al borde sigue perdiendo el minijuego')
+check('if (health <= 0) Lose();' in GAME,
+      'ya no queda NINGUNA forma de perder: la barra de vida tiene que seguir '
+      'cerrando la partida')
 
 # Apretar una tecla a fondo diez segundos no puede matar: lo que mata es
 # dejar que el Centro se vaya de la tabla.
+# ---- el fuego sostiene: apretar a fondo no mata ----
+#
+# Se modela el rebote del C#: al pasar del borde menos el radio, el mundo se
+# frena contra el fuego y sale para el otro lado.
+RADIO = num('CenterRadius')
+BORDE = HALF - RADIO
+EMPUJE = num('EdgeFirePush')
+
 x = vx = tilt = tv = 0.0
-cayo = False
+rebotes = 0
+afuera = False
 t = 0.0
 while t < 10.0:
     x, vx, tilt, tv = step(x, vx, tilt, tv, 1.0)
     t += DT
+
+    if abs(x) > BORDE:
+        adentro = -(1.0 if x > 0 else -1.0)
+        x = (1.0 if x > 0 else -1.0) * BORDE
+        vx = adentro * EMPUJE
+        rebotes += 1
+
     if abs(x) > HALF:
-        cayo = True
+        afuera = True
         break
 
-print('     apretando a fondo, el Centro se va del borde a los %.1f s' % t)
-check(cayo, 'apretando a fondo diez segundos el Centro no se cae: no hay final')
-check(t >= 1.5,
-      'se cae en %.1f s: no da tiempo ni a entender que paso' % t)
+print('     apretando a fondo diez segundos: %d rebotes contra el fuego y '
+      '%s' % (rebotes, 'SE CAYO' if afuera else 'no se cayo'))
+
+check(not afuera,
+      'el mundo se fue de la viga: el fuego de las puntas tendria que '
+      'haberlo sostenido')
+check(rebotes >= 2,
+      'solo %d rebote: con la tecla a fondo diez segundos tendria que '
+      'cruzar y volver varias veces' % rebotes)
 
 control(True,
-        'antes se perdia al pasar de %.0f grados, que ahora es lo que el '
-        'jugador hace a proposito con una tecla' % MAX_TILT)
+        'antes, apretando a fondo, el mundo se iba del borde y el minijuego '
+        'se perdia en el acto — sin fuego que lo devolviera')
 
 
 print('')

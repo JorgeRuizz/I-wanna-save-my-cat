@@ -3,7 +3,6 @@ Shader "Hidden/CRTEffect"
     Properties
     {
         _MainTex ("Texture", 2D) = "white" {}
-        _Curvature ("Curvature", Range(0,1)) = 0.15
         _ScanlineIntensity ("Scanline Intensity", Range(0,1)) = 0.3
         _ScanlineCount ("Scanline Count", Float) = 240
         _VignetteIntensity ("Vignette Intensity", Range(0,2)) = 1.0
@@ -25,7 +24,6 @@ Shader "Hidden/CRTEffect"
             #include "UnityCG.cginc"
 
             sampler2D _MainTex;
-            float _Curvature;
             float _ScanlineIntensity;
             float _ScanlineCount;
             float _VignetteIntensity;
@@ -53,23 +51,24 @@ Shader "Hidden/CRTEffect"
                 return o;
             }
 
-            float2 CurveUV(float2 uv)
-            {
-                uv = uv * 2.0 - 1.0;
-                float2 offset = uv.yx * _Curvature;
-                uv += uv * offset * offset;
-                uv = uv * 0.5 + 0.5;
-                return uv;
-            }
-
             fixed4 frag(v2f i) : SV_Target
             {
-                float2 uv = CurveUV(i.uv);
-
-                if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0)
-                {
-                    return fixed4(0, 0, 0, 1);
-                }
+                // ====================== SIN REDONDEO DE ORILLAS ======================
+                //
+                // Pedido: "quitar el efecto de pantalla redondeada, dejar el
+                // demas efecto CRT shader, solo quitar el redondeo de las
+                // orillas".
+                //
+                // Aca habia una distorsion de barril (`CurveUV`) y, pegado a
+                // ella, un recorte que pintaba de negro todo lo que la curva
+                // empujaba fuera del cuadro: eso era el redondeo. Las dos
+                // cosas se van juntas, porque el recorte sin la curva no
+                // recorta nada y la curva sin el recorte estira la imagen
+                // contra el borde.
+                //
+                // Lo demas del tubo se queda entero: el fosforo, las
+                // scanlines, la viñeta y el brillo.
+                float2 uv = i.uv;
 
                 fixed4 col = tex2D(_MainTex, uv);
 

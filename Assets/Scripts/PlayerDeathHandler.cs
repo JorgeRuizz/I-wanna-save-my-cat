@@ -734,6 +734,12 @@ public class PlayerDeathHandler : MonoBehaviour
 
         lootPausedByDeath = true;
         PickupBase.SuspendCollection();
+
+        // Y LAS FLECHAS QUE VOLVIAN, A LA ALJABA. Son el proyectil mismo, no
+        // un `PickupBase`, asi que la suspension de arriba no las toca: las
+        // deja clavadas a un paso del cadaver, apiladas en su casilla. Ver
+        // `Arrow.AbsorbAllCollectible`.
+        Arrow.AbsorbAllCollectible();
     }
 
     private void ResumeLootAfterDeath()

@@ -93,6 +93,10 @@ public abstract class PickupBase : MonoBehaviour
         renderers = GetComponentsInChildren<SpriteRenderer>(true);
         originalColors = new Color[renderers.Length];
 
+        // Y SU TAMANIO DE ORIGEN, por el mismo motivo y para lo mismo: ver
+        // `RestoreAppearance`.
+        originalScale = transform.localScale;
+
         for (int i = 0; i < renderers.Length; i++)
         {
             SpriteRenderer renderer = renderers[i];
@@ -293,6 +297,59 @@ public abstract class PickupBase : MonoBehaviour
     /// <summary>Si ahora mismo un slime puede tragarlo. Lo pregunta
     /// `SlimeLootStomach.TrySwallow`.</summary>
     public bool CanBeSwallowedBySlime => Time.time >= slimeProofUntil;
+
+    /// <summary>El tamaño con el que nació, antes de que nadie lo encogiera.
+    /// </summary>
+    private Vector3 originalScale;
+
+    /// <summary>Ese mismo, para quien necesite ENCOGERLO sin encadenar.
+    ///
+    /// La panza del Slime lo usa para calcular su tamaño de adentro: tomando
+    /// el que encuentra, un objeto que ya venía encogido entraba a la panza al
+    /// 42% del 42%.</summary>
+    public Vector3 BornScale => originalScale;
+
+    /// <summary>Devuelve este botín a como se veía recién soltado: tamaño,
+    /// color, componente y colliders.
+    ///
+    /// ====================== POR QUE ES ABSOLUTO Y NO RELATIVO ======================
+    ///
+    /// Reporte: "sigue apareciendo loot bug que no puedo recoger porque está
+    /// de menor tamaño y con opacidad perdida (...) como si hubieran sido
+    /// tragados por un slime".
+    ///
+    /// Tres cosas encogen y apagan el botín —la panza del Slime, la retirada
+    /// de la mesa de dados y ahora el Vórtice— y cada una se anotaba el
+    /// tamaño y el alfa QUE ENCONTRO al agarrarlo, para devolvérselos
+    /// después. Eso funciona una vez. Encadenadas no: lo que la segunda
+    /// anota como "original" es lo que la primera ya había encogido, así que
+    /// al soltarlo lo deja al 42% del 42%, apagado, y con un collider
+    /// diminuto que casi no se puede tocar. Y basta con que UN camino suelte
+    /// sin restaurar para que el siguiente herede la medida mala.
+    ///
+    /// Acá no se recuerda nada en el momento de agarrar: se vuelve a lo que
+    /// el objeto medía en su `Awake`, que es antes de que exista ninguno de
+    /// los tres. Encadenar deja de importar.</summary>
+    public void RestoreAppearance()
+    {
+        transform.localScale = originalScale;
+
+        if (renderers != null && originalColors != null)
+        {
+            for (int i = 0; i < renderers.Length && i < originalColors.Length; i++)
+            {
+                if (renderers[i] != null) renderers[i].color = originalColors[i];
+            }
+        }
+
+        enabled = true;
+
+        Collider2D[] colliders = GetComponentsInChildren<Collider2D>(true);
+        for (int i = 0; i < colliders.Length; i++)
+        {
+            if (colliders[i] != null) colliders[i].enabled = true;
+        }
+    }
 
     public void AllowHoleLoss()
     {

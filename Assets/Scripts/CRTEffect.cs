@@ -5,7 +5,6 @@ public class CRTEffect : MonoBehaviour
 {
     [SerializeField] private Shader crtShader;
 
-    [Range(0f, 1f)] public float curvature = 0.15f;
     [Range(0f, 1f)] public float scanlineIntensity = 0.3f;
     public float scanlineCount = 240f;
     [Range(0f, 2f)] public float vignetteIntensity = 1f;
@@ -153,7 +152,6 @@ public class CRTEffect : MonoBehaviour
             return;
         }
 
-        material.SetFloat("_Curvature", curvature * on);
         material.SetFloat("_ScanlineIntensity", scanlineIntensity * on);
         material.SetFloat("_ScanlineCount", scanlineCount);
         material.SetFloat("_VignetteIntensity", vignetteIntensity * on);

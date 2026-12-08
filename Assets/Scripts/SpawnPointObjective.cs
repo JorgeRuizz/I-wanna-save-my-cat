@@ -112,7 +112,10 @@ public class SpawnPointObjective : BreakableLootObjectBase
 
     /// <summary>Orden de dibujado de la barra de vida de la Grieta. Por encima
     /// de los enemigos (4) y por debajo de los proyectiles en vuelo (15).</summary>
-    private const int HealthBarSortingOrder = 12;
+    /// <summary>La barra, dos escalones sobre el cuerpo: entre los dos entra
+    /// la electricidad, que sale del portal y tiene que verse delante de él y
+    /// detrás del dato.</summary>
+    private const int HealthBarSortingOrder = GroundDepth.FloatingRiftOrder + 3;
 
     private GameObject healthBarObj;
     private GameObject groundShadowObj;
@@ -328,11 +331,24 @@ public class SpawnPointObjective : BreakableLootObjectBase
 
     /// <summary>Por encima de todo lo que pisa el piso. El 5 está libre: 4 son
     /// el jugador y los enemigos que caminan, 6 son los proyectiles.</summary>
-    private const int FloatingSortingOrder = 5;
+    /// <summary>El cuerpo de la Grieta, su electricidad y su barra salen todos
+    /// de la misma banda: la de lo que flota.
+    ///
+    /// Antes eran 5, 9/11 y 12, sueltos, y cualquier efecto de gameplay les
+    /// pasaba por encima. Ver `GroundDepth.FloatingRiftOrder` para la medida y
+    /// el motivo.</summary>
+    private const int FloatingSortingOrder = GroundDepth.FloatingRiftOrder;
 
     /// <summary>Por encima de la Grieta de la que sale. Ver `SpawnDefender`.
     /// </summary>
-    private const int BossSortingOrder = 6;
+    /// <summary>El jefe, un escalón sobre los demás enemigos — el 6 de
+    /// siempre, ahora derivado de su banda.
+    ///
+    /// NO VA EN LA BANDA DE LA GRIETA aunque salga de ella: la Grieta flota y
+    /// se queda quieta, pero el jefe CAMINA por la sala. Subirlo con el portal
+    /// lo dejaría dibujándose encima del jugador y de todo lo demás, que es el
+    /// mismo defecto que se está arreglando, al revés.</summary>
+    private const int BossSortingOrder = GroundDepth.GroundOrder + 2;
 
     /// <summary>Mismo patrón robusto que GoblinAI.EnsureHealthBar (divide por
     /// transform.lossyScale antes de asignar como valores locales, así
@@ -764,8 +780,11 @@ public class SpawnPointObjective : BreakableLootObjectBase
 
         for (int i = 0; i < electricBoltsPerTick; i++)
         {
+            // Su banda, no la de siempre: la electricidad del portal es parte
+            // del portal, y el portal flota por encima del gameplay.
             RiftArcFx.Strike(transform.position, electricRadius, reach, electricColor,
-                electricBoltWidth, electricBoltLifetime, electricBoltForkChance);
+                electricBoltWidth, electricBoltLifetime, electricBoltForkChance,
+                GroundDepth.FloatingRiftOrder + 1);
         }
     }
 

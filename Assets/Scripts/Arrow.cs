@@ -13,6 +13,10 @@ public class Arrow : MonoBehaviour
     [SerializeField] private float magnetSpeed = 6f;
     [SerializeField] private float pickupDistance = 0.15f;
 
+    /// <summary>Piso para `pickupDistance`: media anchura del dibujo del
+    /// jugador. Ver el comentario en `UpdateMagnet`.</summary>
+    private const float MinPickupDistance = 0.45f;
+
     [Header("Flecha de veneno (daño en el tiempo)")]
     [SerializeField] private int poisonTickDamage = 4;
     [SerializeField] private float poisonTickInterval = 1f;
@@ -886,6 +890,38 @@ public class Arrow : MonoBehaviour
         }
     }
 
+    /// <summary>Se guarda lo que haya volando de vuelta al jugador.
+    ///
+    /// ====================== POR QUE AL MORIR HAY QUE VACIARLO ======================
+    ///
+    /// Reporte: "siguen apareciendo montones de flecha todas en una misma
+    /// cuadricula cuando player muere (en la cuadricula donde muere) y player
+    /// al revivir las vuelve a recoger pero no deben salir, se miran mal".
+    ///
+    /// No las suelta nadie: son las que el jugador disparó y YA ESTABAN
+    /// volviendo hacia él. El arreglo anterior cortó el imán mientras está
+    /// muerto —que era necesario, porque antes seguían al cadáver y después
+    /// al punto de reaparición— pero eso las deja CLAVADAS donde estaban: a
+    /// un paso del jugador, o sea todas apiladas en la casilla donde murió.
+    ///
+    /// Así que al morir se cobran: vuelven a la aljaba (que es a donde iban) y
+    /// desaparecen del piso. No es un regalo —`AddAmmo` topea en el máximo— y
+    /// deja el suelo limpio, sin nada que volver a levantar al revivir.</summary>
+    public static void AbsorbAllCollectible()
+    {
+        Arrow[] all = FindObjectsOfType<Arrow>();
+
+        for (int i = 0; i < all.Length; i++)
+        {
+            Arrow arrow = all[i];
+            if (arrow == null || !arrow.isCollectible || arrow.owner == null) continue;
+
+            arrow.owner.ReturnAmmo(arrow.arrowType);
+            arrow.hasHit = true;
+            Destroy(arrow.gameObject);
+        }
+    }
+
     private void UpdateMagnet()
     {
         if (player == null || owner == null) return;
@@ -912,7 +948,28 @@ public class Arrow : MonoBehaviour
 
         float dist = Vector2.Distance(transform.position, player.position);
 
-        if (dist <= pickupDistance)
+        // ====================== SE RECOGE AL TOCARLO, NO AL CENTRARSE ======================
+        //
+        // Reporte: "como que este bulto de flechas siempre persigue al player,
+        // a veces logro verlas abajo de el: creo que son las flechas actuales
+        // que tiene".
+        //
+        // `pickupDistance` vale 0.15, o sea que la flecha tenía que llegar a
+        // quince centésimas del ORIGEN del jugador —un punto que está adentro
+        // de su cuerpo— para que se la levante. Entre que entra al imán y que
+        // llega ahí, el dibujo se le mete por debajo y varias juntas se ven
+        // como un bulto pegado a los pies.
+        //
+        // El piso sale del cuerpo del mago: su dibujo mide 0.86 de ancho (lo
+        // mide `sim_centro_pegado.py` del PNG), así que media anchura es 0.43.
+        // A esa distancia la flecha ya lo está tocando y no tiene por qué
+        // seguir acercándose.
+        //
+        // ES UN `const` Y NO EL CAMPO porque el campo está serializado en
+        // `Arrow.prefab` con el 0.15: bajarle el default no haría nada.
+        float reach = Mathf.Max(pickupDistance, MinPickupDistance);
+
+        if (dist <= reach)
         {
             owner.ReturnAmmo(arrowType);
             hasHit = true;
@@ -1325,9 +1382,42 @@ public class Arrow : MonoBehaviour
                 // "Flechas Tridente" desbloqueada, la flecha sigue de largo
                 // (ver Pierces) y puede dejar un vórtice por cada goblin que
                 // atraviese en vez de uno solo.
-                GoblinAI goblin = health.GetComponent<GoblinAI>();
-                if (goblin != null) goblin.KillFromVortexArrow();
-                else health.Kill("Vórtice");
+                // ====================== JEFES Y GRIETAS NO LOS BORRA ======================
+                //
+                // Pedido: "los bosses y grietas no deben poder ser eliminados
+                // por flecha vórtice (...) el boss se mantendrá en el centro
+                // como si estuviera atorado dando vueltas pero no muere y
+                // cuando vórtice se va el boss vuelve a la normalidad".
+                //
+                // `health.Kill` borraba CUALQUIER cosa que la flecha tocara
+                // sin mirar qué era, así que un solo tiro se llevaba una
+                // Grieta de cinco mil de vida o al jefe que la defiende — el
+                // epílogo entero de la pelea, de un flechazo.
+                //
+                // Siguen recibiendo daño, y el remolino se planta igual (el
+                // jefe queda girando en su centro, ver
+                // `VortexEffect.AdvanceCaughtGoblins`): lo único que no puede
+                // es darles el golpe final, así que el tiro no se desperdicia
+                // pero tampoco resuelve la pelea.
+                bool protegido = health.GetComponentInParent<LastStandBossIdentity>() != null
+                    || health.GetComponentInParent<SpawnPointObjective>() != null;
+
+                if (protegido)
+                {
+                    int tope = Mathf.Max(0, health.CurrentHealth - 1);
+                    int normal = Mathf.Max(1, Mathf.RoundToInt(damage * extraMultiplier));
+                    int golpe = Mathf.Min(CritSystem.Roll(normal, out bool critVortice, critBonus), tope);
+
+                    if (golpe > 0)
+                        health.TakeDamage(golpe, transform.position, "Vórtice",
+                            isCrit: critVortice);
+                }
+                else
+                {
+                    GoblinAI goblin = health.GetComponent<GoblinAI>();
+                    if (goblin != null) goblin.KillFromVortexArrow();
+                    else health.Kill("Vórtice");
+                }
 
                 ArrowFx.Burst(hitPosition, 20, vortexParticleColor, 0.2f, 0.4f, vortexPullRadius * 0.4f);
                 SpawnVortex(hitPosition);

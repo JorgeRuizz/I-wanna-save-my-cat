@@ -232,10 +232,12 @@ print('')
 print('--- las cuatro puertas estan donde tienen que estar ---')
 
 # 1 y 2: el mismo `return`, pegado al de la pausa del loot.
-check('if (underDarkFog) return;' in cuerpo,
+# La guarda paso de leer el campo a leer la propiedad (`UnderDarkFog`, que
+# refresca al preguntar). Se mide la propiedad, que es la que manda.
+check('if (UnderDarkFog) return;' in cuerpo,
       'falta la puerta de la recogida y del iman en `PickupBase.Update`')
 pos_pausa = cuerpo.index('if (CollectionSuspended) return;')
-pos_niebla = cuerpo.index('if (underDarkFog) return;')
+pos_niebla = cuerpo.index('if (UnderDarkFog) return;')
 pos_dist = cuerpo.index('if (dist <= pickupDistance)')
 pos_iman = cuerpo.index('bool strongMagnet =')
 check(pos_pausa < pos_niebla < pos_dist < pos_iman,

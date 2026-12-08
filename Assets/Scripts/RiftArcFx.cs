@@ -66,8 +66,14 @@ public static class RiftArcFx
     private static readonly Vector3[] branchBuffer = new Vector3[BranchSegments + 1];
 
     /// <summary>Tira un arco: el tronco más sus ramas.</summary>
+    /// <summary>Un latigazo eléctrico.
+    ///
+    /// `baseOrder` es para quien necesite sacarlo de su banda de siempre: la
+    /// Grieta flota y lo suyo va por encima del gameplay (ver
+    /// `GroundDepth.FloatingRiftOrder`), mientras la jaula del gato y la
+    /// telaraña se quedan donde estaban. En -1 usa los de siempre.</summary>
     public static void Strike(Vector2 center, float innerRadius, float reach, Color color,
-        float coreWidth, float lifetime, float forkChance)
+        float coreWidth, float lifetime, float forkChance, int baseOrder = -1)
     {
         if (reach <= 0f) return;
 
@@ -80,7 +86,7 @@ public static class RiftArcFx
         Vector2 to = center + dir * reach * Random.Range(0.72f, 1f);
 
         BuildJagged(from, to, TrunkSegments, TrunkJitter, trunkBuffer);
-        DrawPath(trunkBuffer, TrunkSegments + 1, color, coreWidth, lifetime);
+        DrawPath(trunkBuffer, TrunkSegments + 1, color, coreWidth, lifetime, baseOrder);
 
         if (Random.value > forkChance) return;
 
@@ -96,7 +102,8 @@ public static class RiftArcFx
         Vector2 branchTo = branchFrom + branchDir * remaining * Random.Range(0.4f, 0.75f);
 
         BuildJagged(branchFrom, branchTo, BranchSegments, TrunkJitter * 1.3f, branchBuffer);
-        DrawPath(branchBuffer, BranchSegments + 1, color, coreWidth * 0.6f, lifetime * 0.8f);
+        DrawPath(branchBuffer, BranchSegments + 1, color, coreWidth * 0.6f,
+            lifetime * 0.8f, baseOrder);
     }
 
     /// <summary>Arma el zigzag entre dos puntos.
@@ -129,7 +136,8 @@ public static class RiftArcFx
     }
 
     /// <summary>Dibuja un camino con sus dos capas.</summary>
-    private static void DrawPath(Vector3[] points, int count, Color color, float coreWidth, float lifetime)
+    private static void DrawPath(Vector3[] points, int count, Color color,
+        float coreWidth, float lifetime, int baseOrder = -1)
     {
         Color glow = color;
         glow.a = 0.45f;
@@ -139,8 +147,13 @@ public static class RiftArcFx
         // halo, sea cual sea el color del halo.
         Color core = Color.Lerp(color, Color.white, 0.8f);
 
-        Emit(points, count, glow, coreWidth * GlowWidthFactor, GlowSortingOrder, lifetime);
-        Emit(points, count, core, coreWidth, CoreSortingOrder, lifetime);
+        // El halo siempre un escalon debajo del nucleo, sea cual sea la banda:
+        // al reves el halo taparia su propio centro.
+        int glowOrder = baseOrder < 0 ? GlowSortingOrder : baseOrder;
+        int coreOrder = baseOrder < 0 ? CoreSortingOrder : baseOrder + 1;
+
+        Emit(points, count, glow, coreWidth * GlowWidthFactor, glowOrder, lifetime);
+        Emit(points, count, core, coreWidth, coreOrder, lifetime);
     }
 
     private static void Emit(Vector3[] points, int count, Color color, float width, int sortingOrder, float lifetime)

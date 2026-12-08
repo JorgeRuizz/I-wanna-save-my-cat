@@ -15,6 +15,24 @@ public class ElectrifyingTrapPanelUI : MonoBehaviour
     private Text walletText;
     private Text amountText;
     private GameObject controlsRoot;
+
+    /// <summary>Las medidas de la ventana. Están juntas porque se miran
+    /// entre ellas: el ancho del contenido sale del ancho del panel menos sus
+    /// márgenes, y el alto tiene que dar para las ocho filas más el pie con la
+    /// ilustración.</summary>
+    private const float PanelWidth = 440f;
+
+    private const float PanelHeight = 430f;
+
+    private const float SideMargin = 22f;
+
+    private const float ContentWidth = PanelWidth - SideMargin * 2f;
+
+    private const float TopMargin = 16f;
+
+    /// <summary>El aire entre dos filas. Un solo número: si mañana la ventana
+    /// se siente apretada, se cambia acá y se mueve todo junto.</summary>
+    private const float RowGap = 10f;
     private Button confirmDepositButton;
     private Text confirmDepositLabel;
     private int selectedDeposit;
@@ -87,54 +105,113 @@ public class ElectrifyingTrapPanelUI : MonoBehaviour
         panelRect.anchorMin = new Vector2(0.5f, 0.5f);
         panelRect.anchorMax = new Vector2(0.5f, 0.5f);
         panelRect.pivot = new Vector2(0.5f, 0.5f);
-        panelRect.sizeDelta = new Vector2(440f, 320f);
+        panelRect.sizeDelta = new Vector2(PanelWidth, PanelHeight);
 
         Image background = root.AddComponent<Image>();
         background.sprite = UIPanelFactory.RoundedWhite();
         background.type = Image.Type.Sliced;
         background.color = new Color(0.055f, 0.06f, 0.1f, 0.97f);
 
-        BuildText(root.transform, "Título", new Vector2(0f, -26f), new Vector2(390f, 36f),
-            "TRAMPA ELECTRIFICANTE", 19, new Color(1f, 0.82f, 0.32f), FontStyle.Bold, out _);
-        BuildText(root.transform, "Estado", new Vector2(0f, -72f), new Vector2(398f, 54f),
-            "", 15, Color.white, FontStyle.Normal, out statusText);
-        BuildText(root.transform, "Saldo", new Vector2(0f, -107f), new Vector2(398f, 26f),
-            "", 14, new Color(0.72f, 0.9f, 1f), FontStyle.Normal, out walletText);
+        // ====================== UNA FILA DEBAJO DE LA OTRA ======================
+        //
+        // Pedido: "la interfaz de la trampa electrificante no se entiende:
+        // tiene todo amontonado en vertical botones sobre textos y viceversa".
+        //
+        // Y estaba mal de origen, no apretado: `BuildText` y `BuildButton`
+        // anclan arriba con pivote arriba, o sea que la Y cuenta HACIA ABAJO y
+        // tiene que ser negativa. El bloque de controles pasaba 0, 40, 72, 110
+        // y 145 en POSITIVO, así que cada control se dibujaba por encima del
+        // borde superior de su propio grupo — uno sobre otro y encima de los
+        // textos de arriba. El "Saldo" tampoco entraba: empezaba en -107
+        // cuando el "Estado" llegaba hasta -126.
+        //
+        // Ahora las filas se apilan con un solo recorrido de arriba hacia
+        // abajo y una separación que no se escribe a mano: cada fila sabe
+        // dónde termina la anterior (ver `Row`). Así no hay dos números que
+        // puedan quedar desalineados entre sí.
+        float y = -TopMargin;
+
+        y = Row(root.transform, y, 34f, (fila, alto) =>
+            BuildText(root.transform, "Título", new Vector2(0f, fila),
+                new Vector2(320f, alto), "TRAMPA ELECTRIFICANTE", 19,
+                new Color(1f, 0.82f, 0.32f), FontStyle.Bold, out _));
+
+        y = Row(root.transform, y, 46f, (fila, alto) =>
+            BuildText(root.transform, "Estado", new Vector2(0f, fila),
+                new Vector2(ContentWidth, alto), "", 15, Color.white,
+                FontStyle.Normal, out statusText));
+
+        y = Row(root.transform, y, 24f, (fila, alto) =>
+            BuildText(root.transform, "Saldo", new Vector2(0f, fila),
+                new Vector2(ContentWidth, alto), "", 14,
+                new Color(0.72f, 0.9f, 1f), FontStyle.Normal, out walletText));
+
+        // Un poco mas de aire antes de los controles: separa "lo que pasa" de
+        // "lo que puedo hacer".
+        y -= RowGap;
 
         controlsRoot = new GameObject("Controles", typeof(RectTransform));
         controlsRoot.transform.SetParent(root.transform, false);
         RectTransform controlsRect = controlsRoot.GetComponent<RectTransform>();
-        controlsRect.anchorMin = new Vector2(0.5f, 0f);
-        controlsRect.anchorMax = new Vector2(0.5f, 0f);
-        controlsRect.pivot = new Vector2(0.5f, 0f);
-        controlsRect.anchoredPosition = new Vector2(0f, 18f);
-        controlsRect.sizeDelta = new Vector2(410f, 175f);
 
-        BuildButton(controlsRoot.transform, "Interruptor", new Vector2(0f, 0f), new Vector2(280f, 38f),
-            "ENCENDER / APAGAR", () =>
-            {
-                if (owner != null && owner.TryGetStatus(out ElectrifyingTrapRecord record))
-                    owner.SetPoweredFromPanel(!record.powered);
-                RefreshContents();
-            }, new Color(0.28f, 0.42f, 0.58f));
+        // El grupo cubre el panel entero y no mueve nada: existe solo para
+        // poder apagar los controles de una vez (ver `Show`). Antes tenia su
+        // propio tamanio y su propio pivote, y eso era la mitad del enredo.
+        controlsRect.anchorMin = Vector2.zero;
+        controlsRect.anchorMax = Vector2.one;
+        controlsRect.offsetMin = Vector2.zero;
+        controlsRect.offsetMax = Vector2.zero;
 
-        BuildText(controlsRoot.transform, "Elige cantidad", new Vector2(0f, 40f), new Vector2(390f, 24f),
-            "DEPÓSITO · 1 MONEDA = 1 CARGA", 13, new Color(0.85f, 0.82f, 0.72f), FontStyle.Normal, out _);
-        BuildButton(controlsRoot.transform, "Depositar 1", new Vector2(-125f, 72f), new Vector2(72f, 32f),
-            "1", () => SelectDeposit(1), new Color(0.2f, 0.34f, 0.36f));
-        BuildButton(controlsRoot.transform, "Depositar 10", new Vector2(-42f, 72f), new Vector2(72f, 32f),
-            "10", () => SelectDeposit(10), new Color(0.2f, 0.34f, 0.36f));
-        BuildButton(controlsRoot.transform, "Depositar todo", new Vector2(41f, 72f), new Vector2(88f, 32f),
-            "TODO", () => SelectDeposit(int.MaxValue), new Color(0.2f, 0.34f, 0.36f));
-        BuildText(controlsRoot.transform, "Cantidad", new Vector2(-137f, 110f), new Vector2(100f, 24f),
-            "", 13, Color.white, FontStyle.Normal, out amountText);
-        Button confirm = BuildButton(controlsRoot.transform, "Confirmar depósito", new Vector2(43f, 110f), new Vector2(205f, 32f),
-            "CONFIRMAR DEPÓSITO", ConfirmDeposit, new Color(0.28f, 0.48f, 0.3f));
-        confirmDepositButton = confirm;
-        confirmDepositLabel = confirm.GetComponentInChildren<Text>();
+        y = Row(controlsRoot.transform, y, 22f, (fila, alto) =>
+            BuildText(controlsRoot.transform, "Elige cantidad", new Vector2(0f, fila),
+                new Vector2(ContentWidth, alto), "DEPÓSITO · 1 MONEDA = 1 CARGA", 13,
+                new Color(0.85f, 0.82f, 0.72f), FontStyle.Normal, out _));
 
-        BuildButton(controlsRoot.transform, "Libro informativo", new Vector2(0f, 145f), new Vector2(260f, 32f),
-            "ABRIR LIBRO INFORMATIVO", OpenInformationalBook, new Color(0.38f, 0.28f, 0.48f));
+        // Los tres de la cantidad, en UNA fila y centrados: son la misma
+        // decisión tomada tres veces, no tres decisiones.
+        y = Row(controlsRoot.transform, y, 32f, (fila, alto) =>
+        {
+            BuildButton(controlsRoot.transform, "Depositar 1",
+                new Vector2(-102f, fila), new Vector2(84f, alto),
+                "1", () => SelectDeposit(1), new Color(0.2f, 0.34f, 0.36f));
+            BuildButton(controlsRoot.transform, "Depositar 10",
+                new Vector2(-10f, fila), new Vector2(84f, alto),
+                "10", () => SelectDeposit(10), new Color(0.2f, 0.34f, 0.36f));
+            BuildButton(controlsRoot.transform, "Depositar todo",
+                new Vector2(92f, fila), new Vector2(104f, alto),
+                "TODO", () => SelectDeposit(int.MaxValue), new Color(0.2f, 0.34f, 0.36f));
+        });
+
+        // La cuenta y el botón que la cobra, uno al lado del otro: leer
+        // "A depositar: 10" y apretar "CONFIRMAR" es un solo gesto.
+        y = Row(controlsRoot.transform, y, 34f, (fila, alto) =>
+        {
+            BuildText(controlsRoot.transform, "Cantidad", new Vector2(-114f, fila),
+                new Vector2(160f, alto), "", 13, Color.white, FontStyle.Normal,
+                out amountText);
+
+            Button confirm = BuildButton(controlsRoot.transform, "Confirmar depósito",
+                new Vector2(78f, fila), new Vector2(196f, alto),
+                "CONFIRMAR DEPÓSITO", ConfirmDeposit, new Color(0.28f, 0.48f, 0.3f));
+            confirmDepositButton = confirm;
+            confirmDepositLabel = confirm.GetComponentInChildren<Text>();
+        });
+
+        y -= RowGap;
+
+        y = Row(controlsRoot.transform, y, 38f, (fila, alto) =>
+            BuildButton(controlsRoot.transform, "Interruptor", new Vector2(0f, fila),
+                new Vector2(300f, alto), "ENCENDER / APAGAR", () =>
+                {
+                    if (owner != null && owner.TryGetStatus(out ElectrifyingTrapRecord record))
+                        owner.SetPoweredFromPanel(!record.powered);
+                    RefreshContents();
+                }, new Color(0.28f, 0.42f, 0.58f)));
+
+        y = Row(controlsRoot.transform, y, 32f, (fila, alto) =>
+            BuildButton(controlsRoot.transform, "Libro informativo", new Vector2(0f, fila),
+                new Vector2(280f, alto), "ABRIR LIBRO INFORMATIVO",
+                OpenInformationalBook, new Color(0.38f, 0.28f, 0.48f)));
 
         BuildButton(root.transform, "Cerrar", new Vector2(190f, -18f), new Vector2(34f, 32f),
             "X", Hide, new Color(0.62f, 0.18f, 0.2f));
@@ -265,6 +342,19 @@ public class ElectrifyingTrapPanelUI : MonoBehaviour
         captionText.color = AbilityBookWindow.Ink;
         captionText.text = "CAMPO ELÉCTRICO · RADIO 3 CELDAS";
         captionText.raycastTarget = false;
+    }
+
+    /// <summary>Coloca una fila y devuelve dónde empieza la siguiente.
+    ///
+    /// Es lo único que sabe de separaciones: las filas no se escriben con su
+    /// Y, se encadenan. Un contenido que crece de alto corre a los de abajo
+    /// solo, en vez de superponerse.</summary>
+    private static float Row(Transform parent, float top, float height,
+        System.Action<float, float> build)
+    {
+        build(top, height);
+
+        return top - height - RowGap;
     }
 
     private Button BuildButton(Transform parent, string name, Vector2 position, Vector2 size,

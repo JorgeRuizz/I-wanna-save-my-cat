@@ -97,14 +97,10 @@ public class SlimeLootStomach : MonoBehaviour
     {
         public PickupBase Pickup;
         public Transform Transform;
-        public Vector3 OriginalScale;
         public Vector2 BellyOffset;
         public int SortingLayerId;
         public int SortingOrder;
 
-        /// <summary>El alfa que tenía antes de tragarse, para devolvérselo
-        /// igual. Mismo criterio que `OriginalScale` y `SortingOrder`.</summary>
-        public float OriginalAlpha;
     }
 
     private readonly List<Swallowed> stomach = new List<Swallowed>();
@@ -234,7 +230,7 @@ public class SlimeLootStomach : MonoBehaviour
             // que el padre: sin esto el objeto conservaba la escala local
             // calculada para el padre y en cada division salia mas chiquito
             // todavia. Con tres o cuatro divisiones era un punto.
-            entry.Transform.localScale = entry.OriginalScale * SwallowedScale;
+            entry.Transform.localScale = entry.Pickup.BornScale * SwallowedScale;
 
             other.stomach.Add(entry);
         }
@@ -501,7 +497,6 @@ public class SlimeLootStomach : MonoBehaviour
         {
             Pickup = pickup,
             Transform = tr,
-            OriginalScale = tr.localScale,
             BellyOffset = BellySlot(stomach.Count),
         };
 
@@ -514,14 +509,16 @@ public class SlimeLootStomach : MonoBehaviour
             // Y SE LE BAJA EL ALFA, anotando el que tenía. Ver
             // `SwallowedAlpha`: es lo que lo hace parecer de adentro.
             Color tint = renderer.color;
-            entry.OriginalAlpha = tint.a;
 
             tint.a *= SwallowedAlpha;
             renderer.color = tint;
         }
 
         tr.SetParent(transform, false);
-        tr.localScale = entry.OriginalScale * SwallowedScale;
+        // DEL TAMANIO DE ORIGEN y no del que tiene puesto: si entro ya
+        // encogido por otro camino, multiplicar lo encontrado lo deja al 42%
+        // del 42%.
+        tr.localScale = pickup.BornScale * SwallowedScale;
         tr.localPosition = entry.BellyOffset;
 
         SpriteRenderer body = GetComponent<SpriteRenderer>();
@@ -784,19 +781,25 @@ public class SlimeLootStomach : MonoBehaviour
         entry.Transform.SetParent(null, true);
         entry.Transform.position = new Vector3(where.x, where.y,
             entry.Transform.position.z);
-        entry.Transform.localScale = entry.OriginalScale;
+
+        // ====================== EL TAMANIO Y EL COLOR, POR EL EMBUDO ======================
+        //
+        // Antes se devolvían los que esta panza se había anotado al tragar.
+        // Eso se rompe en cadena: si el objeto venía ya encogido por otro
+        // camino (otra panza, la retirada de la mesa de dados, el Vórtice),
+        // lo que esta panza anotó como "original" ya era el encogido, y al
+        // soltarlo lo dejaba chiquito y apagado para siempre — con un
+        // collider diminuto que casi no se puede tocar, que es lo reportado.
+        //
+        // `RestoreAppearance` vuelve a lo que el objeto medía en su `Awake`,
+        // antes de que lo tocara nadie.
+        entry.Pickup.RestoreAppearance();
 
         SpriteRenderer renderer = entry.Pickup.GetComponentInChildren<SpriteRenderer>();
         if (renderer != null)
         {
             renderer.sortingLayerID = entry.SortingLayerId;
             renderer.sortingOrder = entry.SortingOrder;
-
-            // El alfa vuelve entero. Si esto faltara, el loot devuelto
-            // quedaría apagado en el piso para siempre.
-            Color tint = renderer.color;
-            tint.a = entry.OriginalAlpha;
-            renderer.color = tint;
         }
 
         // ====================== Y VUELVE A SER LOOT, ENTERO ======================
@@ -810,15 +813,8 @@ public class SlimeLootStomach : MonoBehaviour
         // No pude reproducir cual de los caminos lo deja asi, asi que la
         // salida devuelve TODO lo que el tragado toca, aunque en algun caso
         // sea redundante: el componente, el collider y el padre.
-        entry.Pickup.enabled = true;
-
-        Collider2D[] colliders =
-            entry.Pickup.GetComponentsInChildren<Collider2D>(true);
-
-        for (int c = 0; c < colliders.Length; c++)
-        {
-            if (colliders[c] != null) colliders[c].enabled = true;
-        }
+        // El componente y los colliders los prende `RestoreAppearance`, por
+        // el mismo motivo: un solo lugar que sepa devolver un botín entero.
     }
 
     /// <summary>La celda libre más cercana al cuerpo, en espiral, sin repetir.

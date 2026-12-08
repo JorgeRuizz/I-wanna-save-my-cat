@@ -42,6 +42,13 @@ public class MedkitRushMiniGame : MonoBehaviour
 
     private const float CenterRadius = 0.42f;
 
+    /// <summary>Lo que ocupan los botones de PAUSAR y SALIR en la esquina de
+    /// arriba a la derecha: 4 de margen más 20 de alto. Ver `BuildHud`.
+    /// </summary>
+    private const float ButtonRowHeight = 24f;
+
+    private const float HudBreathingRoom = 10f;
+
     // ====================== LA VIGA SE MANEJA CON LAS TECLAS ======================
     //
     // A y D, o las flechas. Antes el Centro perseguia al CURSOR y la viga
@@ -82,7 +89,26 @@ public class MedkitRushMiniGame : MonoBehaviour
     ///
     /// Entra con signo NEGATIVO: D (+1) tiene que BAJAR el lado derecho. Ver
     /// el comentario de los signos en `TickBalance`.</summary>
-    private const float TiltInputGain = 260f;
+    // ====================== MAS LIVIANO AL TACTO ======================
+    //
+    // Pedido: "quiero que sea mas rapido el giro de la plataforma y el mundo
+    // girando: actualmente se siente muy pesado el minijuego".
+    //
+    // Los cuatro numeros salen de `Tools/barrido_viga.py`, que barre sobre el
+    // mismo modelo de `sim_plataforma.py` y mide tres tiempos de respuesta
+    // contra las dos cotas de jugabilidad que ya existian (con la lluvia lenta
+    // tiene que llegar a casi todo; con la rapida, no).
+    //
+    // LO QUE CAMBIO, medido:
+    //
+    //   acuse (apretar hasta medio angulo)   0.70 s  ->  0.33 s
+    //   vuelta a la horizontal al soltar     no llegaba  ->  0.98 s
+    //   travesia de punta a punta            2.32 s  ->  1.67 s
+    //   intercepta (lluvia lenta / rapida)   92/53%  ->  100/71%
+    //
+    // De las 108 combinaciones barridas, 92 pasan las cotas; esta es la mas
+    // rapida de todas ellas.
+    private const float TiltInputGain = 520f;
 
     /// <summary>Cuanto par genera cada unidad de distancia al eje. Ver arriba
     /// por que es tan chico comparado con el de las teclas.
@@ -99,19 +125,19 @@ public class MedkitRushMiniGame : MonoBehaviour
     /// aprieta, pero deja la viga arrastrando el angulo anterior en cada
     /// cambio de direccion, y se siente trabada. Con 8 vuelve en 1.7 s y la
     /// punteria no cambia.</summary>
-    private const float TiltSpring = 8f;
+    private const float TiltSpring = 10f;
 
     /// <summary>El amortiguador, o la viga oscila como un pendulo. Acompania
     /// al resorte: subieron juntos para que siga sobreamortiguada y no rebote
     /// al pasar por el horizontal.</summary>
-    private const float TiltDamping = 7f;
+    private const float TiltDamping = 5f;
 
     /// <summary>Cuanto empuja la pendiente al Centro, cuesta abajo.
     ///
     /// CUESTA ABAJO ES -x CUANDO EL ANGULO ES POSITIVO, porque un giro
     /// positivo en Z levanta la derecha. Ver el comentario de los signos en
     /// `TickBalance`: tenerlo al reves era el defecto reportado.</summary>
-    private const float SlopeGravity = 15f;
+    private const float SlopeGravity = 21f;
 
     /// <summary>Pasado este angulo, se cae.</summary>
     private const float MaxTiltDegrees = 34f;
@@ -418,6 +444,7 @@ public class MedkitRushMiniGame : MonoBehaviour
 
         BuildBoard();
         BuildPlatform();
+        BuildEdgeFires();
         BuildCenter();
 
         view = AbilityBookMiniCamera.Create(center,
@@ -488,6 +515,109 @@ public class MedkitRushMiniGame : MonoBehaviour
         pivotArt.sortingOrder = 4;
 
         platform = obj.transform;
+    }
+
+    /// <summary>Cuánto antes de la punta empieza a sostener el fuego, y con
+    /// qué fuerza devuelve.
+    ///
+    /// EL MARGEN ES EL RADIO DEL MUNDO: el fuego lo agarra cuando su borde
+    /// toca la punta de la viga, no cuando su centro se pasa. Con menos, se
+    /// vería medio mundo colgando afuera.</summary>
+    private const float EdgeFireMargin = CenterRadius;
+
+    /// <summary>Con cuánta velocidad lo devuelve el fuego.
+    ///
+    /// EL NUMERO ESTA MEDIDO, no elegido: con la tecla a fondo —el caso peor,
+    /// la cuesta tirando en contra todo el tiempo— un empujón de 6 lo manda
+    /// 1.34 celdas hacia el otro lado y rebota diez veces en diez segundos.
+    /// Con 1.8 recorría 0.62 y rebotaba treinta: se veía como un temblor
+    /// contra la punta, no como un empujón.
+    ///
+    /// Y no se pasa de ahí porque el tope de velocidad del mundo es 7.5
+    /// (`FollowMaxSpeed`): más que esto se recortaría igual.
+    ///
+    /// Antes había además un factor de rebote (conservar parte de la
+    /// velocidad con la que llegaba). Se fue: con el empujón en 6 nunca
+    /// ganaba —haría falta llegar a más de 10.9, por encima del tope— así que
+    /// era un número que no decidía nada.</summary>
+    private const float EdgeFirePush = 6f;
+
+    private SpriteRenderer[] edgeFires;
+    private float[] edgeFireFlare;
+
+    /// <summary>Las dos llamas de las puntas.
+    ///
+    /// Cuelgan de la viga, así que se inclinan con ella: son parte de la
+    /// balanza y no del tablero. Reusan el halo que ya usan las velas del
+    /// minijuego (`GlowSpriteFactory.Halo`), así que no hay arte nuevo.
+    /// </summary>
+    private void BuildEdgeFires()
+    {
+        if (platform == null) return;
+
+        edgeFires = new SpriteRenderer[2];
+        edgeFireFlare = new float[2];
+
+        float half = PlatformLength * 0.5f;
+
+        for (int i = 0; i < 2; i++)
+        {
+            float side = i == 0 ? -1f : 1f;
+
+            GameObject obj = new GameObject(i == 0 ? "FuegoIzquierdo" : "FuegoDerecho");
+            obj.transform.SetParent(platform, false);
+            obj.transform.localPosition = new Vector3(side * half, 0.22f, 0f);
+            obj.transform.localScale = Vector3.one * 0.95f;
+
+            SpriteRenderer art = obj.AddComponent<SpriteRenderer>();
+            art.sprite = GlowSpriteFactory.Halo;
+            art.color = FireColor;
+
+            // Delante de la viga y detrás del mundo: el fuego lame el borde,
+            // y el mundo que sostiene tiene que verse encima.
+            art.sortingOrder = 5;
+
+            edgeFires[i] = art;
+        }
+    }
+
+    private static readonly Color FireColor = new Color(1f, 0.58f, 0.18f, 0.85f);
+
+    /// <summary>Un golpe de llama cuando el fuego acaba de sostener el mundo.
+    /// </summary>
+    private void FlareEdgeFire(float side)
+    {
+        if (edgeFireFlare == null) return;
+
+        int index = side < 0f ? 0 : 1;
+        edgeFireFlare[index] = 1f;
+
+        if (edgeFires != null && edgeFires[index] != null)
+            ArrowFx.Burst(edgeFires[index].transform.position, 8, FireColor,
+                0.1f, 0.3f, 0.35f);
+    }
+
+    /// <summary>El latido de las dos llamas: respiran siempre y se agrandan de
+    /// golpe cuando acaban de devolver el mundo.</summary>
+    private void TickEdgeFire()
+    {
+        if (edgeFires == null || edgeFireFlare == null) return;
+
+        float breath = 1f + Mathf.Sin(Time.unscaledTime * 7f) * 0.1f;
+
+        for (int i = 0; i < edgeFires.Length; i++)
+        {
+            if (edgeFires[i] == null) continue;
+
+            edgeFireFlare[i] = Mathf.Max(0f, edgeFireFlare[i] - Time.deltaTime * 2.4f);
+
+            float scale = 0.95f * breath * (1f + edgeFireFlare[i] * 0.6f);
+            edgeFires[i].transform.localScale = Vector3.one * scale;
+
+            Color tint = FireColor;
+            tint.a = 0.7f + edgeFireFlare[i] * 0.3f;
+            edgeFires[i].color = tint;
+        }
     }
 
     private void BuildCenter()
@@ -644,14 +774,33 @@ public class MedkitRushMiniGame : MonoBehaviour
         // Este es el final que la viga aporta, y es el que corresponde a un
         // juego de equilibrio: no perdes por inclinar, perdes por dejar que
         // el Centro se te vaya de la tabla.
+        // ====================== EL FUEGO DE LAS PUNTAS LO DEVUELVE ======================
+        //
+        // Pedido: "para representar que el mundo no puede caer hay que poner
+        // fuego en los extremos de la balanza y asi cuando el mundo va a
+        // caerse va a ser sostenido y empujado con el fuego hacia el otro
+        // extremo".
+        //
+        // Antes rodar hasta la punta PERDIA el minijuego en el acto. Ahora el
+        // fuego lo sostiene: se lo frena contra el borde y sale empujado para
+        // el otro lado. La partida se sigue pudiendo perder —la barra de vida
+        // baja sola (ver el `Lose` de `TickHealth`)— pero ya no por un
+        // resbalón.
         float half = PlatformLength * 0.5f;
+        float edge = half - EdgeFireMargin;
+        float fromPivot = at.x - pivotX;
 
-        if (Mathf.Abs(at.x - pivotX) > half)
+        if (Mathf.Abs(fromPivot) > edge)
         {
-            center.position = new Vector3(
-                pivotX + Mathf.Sign(at.x - pivotX) * half, at.y, 0f);
-            Lose();
-            return;
+            float inward = -Mathf.Sign(fromPivot);
+
+            at.x = pivotX + Mathf.Sign(fromPivot) * edge;
+
+            // Sale empujado para el otro lado, siempre con la misma fuerza:
+            // es el fuego el que empuja, no el mundo el que rebota.
+            centerVelocity.x = inward * EdgeFirePush;
+
+            FlareEdgeFire(Mathf.Sign(fromPivot));
         }
 
         // El Centro se apoya SOBRE la viga: su altura sale del angulo y de
@@ -660,12 +809,36 @@ public class MedkitRushMiniGame : MonoBehaviour
         at.y = pivotY + CenterRadius
             + Mathf.Tan(tiltDegrees * Mathf.Deg2Rad) * (at.x - pivotX);
 
+        // ====================== Y EL MUNDO RUEDA DE VERDAD ======================
+        //
+        // Pedido: "quiero que el mundo gire a medida que se gira la
+        // plataforma".
+        //
+        // Gira lo que RECORRE y no lo que marca el reloj: es la misma regla
+        // que el Centro de Energía del juego de verdad (ver el comentario de
+        // `rollDegreesPerUnit` en `EnergyCenterEffects`). Una esfera que gira
+        // por tiempo patina — seguiría dando vueltas parada contra el fuego de
+        // la punta, y se vería como una rueda sin tracción.
+        //
+        // Los grados por unidad salen del radio y no de una constante: una
+        // circunferencia es 2·pi·r, así que recorrer eso es exactamente una
+        // vuelta. Y el signo es el de siempre: rodando a la derecha gira en
+        // sentido horario.
+        float rolled = at.x - center.position.x;
         center.position = new Vector3(at.x, at.y, 0f);
+
+        if (centerArt != null && Mathf.Abs(rolled) > 0.00001f)
+        {
+            float degrees = rolled / (2f * Mathf.PI * CenterRadius) * -360f;
+            centerArt.transform.Rotate(0f, 0f, degrees);
+        }
 
         if (platform != null)
         {
             platform.localRotation = Quaternion.Euler(0f, 0f, tiltDegrees);
         }
+
+        TickEdgeFire();
     }
 
     /// <summary>Cada cuánto cae algo. Se acelera con el tiempo: la lluvia
@@ -1064,7 +1237,21 @@ public class MedkitRushMiniGame : MonoBehaviour
         healthText = Label(parent, new Vector2(0f, 1f), new Vector2(12f, -10f),
             TextAnchor.UpperLeft, new Color(0.95f, 0.72f, 0.72f));
 
-        timerText = Label(parent, new Vector2(1f, 1f), new Vector2(-12f, -10f),
+        // ====================== DEBAJO DE LOS BOTONES, NO ATRAS ======================
+        //
+        // Pedido: "no puedo ver cuanto tiempo queda por aguantar porque queda
+        // tapado por los botones de pausa y quitar minijuego".
+        //
+        // Los dos botones viven en la misma esquina: PAUSAR en (-4, -4) de
+        // 54x20 y SALIR en (-62, -4) de 56x20, o sea que ocupan de -4 a -118
+        // en X y de -4 a -24 en Y. El reloj estaba en (-12, -10): adentro de
+        // los dos.
+        //
+        // EL NUMERO SALE DE ELLOS y no es un margen a ojo: 24 de alto de botón
+        // más 10 de aire. Si mañana el botón crece, esto se vuelve a calcular
+        // en un solo lugar.
+        timerText = Label(parent, new Vector2(1f, 1f),
+            new Vector2(-12f, -(ButtonRowHeight + HudBreathingRoom)),
             TextAnchor.UpperRight, new Color(0.82f, 0.88f, 0.98f));
 
         resultText = Label(parent, new Vector2(0.5f, 0.5f), Vector2.zero,

@@ -118,6 +118,20 @@ public class LootWithdrawal : MonoBehaviour
         // Antes no se notaba porque el camino viejo la destruia.
         if (pickup.transform.parent != null) pickup.transform.SetParent(null, true);
 
+        // ====================== Y SE BAJA A TAMANIO ENTERO ======================
+        //
+        // Despegarlo de la panza conserva su transformación de MUNDO, o sea
+        // que se va encogido y apagado como estaba adentro del Slime. Eso ya
+        // se veía mal cayendo, pero lo peor es si la caída se interrumpe: lo
+        // que queda en el piso es el "loot chiquito y semitransparente que no
+        // se puede recoger" del reporte.
+        //
+        // Se vuelve al tamaño de origen (y se apaga el componente otra vez,
+        // porque `RestoreAppearance` lo prende: lo que se retira no se
+        // recoge).
+        pickup.RestoreAppearance();
+        pickup.enabled = false;
+
         pickup.gameObject.AddComponent<LootWithdrawal>().Arm();
     }
 
@@ -148,8 +162,28 @@ public class LootWithdrawal : MonoBehaviour
         return corner.y - BelowEdge;
     }
 
+    private float lastAdvance;
+
     private void Update()
     {
+        // ====================== SI EL TIEMPO NO VUELVE, SE LIMPIA ======================
+        //
+        // Todo acá mide con `Time.deltaTime`, que vale cero con el juego
+        // detenido. Y el camino que importa es justo ese: se apuesta, se
+        // pierde, el jugador muere, y la pantalla de muerte pausa el juego.
+        // La retirada se queda a mitad —el objeto quieto en el piso, apagado
+        // y sin poder recogerse— y ahí se queda.
+        //
+        // El mismo límite de vida que usan las nubes congeladas. Lo que se
+        // pierde al limpiar no es nada: este botín ya se lo llevó la casa, el
+        // componente está apagado y lo único que faltaba era sacarlo de la
+        // pantalla.
+        if (FrozenEffectWatchdog.IsStuck(ref lastAdvance, "LootWithdrawal"))
+        {
+            Destroy(gameObject);
+            return;
+        }
+
         // ====================== ESPERA A QUE SE CIERRE LA VENTANA ======================
         //
         // Pedido así: la retirada se mira en el mundo, no detrás de un panel.

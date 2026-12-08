@@ -58,6 +58,31 @@ public static class GroundDepth
     /// </summary>
     public const int GroundOrder = 4;
 
+    /// <summary>LA GRIETA FLOTA, Y LO QUE FLOTA LE GANA A TODO.
+    ///
+    /// Pedido: "HP de la grieta debe estar por encima de todo: miré que un
+    /// slime grande estaba por encima de su hp bar y de la electricidad de la
+    /// grieta, la grieta por altura gana en profundidad porque está flotando,
+    /// todo está por debajo de ella (sin incluir huds, etc, a sprites del
+    /// gameplay me refiero)".
+    ///
+    /// LO QUE ESTABA MAL, medido: el cuerpo de la Grieta en 5, su electricidad
+    /// en 9 y 11, y su barra de vida en 12 — contra efectos de gameplay que
+    /// llegan mucho más arriba. La tormenta de nieve y un enemigo maldito
+    /// están en 20, la avalancha en 21, los tornados en 23, el ladrón de
+    /// losetas en 40 y la maldición de la propia Grieta en 45. Cualquiera de
+    /// ellos le pasaba por encima.
+    ///
+    /// EL 50 SALE DE AHI y no de un número cómodo: es el primer escalón por
+    /// encima del 45, que es lo más alto que dibuja el gameplay. Arriba quedan
+    /// solo los que no son gameplay: la cinemática del gato que te revive (60)
+    /// y la interfaz (100 y 1000).
+    ///
+    /// Si mañana un efecto nuevo pasa el 50, `sim_grieta_arriba.py` lo
+    /// encuentra: barre TODOS los órdenes escritos en el proyecto y falla.
+    /// </summary>
+    public const int FloatingRiftOrder = 50;
+
     /// <summary>LA TABLA COMPLETA, para no tener que reconstruirla cada vez que
     /// algo se dibuja donde no va. De atrás hacia adelante:
     ///

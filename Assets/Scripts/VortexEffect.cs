@@ -175,6 +175,45 @@ public class VortexEffect : MonoBehaviour
     private readonly List<IVortexSuckable> removeBuffer = new List<IVortexSuckable>();
     private readonly List<CaughtVictim> caughtVictims = new List<CaughtVictim>();
     private readonly Collider2D[] overlapBuffer = new Collider2D[32];
+
+    /// <summary>Un botín del suelo que el remolino está chupando.
+    ///
+    /// ====================== EL REMOLINO SE LLEVA EL BOTIN ======================
+    ///
+    /// Pedido: "el vórtice de la flecha vórtice del player también de
+    /// tragarse y desaparecer todo el loot del suelo".
+    ///
+    /// Es el precio de la flecha: abre un agujero que limpia la sala de
+    /// enemigos, y se lleva lo que haya tirado en el piso. Antes el remolino
+    /// no tocaba el botín, así que un tiro de Vórtice era todo ventaja.
+    ///
+    /// LA LLAVE NO, y es la única excepción. Pedido en el mismo lote: "ni el
+    /// vórtice deberá tragarse la llave en caso de que boss muera durante el
+    /// efecto: la llave será llevada al centro del vórtice pero sin morir".
+    /// Tiene razón de ser: sin la llave no se cierra el candado y el piso no
+    /// se puede terminar, así que tragársela deja la partida sin salida.</summary>
+    private sealed class CaughtLoot
+    {
+        public PickupBase pickup;
+        public Transform tr;
+        public Vector2 startPosition;
+        public Vector3 originalScale;
+        public float duration;
+        public float elapsed;
+
+        /// <summary>La llave: se arrastra al centro y se queda ahí, entera.
+        /// </summary>
+        public bool survives;
+    }
+
+    private readonly List<CaughtLoot> caughtLoot = new List<CaughtLoot>();
+
+    /// <summary>Qué botín tiene agarrado YA algún remolino.
+    ///
+    /// Es estática porque pueden haber dos vórtices a la vez (la Sombra tira
+    /// su copia, y las Flechas Tridente dejan uno por goblin atravesado): sin
+    /// esto, los dos agarrarían la misma moneda y se la tironearían.</summary>
+    private static readonly HashSet<PickupBase> lootHeld = new HashSet<PickupBase>();
     private static readonly HashSet<Transform> CapturedSpecialVictims = new HashSet<Transform>();
 
     public void Setup(float lifetime, float pullRadius, float killRadius, float absorbDuration,
@@ -1018,6 +1057,8 @@ public class VortexEffect : MonoBehaviour
         AdvanceCaughtGoblins(Time.fixedDeltaTime);
         CapturePlayerAndEnergyCenter();
         AdvanceCaughtVictims(Time.fixedDeltaTime);
+        CaptureNewLoot();
+        AdvanceCaughtLoot(Time.fixedDeltaTime);
     }
 
     /// <summary>Busca goblins nuevos dentro del radio y los engancha a la
@@ -1216,6 +1257,112 @@ public class VortexEffect : MonoBehaviour
         foreach (IVortexSuckable g in removeBuffer) caught.Remove(g);
     }
 
+    /// <summary>Agarra el botín que esté suelto adentro del radio.</summary>
+    private void CaptureNewLoot()
+    {
+        float lifeLeft = endOfLife - Time.time;
+        if (lifeLeft <= MinCaptureLife) return;
+
+        int count = Physics2D.OverlapCircleNonAlloc(center, pullRadius, overlapBuffer);
+        for (int i = 0; i < count; i++)
+        {
+            Collider2D hit = overlapBuffer[i];
+            if (hit == null) continue;
+
+            PickupBase pickup = hit.GetComponentInParent<PickupBase>();
+            if (pickup == null || lootHeld.Contains(pickup)) continue;
+
+            // APAGADO QUIERE DECIR QUE YA NO ES DE NADIE: lo tiene una panza
+            // de Slime, se lo llevó la mesa de dados, o está a mitad de ser
+            // recogido. Tironearlo sería dos cosas moviendo lo mismo.
+            if (!pickup.enabled || pickup.transform.parent != null) continue;
+
+            Transform tr = pickup.transform;
+            float distance = Vector2.Distance(tr.position, center);
+
+            float reach = Mathf.Lerp(0.45f, 1f, Mathf.Clamp01(distance / pullRadius));
+            float duration = Mathf.Min(Jitter(absorbDuration * reach, 0.25f),
+                lifeLeft - AbsorbLifeMargin);
+            if (duration < 0.05f) continue;
+
+            // Se le corta el vuelo y se lo saca de juego mientras gira: si no,
+            // el imán del botín seguiría llevándolo hacia el jugador al mismo
+            // tiempo que el remolino lo trae al centro.
+            pickup.CancelScatter();
+            pickup.enabled = false;
+
+            caughtLoot.Add(new CaughtLoot
+            {
+                pickup = pickup,
+                tr = tr,
+                startPosition = tr.position,
+                originalScale = tr.localScale,
+                duration = duration,
+                elapsed = 0f,
+                survives = pickup is LockKeyPickup,
+            });
+
+            lootHeld.Add(pickup);
+        }
+    }
+
+    private void AdvanceCaughtLoot(float dt)
+    {
+        for (int i = caughtLoot.Count - 1; i >= 0; i--)
+        {
+            CaughtLoot loot = caughtLoot[i];
+
+            if (loot.pickup == null || loot.tr == null)
+            {
+                caughtLoot.RemoveAt(i);
+                continue;
+            }
+
+            loot.elapsed += dt;
+            float p = Mathf.Clamp01(loot.elapsed / loot.duration);
+
+            // El mismo tirón que los goblins: acelera hacia el centro en vez
+            // de ir parejo, que es lo que lo hace ver como succión.
+            float progress = p * p;
+            loot.tr.position = Vector2.Lerp(loot.startPosition, center, progress);
+
+            if (!loot.survives)
+                loot.tr.localScale = loot.originalScale
+                    * Mathf.Lerp(1f, minAbsorbScale, progress);
+
+            if (p < 1f && Vector2.Distance(loot.tr.position, center) > killRadius) continue;
+
+            if (loot.survives)
+            {
+                // La llave llega al centro y se queda ahí, de su tamaño y
+                // recogible. Se suelta del remolino para que no la siga
+                // arrastrando si el jugador la mueve.
+                loot.tr.position = center;
+                ReleaseLoot(loot);
+                caughtLoot.RemoveAt(i);
+                continue;
+            }
+
+            lootHeld.Remove(loot.pickup);
+            caughtLoot.RemoveAt(i);
+
+            ArrowFx.Burst(center, 6, tintUsed, 0.08f, 0.22f, killRadius * 0.6f);
+            Destroy(loot.pickup.gameObject);
+        }
+    }
+
+    /// <summary>Lo suelta entero: el tamaño y el color salen del embudo de
+    /// `PickupBase`, que los sabe de antes de que nadie lo encogiera.</summary>
+    private static void ReleaseLoot(CaughtLoot loot)
+    {
+        if (loot == null) return;
+
+        lootHeld.Remove(loot.pickup);
+
+        if (loot.pickup == null) return;
+        loot.pickup.RestoreAppearance();
+    }
+
     private void CapturePlayerAndEnergyCenter()
     {
         float lifeLeft = endOfLife - Time.time;
@@ -1368,6 +1515,11 @@ public class VortexEffect : MonoBehaviour
             ReleaseVictim(victim, stillAlive);
         }
         caughtVictims.Clear();
+
+        // El botín que quedó girando cuando el remolino se fue vuelve a ser
+        // botín: entero y recogible. Solo desaparece el que llegó al centro.
+        for (int i = 0; i < caughtLoot.Count; i++) ReleaseLoot(caughtLoot[i]);
+        caughtLoot.Clear();
     }
 
     private static void ReleaseGoblin(IVortexSuckable goblin, CaughtGoblin s)

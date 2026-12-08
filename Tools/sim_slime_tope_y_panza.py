@@ -256,10 +256,22 @@ control(abs(malo.alfa - 1.0) > 1e-6,
 control(abs(en_panza_sin - 1.0) < 1e-6,
         'sin bajar el alfa, lo tragado se ve igual que lo del piso')
 
-check('public float OriginalAlpha;' in STOMACH,
-      'el alfa original no se guarda: no hay con que devolverlo')
-check('tint.a = entry.OriginalAlpha;' in STOMACH,
-      'el alfa no se devuelve al soltar el loot')
+# ====================== EL ALFA VUELVE, PERO NO DEL APUNTE ======================
+#
+# Esta prueba pedia que la panza se anotara el alfa que ENCONTRO y lo
+# devolviera. Se cambio a pedido ("sigue apareciendo loot bug que no puedo
+# recoger porque esta de menor tamanio y con opacidad perdida"): anotar lo
+# encontrado se rompe en cadena, porque lo que la segunda panza anota como
+# original es lo que la primera ya habia apagado. Ahora se vuelve a lo que el
+# objeto tenia en su `Awake`, que es antes de que exista ninguna panza.
+check('RestoreAppearance()' in STOMACH,
+      'la panza no devuelve el botin por el embudo de `PickupBase`')
+check('OriginalAlpha' not in STOMACH,
+      'quedo el apunte del alfa que encontro: o lo usa (y encadena mal) o es '
+      'un campo muerto')
+check('public void RestoreAppearance()' in io.open(
+          os.path.join(SRC, 'PickupBase.cs'), encoding='utf-8').read(),
+      'el embudo que devuelve el alfa no existe')
 print('')
 print('     se guarda y se devuelve, igual que la escala y el orden   OK')
 
