@@ -86,8 +86,28 @@ print('--- lo que el codigo corta ---')
 
 CAMPOS = re.findall(r'\w+Frames = SliceHorizontalSheet\((\w+), nameof\(', CODIGO)
 
-check(len(CAMPOS) == 6,
-      'se encontraron %d campos de hoja y tienen que ser seis' % len(CAMPOS))
+# ====================== SE MIDE LA RELACION, NO LA CUENTA ======================
+#
+# Antes se exigia que fueran SEIS. Dejo de valer al agregarse el dagazo (dos
+# hojas mas), y una cuenta exacta hace fallar al simulador por CRECER, que es
+# justo cuando no hay nada roto.
+#
+# Lo que importa son dos cosas: que esten las seis de siempre —caminar y
+# estar quieto en las tres direcciones— y que ninguna hoja declarada se quede
+# sin cortar. Eso ultimo es el error de verdad: un campo asignado en la escena
+# que nadie rebana no da error, simplemente no se ve.
+BASICAS = ['walkDownSheet', 'walkUpSheet', 'walkSideSheet',
+           'idleDownSheet', 'idleUpSheet', 'idleSideSheet']
+
+for campo in BASICAS:
+    check(campo in CAMPOS, 'ya no se corta la hoja `%s`' % campo)
+
+DECLARADAS = re.findall(r'\[SerializeField\] private Texture2D (\w+);', CODIGO)
+sin_cortar = [c for c in DECLARADAS if c not in CAMPOS]
+
+check(not sin_cortar,
+      'hay hojas declaradas que nadie corta (%s): se asignan en la escena y '
+      'no se ven, sin dar error' % ', '.join(sin_cortar))
 
 # LA CANTIDAD DE CUADROS YA NO VIVE EN EL CODIGO. Se deduce de la imagen, y
 # eso es lo que permite entregar hojas de reposo de 4, 6 u 8 cuadros sin
@@ -97,7 +117,8 @@ check(re.search(r'SliceHorizontalSheet\(\w+, \d+', CODIGO) is None,
 check('int frameCount = texture.width / frameHeight;' in CODIGO,
       'la cantidad de cuadros dejo de deducirse de la imagen')
 
-print('     seis hojas, y los cuadros salen de cada imagen (ancho / alto)')
+print('     %d hojas (las 6 de siempre y el dagazo), y los cuadros '
+      'salen de cada imagen (ancho / alto)' % len(CAMPOS))
 
 
 # ======================================================================

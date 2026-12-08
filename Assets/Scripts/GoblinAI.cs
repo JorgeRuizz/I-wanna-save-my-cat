@@ -318,6 +318,16 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
     private float attackTimer;
     private string currentState = "";
     private string lastDirection = "Down";
+
+    /// <summary>Las pasadas de "me pegaron" y "pego", si este goblin las
+    /// tiene (ver `GoblinReactionSheets`). Puede no estar: la mayoría de los
+    /// enemigos sigue sin esas hojas, y entonces esto es `null` y nada
+    /// cambia.</summary>
+    private GoblinReactionSheets reactionSheets;
+
+    /// <summary>Si está mirando hacia abajo, que es la única dirección para
+    /// la que hay hojas dibujadas. Ver `GoblinReactionSheets`.</summary>
+    private bool FacingDownForReaction => lastDirection == "Down";
     [Tooltip("Actívalo si los sprites de perfil de este prefab miran a la derecha de forma nativa. Los sprites antiguos miran a la izquierda.")]
     [SerializeField] private bool sideSpriteFacesRight;
     [Tooltip("Sincroniza los pasos con la distancia recorrida. Activado solo en los prefabs de goblin para que la animación no corra más rápido que su movimiento real.")]
@@ -1997,6 +2007,8 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
         rb.freezeRotation = true;
 
         health.OnDied.AddListener(HandleDied);
+        reactionSheets = GetComponent<GoblinReactionSheets>();
+
         health.OnDamaged.AddListener(HandleTookDamage);
 
         hoverPhase = Random.Range(0f, Mathf.PI * 2f);
@@ -2410,6 +2422,13 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
     private void HandleTookDamage(int amount, Vector2 sourcePosition)
     {
         if (isDead) return;
+
+        // ====================== Y SE LE VE EL GOLPE ======================
+        //
+        // Solo si esta mirando hacia abajo: es la unica direccion dibujada, y
+        // darlo vuelta para mostrar el golpe seria peor que no mostrarlo. Ver
+        // `GoblinReactionSheets`.
+        if (reactionSheets != null) reactionSheets.PlayHurt(FacingDownForReaction);
 
         // LA PRIORIDAD #1 DE UN ALIADO ES DEFENDERSE, y va antes que todo lo
         // demas de este metodo: lo reportado es un convertido al que estaban
@@ -3012,6 +3031,10 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
                 // Dividido por el factor de ralentización — más lento =
                 // tarda más en volver a estar listo (ver "Campo de
                 // Ralentización" del Centro, EnergyCenterSlowField).
+                // El golpe se ve, con la misma regla que recibirlo: de frente.
+                if (reactionSheets != null)
+                    reactionSheets.PlayAttack(FacingDownForReaction);
+
                 attackTimer = attackCooldown / externalSlowFactor;
             }
 
@@ -4347,6 +4370,14 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
     /// cicla sprites generados por código.</summary>
     private void PlayAnim(string state)
     {
+        if (state == "Death_Down")
+        {
+            // MORIR CORTA LA PASADA DE "ME PEGARON". Si no, sus cuadros le
+            // seguirian reescribiendo el sprite al cadaver: el goblin se
+            // quedaria de pie encima de su propia animacion de morir.
+            if (reactionSheets != null) reactionSheets.Stop();
+        }
+
         if (state == "Death_Down" && deathSheetAnimator != null)
         {
             // Detén el clip de caminata antes de que pueda sobrescribir los

@@ -14,8 +14,19 @@ public class PlayerController : MonoBehaviour, IKnockbackable
     [SerializeField] private Texture2D idleDownSheet;
     [SerializeField] private Texture2D idleUpSheet;
     [SerializeField] private Texture2D idleSideSheet;
+
+    [Header("Dagazo — una sola pasada, vuelve solo a caminar o quieto")]
+    [SerializeField] private Texture2D attackDownSheet;
+    [SerializeField] private Texture2D attackUpSheet;
     [SerializeField, Min(0.01f)] private float walkFrameDuration = 0.12f;
     [SerializeField, Min(0.01f)] private float idleFrameDuration = 0.18f;
+
+    /// <summary>Cuánto dura cada cuadro del dagazo.
+    ///
+    /// Más corto que caminar: son ocho cuadros y el golpe de la daga se
+    /// resuelve en un cuarto de segundo. A 0.055 la pasada entera dura 0.44 s,
+    /// que entra holgada en el enfriamiento de la daga.</summary>
+    [SerializeField, Min(0.01f)] private float attackFrameDuration = 0.055f;
 
     [Header("Resbalar sobre la nieve (Tormenta de Nieve de las Grietas, ver SnowField)")]
     [Tooltip("Qué tan rápido alcanza la velocidad que querés sobre la nieve MENOS resbalosa (la semi-líquida). Más alto = responde más.")]
@@ -40,6 +51,14 @@ public class PlayerController : MonoBehaviour, IKnockbackable
     private Sprite[] walkUpFrames;
     private Sprite[] walkSideFrames;
     private Sprite[] idleDownFrames;
+    private Sprite[] attackDownFrames;
+    private Sprite[] attackUpFrames;
+
+    /// <summary>Hasta cuándo dura el dagazo que se está viendo.
+    ///
+    /// Cero quiere decir que no hay ninguno: el estado visual vuelve a salir
+    /// de caminar o estar quieto, como siempre.</summary>
+    private float attackVisualUntil;
     private Sprite[] idleUpFrames;
     private Sprite[] idleSideFrames;
     private Sprite[] displayedFrames;
@@ -518,6 +537,8 @@ public class PlayerController : MonoBehaviour, IKnockbackable
         walkUpFrames = SliceHorizontalSheet(walkUpSheet, nameof(walkUpSheet));
         walkSideFrames = SliceHorizontalSheet(walkSideSheet, nameof(walkSideSheet));
         idleDownFrames = SliceHorizontalSheet(idleDownSheet, nameof(idleDownSheet));
+        attackDownFrames = SliceHorizontalSheet(attackDownSheet, nameof(attackDownSheet));
+        attackUpFrames = SliceHorizontalSheet(attackUpSheet, nameof(attackUpSheet));
         idleUpFrames = SliceHorizontalSheet(idleUpSheet, nameof(idleUpSheet));
         idleSideFrames = SliceHorizontalSheet(idleSideSheet, nameof(idleSideSheet));
         ApplyHudPortrait();
@@ -1225,8 +1246,57 @@ public class PlayerController : MonoBehaviour, IKnockbackable
         SetVisualState(state);
     }
 
+    /// <summary>Muestra el dagazo, una sola pasada.
+    ///
+    /// ====================== POR QUE EXISTE ======================
+    ///
+    /// El mago pegaba con la daga sin que su dibujo hiciera nada: seguía con
+    /// el ciclo de caminar o quieto mientras el golpe salía. Las hojas de
+    /// ataque que había en el proyecto (`1 Characters/1/Attack_*.anim`)
+    /// apuntan al mago azul viejo y no se reproducen nunca.
+    ///
+    /// ====================== LAS TRES DIRECCIONES CON DOS HOJAS ======================
+    ///
+    /// Hacia abajo y de costado va la hoja de frente; hacia arriba, la de
+    /// espaldas. De costado no hay hoja propia y se usa la de frente: el
+    /// sombrero y la capa son casi simétricos, así que lo que se lee es el
+    /// brazo saliendo, y eso vale para los dos lados. Mejor eso que un
+    /// dagazo sin animación la mitad de las veces.
+    ///
+    /// Se llama desde `PlayerMelee` en el momento del golpe.</summary>
+    public void PlayAttackVisual()
+    {
+        Sprite[] frames = facingDirection.y > 0f && Mathf.Abs(facingDirection.y)
+            >= Mathf.Abs(facingDirection.x)
+            ? attackUpFrames
+            : attackDownFrames;
+
+        // Sin hoja asignada no pasa nada: el mago sigue como estaba, que es
+        // exactamente como estaba antes de esto.
+        if (frames == null || frames.Length == 0) return;
+
+        displayedVisualState = "Attack";
+        displayedFrames = frames;
+        displayedFrameIndex = 0;
+        displayedFrameTimer = 0f;
+        displayedFrameDuration = Mathf.Max(0.01f, attackFrameDuration);
+
+        attackVisualUntil = Time.time + displayedFrameDuration * frames.Length;
+
+        ApplyDisplayedFrame();
+    }
+
+    /// <summary>Si el dagazo todavía se está viendo.</summary>
+    private bool AttackVisualPlaying => attackVisualUntil > 0f
+        && Time.time < attackVisualUntil;
+
     private void SetVisualState(string state)
     {
+        // EL DAGAZO MANDA MIENTRAS DURA. Sin esto, el primer cuadro en que el
+        // jugador se mueve —o deja de moverse— lo cortaria por la mitad, que
+        // es justo cuando se da un dagazo: caminando.
+        if (AttackVisualPlaying) return;
+
         if (displayedVisualState == state) return;
 
         displayedVisualState = state;
@@ -1252,6 +1322,19 @@ public class PlayerController : MonoBehaviour, IKnockbackable
     {
         TickHudPortrait();
 
+        // ====================== EL DAGAZO NO SE REPITE ======================
+        //
+        // Las demas animaciones son ciclos; esta es una sola pasada. Al
+        // terminar se suelta el mando y el estado de siempre —caminar o
+        // quieto— se vuelve a aplicar en el cuadro siguiente.
+        if (attackVisualUntil > 0f && Time.time >= attackVisualUntil)
+        {
+            attackVisualUntil = 0f;
+            displayedVisualState = "";
+
+            SetVisualState(currentState.Length > 0 ? currentState : "Idle_Down");
+        }
+
         if (displayedFrames == null || displayedFrames.Length == 0 || spriteRenderer == null) return;
 
         if (displayedFrames.Length > 1)
@@ -1260,6 +1343,15 @@ public class PlayerController : MonoBehaviour, IKnockbackable
             while (displayedFrameTimer >= displayedFrameDuration)
             {
                 displayedFrameTimer -= displayedFrameDuration;
+
+                // El dagazo se clava en su ultimo cuadro en vez de volver al
+                // primero: dar la vuelta se veria como dos golpes.
+                if (AttackVisualPlaying && displayedFrameIndex >= displayedFrames.Length - 1)
+                {
+                    displayedFrameIndex = displayedFrames.Length - 1;
+                    break;
+                }
+
                 displayedFrameIndex = (displayedFrameIndex + 1) % displayedFrames.Length;
             }
         }

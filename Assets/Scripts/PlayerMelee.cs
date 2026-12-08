@@ -140,6 +140,10 @@ public class PlayerMelee : MonoBehaviour
     private float flashTimer;
     private float manualAttackVisualUntil;
     private PlayerAttack playerAttack;
+
+    /// <summary>El dueño del dibujo del mago: es quien sabe reproducir el
+    /// dagazo (ver `PlayerController.PlayAttackVisual`).</summary>
+    private PlayerController controller;
     private Vector3 baseScale;
     private static Sprite squareSprite;
 
@@ -159,6 +163,7 @@ public class PlayerMelee : MonoBehaviour
     {
         baseScale = transform.localScale;
         playerAttack = GetComponent<PlayerAttack>();
+        controller = GetComponent<PlayerController>();
 
         if (rangeArc != null)
         {
@@ -318,6 +323,18 @@ public class PlayerMelee : MonoBehaviour
                 Mathf.Max(slashSweepDuration, SlashParticleLifetime));
             manualAttackVisualUntil = Time.time + visualDuration;
             if (playerAttack != null) playerAttack.HideAimVisuals();
+
+            // ====================== Y EL MAGO SE MUEVE ======================
+            //
+            // Hasta ahora el dagazo eran solo los efectos (el destello, el
+            // barrido, las particulas): el cuerpo del mago seguia con el ciclo
+            // de caminar o quieto mientras pegaba. Ver
+            // `PlayerController.PlayAttackVisual`.
+            //
+            // Va SOLO en el dagazo manual y no en la Daga Automatica: esa
+            // dispara sola cada pocos segundos, y animar al mago por algo que
+            // no hizo el jugador se lee como que el juego lo mueve a el.
+            if (controller != null) controller.PlayAttackVisual();
 
             PerformAttack(transform.position, aim, EffectiveRange, EffectiveAngle);
             PerformShadowAttack(aim, EffectiveRange, EffectiveAngle);

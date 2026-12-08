@@ -16,6 +16,7 @@ GameObject:
   - component: {fileID: 4007596049059383}
   - component: {fileID: 45697285668589180}
   - component: {fileID: 41133412008337480}
+  - component: {fileID: 8814477291055300461}
   m_Layer: 9
   m_Name: GoblinSword
   m_TagString: Untagged
@@ -335,3 +336,21 @@ MonoBehaviour:
   - {fileID: 5096581895800572558, guid: e76170bb1a7d59b4abd3bc5672bf43db, type: 3}
   deathSprite: {fileID: 7152045206312516748, guid: a73e8049f545a3549871daaf3afd77e2,
     type: 3}
+--- !u!114 &8814477291055300461
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 54810784669714815}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5dc1cc438637183efda79d302c91c424, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  spriteRenderer: {fileID: 28503321462015654}
+  hurtDownSheet: {fileID: 2800000, guid: 08d4492a1e9fdd7ea74680bcb34b3a9c, type: 3}
+  attackDownSheet: {fileID: 2800000, guid: 2f4492e7feee5aede5b01a9fb93c70a0, type: 3}
+  hurtFrameDuration: 0.055
+  attackFrameDuration: 0.05
+  worldHeight: 0.923
