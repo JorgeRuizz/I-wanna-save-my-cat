@@ -371,7 +371,14 @@ print('--- el idioma ---')
 
 check(os.path.exists(os.path.join(SRC, 'SelfLocalizedText.cs')),
       'falta la marca que saca al barrido de encima')
-check('GetComponent<SelfLocalizedText>() != null) continue;' in BARRIDO,
+# Se mide QUE LO IGNORE, no la forma de escribirlo: el `continue` de antes
+# ahora es una condicion de descarte con nombre (`ignorar`).
+_bind = BARRIDO[BARRIDO.find('private Binding Bind(Text text)'):]
+_bind = _bind[:_bind.find(chr(10) + '    private', 10)]
+
+check('GetComponent<SelfLocalizedText>() != null' in _bind
+      and 'bool ignorar' in _bind
+      and _bind.find('bool ignorar') < _bind.find('GetComponent<SelfLocalizedText>'),
       'el barrido sigue traduciendo textos que tienen dueño')
 
 # Los dos que se peleaban, ahora traducen al escribir.
@@ -382,8 +389,14 @@ check('GameLanguage.Translate(speaker)' in DIALOGO
       'sobrevive ni un cuadro — por eso el tutorial seguia en espaniol')
 check('SelfLocalizedText.Mark' in DIALOGO, 'el dialogo no se marca')
 
-check('GameLanguage.Translate(builder.ToString())' in OBJETIVOS,
-      'la lista de objetivos no traduce lo que escribe')
+# AHORA TRADUCE POR RENGLON Y NO EL BLOQUE. Se cambio despues de escribir
+# esto: el bloque armado —con sus marcas, contadores y etiquetas de color— no
+# es clave de nada y terminaba en el salvavidas de palabras, que arreglaba
+# unas y dejaba otras ("objetivos del tutorial algunos siguen en espaniol").
+check('.Append(GameLanguage.Translate(label));' in OBJETIVOS,
+      'la lista de objetivos no traduce cada etiqueta')
+check('GameLanguage.Translate(builder.ToString())' not in OBJETIVOS,
+      'volvio a traducir el bloque entero')
 check('SelfLocalizedText.Mark' in OBJETIVOS, 'la lista no se marca')
 
 # Y las etiquetas existen en el diccionario, o traducir no haria nada.
@@ -394,7 +407,15 @@ for etiqueta in ('Libros encontrados', 'Minijuegos vencidos'):
 
 
 # ---- el modelo del parpadeo ----
-BARRIDO_CADA = float(re.search(r'nextScan = Time\.unscaledTime \+ ([\d.]+)f', BARRIDO).group(1))
+# EL BARRIDO YA NO VA A INTERVALOS: corre todos los cuadros y de ultimas
+# (`[DefaultExecutionOrder]` + `LateUpdate`), asi que el espaniol no alcanza a
+# dibujarse. Lo que quedo a intervalos es solo el descubrimiento de los textos
+# APAGADOS, que no se ven.
+check('[DefaultExecutionOrder(10000)]' in BARRIDO and 'LateUpdate' in BARRIDO,
+      'el barrido volvio a correr a intervalos: ahi el parpadeo vuelve')
+
+BARRIDO_CADA = float(re.search(r'nextFullScan = Time\.unscaledTime \+ ([\d.]+)f',
+                               BARRIDO).group(1))
 PANEL_CADA = float(re.search(r'refreshTimer = ([\d.]+)f;\s*\n\s*Refresh\(\);', OBJETIVOS).group(1))
 
 
@@ -426,6 +447,9 @@ def cambios_de_idioma(segundos, dos_duenios):
     return cambios
 
 
+# `dos_duenios=False` ya no quiere decir "lo marcamos": quiere decir que el
+# barrido corre DESPUES del dueno en el mismo cuadro, asi que no hay dos
+# escrituras que se peleen a destiempo.
 antes = cambios_de_idioma(5.0, True)
 ahora = cambios_de_idioma(5.0, False)
 

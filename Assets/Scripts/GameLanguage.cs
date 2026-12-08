@@ -40,7 +40,15 @@ public static class GameLanguage
         { "Energía disponible: ", "Energy available: " },
         { "A depositar: ", "Deposit amount: " },
         { "Munición: ", "Ammo: " }, { "HP: ", "HP: " },
-        { "COMPRAR RONDA ", "BUY ROUND " }, { "Deuda con el gato · ", "Debt to the cat · " }
+        { "COMPRAR RONDA ", "BUY ROUND " }, { "Deuda con el gato · ", "Debt to the cat · " },
+        // Lo que el codigo arma pegandole un numero: sin prefijo, el
+        // diccionario no puede tener la clave porque la clave cambia.
+        { "RESPAWNEAR RONDA ", "RESPAWN ROUND " },
+        { "El circuito vuelve en ", "The circuit returns in " },
+        { "Se queda con el ", "It keeps " },
+        { "Abrir (", "Open (" },
+        { "Guardado: ", "Stored: " },
+        { "Capacidad: ", "Capacity: " }
     };
 
     public static event Action LanguageChanged;
@@ -68,12 +76,48 @@ public static class GameLanguage
         string translated;
         if (English.TryGetValue(key, out translated)) return PreserveCapitalization(source, translated);
 
-        translated = TranslateDynamic(key);
-        if (!string.Equals(translated, key, StringComparison.Ordinal))
-            return PreserveCapitalization(source, translated);
+        // ====================== LOS DOS CAMINOS SE ENCADENAN ======================
+        //
+        // Antes el prefijo RETORNABA, y entonces el salvavidas no llegaba a
+        // correr nunca sobre lo que el prefijo dejó a medias: "Tienes 3 dones
+        // más." salía "You have 3 dones más." y ahí se quedaba. Con las dos
+        // listas en fila, una palabra agregada al salvavidas arregla las
+        // frases de los dos caminos a la vez en vez de tener que escribirla
+        // dos veces.
+        //
+        // Correr el salvavidas sobre texto ya inglés no hace nada: todo lo que
+        // busca está en español.
+        translated = Salvage(TranslateDynamic(key));
 
-        // Salvavidas para frases nuevas que todavía no tengan entrada propia.
-        // Las expresiones más largas se reemplazan antes que las palabras sueltas.
+        // Y SIEMPRE CONSERVANDO LAS MAYUSCULAS. El camino del salvavidas
+        // devolvía el texto crudo, así que un rótulo en mayúsculas salía
+        // mezclado —"RESPAWNEAR round 5"— que es la mitad de lo que se veía
+        // como "ventana a medio traducir".
+        return PreserveCapitalization(source, translated);
+    }
+
+    /// <summary>El salvavidas: frases y palabras sueltas, para lo que no
+    /// tiene entrada propia.
+    ///
+    /// Las expresiones más largas se reemplazan antes que las palabras
+    /// sueltas, o "flechas de luz" se convertiría en "light arrows" a medias.
+    /// </summary>
+    private static string Salvage(string translated)
+    {
+        // ====================== LAS FRASES LARGAS, PRIMERO ======================
+        //
+        // Y esta antes que todas, porque CONTIENE "Centro de Energía": si el
+        // reemplazo corto corriera primero —como pasaba— la frase larga ya no
+        // calzaria con nada y se quedaba a medias ("Otro Energy Core espera
+        // en el umbral, frío y callado...").
+        //
+        // Va acá y no en el diccionario porque el juego la pega a la línea de
+        // "Tienes N de energía guardada...": como clave serían las dos
+        // juntas, y la segunda trae un número que cambia.
+        translated = ReplaceIgnoreCase(translated,
+            "Otro Centro de Energía espera en el umbral, frío y callado. No late solo: late con lo que le des.",
+            "Another Energy Core waits at the threshold, cold and silent. It does not beat alone: it beats with what you give it.");
+
         translated = ReplaceIgnoreCase(translated, "Centro de Energía", "Energy Core");
         translated = ReplaceIgnoreCase(translated, "centro de energía", "energy core");
         translated = ReplaceIgnoreCase(translated, "flechas de luz", "light arrows");
@@ -149,6 +193,35 @@ public static class GameLanguage
         translated = ReplaceWord(translated, "rescatar", "rescue");
         translated = ReplaceWord(translated, "ocultar", "hide");
         translated = ReplaceWord(translated, "mostrar", "show");
+
+        // ====================== LOS PEDAZOS DEL MEDIO ======================
+        //
+        // Una frase armada por partes —"Fácil · caídas: 2 · piso: 3/8"— entra
+        // por el prefijo o por acá, pero el medio no lo arregla ninguna
+        // entrada de diccionario: la clave cambia con cada número. Van acá
+        // porque desde que los dos caminos se encadenan (ver `Translate`)
+        // esta lista alcanza a las frases de los dos.
+        translated = ReplaceIgnoreCase(translated, " caídas: ", " falls: ");
+        translated = ReplaceIgnoreCase(translated, " cifras: ", " digits: ");
+        translated = ReplaceIgnoreCase(translated, " piso: ", " floor: ");
+        translated = ReplaceIgnoreCase(translated, " / Capacidad: ", " / Capacity: ");
+        translated = ReplaceIgnoreCase(translated, " · Nivel ", " · Level ");
+        translated = ReplaceIgnoreCase(translated, "Sin carga: el humo y el veneno están apagados.",
+            "No charge: the smoke and the poison are off.");
+        translated = ReplaceIgnoreCase(translated, " el loot sigue ahí, multiplicado",
+            " the loot is still there, multiplied");
+        translated = ReplaceIgnoreCase(translated, " objetos nuevos en el piso",
+            " new items on the floor");
+        translated = ReplaceIgnoreCase(translated, " dones más.", " more gifts.");
+        translated = ReplaceIgnoreCase(translated, " don más.", " more gift.");
+        translated = ReplaceIgnoreCase(translated, " · y ", " · and ");
+        translated = ReplaceWord(translated, "piso", "floor");
+        translated = ReplaceWord(translated, "pisos", "floors");
+        translated = ReplaceWord(translated, "caídas", "falls");
+        translated = ReplaceWord(translated, "cifras", "digits");
+        translated = ReplaceWord(translated, "cifra", "digit");
+        translated = ReplaceWord(translated, "carga", "charge");
+
         return translated;
     }
 
@@ -504,6 +577,56 @@ public static class GameLanguage
             "OBJETIVOS: MOSTRAR", "OBJECTIVES: SHOW", "Baja reja", "Lower the grate",
             "FÁCIL", "EASY", "DIFÍCIL", "HARD", "NORMAL", "NORMAL",
             "Clic: colocar", "Click: place", "Esc: cancelar", "Esc: cancel");
+
+        // ====================== LO QUE EL INFORME DIO POR FALTANTE ======================
+        //
+        // Salen de `Tools/idioma_cobertura.py`, que junta todo lo que el
+        // jugador puede leer —los `Text` de la escena y los literales que el
+        // codigo escribe— y lista lo que sigue sonando a espaniol. Estos son
+        // los que quedaban: los rotulos de la tienda y del resumen de la
+        // partida, que viven en la escena, y un puniado de frases sueltas.
+        Add(map,
+            // El resumen de la partida.
+            "Como perdiste:", "How you died:",
+            "Cómo perdiste:", "How you died:",
+            "Tiempo sobrevivido:", "Time survived:",
+            "Goblins eliminados:", "Goblins killed:",
+            "Monedas en el suelo:", "Coins on the floor:",
+
+            // La tienda de mejoras.
+            "Daño daga (+)", "Dagger damage (+)",
+            "Distancia daga (+)", "Dagger reach (+)",
+            "Cooldown daga (+)", "Dagger cooldown (+)",
+            "Daño distancia (+)", "Ranged damage (+)",
+            "carga distancia (+)", "Ranged charge (+)",
+            "Carga distancia (+)", "Ranged charge (+)",
+            "Criticos (+)", "Crits (+)",
+            "Críticos (+)", "Crits (+)",
+            "Velocidad (+)", "Speed (+)",
+            "Suerte (+)", "Luck (+)",
+            "Vida Centros (+)", "Core health (+)",
+            "+5 flechas y llenar", "+5 arrows and refill",
+            "+10 Flechas", "+10 arrows",
+            "TIENDA dE HABILIDADES", "ABILITY SHOP",
+            "Empezar de nuevo", "Start over",
+
+            // Trampas y paneles.
+            "Cerrar (E)", "Close (E)",
+            "Trampa electrificante", "Electrified trap",
+            "Trampa electrificante (E)", "Electrified trap (E)",
+            "Trampa electrificante: ENCENDIDA (E)  ·  Panel (F)",
+                "Electrified trap: ON (E)  ·  Panel (F)",
+            "Trampa electrificante: APAGADA (E)  ·  Panel (F)",
+                "Electrified trap: OFF (E)  ·  Panel (F)",
+            "UBICACIÓN BLOQUEADA", "PLACEMENT BLOCKED",
+            "3×3 · CARGA 30%\nCLIC: COLOCAR   ESC: CANCELAR",
+                "3×3 · CHARGE 30%\nCLICK: PLACE   ESC: CANCEL",
+
+            // El libro y el Centro dormido.
+            "Todavía no puedes usar esto.", "You cannot use this yet.",
+            "No alcanzó para ningún don. Late, y eso ya es algo.",
+                "Not enough for a single gift. It beats, and that already counts.");
+
         return map;
     }
 

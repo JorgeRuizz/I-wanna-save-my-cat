@@ -350,7 +350,7 @@ public class LevelObjectivesPanel : MonoBehaviour
                 LineRaw(objective.Text, string.Empty, objective.Complete);
             }
 
-            body.text = GameLanguage.Translate(builder.ToString());
+            body.text = builder.ToString();
             return;
         }
 
@@ -366,7 +366,7 @@ public class LevelObjectivesPanel : MonoBehaviour
         // Por eso va al final y con otra palabra: "sueltos", no "faltan".
         if (catsLeft > 0) LineRaw("Gatitos por rescatar", catsLeft.ToString(), false);
 
-        body.text = GameLanguage.Translate(builder.ToString());
+        body.text = builder.ToString();
     }
 
     private void Line(string label, int have, int total)
@@ -382,8 +382,24 @@ public class LevelObjectivesPanel : MonoBehaviour
         string color = done ? "#73EB8C" : "#DBE0F0";
         string mark = done ? "✔" : "·";
 
+        // ====================== SE TRADUCE LA ETIQUETA, NO EL BLOQUE ======================
+        //
+        // Reporte: "objetivos del tutorial algunos siguen en español".
+        //
+        // Antes se armaba la lista entera y se traducía el resultado de una
+        // sola vez. Un bloque de cinco renglones con sus marcas, sus
+        // contadores y sus etiquetas de color NO es clave de nada: no está en
+        // el diccionario, no le calza ningún prefijo, y termina en el
+        // salvavidas de palabras sueltas. De ahí salía que ALGUNOS objetivos
+        // se vieran en inglés —los que usaban palabras de esa lista— y el
+        // resto en español.
+        //
+        // Traducida la etiqueta sola, la clave es exactamente la frase que el
+        // diccionario tiene: "Derrota al primer enemigo", "Libros
+        // encontrados". El `<color>` y el contador se pegan después, cuando
+        // ya no hay nada que buscar.
         builder.Append("<color=").Append(color).Append(">")
-            .Append(mark).Append(' ').Append(label);
+            .Append(mark).Append(' ').Append(GameLanguage.Translate(label));
         if (!string.IsNullOrEmpty(value)) builder.Append("   ").Append(value);
         builder.Append("</color>\n");
     }
