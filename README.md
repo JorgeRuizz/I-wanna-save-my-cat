@@ -6,6 +6,8 @@ Una aventura 2D de acción, magia y fantasía con estética pixel art. Explora m
 
 El proyecto está en desarrollo activo. Los sistemas, reglas y documentos pueden cambiar entre versiones.
 
+Si te interesa participar te puedo dar acceso de coladorador y seguir el desarrollo en equipo dentro del mismo repositorio (cualquier tipo de aportación es buena), mánda mensaje a la [página de Facebook](https://www.facebook.com/profile.php?id=61596818685792) y te doy acceso como colaborador y beneficios compartidos en caso de haber alguno.
+
 ## Repositorio y atribución
 
 Este proyecto se publica en [GitHub](https://github.com/JorgeRuizz/I-wanna-save-my-cat) como base abierta para practicar desarrollo de juegos 2D con ayuda de IA. La pantalla de créditos del juego también enlaza a este repositorio. Antes de redistribuir código o recursos, revisa las licencias de sus componentes y assets.
