@@ -46,6 +46,7 @@ using UnityEngine;
 /// </summary>
 public abstract class DeployableTrap : MonoBehaviour
 {
+    private static readonly List<DeployableTrap> activeTraps = new List<DeployableTrap>();
     // ====================== LO QUE DEFINE CADA TRAMPA ======================
 
     public abstract string DisplayName { get; }
@@ -141,8 +142,31 @@ public abstract class DeployableTrap : MonoBehaviour
     /// se taparían entre sí.</summary>
     public static DeployableTrap OpenPanelOwner { get; private set; }
 
+    /// <summary>True cuando una trampa desplegable cercana debe ganar la
+    /// pulsación E frente a interacciones de menor prioridad como la tienda
+    /// del Centro. Evita depender del orden de Update de Unity.</summary>
+    public static bool ReservesInteractKeyFor(Transform player)
+    {
+        if (player == null) return false;
+        for (int i = activeTraps.Count - 1; i >= 0; i--)
+        {
+            DeployableTrap trap = activeTraps[i];
+            if (trap == null || !trap.isActiveAndEnabled)
+            {
+                activeTraps.RemoveAt(i);
+                continue;
+            }
+            if (TrapPlacer.IsPlacingThis(trap)) return true;
+            if (trap == OpenPanelOwner
+                || Vector2.Distance(player.position, trap.transform.position) <= InteractRange)
+                return true;
+        }
+        return false;
+    }
+
     protected virtual void Awake()
     {
+        if (!activeTraps.Contains(this)) activeTraps.Add(this);
         body = GetComponent<SpriteRenderer>();
         BuildPrompt();
         BuildEmptyMark();
@@ -318,10 +342,15 @@ public abstract class DeployableTrap : MonoBehaviour
             return;
         }
 
-        prompt.text = OpenPanelOwner == this ? "Cerrar (E)" : DisplayName + " (E)";
+        bool otherPriority = OpenPanelOwner != this
+            && BookshelfArchive.BlocksOtherInteractKeyActions;
+        prompt.text = otherPriority ? "" : OpenPanelOwner == this ? "Cerrar (E)" : DisplayName + " (E)";
 
-        if (PlayerInputLock.Allows && Input.GetKeyDown(InteractKey))
+        if (PlayerInputLock.Allows && Input.GetKeyDown(InteractKey)
+            && !BookshelfArchive.InteractKeyConsumedThisFrame
+            && !otherPriority)
         {
+            BookshelfArchive.ConsumeInteractKey();
             if (OpenPanelOwner == this) ClosePanel();
             else OpenPanel();
         }
@@ -329,6 +358,7 @@ public abstract class DeployableTrap : MonoBehaviour
 
     private void OpenPanel()
     {
+        EnergyCenterShop.CloseAllForTrapPriority();
         OpenPanelOwner = this;
         TrapPanelUI.Show(this);
     }
@@ -341,6 +371,7 @@ public abstract class DeployableTrap : MonoBehaviour
 
     private void OnDestroy()
     {
+        activeTraps.Remove(this);
         if (OpenPanelOwner == this) ClosePanel();
     }
 

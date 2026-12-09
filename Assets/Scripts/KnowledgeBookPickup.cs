@@ -631,14 +631,9 @@ public class KnowledgeBookPickup : MonoBehaviour
 
         knowledgePulseTimer = KnowledgePulse.IntervalSeconds;
 
-        // Del Centro al jugador. Mientras esta absorbido el `transform` del
-        // Centro se queda donde esta el libro (ver `AbsorbIntoBook`), asi que
-        // el pulso nace del libro — que es de donde el jugador espera que
-        // salga.
-        Vector2 origin = center != null ? (Vector2)center.transform.position
-            : (Vector2)transform.position;
-
-        KnowledgePulse.Emit(origin, player.position);
+        // El punto sigue la cuerda viva, desde el Centro absorbido hasta el
+        // ancla actual del jugador.
+        KnowledgePulse.Emit(center, player);
     }
 
     private bool IsPausedInsideBook()

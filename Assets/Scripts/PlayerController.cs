@@ -26,7 +26,7 @@ public class PlayerController : MonoBehaviour, IKnockbackable
     /// Más corto que caminar: son ocho cuadros y el golpe de la daga se
     /// resuelve en un cuarto de segundo. A 0.055 la pasada entera dura 0.44 s,
     /// que entra holgada en el enfriamiento de la daga.</summary>
-    [SerializeField, Min(0.01f)] private float attackFrameDuration = 0.055f;
+    [SerializeField, Min(0.01f)] private float attackFrameDuration = 0.035f;
 
     [Header("Resbalar sobre la nieve (Tormenta de Nieve de las Grietas, ver SnowField)")]
     [Tooltip("Qué tan rápido alcanza la velocidad que querés sobre la nieve MENOS resbalosa (la semi-líquida). Más alto = responde más.")]
@@ -1280,8 +1280,17 @@ public class PlayerController : MonoBehaviour, IKnockbackable
     /// dagazo sin animación la mitad de las veces.
     ///
     /// Se llama desde `PlayerMelee` en el momento del golpe.</summary>
-    public void PlayAttackVisual()
+    public void PlayAttackVisual(Vector2 aimDirection)
     {
+        if (aimDirection.sqrMagnitude > 0.0001f)
+        {
+            facingDirection = aimDirection.normalized;
+            if (Mathf.Abs(facingDirection.y) < Mathf.Abs(facingDirection.x))
+                spriteRenderer.flipX = facingDirection.x < 0f;
+            else
+                spriteRenderer.flipX = false;
+        }
+
         Sprite[] frames = facingDirection.y > 0f && Mathf.Abs(facingDirection.y)
             >= Mathf.Abs(facingDirection.x)
             ? attackUpFrames

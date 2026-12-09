@@ -148,6 +148,19 @@ public class EnergyCenterShop : MonoBehaviour
         }
     }
 
+    /// <summary>Un panel de trampa desplegable cercano tiene prioridad sobre
+    /// la tienda contextual del Centro. Lo llama `DeployableTrap.OpenPanel`
+    /// antes de abrir su propio menú.</summary>
+    public static void CloseAllForTrapPriority()
+    {
+        for (int i = ActiveShops.Count - 1; i >= 0; i--)
+        {
+            EnergyCenterShop shop = ActiveShops[i];
+            if (shop == null) ActiveShops.RemoveAt(i);
+            else if (shop.isOpen) shop.Close();
+        }
+    }
+
     private void OnEnable()
     {
         if (!ActiveShops.Contains(this)) ActiveShops.Add(this);
@@ -206,6 +219,13 @@ public class EnergyCenterShop : MonoBehaviour
             return;
         }
 
+        if (DeployableTrap.OpenPanelOwner != null)
+        {
+            if (isOpen) Close();
+            if (promptLabel != null) promptLabel.text = "";
+            return;
+        }
+
         // Antes esto solo se releía al abrir el panel (Open()) — si agarrás
         // una habilidad del Centro por un cofre MIENTRAS el panel ya está
         // visible (o si el Panel nunca se asignó en el Inspector y por eso
@@ -221,10 +241,11 @@ public class EnergyCenterShop : MonoBehaviour
         bool inRange = Vector2.Distance(transform.position, player.position) <= interactRange;
         bool bookshelfHasPriority = !isOpen
             && BookshelfArchive.BlocksOtherInteractKeyActions;
+        bool deployableHasPriority = DeployableTrap.ReservesInteractKeyFor(player);
 
         if (promptLabel != null)
         {
-            promptLabel.text = !inRange || bookshelfHasPriority
+            promptLabel.text = !inRange || bookshelfHasPriority || deployableHasPriority
                 ? "" : (isOpen ? closePrompt : openPrompt);
         }
 
@@ -257,6 +278,7 @@ public class EnergyCenterShop : MonoBehaviour
 
         if (!SaveSlotPanel.IsNamingRun && inRange && Input.GetKeyDown(interactKey)
             && !BookshelfArchive.InteractKeyConsumedThisFrame
+            && !deployableHasPriority
             && (isOpen || !BookshelfArchive.BlocksOtherInteractKeyActions))
         {
             BookshelfArchive.ConsumeInteractKey();

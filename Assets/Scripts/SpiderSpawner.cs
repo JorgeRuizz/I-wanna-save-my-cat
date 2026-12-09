@@ -101,7 +101,7 @@ public class SpiderSpawner : MonoBehaviour
     ///
     /// Que el cuerpo físico sea el núcleo y nada más es además lo correcto para
     /// una araña: las patas pasan por encima de las cosas.</summary>
-    private const float SpiderColliderCells = 0.33f;
+    private const float SpiderColliderCells = 0.42f;
 
     /// <summary>Y cuánto más rápida. Entre la Rata y el Goblin: se mueve como
     /// bicho, no como soldado.</summary>

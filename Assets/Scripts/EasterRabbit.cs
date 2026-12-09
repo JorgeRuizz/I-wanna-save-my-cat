@@ -412,6 +412,16 @@ public class EasterRabbit : MonoBehaviour, IFreezable, IVortexSuckable, IKnockba
             if (hitFlashTimer <= 0f && art != null)
                 art.color = frozenSeconds > 0f ? new Color(0.65f, 0.85f, 1f, 1f) : artColor;
         }
+
+        // Si la lectura se abre después de una frase, no dejes el globo
+        // motivacional flotando sobre la interfaz.
+        if ((AbilityBookWindow.IsOpen || BookshelfArchiveWindow.IsOpen)
+            && scoldBubble != null)
+        {
+            scoldBubble.Dismiss();
+            scoldBubble = null;
+        }
+
         if (rescuing || vortexCaught || frozenSeconds > 0f) return;
 
         if (knockbackRemaining > 0f)
@@ -534,6 +544,13 @@ public class EasterRabbit : MonoBehaviour, IFreezable, IVortexSuckable, IKnockba
     /// está el nombre del dagazo. Ahí está explicado por qué por nombre.</summary>
     private void ScoldForManualHit()
     {
+        if (AbilityBookWindow.IsOpen || BookshelfArchiveWindow.IsOpen)
+        {
+            if (scoldBubble != null) scoldBubble.Dismiss();
+            scoldBubble = null;
+            return;
+        }
+
         if (health == null) return;
         if (!PlayerMelee.IsManualPlayerAttack(health.LastDamageSourceName)) return;
 

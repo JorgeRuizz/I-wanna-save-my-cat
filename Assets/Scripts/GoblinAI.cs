@@ -4114,7 +4114,12 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
         {
             Collider2D other = separationBuffer[i];
             if (other == col) continue;
-            if (other.GetComponent<GoblinAI>() == null) continue;
+
+            GoblinAI otherGoblin = other.GetComponentInParent<GoblinAI>();
+            bool playerObstacle = isConvertedAlly && playerTarget != null
+                && other.transform.root == playerTarget.transform.root;
+            if (otherGoblin == null && !playerObstacle) continue;
+            if (otherGoblin == this) continue;
 
             Vector2 away = (Vector2)transform.position - (Vector2)other.transform.position;
             float dist = away.magnitude;

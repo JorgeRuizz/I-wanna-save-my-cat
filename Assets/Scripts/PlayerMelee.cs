@@ -169,6 +169,9 @@ public class PlayerMelee : MonoBehaviour
         {
             rangeArc.positionCount = rangeArcSegments;
             rangeArc.useWorldSpace = true;
+            // Indicador de HUD dentro del gameplay: siempre por delante de
+            // cuerpos y objetos del piso, pero bajo las capas de menús.
+            rangeArc.sortingOrder = 26;
         }
     }
 
@@ -334,9 +337,12 @@ public class PlayerMelee : MonoBehaviour
             // Va SOLO en el dagazo manual y no en la Daga Automatica: esa
             // dispara sola cada pocos segundos, y animar al mago por algo que
             // no hizo el jugador se lee como que el juego lo mueve a el.
-            if (controller != null) controller.PlayAttackVisual();
+            // El control de orientación y el primer frame del dagazo se
+            // aplican antes de resolver el golpe, en el mismo frame del clic.
+            if (controller != null) controller.PlayAttackVisual(aim);
 
-            PerformAttack(transform.position, aim, EffectiveRange, EffectiveAngle);
+            PerformAttack(transform.position, aim, EffectiveRange, EffectiveAngle,
+                manualAttack: !promptSwing);
             PerformShadowAttack(aim, EffectiveRange, EffectiveAngle);
         }
         else if (PlayerProgress.AutoDaggerUnlocked && autoCooldownTimer <= 0f)
@@ -504,7 +510,9 @@ public class PlayerMelee : MonoBehaviour
     /// golpe tambien alcanza. Solo lo usa el dagazo de la Sombra, para llegar
     /// a la vez a lo que tiene delante ella y a lo que tiene pegado el
     /// jugador — ver `PerformShadowAttack`.</param>
-    private void PerformAttack(Vector2 origin, Vector2 aim, float range, float angle, bool shadow = false, Vector2? secondOrigin = null, bool enemyTargetsOnly = false)
+    private void PerformAttack(Vector2 origin, Vector2 aim, float range, float angle,
+        bool shadow = false, Vector2? secondOrigin = null, bool enemyTargetsOnly = false,
+        bool manualAttack = false)
     {
         // El golpe sale de `origin`, que es tambien de donde se dibuja. Si
         // viene un `secondOrigin`, el golpe ademas alcanza lo que ESE punto
@@ -629,7 +637,25 @@ public class PlayerMelee : MonoBehaviour
                 float pushMultiplier = asPlayer ? 1f : ShadowClone.DamageMultiplier;
                 Vector2 centerImpulse = toTarget.normalized * energyCenterPushForce * pushMultiplier;
 
-                if (asPlayer) energyCenter.ApplyPlayerDaggerKnockback(centerImpulse, energyCenterPushDuration);
+                Vector2? assistedAimPoint = null;
+                const float YoYoAimAssistHalfAngle = 35f;
+                if (manualAttack && !shadow && lasso && aim.sqrMagnitude > 0.0001f
+                    && Vector2.Angle(aim, toTarget) <= YoYoAimAssistHalfAngle)
+                {
+                    // Usa el punto real del cursor en mundo para que la
+                    // corrección apunte hacia donde el jugador señaló, no a
+                    // una aproximación construida desde la posición del Centro.
+                    Camera aimCamera = Camera.main;
+                    if (aimCamera != null)
+                    {
+                        Vector2 cursorWorld = aimCamera.ScreenToWorldPoint(Input.mousePosition);
+                        if ((cursorWorld - (Vector2)energyCenter.transform.position).sqrMagnitude > 0.0001f)
+                            assistedAimPoint = cursorWorld;
+                    }
+                }
+
+                if (asPlayer) energyCenter.ApplyPlayerDaggerKnockback(
+                    centerImpulse, energyCenterPushDuration, assistedAimPoint);
                 else energyCenter.ApplyKnockback(centerImpulse, energyCenterPushDuration);
 
                 continue;

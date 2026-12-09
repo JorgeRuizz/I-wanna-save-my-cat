@@ -1168,6 +1168,12 @@ public class EnergyCenterEffects : MonoBehaviour, IKnockbackable
     /// enemigos, explosiones u otras fuerzas.</summary>
     public void ApplyPlayerDaggerKnockback(Vector2 velocity, float duration)
     {
+        ApplyPlayerDaggerKnockback(velocity, duration, null);
+    }
+
+    public void ApplyPlayerDaggerKnockback(Vector2 velocity, float duration,
+        Vector2? assistedAimWorldPoint)
+    {
         if (isFallingIntoHole || isDead || bookReadingLocked || bookReadingAbsorbed) return;
 
         // ====================== CON EL LAZO PUESTO, LA DAGA LANZA ======================
@@ -1191,6 +1197,12 @@ public class EnergyCenterEffects : MonoBehaviour, IKnockbackable
 
             if (yoYoPlayer != null)
             {
+                if (assistedAimWorldPoint.HasValue)
+                {
+                    Vector2 assisted = assistedAimWorldPoint.Value - (Vector2)transform.position;
+                    if (assisted.sqrMagnitude > 0.0001f)
+                        velocity = assisted.normalized * velocity.magnitude;
+                }
                 LaunchYoYo(yoYoPlayer, velocity);
                 return;
             }
@@ -1693,8 +1705,52 @@ public class EnergyCenterEffects : MonoBehaviour, IKnockbackable
         line.endWidth = width;
         line.startColor = color;
         line.endColor = color;
-        line.sortingOrder = order;
+        // Glow y núcleo quedan debajo del piso/jugador/Centro y conservan su
+        // orden interno: el glow va una capa más abajo que el núcleo.
+        line.sortingOrder = GroundDepth.GroundOrder + order - 10;
         line.material = yoYoMaterial;
+    }
+
+    /// <summary>Muestrea la cuerda viva desde el Centro (t=0) hacia el jugador
+    /// (t=1). Los pulsos de conocimiento usan esta misma polilínea, evitando
+    /// viajar por una recta separada del lazo.</summary>
+    public bool TrySampleLassoPath(float t, out Vector2 point)
+    {
+        point = transform.position;
+        if (!lassoed || yoYoGlow == null || yoYoPlayer == null || yoYoGlow.positionCount < 2)
+            return false;
+
+        t = Mathf.Clamp01(t);
+        float total = 0f;
+        int count = yoYoGlow.positionCount;
+        for (int i = 1; i < count; i++)
+            total += Vector2.Distance(yoYoGlow.GetPosition(i - 1), yoYoGlow.GetPosition(i));
+
+        if (total <= 0.0001f)
+        {
+            point = yoYoGlow.GetPosition(count - 1);
+            return true;
+        }
+
+        // LineRenderer va del jugador al Centro; invertir la fracción para
+        // ofrecer al pulso la dirección pedida Centro→jugador.
+        float remaining = t * total;
+        for (int i = count - 1; i > 0; i--)
+        {
+            Vector3 a = yoYoGlow.GetPosition(i);
+            Vector3 b = yoYoGlow.GetPosition(i - 1);
+            float segment = Vector2.Distance(a, b);
+            if (remaining <= segment || i == 1)
+            {
+                float along = segment > 0.0001f ? Mathf.Clamp01(remaining / segment) : 0f;
+                point = Vector3.Lerp(a, b, along);
+                return true;
+            }
+            remaining -= segment;
+        }
+
+        point = yoYoGlow.GetPosition(0);
+        return true;
     }
 
     /// <summary>De donde sale la cuerda del lado del jugador: su raiz.

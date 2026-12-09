@@ -53,10 +53,11 @@ public static class KnowledgePulse
     private const float Size = 0.14f;
 
     /// <summary>Suelta un pulso.</summary>
-    public static void Emit(Vector2 from, Vector2 to)
+    public static void Emit(EnergyCenterEffects center, Transform player)
     {
+        if (center == null || player == null) return;
         GameObject obj = new GameObject("PulsoDeConocimiento");
-        obj.transform.position = from;
+        obj.transform.position = center.transform.position;
 
         SpriteRenderer art = obj.AddComponent<SpriteRenderer>();
         art.sprite = Dot;
@@ -64,10 +65,10 @@ public static class KnowledgePulse
 
         // Por encima de la banda del suelo: el pulso pasa POR encima del
         // jugador y del libro, no detrás.
-        art.sortingOrder = GroundDepth.GroundOrder + 6;
+        art.sortingOrder = GroundDepth.GroundOrder - 1;
 
         KnowledgePulseDot dot = obj.AddComponent<KnowledgePulseDot>();
-        dot.Setup(from, to, TravelSeconds, Size);
+        dot.Setup(center, player, TravelSeconds, Size);
     }
 
     private static Sprite dot;
@@ -94,17 +95,17 @@ public static class KnowledgePulse
 /// <summary>Un pulso viajando. Se destruye al llegar.</summary>
 public class KnowledgePulseDot : MonoBehaviour
 {
-    private Vector2 from;
-    private Vector2 to;
+    private EnergyCenterEffects center;
+    private Transform player;
     private float seconds;
     private float size;
     private float elapsed;
 
-    public void Setup(Vector2 origin, Vector2 destination, float travelSeconds,
+    public void Setup(EnergyCenterEffects source, Transform destination, float travelSeconds,
         float dotSize)
     {
-        from = origin;
-        to = destination;
+        center = source;
+        player = destination;
         seconds = Mathf.Max(0.05f, travelSeconds);
         size = dotSize;
 
@@ -119,7 +120,14 @@ public class KnowledgePulseDot : MonoBehaviour
 
         float t = Mathf.Clamp01(elapsed / seconds);
 
-        transform.position = Vector2.Lerp(from, to, t);
+        if (center == null || player == null || !StaticPullAbility.IsConnectedTo(center)
+            || !center.TrySampleLassoPath(t, out Vector2 position))
+        {
+            Destroy(gameObject);
+            return;
+        }
+
+        transform.position = position;
 
         // Crece al acercarse: llega cargado, igual que la bola del librero.
         transform.localScale = Vector3.one * (size * (0.6f + 0.4f * t));

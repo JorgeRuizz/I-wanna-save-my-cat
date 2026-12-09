@@ -560,6 +560,17 @@ public class MirrorShade : MonoBehaviour
     /// <summary>El reloj de las frases.</summary>
     private void TickSpeech()
     {
+        // Las frases automáticas no deben tapar un minijuego ni el archivo
+        // abierto. Se descarta el globo vigente y se conserva el reloj de la
+        // siguiente frase para retomarlo al cerrar la interfaz.
+        if (AbilityBookWindow.IsOpen || BookshelfArchiveWindow.IsOpen)
+        {
+            if (bubble != null) bubble.Dismiss();
+            bubble = null;
+            bubbleLeft = 0f;
+            return;
+        }
+
         // El globo se cierra solo pasado el tiempo de lectura. Se cierra con
         // su propio reloj y no con el de la siguiente frase para que el
         // silencio entre frases sea silencio DE VERDAD y no "un globo abierto
