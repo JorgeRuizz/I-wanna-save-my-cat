@@ -92,9 +92,17 @@ public class KnowledgeBookPickup : MonoBehaviour
     /// guardada (`AbilityBookProgress.PausedSession`). Lo que pasa ahora al
     /// morir es que el jugador tiene que volver a traer el Centro al libro,
     /// que es el camino normal — y al abrirlo retoma donde iba.</summary>
+    ///
+    /// Y LA COMPARACION ES `ReferenceEquals` Y NO `==`. En Unity el `==` de
+    /// `Object` está sobrecargado: un objeto DESTRUIDO se compara igual a
+    /// null, y por lo tanto dos destruidos distintos se comparan iguales
+    /// entre sí. O sea que un libro ya destruido podía declarar suyo el
+    /// Centro de otro libro destruido, y desde ahí soltarlo o reclamarlo.
+    /// `ReferenceEquals` pregunta lo que de verdad importa: si es
+    /// exactamente este objeto.
     private bool centerAbsorbed =>
         center != null && center.IsBookReadingAbsorbed
-        && center.BookReadingOwner == this;
+        && ReferenceEquals(center.BookReadingOwner, this);
     private Vector2 playerReadingPosition;
     private bool hasPlayerReadingPosition;
     private bool bookReturnEnabled;

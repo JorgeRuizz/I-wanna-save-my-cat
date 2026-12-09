@@ -83,6 +83,24 @@ public class SpiderEscapePrompt : MonoBehaviour, IPointerClickHandler
     {
         if (player == null) return;
 
+        // ====================== EL MINIJUEGO SE HACE A UN LADO ======================
+        //
+        // Pedido: "si player termina atado a un ataque de araña que lo jala,
+        // el minijuego debe pausarse y volver a la pelea para dar clic al
+        // botón para soltarse de la araña".
+        //
+        // Este botón es la única forma de soltarse, y vive en el mundo: con
+        // el libro abierto encima el jugador no lo ve ni lo alcanza, así que
+        // la araña se lo llevaba a la Grieta mientras él miraba otra cosa.
+        //
+        // VA ACA Y NO EN LA ARAÑA porque este es el momento exacto en que
+        // "hay que apretar un botón" se vuelve cierto: lo que lo dispare
+        // —esta araña, o lo que venga después— hereda el comportamiento sin
+        // tener que acordarse.
+        //
+        // Si no hay ningún minijuego abierto, los dos pasos no hacen nada.
+        BookMiniGameRuntime.PauseAndReturnToFight();
+
         if (current == null) current = Build(player);
         if (current == null) return;
 

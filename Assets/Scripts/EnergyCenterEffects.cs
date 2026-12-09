@@ -3299,7 +3299,43 @@ public class EnergyCenterEffects : MonoBehaviour, IKnockbackable
     {
         if (!bookReadingAbsorbed) return;
 
-        if (!isDead && absorbedRenderers != null)
+        bookReadingAbsorbed = false;
+        BookReadingOwner = null;
+        bookAbsorptionProgress = 0f;
+
+        // ====================== MUERTO NO SE TIRA LO GUARDADO ======================
+        //
+        // Reporte: "un bug al morir con el centro de energía dentro de un
+        // minijuego dejó al centro invisible: respawneo player al morir y el
+        // centro quedó invisible, todo igual pero invisible".
+        //
+        // Acá estaba. Devolver los dibujos estaba detrás de `!isDead` —y con
+        // razón, un Centro muerto no tiene que reaparecer de golpe— pero las
+        // tres líneas de abajo BORRABAN lo guardado igual, estuviera muerto o
+        // no. Así que al revivir no quedaba nada que restaurar: sus
+        // `SpriteRenderer` seguían apagados uno por uno y nadie sabía ya cuál
+        // estaba prendido antes.
+        //
+        // Y revivir no lo arreglaba por su cuenta: `HandleHealthChanged`
+        // vuelve a activar los OBJETOS (`visual` y `shadow`), que es otra
+        // cosa — un `SpriteRenderer` apagado dentro de un objeto activo sigue
+        // sin dibujarse. De ahí "todo igual pero invisible".
+        //
+        // Ahora lo guardado sobrevive a la muerte y se aplica al revivir (ver
+        // `RestoreAbsorbedVisuals`).
+        if (isDead) return;
+
+        RestoreAbsorbedVisuals();
+    }
+
+    /// <summary>Devuelve los dibujos, los colliders y el blanco a como
+    /// estaban antes de que el libro se lo tragara, y suelta lo guardado.
+    ///
+    /// Se llama al soltarlo del libro, y también al revivir: si murió estando
+    /// adentro, la devolución quedó pendiente desde entonces.</summary>
+    private void RestoreAbsorbedVisuals()
+    {
+        if (absorbedRenderers != null)
         {
             for (int i = 0; i < absorbedRenderers.Length; i++)
             {
@@ -3308,7 +3344,7 @@ public class EnergyCenterEffects : MonoBehaviour, IKnockbackable
             }
         }
 
-        if (!isDead && absorbedColliders != null)
+        if (absorbedColliders != null)
         {
             for (int i = 0; i < absorbedColliders.Length; i++)
             {
@@ -3317,7 +3353,7 @@ public class EnergyCenterEffects : MonoBehaviour, IKnockbackable
             }
         }
 
-        if (!isDead && absorbedTargetable != null)
+        if (absorbedTargetable != null)
             absorbedTargetable.enabled = absorbedTargetableWasEnabled;
 
         absorbedRenderers = null;
@@ -3325,9 +3361,6 @@ public class EnergyCenterEffects : MonoBehaviour, IKnockbackable
         absorbedColliders = null;
         absorbedColliderStates = null;
         absorbedTargetable = null;
-        bookReadingAbsorbed = false;
-        BookReadingOwner = null;
-        bookAbsorptionProgress = 0f;
     }
 
     public void EndBookReading()
@@ -3762,6 +3795,13 @@ public class EnergyCenterEffects : MonoBehaviour, IKnockbackable
 
             if (visual != null) visual.gameObject.SetActive(true);
             if (shadow != null) shadow.gameObject.SetActive(true);
+
+            // Y LO QUE EL LIBRO SE HABIA LLEVADO, si murio estando adentro.
+            // Reactivar los objetos no alcanza: lo que el libro apaga son los
+            // `SpriteRenderer` uno por uno, y un renderer apagado adentro de
+            // un objeto activo sigue sin dibujarse. Ver
+            // `ReleaseFromBookAbsorption`.
+            RestoreAbsorbedVisuals();
 
             // Y SE DESHACE LA CAIDA, que es lo que faltaba.
             //

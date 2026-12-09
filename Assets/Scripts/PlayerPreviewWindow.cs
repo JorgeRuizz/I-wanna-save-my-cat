@@ -469,8 +469,7 @@ public class PlayerPreviewWindow : MonoBehaviour
 
     private void PauseMiniGameAndReturnToFight()
     {
-        BookMiniGameRuntime.PauseLive();
-        AbilityBookWindow.CloseCurrent();
+        BookMiniGameRuntime.PauseAndReturnToFight();
     }
 
     private void EnforceReadOnlyDuringChallenge()

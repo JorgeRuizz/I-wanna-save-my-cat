@@ -37,6 +37,28 @@ public static class BookMiniGameRuntime
             && BalanceMiniGame.Live.Floor == floor;
     }
 
+    /// <summary>Guarda el minijuego y devuelve al jugador a la pelea.
+    ///
+    /// ====================== POR QUE ES UN EMBUDO ======================
+    ///
+    /// Son dos pasos que SIEMPRE van juntos —pausar lo de adentro y cerrar la
+    /// ventana— y antes estaban escritos de a pares en cada lugar que los
+    /// necesitaba. Dos pasos sueltos repetidos son dos pasos que un día se
+    /// escriben al revés, o se escribe uno solo: pausar sin cerrar deja al
+    /// jugador mirando un minijuego congelado, y cerrar sin pausar le borra
+    /// el intento.
+    ///
+    /// Lo llaman la ventanita de la pelea (su botón de "volver") y la araña
+    /// cuando engancha al mago (ver `SpiderEscapePrompt.Show`).
+    ///
+    /// SE PAUSA, NO SE PIERDE: el intento queda guardado y se reanuda al
+    /// volver a abrir el libro.</summary>
+    public static void PauseAndReturnToFight()
+    {
+        PauseLive();
+        AbilityBookWindow.CloseCurrent();
+    }
+
     public static void PauseLive()
     {
         if (MedkitRushMiniGame.Live != null)
