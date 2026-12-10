@@ -912,7 +912,7 @@ public class ShadowCloneAbility : MonoBehaviour
         else if (playerSprite != null) shadowSprite.sprite = playerSprite.sprite;
     }
 
-    private static Sprite groundShadowSprite;
+    private static Sprite generatedGroundShadowSprite;
 
     /// <summary>Mismo generador que `EnergyCenterEffects.GetShadowSprite`/
     /// `GoblinAI.GetGroundShadowSprite` — duplicado acá a propósito (cada
@@ -923,7 +923,7 @@ public class ShadowCloneAbility : MonoBehaviour
     /// mancha difusa de render 3D.</summary>
     private static Sprite GetGroundShadowSprite()
     {
-        if (groundShadowSprite != null) return groundShadowSprite;
+        if (generatedGroundShadowSprite != null) return generatedGroundShadowSprite;
 
         const int size = 16;
         Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
@@ -942,7 +942,7 @@ public class ShadowCloneAbility : MonoBehaviour
         tex.filterMode = FilterMode.Point;
         tex.Apply();
 
-        groundShadowSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size);
-        return groundShadowSprite;
+        generatedGroundShadowSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size);
+        return generatedGroundShadowSprite;
     }
 }
