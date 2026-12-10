@@ -91,6 +91,7 @@ public class LuckyCatBuff : MonoBehaviour
     [SerializeField] private Vector2Int maxHpRange = new Vector2Int(3, 10);
 
     private static LuckyCatBuff instance;
+    private static AudioClip freeCatSongClip;
 
     /// <summary>True mientras haya al menos un gato acompañando — lo usan la
     /// lluvia de gatitos en pantalla y cualquier cosa que quiera saber si el
@@ -123,6 +124,9 @@ public class LuckyCatBuff : MonoBehaviour
     private PlayerAttack playerAttack;
     private PlayerMelee playerMelee;
     private Health playerHealth;
+    private AudioSource freeCatSongSource;
+    private bool freeCatSongStartedForBuff;
+    private bool freeCatSongPausedByGameplay;
 
     // Lo que estaba antes de que empezara todo — el estado al que hay que
     // volver cuando se venza el tiempo.
@@ -246,7 +250,12 @@ public class LuckyCatBuff : MonoBehaviour
         // La muerte y "Empezar de Nuevo" también llaman esto como red de
         // seguridad. Si el buff ya terminó, su snapshot viejo no debe volver
         // a aplicarse: el jugador pudo comprar mejoras después de que acabara.
-        if (instance == null || instance.remaining <= 0f) return;
+        if (instance == null) return;
+        if (instance.remaining <= 0f)
+        {
+            instance.StopFreeCatSong();
+            return;
+        }
 
         instance.remaining = 0f;
         instance.Restore();
@@ -275,6 +284,7 @@ public class LuckyCatBuff : MonoBehaviour
     private void OnDestroy()
     {
         if (remaining > 0f) Restore();
+        else StopFreeCatSong();
         if (instance == this) instance = null;
     }
 
@@ -295,6 +305,83 @@ public class LuckyCatBuff : MonoBehaviour
         statTimer = 0f;
         abilityTimer = 0f;
         upgradeTimer = 0f;
+        StartFreeCatSong();
+    }
+
+    private void StartFreeCatSong()
+    {
+        if (freeCatSongClip == null)
+            freeCatSongClip = Resources.Load<AudioClip>("FreeCatSong");
+        if (freeCatSongClip == null)
+        {
+            Debug.LogWarning("No se encontró Resources/FreeCatSong.mp3 para la mejora del gato.");
+            return;
+        }
+
+        if (freeCatSongSource == null)
+        {
+            GameObject musicObject = new GameObject("TrappedCatUpgradeMusic");
+            musicObject.transform.SetParent(transform, false);
+            freeCatSongSource = musicObject.AddComponent<AudioSource>();
+        }
+
+        freeCatSongSource.playOnAwake = false;
+        freeCatSongSource.loop = true;
+        freeCatSongSource.spatialBlend = 0f;
+        freeCatSongSource.ignoreListenerPause = false;
+        freeCatSongSource.clip = freeCatSongClip;
+        freeCatSongSource.Stop();
+        freeCatSongSource.time = 0f;
+        freeCatSongStartedForBuff = true;
+        freeCatSongPausedByGameplay = false;
+        freeCatSongSource.Play();
+
+        if (IsGameplayPaused())
+        {
+            freeCatSongSource.Pause();
+            freeCatSongPausedByGameplay = true;
+        }
+    }
+
+    private void UpdateFreeCatSongPauseState()
+    {
+        if (!freeCatSongStartedForBuff || freeCatSongSource == null) return;
+
+        if (IsGameplayPaused())
+        {
+            if (freeCatSongSource.isPlaying)
+            {
+                freeCatSongSource.Pause();
+                freeCatSongPausedByGameplay = true;
+            }
+            return;
+        }
+
+        if (!freeCatSongPausedByGameplay) return;
+        freeCatSongSource.UnPause();
+        freeCatSongPausedByGameplay = false;
+    }
+
+    private static bool IsGameplayPaused()
+    {
+        return Time.timeScale <= 0f || GameplayTimeScale.EffectiveMultiplier <= 0f;
+    }
+
+    private void StopFreeCatSong()
+    {
+        if (!freeCatSongStartedForBuff) return;
+
+        if (freeCatSongSource != null)
+        {
+            GameObject musicObject = freeCatSongSource.gameObject;
+            freeCatSongSource.Stop();
+            freeCatSongSource.clip = null;
+            freeCatSongSource = null;
+            if (musicObject != gameObject) Destroy(musicObject);
+        }
+
+        freeCatSongStartedForBuff = false;
+        freeCatSongPausedByGameplay = false;
     }
 
     private void TakeSnapshot()
@@ -311,7 +398,13 @@ public class LuckyCatBuff : MonoBehaviour
 
     private void Update()
     {
-        if (remaining <= 0f) return;
+        if (remaining <= 0f)
+        {
+            StopFreeCatSong();
+            return;
+        }
+
+        UpdateFreeCatSongPauseState();
 
         // EL RELOJ ESPERA A LOS GATOS, PERO LOS REGALOS NO.
         //
@@ -536,6 +629,7 @@ public class LuckyCatBuff : MonoBehaviour
     private void Restore()
     {
         remaining = 0f;
+        StopFreeCatSong();
 
         ClearStats();
         ClearLifeBonus();
