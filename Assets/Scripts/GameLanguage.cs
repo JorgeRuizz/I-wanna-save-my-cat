@@ -470,13 +470,26 @@ public static class GameLanguage
                 "Difficulty changes how long you must survive, how quickly objects fall, and how many of them are snakes.",
             "Encuentra cinco piezas en el tablero 6×6: dos números, el signo -, el signo = y un resultado. Las cinco piezas quedan visibles; el Centro empieza en una loseta vacía.",
                 "Find five pieces on the 6×6 board: two numbers, a minus sign, an equals sign, and a result. All five pieces stay visible; the Core starts on an empty tile.",
-            "Apunta con el ratón y golpea con CLIC DERECHO para impulsar al Centro con la daga. PAUSA guarda la sesión; cerrar el libro también conserva el recorrido.",
-                "Aim with the mouse and strike with RIGHT CLICK to push the Core with the dagger. PAUSE saves the session; closing the book also keeps your route.",
+            "Usa WASD o las flechas para avanzar una loseta y elegir el siguiente tramo; WASD no deshace el circuito. Con CLIC DERECHO, la daga impulsa rápido al Centro y, si golpeas hacia la loseta anterior, deshace ese tramo. PAUSA guarda la sesión.",
+                "Use WASD or the arrow keys to move one tile and choose the next segment; they cannot undo the circuit. RIGHT CLICK swings the dagger to launch the Core, or undo the last segment when you hit it toward the previous tile. PAUSE saves the session.",
             "Conecta las cinco piezas en cualquier orden. Al final se comprueba si forman número - número = resultado; si la secuencia no sirve, el trazo se reinicia. Completarlo enseña la clave del tercer candado.",
                 "Connect the five pieces in any order. At the end, the game checks whether they form number - number = result. If the equation is wrong, the route resets. Completing it reveals the third lock's code.",
             "La dificultad cambia el tiempo disponible para resolver el tablero.", "Difficulty changes the time available to solve the board.",
-            "Cada loseta recorrida queda unida por un trazo dorado. Puedes elegir cualquier pieza; no puedes cruzar el trazo ni volver sobre una loseta conectada. La posición de las piezas y tu recorrido se conservan al pausar.",
-                "Every tile you cross is joined by a golden line. You may choose any piece, but cannot cross the line or revisit a connected tile. The pieces and your route are saved when you pause.");
+            "Cada loseta recorrida queda unida por un trazo dorado. WASD avanza una loseta sin borrar el recorrido; golpea con la daga hacia el tramo anterior para deshacerlo y rectificar. No cruces el circuito. Las piezas y el recorrido se conservan al pausar.",
+                "Every tile you cross is joined by a golden line. WASD advances one tile without erasing the route; hit the Core backward with the dagger to undo segments and correct it. Do not cross the circuit. The pieces and route are saved when you pause.");
+
+        Add(map,
+            "El borde del tablero bloquea esa dirección.", "The board edge blocks that direction.",
+            "Esa loseta ya está conectada. WASD no deshace el trazo; usa la daga hacia atrás.",
+                "That tile is already connected. WASD cannot undo the route; use the dagger to hit backward.",
+            "Para corregir el circuito, golpea con la daga hacia el tramo anterior.",
+                "To correct the circuit, hit the Core with the dagger toward the previous segment.",
+            "Golpe hacia atrás: el tramo anterior se deshará.",
+                "Backward strike: the previous segment will be undone.",
+            "Tramo deshecho. Elige otra loseta con WASD o impulsa el Centro con la daga.",
+                "Segment undone. Choose another tile with WASD or launch the Core with the dagger.",
+            "WASD: avanza una loseta. Daga hacia atrás: deshace el último tramo.",
+                "WASD: move one tile. Dagger backward: undo the last segment.");
 
         Add(map,
             "Daga automática", "Auto dagger", "Hacha voladora", "Flying axe", "Dagas arrojadizas", "Throwing daggers",
@@ -587,11 +600,52 @@ public static class GameLanguage
         // partida, que viven en la escena, y un puniado de frases sueltas.
         Add(map,
             // El resumen de la partida.
+            "RESUMEN DE LA PARTIDA", "RUN SUMMARY",
+            "Rondas sobrevividas:", "Rounds survived:",
+            "Enemigos eliminados:", "Enemies defeated:",
+            "Tiempo de partida:", "Run time:",
+            "Ronda máxima:", "Highest round:",
             "Como perdiste:", "How you died:",
             "Cómo perdiste:", "How you died:",
             "Tiempo sobrevivido:", "Time survived:",
             "Goblins eliminados:", "Goblins killed:",
             "Monedas en el suelo:", "Coins on the floor:",
+
+            // Voz del Centro: frases completas para que no se traduzcan por
+            // palabras sueltas y terminen mezclando idiomas.
+            "Este piso no se cruza: se apaga.\nCierra sus grietas y la salida deja de estar sellada.",
+                "This floor is not crossed; it is silenced.\nSeal its rifts and the exit will open.",
+            "Eso que late es una grieta. Mientras lata, la horda no se termina.\nNo cuentes enemigos: cuenta grietas.",
+                "That thing beating is a rift. While it beats, the horde never ends.\nDo not count enemies; count rifts.",
+            "Fíjate bien: ahora vienen por los dos.\nVan por ti y por mí.",
+                "Look closely: now they are coming for both of us.\nThey are after you and me.",
+            "Una grieta no muere sin más: deja parado a su guardián, con todo lo que le quedaba adentro.\nLo que guardaba, ahora lo guarda él.",
+                "A rift does not simply die: it leaves its guardian standing, with everything it had left inside.\nWhat it kept, the guardian keeps now.",
+            "Tres guardianes, tres llaves.\nLa puerta de abajo pide las tres y no se conforma con dos.",
+                "Three guardians, three keys.\nThe door below requires all three; two will not be enough.",
+            "Un sello no se rompe: se escucha hasta que cede.\nQuédate cerca y no me muevas. Yo pongo la paciencia; tú, el tiempo.",
+                "A seal is not broken; you listen until it gives way.\nStay close and do not move me. I bring the patience; you bring the time.",
+            "Yo no sé defenderme. Eso te toca a ti.\nY si me apagan, se apaga también lo que te trajo hasta aquí.",
+                "I cannot defend myself. That is your job.\nAnd if they snuff me out, the thing that brought you here goes dark too.",
+            "Eso que acabas de aprender no se queda en este piso.\nBaja contigo. Por eso el fondo, que hoy parece imposible, un día no lo va a ser.",
+                "What you just learned will not stay on this floor.\nIt comes down with you. That is why the depths, impossible today, will not always be.",
+
+            // Frases motivacionales que aparecen alrededor de la coneja.
+            "Pesa menos que tu daga. Ten eso en cuenta la próxima.", "She weighs less than your dagger. Keep that in mind next time.",
+            "Es de las pocas cosas aquí que no te quiere morder.", "She is one of the few things here that does not want to bite you.",
+            "No se defiende. Ni se le ocurre que debería.", "She cannot defend herself. It has not even occurred to her that she should.",
+            "Te sigue porque confía. Es un error que comete seguido.", "She follows you because she trusts you. It is a mistake she keeps making.",
+            "Esa cosa cabe en tus dos manos. Pégale a algo de tu tamaño.", "That little thing fits in both your hands. Pick on something your own size.",
+            "Hay quinientos goblins en esta torre. Le pegaste a la coneja.", "There are five hundred goblins in this tower. And you hit the rabbit.",
+            "Apuntar es la mitad del trabajo. La otra mitad es mirar.", "Aiming is half the job. The other half is looking.",
+            "Tu puntería es excelente. Tu criterio, menos.", "Your aim is excellent. Your judgment, less so.",
+            "Lo que está adelante de ti no siempre es el enemigo.", "What is in front of you is not always the enemy.",
+            "Un golpe de más y te quedas sin quien te encuentre los huevos.", "One more hit and you will lose the one who finds your eggs.",
+            "Está de tu lado. Avísale a tu mano.", "She is on your side. Tell your hand.",
+            "La próxima, un segundo antes de atacar: mira qué hay ahí.", "Next time, before you attack, take a second to see what is there.",
+            "Felicidades. Acabas de ganarle a una coneja.", "Congratulations. You just beat up a rabbit.",
+            "Yo tampoco la entiendo, pero no por eso le pego.", "I do not understand her either, but I do not hit her for it.",
+            "Si querías llamar su atención, funcionó.", "If you wanted her attention, you got it.",
 
             // La tienda de mejoras.
             "Daño daga (+)", "Dagger damage (+)",

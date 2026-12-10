@@ -109,7 +109,7 @@ public class AssaultFlames : MonoBehaviour
 
     /// <summary>Prende a lo que se le haya pegado.
     ///
-    /// SOLO AL JUGADOR Y A LOS CENTROS, no a cualquier cosa con `Health`. Es una
+    /// Daña al jugador y a los Centros, no a cualquier cosa con `Health`. Es una
     /// decisión y no un olvido: lo que se busca es que el jugador no pueda
     /// usarse de tapón, y que tenga que cuidar dónde los mata por sus Centros.
     /// Contagiar también a los enemigos de al lado convertiría la Ronda de
@@ -117,15 +117,31 @@ public class AssaultFlames : MonoBehaviour
     /// de lo que la ronda tiene que sentirse.</summary>
     private void BurnWhatTouchesMe()
     {
+        GoblinAI sourceEnemy = GetComponent<GoblinAI>();
+
         foreach (Collider2D hit in Physics2D.OverlapCircleAll(transform.position, contactRadius))
         {
             if (hit == null) continue;
+
+            GoblinAI touchingEnemy = hit.GetComponent<GoblinAI>();
+            if (touchingEnemy == null) touchingEnemy = hit.GetComponentInParent<GoblinAI>();
+
+            // El contagio entre enemigos solo refresca a quien ya es caminante
+            // de fuego. Así el contacto renueva su duración sin convertir la
+            // Ronda de Asalto en una cadena que encienda a toda la horda.
+            if (sourceEnemy != null && touchingEnemy != null && touchingEnemy != sourceEnemy
+                && touchingEnemy.IsFireWalker)
+            {
+                touchingEnemy.IgniteAsFireWalker();
+                continue;
+            }
 
             bool burnable = hit.CompareTag("Player") || hit.CompareTag("EnergyCenter");
             if (!burnable) continue;
 
             Health target = hit.GetComponent<Health>();
-            if (target == null || target.CurrentHealth <= 0) continue;
+            if (target == null || target.CurrentHealth <= 0
+                || target.IsInvulnerable || RespawnImmunity.IsActiveFor(target)) continue;
 
             BurningEffect burn = target.GetComponent<BurningEffect>();
             if (burn == null) burn = target.gameObject.AddComponent<BurningEffect>();

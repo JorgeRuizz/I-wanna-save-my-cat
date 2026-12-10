@@ -246,22 +246,9 @@ public class HoleFallHazard : MonoBehaviour
         }
     }
 
-    /// <summary>La sombra otra vez, DESPUES de que corra todo el mundo.
-    ///
-    /// POR QUE NO ALCANZABA CON `Update`. El intento anterior (L3-01) la
-    /// reafirmaba en cada cuadro de `UpdateFalling`, que corre en la fase
-    /// `Update`. Pero Unity DIBUJA despues de `LateUpdate`: cualquier duenio
-    /// que la prenda en su propio `LateUpdate` gana igual, porque la
-    /// reafirmacion llegaba una fase tarde. De ahi que el defecto volviera
-    /// aunque el codigo ya decia "se apaga todos los cuadros".
-    ///
-    /// Esta es la ultima palabra antes de dibujar.
-    ///
-    /// Y SE DEJA UN AVISO. Si al llegar aca la sombra estaba prendida de
-    /// nuevo, alguien la reactivo despues de nuestro `Update`. El aviso sale
-    /// una sola vez por caida y lo nombra, para que la proxima no haya que
-    /// buscarlo a ciegas: la vez pasada se cerro sin encontrar al
-    /// culpable.</summary>
+    /// <summary>Última comprobación antes de dibujar. La sombra de suelo del
+    /// jugador debe permanecer apagada durante toda la caída, aunque otro
+    /// componente intente volver a mostrarla.</summary>
     private void LateUpdate()
     {
         if (state != State.Falling)
@@ -274,9 +261,8 @@ public class HoleFallHazard : MonoBehaviour
         if (shadow != null && shadow.gameObject.activeSelf && !shadowReenableReported)
         {
             shadowReenableReported = true;
-            Debug.LogWarning("HoleFallHazard: la sombra del jugador se volvio a "
-                + "prender despues del Update de la caida; alguien la reactiva "
-                + "en LateUpdate.", this);
+            Debug.LogWarning("HoleFallHazard: la sombra de suelo del jugador se "
+                + "volvio a prender durante la caida; se ocultara antes de dibujar.", this);
         }
 
         HideBothShadows();
@@ -334,10 +320,9 @@ public class HoleFallHazard : MonoBehaviour
         if (playerAttack != null) playerAttack.enabled = false;
         if (playerMelee != null) playerMelee.enabled = false;
 
-        // La Sombra desaparece mientras dura la caída: adentro del hueco,
-        // que ya es negro, una silueta negra siguiendo al jugador no se lee
-        // como "tu sombra" sino como una mancha que se mueve sola. Apagar el
-        // componente la esconde (ver ShadowCloneAbility.OnDisable).
+        // La Sombra deja de perseguir y atacar en cuanto empieza la caída;
+        // su silueta se desvanece en unas centésimas (ver
+        // ShadowCloneAbility.BeginHoleFallFade).
         //
         // Se busca ACÁ y no en Awake a propósito: las dos las agrega
         // `PlayerDeathHandler.Awake` por código y a este componente lo agrega
@@ -375,18 +360,10 @@ public class HoleFallHazard : MonoBehaviour
     // animación hay que ocultar a la sombra; actualmente player cae a hueco y
     // la sombra como que intenta seguirlo caminando alrededor del hueco".
     //
-    // Las dos ya se apagaban al empezar la caída, así que el defecto es que
-    // ALGO las vuelve a prender mientras el jugador se hunde. No se pudo
-    // identificar qué —los dos dueños conocidos (`ShadowCloneAbility.Update`
-    // y `GroundShadowHug.LateUpdate`) no corren con su objeto apagado— y
-    // buscarlo a ciegas cuesta más que cerrarlo bien.
-    //
-    // ASÍ QUE LA CAÍDA GANA TODOS LOS CUADROS. Es el mismo recurso que usa
-    // `RespawnImmunity` con `IsInvulnerable` ("se reafirma cada cuadro en vez
-    // de prenderse y apagarse una vez: el Dash lo apaga al terminar, así que
-    // un dash dado durante la gracia la cancelaba entera") y el que usa
-    // `ShadowFormCurse` en su `LateUpdate`. Cuesta dos comparaciones por
-    // cuadro y sobrevive a cualquier dueño que aparezca mañana.
+    // La caída bloquea el seguimiento desde el primer instante y mantiene
+    // ocultas las dos sombras durante la animación. El clon hace un fade corto;
+    // el óvalo del jugador se apaga enseguida porque queda suspendido sobre el
+    // hueco.
     //
     // OJO QUE SON DOS COSAS DISTINTAS CON EL MISMO NOMBRE: la HABILIDAD
     // Sombra (el clon que pelea, y que camina — que es lo que el reporte
@@ -395,7 +372,7 @@ public class HoleFallHazard : MonoBehaviour
     private void HideBothShadows()
     {
         if (shadowClone == null) shadowClone = GetComponent<ShadowCloneAbility>();
-        if (shadowClone != null && shadowClone.enabled) shadowClone.enabled = false;
+        if (shadowClone != null) shadowClone.BeginHoleFallFade();
 
         SetGroundShadow(false);
     }
@@ -618,7 +595,11 @@ public class HoleFallHazard : MonoBehaviour
         if (playerController != null) playerController.enabled = true;
         if (playerAttack != null) playerAttack.enabled = true;
         if (playerMelee != null) playerMelee.enabled = true;
-        if (shadowClone != null) shadowClone.enabled = true;
+        if (shadowClone != null)
+        {
+            shadowClone.RestoreAfterHoleFall();
+            shadowClone.enabled = true;
+        }
 
         // El polvo de la llegada sale de donde quedó parado: es lo que levanta
         // al ser depositado de vuelta en el borde.
@@ -695,7 +676,11 @@ public class HoleFallHazard : MonoBehaviour
         // prende en su propio reintento, pero se hace igual acá: lo que la
         // apagó fue la caída, así que es la caída la que tiene que
         // devolverla, sin depender de quién más esté escuchando.
-        if (shadowClone != null) shadowClone.enabled = true;
+        if (shadowClone != null)
+        {
+            shadowClone.RestoreAfterHoleFall();
+            shadowClone.enabled = true;
+        }
 
         // DE VUELTA A DONDE ESTABA PARADO ANTES DE CAER. Ver el comentario de
         // `lastSafePosition`: es lo que corta el bucle de reaparecer al lado del

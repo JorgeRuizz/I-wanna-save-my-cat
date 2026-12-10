@@ -137,7 +137,7 @@ public class OverlaySpeechBubble : MonoBehaviour
     /// contemplada y el panel de trampas tenía el mismo bug sin reportar.</summary>
     private static bool IsBlockingPanelOpen()
     {
-        return FullScreenPanels.AnyOpen;
+        return FullScreenPanels.AnyOpen || FullScreenPanels.ContentWindowOpen;
     }
 
     /// <summary>Quita los globos que ya estaban visibles al abrir una
@@ -150,6 +150,13 @@ public class OverlaySpeechBubble : MonoBehaviour
             if (bubble != null) bubble.DismissImmediately();
             else activeBubbles.RemoveAt(i);
         }
+    }
+
+    /// <summary>Quita los mensajes que ya estaban visibles al abrir una
+    /// ventana de contenido y evita que nuevas frases se dibujen encima.</summary>
+    public static void DismissForContentWindow()
+    {
+        DismissForShop();
     }
 
     /// <summary>Quita los globos de Gato y de la Sombra antes de abrir Game

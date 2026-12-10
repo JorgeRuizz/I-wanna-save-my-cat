@@ -66,12 +66,13 @@ public class AbilityBookDagger : MonoBehaviour
     private RectTransform viewport;
     private Camera canvasCamera;
     private AbilityBookBall ball;
+    private System.Action<Vector2> onHit;
 
     private SpriteRenderer art;
     private float cooldown;
 
     public static AbilityBookDagger Create(AbilityBookMiniCamera view, RectTransform viewport,
-        AbilityBookBall ball, Transform parent)
+        AbilityBookBall ball, Transform parent, System.Action<Vector2> onHit = null)
     {
         GameObject obj = new GameObject("DagaDelMinijuego");
         obj.transform.SetParent(parent, true);
@@ -80,6 +81,7 @@ public class AbilityBookDagger : MonoBehaviour
         dagger.view = view;
         dagger.viewport = viewport;
         dagger.ball = ball;
+        dagger.onHit = onHit;
         dagger.Build();
 
         return dagger;
@@ -143,7 +145,9 @@ public class AbilityBookDagger : MonoBehaviour
         if (!Input.GetMouseButtonDown(1)) return;
 
         cooldown = Cooldown;
-        ball.Hit(toBall / distance);
+        Vector2 hitDirection = toBall / distance;
+        ball.Hit(hitDirection);
+        if (onHit != null) onHit(hitDirection);
 
         // El tajo: la daga salta hacia la bola. Es lo único que le dice al
         // jugador que el golpe SALIÓ, porque la bola puede estar contra una

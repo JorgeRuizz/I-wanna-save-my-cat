@@ -457,8 +457,8 @@ public class Shop : MonoBehaviour
     private const int ShopRowIconSize = 40;
     private const int RabbitRebuyCost = 5000;
 
-    /// <summary>Filas de las 11 mejoras niveladas de siempre + las 3 compras
-    /// planas (Flechas/Barricada/Trampa) para el panel grande rediseñado
+    /// <summary>Filas de las 11 mejoras niveladas de siempre + las compras
+    /// planas de flechas, barricada y trampas para el panel grande rediseñado
     /// (`ShopPanelUI`) — vive acá adentro (no en un helper aparte) para
     /// poder cerrar directo sobre los `CurrentXCost`/campos privados de
     /// siempre sin tener que exponer un getter público por cada uno.</summary>
@@ -496,14 +496,19 @@ public class Shop : MonoBehaviour
         };
     }
 
-    /// <summary>Trampas comprables que también se muestran en la barra rápida
-    /// del HUD. Comparten costes y callbacks con la tienda completa.</summary>
+    /// <summary>Trampas y objetos colocables que también se muestran en la
+    /// barra rápida del HUD. Comparten costes y callbacks con la tienda
+    /// completa, incluidos los dos estados de compra del cañón.</summary>
     public List<ShopRowData> GetQuickTrapShopRows()
     {
         return new List<ShopRowData>
         {
+            new ShopRowData { isVisible = () => !AlreadyPlacingSomething(), label = "Barricada", icon = AbilityIconFactory.Wall(ShopRowIconSize, new Color(0.6f, 0.55f, 0.5f)), getCost = () => barricadeCost, getPurchases = () => 0, maxLevel = 0, buy = BuyBarricade },
             new ShopRowData { isVisible = () => !AlreadyPlacingSomething(), label = "Trampa de Pinchos", icon = AbilityIconFactory.SpikeCluster(ShopRowIconSize, new Color(0.7f, 0.7f, 0.75f)), getCost = () => spikeTrapCost, getPurchases = () => 0, maxLevel = 0, buy = BuySpikeTrap },
             new ShopRowData { isVisible = () => !AlreadyPlacingSomething(), label = "Trampa electrificante", icon = QuickShopIconFactory.Bolt(ShopRowIconSize, new Color(0.76f, 0.48f, 1f)), getCost = () => electrifyingTrapCost, getPurchases = () => 0, maxLevel = 0, buy = BuyElectrifyingTrap },
+            new ShopRowData { isVisible = () => !AlreadyPlacingSomething(), label = $"Cañón de Meteoritos (+{MeteorCannon.FullAmmo})", icon = CannonSpriteFactory.Cannon, getCost = () => MeteorCannon.FullCost, getPurchases = () => 0, maxLevel = 0, buy = BuyMeteorCannonLoaded },
+            new ShopRowData { isVisible = () => !AlreadyPlacingSomething(), label = "Cañón de Meteoritos (vacío)", icon = CannonSpriteFactory.Cannon, getCost = () => MeteorCannon.EmptyCost, getPurchases = () => 0, maxLevel = 0, buy = BuyMeteorCannonEmpty },
+            new ShopRowData { isVisible = () => !AlreadyPlacingSomething(), label = "Reja de Hierro", icon = AbilityIconFactory.Grate(ShopRowIconSize, new Color(0.55f, 0.59f, 0.66f)), getCost = () => ironGrateCost, getPurchases = () => 0, maxLevel = 0, buy = BuyIronGrate },
             new ShopRowData { isVisible = () => !AlreadyPlacingSomething() && !InsecticideField.IsPlacedForFloor(ProceduralLevelSeed.Seed), label = "Insecticida azul · 3×3", icon = QuickShopIconFactory.Bolt(ShopRowIconSize, new Color(0.35f, 0.76f, 1f)), getCost = () => InsecticideField.PurchaseCost, getPurchases = () => 0, maxLevel = 0, buy = BuyInsecticideField },
         };
     }

@@ -209,6 +209,8 @@ public class MenuPanelUI : MonoBehaviour
         // La pestaña de Facebook se agrega al final para que quede por encima
         // del fondo y fuera del borde del panel, sin entrar al reflow de botones.
         ProjectCreditsMenu.EnsureFacebookButton(menuPanelObj);
+        ProjectCreditsMenu.EnsureTikTokButton(menuPanelObj);
+        ProjectCreditsMenu.EnsureYouTubeButton(menuPanelObj);
     }
 
     /// <summary>Contenedor cuadrado con borde liso (nada de esquinas
@@ -596,7 +598,7 @@ public class MenuPanelUI : MonoBehaviour
             return;
         }
 
-        titleTextComponent.text = text;
+        titleTextComponent.text = GameLanguage.Translate(text);
         titleTextComponent.color = color;
     }
 
@@ -605,7 +607,7 @@ public class MenuPanelUI : MonoBehaviour
     {
         if (titleTextComponent == null) return;
 
-        titleTextComponent.text = defaultTitle;
+        titleTextComponent.text = GameLanguage.Translate(defaultTitle);
         titleTextComponent.color = defaultTitleColor;
     }
 
@@ -1230,7 +1232,7 @@ public class MenuPanelUI : MonoBehaviour
         if (row == null) return;
 
         Text label = row.GetComponent<Text>();
-        if (label != null) label.text = newLabel;
+        if (label != null) label.text = GameLanguage.Translate(newLabel);
     }
 
     /// <summary>Cada valor ("Text", hijo de la fila) traía de la escena su
@@ -1322,7 +1324,7 @@ public class MenuPanelUI : MonoBehaviour
         clone.transform.SetAsLastSibling();
 
         Text label = clone.GetComponent<Text>();
-        if (label != null) label.text = maxRoundLabel;
+        if (label != null) label.text = GameLanguage.Translate(maxRoundLabel);
 
         Transform valueChild = clone.transform.Find("Text");
         maxRoundValueText = valueChild != null ? valueChild.GetComponent<Text>() : null;

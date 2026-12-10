@@ -89,6 +89,11 @@ public static class BugAlertWindow
         activeRoot = null;
         if (root == null) return;
 
+        // Si seguía abierta, el jugador no alcanzó a aceptar el hallazgo.
+        // Permite volver a mostrarla en una entrada posterior y no deja un
+        // descubrimiento "visto" por un aviso que se canceló al morir.
+        shownThisRun = false;
+
         GameplayTimeScale.Release(root);
         UnityEngine.Object.Destroy(root);
     }

@@ -107,6 +107,8 @@ public class ShadowCloneAbility : MonoBehaviour
     [Header("Referencias (se autocompletan solas si las dejás en None)")]
     [SerializeField] private PlayerController playerController;
     [SerializeField] private SpriteRenderer playerSprite;
+    [Header("Caída por hueco")]
+    [SerializeField] [Range(0.04f, 0.3f)] private float holeFallFadeDuration = 0.12f;
 
     /// <summary>Si el jugador la quiere prendida. Arranca en true: una
     /// habilidad recien ganada tiene que estar funcionando, no esperando a que
@@ -139,6 +141,9 @@ public class ShadowCloneAbility : MonoBehaviour
     private const float NormalFollowWaypointRadius = 0.12f;
 
     private GameObject shadow;
+    private SpriteRenderer groundShadowSprite;
+    private bool suppressedForHoleFall;
+    private float holeFallFadeAlpha = 1f;
 
     // ====================== EL LIBRERO LA CORROMPE ======================
     //
@@ -190,7 +195,7 @@ public class ShadowCloneAbility : MonoBehaviour
     /// Sombra se sigue viendo, temblando, pero ya no sirve. Esa es
     /// justamente la ventana en la que el jugador puede darse cuenta y
     /// alejarse.</summary>
-    public bool IsActive => PlayerProgress.ShadowCloneUnlocked && enabled
+    public bool IsActive => PlayerProgress.ShadowCloneUnlocked && enabled && !suppressedForHoleFall
         && shadow != null && shadow.activeSelf && jamAmount <= 0f;
 
     /// <summary>Desde dónde salen los ataques de la sombra — su posición, no
@@ -259,6 +264,7 @@ public class ShadowCloneAbility : MonoBehaviour
         SpriteRenderer groundShadowRenderer = groundShadowObj.AddComponent<SpriteRenderer>();
         groundShadowRenderer.sprite = GetGroundShadowSprite();
         groundShadowRenderer.color = groundShadowColor;
+        groundShadowSprite = groundShadowRenderer;
         // Fijo, bien por debajo de los dos (jugador y silueta) — una sombra
         // pintada en el piso nunca necesita el vaivén de UpdateDepthSorting,
         // que es para cuerpos de verdad, no para una mancha plana.
@@ -307,6 +313,19 @@ public class ShadowCloneAbility : MonoBehaviour
     private void Update()
     {
         ApplyTestingUnlock();
+
+        // En cuanto empieza una caída se corta el movimiento y el ataque de
+        // la copia. Solo el dibujo continúa durante unas centésimas para
+        // desvanecerse; así no rodea el borde intentando perseguir al jugador.
+        if (suppressedForHoleFall)
+        {
+            ReleaseTimeScale();
+            holeFallFadeAlpha = Mathf.MoveTowards(holeFallFadeAlpha, 0f,
+                Time.unscaledDeltaTime / Mathf.Max(0.01f, holeFallFadeDuration));
+            if (holeFallFadeAlpha <= 0f && shadow != null && shadow.activeSelf)
+                shadow.SetActive(false);
+            return;
+        }
 
         bool unlocked = PlayerProgress.ShadowCloneUnlocked;
 
@@ -441,10 +460,18 @@ public class ShadowCloneAbility : MonoBehaviour
                 tint = Color.Lerp(tint, BookshelfJammer.Static, jamAmount * 0.35f);
             }
 
+            tint.a *= holeFallFadeAlpha;
             shadowSprite.color = tint;
         }
 
-        if (!DefensiveModeActive || !shadow.activeSelf || Time.timeScale <= 0f) return;
+        if (groundShadowSprite != null)
+        {
+            Color groundTint = groundShadowColor;
+            groundTint.a *= holeFallFadeAlpha;
+            groundShadowSprite.color = groundTint;
+        }
+
+        if (suppressedForHoleFall || !DefensiveModeActive || !shadow.activeSelf || Time.timeScale <= 0f) return;
 
         if (defensiveArrowTimer > 0f) defensiveArrowTimer -= Time.deltaTime;
         if (defensiveDaggerTimer > 0f) defensiveDaggerTimer -= Time.deltaTime;
@@ -616,6 +643,31 @@ public class ShadowCloneAbility : MonoBehaviour
         if (!timeScaleRequested) return;
         GameplayTimeScale.Release(this);
         timeScaleRequested = false;
+    }
+
+    /// <summary>Detiene de inmediato el clon durante la caída del jugador y
+    /// desvanece su sprite rápidamente. Se conserva habilitado el componente
+    /// para que pueda terminar el fade y restaurarse al rescatar o reaparecer.</summary>
+    public void BeginHoleFallFade()
+    {
+        if (suppressedForHoleFall) return;
+
+        suppressedForHoleFall = true;
+        holeFallFadeAlpha = 1f;
+        defensiveTarget = null;
+        ResetNormalFollowPath();
+        ReleaseTimeScale();
+    }
+
+    /// <summary>Devuelve la copia al control normal tras un rescate o un
+    /// respawn. El siguiente Update la coloca en una posición segura junto al
+    /// jugador antes de reanudar su seguimiento.</summary>
+    public void RestoreAfterHoleFall()
+    {
+        suppressedForHoleFall = false;
+        holeFallFadeAlpha = 1f;
+        defensiveTarget = null;
+        ResetNormalFollowPath();
     }
 
     /// <summary>Dónde se para la sombra: detrás del jugador, pero NUNCA dentro

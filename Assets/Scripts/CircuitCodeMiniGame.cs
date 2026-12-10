@@ -14,6 +14,8 @@ public class CircuitCodeMiniGame : MonoBehaviour
     private const int Index = 2;
     private const int Side = 6;
     private const float BallDiameter = 0.62f;
+    private const float KeyboardStepSeconds = 0.14f;
+    private const float DaggerBacktrackAlignment = 0.55f;
     private static readonly Vector2 BoardOrigin = AbilityBookMiniMap.Origin + new Vector2(0f, 300f);
     private static CircuitCodeMiniGame live;
     private static int exitRequestedFloor = -1;
@@ -53,6 +55,8 @@ public class CircuitCodeMiniGame : MonoBehaviour
     private bool ending;
     private bool resumeFrozen;
     private bool attended;
+    private bool daggerBacktrackActive;
+    private Coroutine keyboardStepRoutine;
 
     private GameObject board;
     private Transform ball;
@@ -620,7 +624,9 @@ public class CircuitCodeMiniGame : MonoBehaviour
             TimeOut();
             return;
         }
-        if (ballBrain != null && !ballBrain.Falling) ProcessBallPosition();
+        ProcessKeyboardInput();
+        if (keyboardStepRoutine == null && ballBrain != null && !ballBrain.Falling)
+            ProcessBallPosition();
         refreshTimer -= Time.unscaledDeltaTime;
         if (refreshTimer <= 0f)
         {
@@ -638,6 +644,22 @@ public class CircuitCodeMiniGame : MonoBehaviour
             Mathf.Clamp(Mathf.FloorToInt(local.y + 0.5f), 0, Side - 1));
         if (target == currentCell) return;
 
+        // La daga puede deshacer únicamente el extremo del circuito y solo
+        // cuando el golpe fue dirigido hacia el tramo inmediatamente anterior.
+        // WASD nunca entra por esta ruta: solo el impacto de daga la habilita.
+        if (daggerBacktrackActive)
+        {
+            if (route.Count > 1 && target == FromId(route[route.Count - 2]))
+            {
+                UndoLastCell();
+                return;
+            }
+
+            daggerBacktrackActive = false;
+            RejectStep("Para corregir el circuito, golpea con la daga hacia el tramo anterior.");
+            return;
+        }
+
         Vector2Int cursor = currentCell;
         int guard = Side * 2;
         while (cursor.x != target.x && guard-- > 0)
@@ -650,6 +672,133 @@ public class CircuitCodeMiniGame : MonoBehaviour
             cursor.y += target.y > cursor.y ? 1 : -1;
             if (!TryEnterCell(cursor)) return;
         }
+    }
+
+    private void ProcessKeyboardInput()
+    {
+        if (!attended || resumeFrozen || keyboardStepRoutine != null
+            || ballBrain == null || ballBrain.Falling || finished) return;
+
+        Vector2Int direction;
+        if (Input.GetKeyDown(KeyCode.W) || Input.GetKeyDown(KeyCode.UpArrow))
+            direction = Vector2Int.up;
+        else if (Input.GetKeyDown(KeyCode.S) || Input.GetKeyDown(KeyCode.DownArrow))
+            direction = Vector2Int.down;
+        else if (Input.GetKeyDown(KeyCode.A) || Input.GetKeyDown(KeyCode.LeftArrow))
+            direction = Vector2Int.left;
+        else if (Input.GetKeyDown(KeyCode.D) || Input.GetKeyDown(KeyCode.RightArrow))
+            direction = Vector2Int.right;
+        else return;
+
+        daggerBacktrackActive = false;
+        Vector2Int next = currentCell + direction;
+        if (next.x < 0 || next.x >= Side || next.y < 0 || next.y >= Side)
+        {
+            ShowCircuitFeedback("El borde del tablero bloquea esa dirección.", false);
+            return;
+        }
+
+        if (visited.Contains(ToId(next)))
+        {
+            ShowCircuitFeedback("Esa loseta ya está conectada. WASD no deshace el trazo; usa la daga hacia atrás.", false);
+            return;
+        }
+
+        // WASD cancela el impulso previo y recorre exactamente una loseta.
+        // Así decide el siguiente paso sin poder borrar segmentos existentes.
+        if (ballBody != null)
+        {
+            ballBody.velocity = Vector2.zero;
+            ballBody.position = CellWorld(currentCell);
+        }
+        keyboardStepRoutine = StartCoroutine(KeyboardStepRoutine(next));
+    }
+
+    private IEnumerator KeyboardStepRoutine(Vector2Int targetCell)
+    {
+        Vector2 from = CellWorld(currentCell);
+        Vector2 to = CellWorld(targetCell);
+        float elapsedStep = 0f;
+
+        while (elapsedStep < KeyboardStepSeconds && this == live && !finished)
+        {
+            if (Time.timeScale > 0f && ballBody != null)
+            {
+                elapsedStep += Time.unscaledDeltaTime;
+                float t = Mathf.Clamp01(elapsedStep / KeyboardStepSeconds);
+                ballBody.position = Vector2.Lerp(from, to, t);
+            }
+            yield return null;
+        }
+
+        if (this == live && !finished && ballBody != null)
+        {
+            ballBody.position = to;
+            bool entered = TryEnterCell(targetCell);
+            if (entered && ballBrain != null) ballBrain.Stop();
+        }
+
+        keyboardStepRoutine = null;
+    }
+
+    private void HandleDaggerHit(Vector2 direction)
+    {
+        if (finished || ballBrain == null || ballBrain.Falling) return;
+
+        // Si el golpe interrumpe un paso WASD, el paso no se registra a medias;
+        // la daga lanza el Centro desde la última loseta completada.
+        if (keyboardStepRoutine != null)
+        {
+            StopCoroutine(keyboardStepRoutine);
+            keyboardStepRoutine = null;
+            if (ballBody != null) ballBody.position = CellWorld(currentCell);
+        }
+        else
+        {
+            ProcessBallPosition();
+        }
+
+        daggerBacktrackActive = false;
+        if (finished || route.Count < 2) return;
+
+        Vector2 previousSegment = CellWorld(FromId(route[route.Count - 2]))
+            - CellWorld(currentCell);
+        daggerBacktrackActive = Vector2.Dot(direction.normalized,
+            previousSegment.normalized) >= DaggerBacktrackAlignment;
+
+        if (daggerBacktrackActive)
+            ShowCircuitFeedback("Golpe hacia atrás: el tramo anterior se deshará.", true);
+    }
+
+    private void UndoLastCell()
+    {
+        if (route.Count < 2) return;
+
+        int removedId = route[route.Count - 1];
+        route.RemoveAt(route.Count - 1);
+        visited.Remove(removedId);
+        if (pathLines.Count > 0)
+        {
+            GameObject lastLine = pathLines[pathLines.Count - 1];
+            pathLines.RemoveAt(pathLines.Count - 1);
+            if (lastLine != null) Destroy(lastLine);
+        }
+
+        currentCell = FromId(route[route.Count - 1]);
+        nextSymbol = CountConnectedSymbols();
+        progress = nextSymbol / 5f;
+        ShowCircuitFeedback("Tramo deshecho. Elige otra loseta con WASD o impulsa el Centro con la daga.", true);
+        RefreshHud();
+        RefreshWindowLabels();
+    }
+
+    private void ShowCircuitFeedback(string message, bool positive)
+    {
+        if (feedbackText == null) return;
+        feedbackText.color = positive
+            ? new Color(0.95f, 0.9f, 0.68f)
+            : new Color(1f, 0.48f, 0.42f);
+        feedbackText.text = GameLanguage.Translate(message);
     }
 
     private bool TryEnterCell(Vector2Int cell)
@@ -813,7 +962,8 @@ public class CircuitCodeMiniGame : MonoBehaviour
         film.raycastTarget = false;
         view.SetViewport(viewport);
         view.SetRendering(true);
-        dagger = AbilityBookDagger.Create(view, viewport, ballBrain, board.transform);
+        dagger = AbilityBookDagger.Create(view, viewport, ballBrain, board.transform,
+            HandleDaggerHit);
         BuildTimer(pageHost.transform);
         BuildProgress(pageHost.transform);
         pauseButton = BuildButton(pageHost.transform, "Pausa", "PAUSAR",
@@ -1119,7 +1269,8 @@ public class CircuitCodeMiniGame : MonoBehaviour
         equationHintText.color = new Color(0.96f, 0.92f, 0.78f);
         feedbackText = CreateLabel(parent, "Aviso", new Vector2(0.5f, 0f),
             new Vector2(0f, 31f), new Vector2(330f, 30f), 9, TextAnchor.MiddleCenter);
-        feedbackText.text = "El orden se revisa al final; no repitas ni cruces losetas.";
+        feedbackText.text = GameLanguage.Translate(
+            "WASD: avanza una loseta. Daga hacia atrás: deshace el último tramo.");
         GameObject track = new GameObject("BarraDeProgreso", typeof(RectTransform), typeof(Image));
         track.transform.SetParent(parent, false);
         RectTransform rect = track.GetComponent<RectTransform>();

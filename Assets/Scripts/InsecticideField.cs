@@ -323,7 +323,8 @@ public class InsecticideField : MonoBehaviour
             if (p != null) player = p.transform;
         }
         bool near = player != null && Vector2.Distance(player.position, transform.position) <= 1.45f
-            && PlayerInputLock.Allows && Time.timeScale > 0f;
+            && PlayerInputLock.Allows && Time.timeScale > 0f
+            && !FullScreenPanels.AnyOpen && !FullScreenPanels.ContentWindowOpen;
         if (panelPrompt != null) panelPrompt.gameObject.SetActive(near && !InsecticidePanelUI.IsOpen);
         if (!near || SaveSlotPanel.IsNamingRun) return;
         if (Input.GetKeyDown(KeyCode.F)) InsecticidePanelUI.Open(this);

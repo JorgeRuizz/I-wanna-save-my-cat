@@ -135,6 +135,7 @@ public class BurningEffect : MonoBehaviour
 
             Health otherHealth = hit.GetComponent<Health>();
             if (otherHealth == null || otherHealth.CurrentHealth <= 0) continue;
+            if (otherHealth.IsInvulnerable || RespawnImmunity.IsActiveFor(otherHealth)) continue;
 
             BurningEffect spread = hit.gameObject.AddComponent<BurningEffect>();
             spread.Setup(tickDamageMin, tickDamageMax, tickInterval, duration, spreadRadius, spreadCheckInterval);

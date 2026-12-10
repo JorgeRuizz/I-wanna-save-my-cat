@@ -13,11 +13,15 @@ public class ProjectCreditsMenu : MonoBehaviour
 {
     private const string MenuButtonName = "Créditos";
     private const string FacebookButtonName = "FacebookSeguir";
+    private const string TikTokButtonName = "TikTokSeguir";
+    private const string YouTubeButtonName = "YouTubeSeguir";
     private const string OverlayCanvasName = "CanvasCreditosProyecto";
 
     private const string RepositoryUrl = "https://github.com/JorgeRuizz/I-wanna-save-my-cat";
     private const string ItchIoUrl = "https://jorgeruizz.itch.io/i-wanna-save-my-cat";
     private const string FacebookUrl = "https://www.facebook.com/profile.php?id=61596818685792";
+    private const string TikTokUrl = "https://www.tiktok.com/@idontwannabeviole";
+    private const string YouTubeUrl = "https://www.youtube.com/@JorgeRuizZz333";
 
     private static ProjectCreditsMenu instance;
 
@@ -136,6 +140,160 @@ public class ProjectCreditsMenu : MonoBehaviour
         label.raycastTarget = false;
     }
 
+    /// <summary>Los accesos quedan en fila junto a Facebook, separados por
+    /// seis píxeles. Los símbolos son sprites pixelados creados aquí, sin
+    /// depender de archivos externos que falten en una instalación.</summary>
+    public static void EnsureTikTokButton(GameObject menuPanel)
+    {
+        EnsureSocialButton(menuPanel, TikTokButtonName, TikTokUrl, 52f,
+            new Color(0.045f, 0.05f, 0.075f, 1f), new Color(0.25f, 0.95f, 0.9f),
+            TikTokPixelSprite());
+    }
+
+    public static void EnsureYouTubeButton(GameObject menuPanel)
+    {
+        EnsureSocialButton(menuPanel, YouTubeButtonName, YouTubeUrl, 104f,
+            new Color(0.07f, 0.075f, 0.09f, 1f), new Color(1f, 0.16f, 0.22f),
+            YouTubePixelSprite());
+    }
+
+    private static void EnsureSocialButton(GameObject menuPanel, string objectName,
+        string url, float offsetX, Color backgroundColor, Color outlineColor, Sprite logo)
+    {
+        if (menuPanel == null || menuPanel.transform.Find(objectName) != null) return;
+
+        GameObject root = new GameObject(objectName,
+            typeof(RectTransform), typeof(Image), typeof(Button), typeof(Outline));
+        root.transform.SetParent(menuPanel.transform, false);
+
+        RectTransform rect = root.GetComponent<RectTransform>();
+        rect.anchorMin = new Vector2(1f, 0.5f);
+        rect.anchorMax = new Vector2(1f, 0.5f);
+        rect.pivot = new Vector2(0f, 0.5f);
+        rect.anchoredPosition = new Vector2(offsetX, 172f);
+        rect.sizeDelta = new Vector2(46f, 46f);
+
+        Image background = root.GetComponent<Image>();
+        background.sprite = UIPanelFactory.RoundedWhite();
+        background.type = Image.Type.Sliced;
+        background.color = backgroundColor;
+
+        Outline outline = root.GetComponent<Outline>();
+        outline.effectColor = outlineColor;
+        outline.effectDistance = new Vector2(1.5f, -1.5f);
+        outline.useGraphicAlpha = true;
+
+        Button button = root.GetComponent<Button>();
+        button.targetGraphic = background;
+        button.colors = MenuButtonColors();
+        button.onClick.AddListener(() => Application.OpenURL(url));
+
+        GameObject iconObject = new GameObject("LogoPixel", typeof(RectTransform), typeof(Image));
+        iconObject.transform.SetParent(root.transform, false);
+        RectTransform iconRect = (RectTransform)iconObject.transform;
+        iconRect.anchorMin = iconRect.anchorMax = new Vector2(0.5f, 0.5f);
+        iconRect.pivot = new Vector2(0.5f, 0.5f);
+        iconRect.sizeDelta = new Vector2(34f, 34f);
+
+        Image icon = iconObject.GetComponent<Image>();
+        icon.sprite = logo;
+        icon.preserveAspect = true;
+        icon.raycastTarget = false;
+    }
+
+    private static Sprite tikTokPixelSprite;
+    private static Sprite youTubePixelSprite;
+
+    private static Sprite TikTokPixelSprite()
+    {
+        if (tikTokPixelSprite != null) return tikTokPixelSprite;
+
+        const int size = 32;
+        Texture2D texture = NewPixelTexture(size, size);
+        DrawTikTokGlyph(texture, new Color(0.25f, 0.95f, 0.9f), -2, 0);
+        DrawTikTokGlyph(texture, new Color(1f, 0.25f, 0.55f), 2, 0);
+        DrawTikTokGlyph(texture, Color.white, 0, 0);
+        tikTokPixelSprite = CreatePixelSprite(texture);
+        return tikTokPixelSprite;
+    }
+
+    private static void DrawTikTokGlyph(Texture2D texture, Color color, int offsetX, int offsetY)
+    {
+        DrawPixelRect(texture, 17 + offsetX, 10 + offsetY, 20 + offsetX, 25 + offsetY, color);
+        DrawPixelRect(texture, 17 + offsetX, 21 + offsetY, 28 + offsetX, 25 + offsetY, color);
+        DrawPixelRect(texture, 24 + offsetX, 17 + offsetY, 28 + offsetX, 22 + offsetY, color);
+        DrawPixelRect(texture, 21 + offsetX, 15 + offsetY, 25 + offsetX, 19 + offsetY, color);
+
+        DrawPixelSpan(texture, 7 + offsetY, 13 + offsetX, 17 + offsetX, color);
+        DrawPixelSpan(texture, 8 + offsetY, 10 + offsetX, 18 + offsetX, color);
+        DrawPixelSpan(texture, 9 + offsetY, 8 + offsetX, 19 + offsetX, color);
+        DrawPixelSpan(texture, 10 + offsetY, 8 + offsetX, 19 + offsetX, color);
+        DrawPixelSpan(texture, 11 + offsetY, 9 + offsetX, 18 + offsetX, color);
+        DrawPixelSpan(texture, 12 + offsetY, 11 + offsetX, 17 + offsetX, color);
+        DrawPixelSpan(texture, 13 + offsetY, 14 + offsetX, 16 + offsetX, color);
+    }
+
+    private static Sprite YouTubePixelSprite()
+    {
+        if (youTubePixelSprite != null) return youTubePixelSprite;
+
+        const int width = 32;
+        const int height = 24;
+        Texture2D texture = NewPixelTexture(width, height);
+        Color red = new Color(1f, 0.12f, 0.18f);
+
+        DrawPixelSpan(texture, 2, 10, 21, red);
+        DrawPixelSpan(texture, 3, 8, 23, red);
+        DrawPixelSpan(texture, 4, 6, 25, red);
+        for (int y = 5; y <= 18; y++) DrawPixelSpan(texture, y, 4, 27, red);
+        DrawPixelSpan(texture, 19, 6, 25, red);
+        DrawPixelSpan(texture, 20, 8, 23, red);
+        DrawPixelSpan(texture, 21, 10, 21, red);
+
+        Color white = new Color(1f, 1f, 1f, 1f);
+        DrawPixelSpan(texture, 7, 13, 14, white);
+        DrawPixelSpan(texture, 8, 13, 15, white);
+        DrawPixelSpan(texture, 9, 13, 16, white);
+        DrawPixelSpan(texture, 10, 13, 17, white);
+        DrawPixelSpan(texture, 11, 13, 17, white);
+        DrawPixelSpan(texture, 12, 13, 17, white);
+        DrawPixelSpan(texture, 13, 13, 16, white);
+        DrawPixelSpan(texture, 14, 13, 15, white);
+        DrawPixelSpan(texture, 15, 13, 14, white);
+
+        youTubePixelSprite = CreatePixelSprite(texture);
+        return youTubePixelSprite;
+    }
+
+    private static Texture2D NewPixelTexture(int width, int height)
+    {
+        Texture2D texture = new Texture2D(width, height, TextureFormat.RGBA32, false);
+        texture.filterMode = FilterMode.Point;
+        texture.wrapMode = TextureWrapMode.Clamp;
+        return texture;
+    }
+
+    private static void DrawPixelRect(Texture2D texture, int xMin, int yMin,
+        int xMax, int yMax, Color color)
+    {
+        for (int y = yMin; y <= yMax; y++) DrawPixelSpan(texture, y, xMin, xMax, color);
+    }
+
+    private static void DrawPixelSpan(Texture2D texture, int y, int xMin, int xMax, Color color)
+    {
+        if (y < 0 || y >= texture.height) return;
+        for (int x = xMin; x <= xMax; x++)
+            if (x >= 0 && x < texture.width) texture.SetPixel(x, y, color);
+    }
+
+    private static Sprite CreatePixelSprite(Texture2D texture)
+    {
+        texture.Apply();
+        return Sprite.Create(texture,
+            new Rect(0f, 0f, texture.width, texture.height),
+            new Vector2(0.5f, 0.5f), texture.width);
+    }
+
     private void Awake()
     {
         instance = this;
@@ -228,7 +386,9 @@ public class ProjectCreditsMenu : MonoBehaviour
             "HERRAMIENTAS\n" +
             "Claude Code es la opción recomendada aquí para cambios amplios. Luna (ChatGPT Desktop, plan " +
             "gratuito) ayuda con prompts, funciones pequeñas, errores y ajustes puntuales; sus límites pueden " +
-            "quedarse cortos en tareas largas. Consulta la información oficial, porque puede cambiar.";
+            "quedarse cortos en tareas largas. Consulta la información oficial, porque puede cambiar.\n\n" +
+            "ACTUALIZACIONES Y NOVEDADES\n" +
+            "En TikTok y YouTube publicamos avances, devlogs, noticias del proyecto y futuras actualizaciones.";
 
         Text body = AddPanelText("Guía", panel.transform, guide,
             new Vector2(0f, -7f), new Vector2(680f, 330f),
@@ -239,9 +399,13 @@ public class ProjectCreditsMenu : MonoBehaviour
         body.supportRichText = false;
 
         AddLinkButton(panel.transform, "Repositorio", "REPOSITORIO", RepositoryUrl,
-            new Vector2(-112f, -222f));
+            new Vector2(-255f, -222f), 160f);
         AddLinkButton(panel.transform, "ItchIo", "ITCH.IO", ItchIoUrl,
-            new Vector2(112f, -222f));
+            new Vector2(-85f, -222f), 160f);
+        AddLinkButton(panel.transform, "TikTok", "TIKTOK", TikTokUrl,
+            new Vector2(85f, -222f), 160f);
+        AddLinkButton(panel.transform, "YouTube", "YOUTUBE", YouTubeUrl,
+            new Vector2(255f, -222f), 160f);
 
         Button close = AddActionButton(panel.transform, "Cerrar", "X",
             new Vector2(354f, 230f), new Vector2(38f, 38f),
@@ -250,13 +414,13 @@ public class ProjectCreditsMenu : MonoBehaviour
     }
 
     private void AddLinkButton(Transform parent, string objectName, string label,
-        string url, Vector2 position)
+        string url, Vector2 position, float width)
     {
         bool available = !string.IsNullOrWhiteSpace(url)
             && (url.StartsWith("https://") || url.StartsWith("http://"));
         string shownLabel = available ? label : label + " · PENDIENTE";
         Button button = AddActionButton(parent, objectName, shownLabel, position,
-            new Vector2(210f, 42f), available
+            new Vector2(width, 42f), available
                 ? new Color(0.18f, 0.38f, 0.62f)
                 : new Color(0.2f, 0.22f, 0.28f),
             available ? (UnityEngine.Events.UnityAction)(() => Application.OpenURL(url)) : null);

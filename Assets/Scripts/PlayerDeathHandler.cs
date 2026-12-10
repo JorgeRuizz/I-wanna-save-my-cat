@@ -219,14 +219,13 @@ public class PlayerDeathHandler : MonoBehaviour
 
     private void HandleDied()
     {
-        // ====================== LO PRIMERO: MIRAR EL LAZO ======================
+        // ====================== LA MUERTE SE REGISTRA ANTES DE COMPARTIR ======================
         //
-        // Pedido (L2-16): la conexión se captura "en el evento de muerte
-        // antes de que la muerte, la retirada o una animación desconecte el
-        // lazo". De acá para abajo esta rutina cierra ventanas, corta
-        // maldiciones, voltea el cuerpo y arranca la cinemática del gato —
-        // cualquiera de esas cosas puede soltar la cuerda, así que la
-        // pregunta va antes que todas.
+        // `ShieldCompanion` valida que quien murió ya esté marcado. Registrar
+        // primero evita que el Centro quede sin protección por el orden de
+        // estas dos llamadas. Ambas ocurren en el mismo callback, antes de
+        // cerrar ventanas, cortar maldiciones o iniciar la cinemática.
+        RespawnImmunity.MarkDied(health);
         LassoDeathShield.PlayerDied(health);
 
         // ====================== Y LA TENSION SUBE ======================
@@ -283,10 +282,9 @@ public class PlayerDeathHandler : MonoBehaviour
         // normalidad. Revivir con los controles invertidos de la vida anterior
         // seria el peor estado imposible de todos: el jugador no tendria forma
         // de relacionarlo con nada.
-        // Queda anotado que el que murio fue EL JUGADOR. Los tres segundos de
-        // gracia no se dan aca —todavia falta toda la cinematica del gato—
-        // sino cuando termine de reaparecer. Ver `RespawnImmunity`.
-        RespawnImmunity.MarkDied(health);
+        // Los tres segundos de gracia no se dan acá —todavía falta toda la
+        // cinemática del gato— sino cuando termine de reaparecer. La marca ya
+        // quedó hecha arriba para que el Centro comparta esa misma ventana.
         MirrorReflectionShades.ClearOnPlayerDeath();
 
         RiftCurse.EndNow();

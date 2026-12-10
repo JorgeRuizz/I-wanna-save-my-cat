@@ -154,6 +154,8 @@ public class InsecticidePanelUI : MonoBehaviour
         player = p != null ? p.transform : null;
         playerHealth = p != null ? p.GetComponent<Health>() : null;
         root.SetActive(true);
+        GameplayTimeScale.RequestPause(this);
+        GameplayHudHider.HideForModal(root, this);
         if (!ownsLock) { PlayerInputLock.Acquire(); ownsLock = true; }
         Refresh();
     }
@@ -163,7 +165,7 @@ public class InsecticidePanelUI : MonoBehaviour
         if (!IsOpen) return;
         if (owner == null || player == null || (playerHealth != null && playerHealth.CurrentHealth <= 0)
             || Vector2.Distance(player.position, owner.transform.position) > 2.2f
-            || PlayerInputLock.HoldCount > (ownsLock ? 1 : 0) || Time.timeScale <= 0f
+            || PlayerInputLock.HoldCount > (ownsLock ? 1 : 0)
             || CatDialogue.IsActive || DialogueBox.IsOpen || SaveSlotPanel.IsOpen)
         {
             Hide();
@@ -205,6 +207,8 @@ public class InsecticidePanelUI : MonoBehaviour
     private void Hide()
     {
         if (root != null) root.SetActive(false);
+        GameplayHudHider.Show(this);
+        GameplayTimeScale.Release(this);
         owner = null;
         player = null;
         playerHealth = null;
@@ -213,6 +217,8 @@ public class InsecticidePanelUI : MonoBehaviour
 
     private void OnDestroy()
     {
+        GameplayHudHider.Show(this);
+        GameplayTimeScale.Release(this);
         if (ownsLock) PlayerInputLock.Release();
         ownsLock = false;
         if (instance == this) instance = null;

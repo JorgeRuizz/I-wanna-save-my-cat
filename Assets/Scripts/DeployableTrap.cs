@@ -331,6 +331,21 @@ public abstract class DeployableTrap : MonoBehaviour
 
         bool near = Vector2.Distance(player.position, transform.position) <= InteractRange;
 
+        // El panel es la única interfaz visible y no deja que el cartel del
+        // mundo quede flotando encima. Tampoco se abre sobre otra ventana.
+        if (OpenPanelOwner == this)
+        {
+            if (!near) ClosePanel();
+            prompt.text = "";
+            return;
+        }
+
+        if (FullScreenPanels.AnyOpen || FullScreenPanels.ContentWindowOpen)
+        {
+            prompt.text = "";
+            return;
+        }
+
         if (!near)
         {
             prompt.text = "";
@@ -344,15 +359,16 @@ public abstract class DeployableTrap : MonoBehaviour
 
         bool otherPriority = OpenPanelOwner != this
             && BookshelfArchive.BlocksOtherInteractKeyActions;
-        prompt.text = otherPriority ? "" : OpenPanelOwner == this ? "Cerrar (E)" : DisplayName + " (E)";
+        prompt.text = otherPriority || OpenPanelOwner == this ? "" : DisplayName + " (E/F)";
 
-        if (PlayerInputLock.Allows && Input.GetKeyDown(InteractKey)
+        bool openPanelPressed = Input.GetKeyDown(InteractKey) || Input.GetKeyDown(KeyCode.F);
+        if (PlayerInputLock.Allows && openPanelPressed && Time.timeScale > 0f
+            && !FullScreenPanels.AnyOpen && !FullScreenPanels.ContentWindowOpen
             && !BookshelfArchive.InteractKeyConsumedThisFrame
             && !otherPriority)
         {
-            BookshelfArchive.ConsumeInteractKey();
-            if (OpenPanelOwner == this) ClosePanel();
-            else OpenPanel();
+            if (Input.GetKeyDown(InteractKey)) BookshelfArchive.ConsumeInteractKey();
+            OpenPanel();
         }
     }
 
@@ -367,6 +383,11 @@ public abstract class DeployableTrap : MonoBehaviour
     {
         if (OpenPanelOwner == this) OpenPanelOwner = null;
         TrapPanelUI.Hide();
+    }
+
+    public static void NotifyPanelHidden(DeployableTrap trap)
+    {
+        if (OpenPanelOwner == trap) OpenPanelOwner = null;
     }
 
     private void OnDestroy()

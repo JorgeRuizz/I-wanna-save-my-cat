@@ -35,11 +35,10 @@ using UnityEngine;
 ///
 /// ====================== Y LA PREGUNTA ES LA DEL JUEGO ======================
 ///
-/// `StaticPullAbility.IsConnectedTo` es la API que ya contesta esto para el
-/// libro del conocimiento (ver `KnowledgeBookPickup`), y contesta las tres
-/// cosas juntas: el Lazo prendido y sin suspender, el Centro vivo, y el
-/// Centro adentro del campo. No se mide distancia acá — medirla sería una
-/// segunda definición de "conectado" que mañana diría otra cosa.
+/// `StaticPullAbility.CollectConnected` y `WasConnectedAtDeath` reutilizan
+/// el conjunto que el propio Lazo mantiene para indicar quién está dentro
+/// de su campo. La consulta de muerte permite que el Centro ya haya llegado
+/// a cero de vida, sin considerar conexiones que no estuvieran capturadas.
 /// </summary>
 public static class LassoDeathShield
 {
@@ -79,7 +78,7 @@ public static class LassoDeathShield
     {
         if (center == null || centerHealth == null) return;
 
-        if (!StaticPullAbility.IsConnectedTo(center)) return;
+        if (!StaticPullAbility.WasConnectedAtDeath(center)) return;
 
         GameObject playerObject = GameObject.FindWithTag("Player");
         if (playerObject == null) return;

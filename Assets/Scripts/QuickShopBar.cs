@@ -85,6 +85,8 @@ public class QuickShopBar : MonoBehaviour
     private ButtonRefs[] buttons;
     private List<ShopRowData> specialRows;
     private SpecialButtonRefs[] specialButtons;
+    private EnergyCenterShop quickShopCenter;
+    private Transform playerTransform;
     private GameObject panelRoot;
     private GameObject specialRowRoot;
     private GridLayoutGroup specialGrid;
@@ -112,8 +114,10 @@ public class QuickShopBar : MonoBehaviour
         if (canvas == null || shop == null) return;
 
         BuildEntries();
-        specialRows = shop.GetAbilityShopRows();
-        specialRows.AddRange(shop.GetQuickTrapShopRows());
+        GameObject playerObject = GameObject.FindGameObjectWithTag("Player");
+        if (playerObject != null) playerTransform = playerObject.transform;
+        quickShopCenter = EnergyCenterShop.FindNearestForQuickShop(playerTransform);
+        specialRows = BuildSpecialRows(quickShopCenter);
         BuildUI();
         RefreshAll();
 
@@ -128,6 +132,67 @@ public class QuickShopBar : MonoBehaviour
     private void OnCurrencyChanged(int amount)
     {
         RefreshAll();
+    }
+
+    private List<ShopRowData> BuildSpecialRows(EnergyCenterShop center)
+    {
+        List<ShopRowData> rows = shop.GetAbilityShopRows();
+        rows.AddRange(shop.GetQuickTrapShopRows());
+
+        if (center != null)
+        {
+            List<ShopRowData> centerRows = center.GetRows();
+            for (int i = 0; i < centerRows.Count; i++)
+            {
+                ShopRowData row = centerRows[i];
+                if (row == null) continue;
+                row.label = "Centro · " + row.label;
+                rows.Add(row);
+            }
+        }
+
+        return rows;
+    }
+
+    private void RefreshQuickShopCenter()
+    {
+        if (playerTransform == null)
+        {
+            GameObject playerObject = GameObject.FindGameObjectWithTag("Player");
+            if (playerObject != null) playerTransform = playerObject.transform;
+        }
+
+        EnergyCenterShop nearest = EnergyCenterShop.FindNearestForQuickShop(playerTransform);
+        if (nearest == quickShopCenter) return;
+
+        quickShopCenter = nearest;
+        specialRows = BuildSpecialRows(quickShopCenter);
+        hoveredSpecialIndex = -1;
+        clickRevealText = null;
+        clickRevealTarget = null;
+        clickRevealForce = false;
+        clickRevealTimer = 0f;
+
+        if (specialRowRoot == null) return;
+
+        // El Centro puede aparecer/desaparecer después de crear la barra
+        // (por ejemplo, al reconstruir un piso procedural). Se rehace solo
+        // esta fila de botones; las compras de stats permanecen intactas.
+        for (int i = specialRowRoot.transform.childCount - 1; i >= 0; i--)
+        {
+            Transform child = specialRowRoot.transform.GetChild(i);
+            child.gameObject.SetActive(false);
+            Destroy(child.gameObject);
+        }
+
+        specialButtons = new SpecialButtonRefs[specialRows.Count];
+        for (int i = 0; i < specialButtons.Length; i++)
+        {
+            specialButtons[i] = BuildSpecialButton(specialRowRoot.transform, i);
+            specialButtons[i].root.SetActive(false);
+        }
+
+        specialRowRoot.SetActive(false);
     }
 
     private void BuildEntries()
@@ -690,6 +755,7 @@ public class QuickShopBar : MonoBehaviour
         if (specialRefreshTimer <= 0f)
         {
             specialRefreshTimer = 0.25f;
+            RefreshQuickShopCenter();
             RefreshSpecialUpgrades();
         }
 

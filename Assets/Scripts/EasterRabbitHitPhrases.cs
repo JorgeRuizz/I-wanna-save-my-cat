@@ -128,6 +128,45 @@ public static class EasterRabbitHitPhrases
 
         int index = bag[bag.Count - 1];
         bag.RemoveAt(bag.Count - 1);
-        return Lines[index];
+        return GameLanguage.Translate(Lines[index]);
+    }
+
+    private static readonly string[,] MirrorCoinGuideLines =
+    {
+        { "Sé dónde duermen las monedas, cerca y lejos. Sígueme a la más próxima: con ella empezamos a reparar el espejo.", "I know where the coins sleep, near and far. Follow me to the closest one; we can start mending the mirror with it." },
+        { "Hay oro más allá, pero tomemos esta moneda cercana; cada chispa ayuda a recomponer el espejo.", "There is gold farther away, but let us take this nearby coin. Every spark helps piece the mirror back together." },
+        { "Conozco el camino a las monedas lejanas. Esta está más cerca y nos dará energía para reparar el cristal.", "I know the way to distant coins. This one is closer and will give us energy to mend the glass." },
+        { "Cada moneda es una estrella caída. Sígueme a la más próxima y llevaremos su luz al espejo.", "Every coin is a fallen star. Follow me to the nearest one, and we will carry its light to the mirror." },
+        { "Oigo monedas cerca y lejos. Ven conmigo por la más cercana; aún necesitamos energía para unir los fragmentos.", "I can hear coins near and far. Come with me to the closest one; we still need energy to join the fragments." }
+    };
+
+    private static readonly List<int> mirrorCoinGuideBag = new List<int>();
+
+    /// <summary>Alienta al jugador a seguir a la coneja por monedas mientras
+    /// el espejo roto las necesita. Las frases se barajan sin repetirse hasta
+    /// agotar el grupo, como las demás voces del juego.</summary>
+    public static string NextMirrorCoinGuide()
+    {
+        int count = MirrorCoinGuideLines.GetLength(0);
+        if (count == 0) return null;
+
+        if (mirrorCoinGuideBag.Count == 0)
+        {
+            for (int i = 0; i < count; i++) mirrorCoinGuideBag.Add(i);
+
+            for (int i = mirrorCoinGuideBag.Count - 1; i > 0; i--)
+            {
+                int j = Random.Range(0, i + 1);
+                int tmp = mirrorCoinGuideBag[i];
+                mirrorCoinGuideBag[i] = mirrorCoinGuideBag[j];
+                mirrorCoinGuideBag[j] = tmp;
+            }
+        }
+
+        int index = mirrorCoinGuideBag[mirrorCoinGuideBag.Count - 1];
+        mirrorCoinGuideBag.RemoveAt(mirrorCoinGuideBag.Count - 1);
+        return GameLanguage.IsEnglish
+            ? MirrorCoinGuideLines[index, 1]
+            : MirrorCoinGuideLines[index, 0];
     }
 }

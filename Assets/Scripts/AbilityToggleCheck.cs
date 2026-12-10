@@ -61,10 +61,12 @@ public class AbilityToggleCheck : MonoBehaviour
     private Func<bool> isOn;
     private Image check;
 
-    /// <summary>Arma el tilde adentro de un botón. La única del proyecto que
+    /// <summary>Arma el tilde sobre el contenedor recibido. La única del proyecto que
     /// lo dibuja — ver el comentario de la clase.
     ///
-    /// `side` es el lado del BOTON, no el del tilde: el tilde sale de ahí.
+    /// `side` es el lado del contenedor recibido, no el del tilde: el tilde
+    /// sale de ahí. Puede ser el botón o, en la tira superior derecha, el
+    /// rectángulo exacto del ícono para respetar su posición dentro de la fila.
     /// Se pide y no se mide porque medirlo depende de que el layout ya haya
     /// corrido, y no siempre corrió.</summary>
     public static Image Mark(Transform parent, float side, Color color)

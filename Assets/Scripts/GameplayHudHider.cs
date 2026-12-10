@@ -2,8 +2,8 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// Esconde el HUD del juego mientras hay un minijuego o una apuesta abierta, y lo devuelve
-/// tal cual estaba al cerrarlo.
+/// Esconde el HUD del juego mientras hay un minijuego, una apuesta o un panel
+/// modal abierto, y lo devuelve tal cual estaba al cerrarlo.
 ///
 /// ====================== SOLO DEVUELVE LO QUE APAGO ======================
 ///
@@ -17,9 +17,9 @@ using UnityEngine;
 ///
 /// ====================== QUE SE DEJA PRENDIDO ======================
 ///
-/// Dos cosas, y las dos por el mismo motivo: son del minijuego, no del juego.
+/// - La ventana que se pasó como `keep`: puede ser la página del minijuego o
+///   uno de los paneles modales de trampas.
 ///
-/// - La ventana del minijuego que se pasó como `keep`.
 /// - Lo que nazca DESPUES de esconder. La vista previa del jugador
 ///   (`PlayerPreviewWindow`) se abre justo despues en
 ///   `AbilityBookWindow.Build`, asi que nunca entra en la lista — no hace
@@ -27,12 +27,10 @@ using UnityEngine;
 ///
 /// ====================== LO QUE ESTE ARCHIVO NO TOCA ======================
 ///
-/// LA TIRA DE HABILIDADES. Sus filas las prende y apaga el script de cada
-/// habilidad TODOS los cuadros, asi que apagarlas desde aca seria una guerra
-/// de `SetActive` que se pierde — el propio `AbilitiesHudIconStyler` ya
-/// explica eso en su `Update` y por eso, cuando hay un panel abierto, las
-/// corre fuera de pantalla en vez de apagarlas. Se reusa ese mecanismo: lo
-/// unico que se hizo alla es sumarle el libro a la condicion que ya tenia.
+/// LA TIRA DE HABILIDADES. En un minijuego se mantiene el comportamiento
+/// existente: se corre fuera de pantalla porque cada habilidad administra sus
+/// filas. `HideForModal`, en cambio, la apaga junto con todo el HUD y solo se
+/// usa cuando un panel pausado debe quedar como la única interfaz visible.
 ///
 /// EL MINIMAPA Y LA BARRA RAPIDA DE TIENDA. Ya se esconden solos cuando el
 /// libro esta abierto (`Minimap`, `QuickShopBar`): preguntan por
@@ -54,7 +52,8 @@ public static class GameplayHudHider
     public static bool IsHidden => hidden.Count > 0;
 
     /// <summary>Como terminan los nombres de las filas de la tira de
-    /// habilidades. Ver el comentario de la clase: esas no se tocan.</summary>
+    /// habilidades. La ocultación normal las deja a su sistema; la variante
+    /// modal sí las incluye.</summary>
     private const string AbilityRowSuffix = "Hud Row";
 
     /// <summary>Quien pidio el escondite actual. `null` es el libro y la
@@ -81,6 +80,23 @@ public static class GameplayHudHider
     public static void Hide(GameObject keep, object requester,
         params GameObject[] alsoKeep)
     {
+        HideInternal(keep, requester, false, alsoKeep);
+    }
+
+    /// <summary>Deja visible solo un panel modal y aparta también la tira de
+    /// habilidades. Descarta los avisos que estaban flotando para que no
+    /// reaparezcan al cerrar la interfaz.</summary>
+    public static void HideForModal(GameObject keep, object requester)
+    {
+        AbilityUnlockBanner.DismissForShop();
+        OverlaySpeechBubble.DismissForShop();
+        RisingPhrase.DismissForShop();
+        HideInternal(keep, requester, true, null);
+    }
+
+    private static void HideInternal(GameObject keep, object requester,
+        bool hideAbilityRows, GameObject[] alsoKeep)
+    {
         // Si ya estaba escondido, no se vuelve a esconder: la lista de lo
         // apagado es de la PRIMERA vez, y pisarla perderia el estado original.
         if (hidden.Count > 0) return;
@@ -93,13 +109,13 @@ public static class GameplayHudHider
         Transform canvas = canvasObj.transform;
 
         for (int i = 0; i < canvas.childCount; i++)
-            HideBranch(canvas.GetChild(i), keep, alsoKeep);
+            HideBranch(canvas.GetChild(i), keep, alsoKeep, hideAbilityRows);
 
         CurseStatusWindow.RefreshForHudState();
     }
 
     private static void HideBranch(Transform branch, GameObject keep,
-        GameObject[] alsoKeep)
+        GameObject[] alsoKeep, bool hideAbilityRows)
     {
         if (branch == null || !branch.gameObject.activeSelf) return;
 
@@ -112,11 +128,11 @@ public static class GameplayHudHider
         if (ContainsKeptObject(candidate, keep, alsoKeep))
         {
             for (int i = 0; i < branch.childCount; i++)
-                HideBranch(branch.GetChild(i), keep, alsoKeep);
+                HideBranch(branch.GetChild(i), keep, alsoKeep, hideAbilityRows);
             return;
         }
 
-        if (candidate.name.EndsWith(AbilityRowSuffix)) return;
+        if (!hideAbilityRows && candidate.name.EndsWith(AbilityRowSuffix)) return;
 
         candidate.SetActive(false);
         hidden.Add(candidate);

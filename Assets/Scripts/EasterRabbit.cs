@@ -415,11 +415,12 @@ public class EasterRabbit : MonoBehaviour, IFreezable, IVortexSuckable, IKnockba
 
         // Si la lectura se abre después de una frase, no dejes el globo
         // motivacional flotando sobre la interfaz.
-        if ((AbilityBookWindow.IsOpen || BookshelfArchiveWindow.IsOpen)
-            && scoldBubble != null)
+        if (AbilityBookWindow.IsOpen || BookshelfArchiveWindow.IsOpen)
         {
-            scoldBubble.Dismiss();
+            if (scoldBubble != null) scoldBubble.Dismiss();
+            if (guideBubble != null) guideBubble.Dismiss();
             scoldBubble = null;
+            guideBubble = null;
         }
 
         if (rescuing || vortexCaught || frozenSeconds > 0f) return;
@@ -511,6 +512,8 @@ public class EasterRabbit : MonoBehaviour, IFreezable, IVortexSuckable, IKnockba
     private float nextScoldAt;
 
     private OverlaySpeechBubble scoldBubble;
+    private OverlaySpeechBubble guideBubble;
+    private static readonly Color RabbitGuideInk = new Color(1f, 0.82f, 0.93f);
 
     private void HandleDamaged(int amount, Vector2 sourcePosition)
     {
@@ -996,6 +999,17 @@ public class EasterRabbit : MonoBehaviour, IFreezable, IVortexSuckable, IKnockba
     /// estaba, con los huevos primero: quien no toque nada no nota nada.</summary>
     private bool TryPickTarget(Vector2 player, out Vector2 target)
     {
+        // Durante Espejo roto la moneda es lo urgente: el jugador necesita
+        // energía para reparar el cristal. Se buscan monedas en todo el piso;
+        // la más cercana gana y el ancla existente guía por etapas si está
+        // lejos. Si no queda ninguna recogible, sigue el orden configurado.
+        if (IsCompanion && MirrorShatterEffect.Active
+            && CoinPickup.TryFindNearestRabbitGuideCoin(player, out target))
+        {
+            SpeakMirrorCoinGuide();
+            return true;
+        }
+
         for (int i = 0; i < RabbitHelpOrder.Count; i++)
         {
             if (TryPickKind(RabbitHelpOrder.At(i), player, out target)) return true;
@@ -1003,6 +1017,23 @@ public class EasterRabbit : MonoBehaviour, IFreezable, IVortexSuckable, IKnockba
 
         target = player;
         return false;
+    }
+
+    private void SpeakMirrorCoinGuide()
+    {
+        if (Time.time < nextScoldAt || guideBubble != null || scoldBubble != null
+            || AbilityBookWindow.IsOpen || BookshelfArchiveWindow.IsOpen)
+            return;
+
+        string phrase = EasterRabbitHitPhrases.NextMirrorCoinGuide();
+        if (string.IsNullOrEmpty(phrase)) return;
+
+        // Comparte la cadencia existente de diálogos para no saturar la
+        // pantalla con pistas mientras la coneja guía al jugador.
+        nextScoldAt = Time.time + Random.Range(
+            EasterRabbitHitPhrases.GapSeconds.x,
+            EasterRabbitHitPhrases.GapSeconds.y);
+        guideBubble = OverlaySpeechBubble.Show(transform, phrase, RabbitGuideInk);
     }
 
     private bool TryPickKind(RabbitHelpKind kind, Vector2 player, out Vector2 target)

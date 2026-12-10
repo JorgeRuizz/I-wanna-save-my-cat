@@ -327,6 +327,12 @@ public class AbilityBookWindow : MonoBehaviour
         current = this;
         IsOpen = true;
 
+        // Los avisos del gameplay viven en un Canvas de superposición propio,
+        // así que el ocultador del HUD no los alcanza. Descártalos al abrir el
+        // libro para que ninguna alerta de la ronda quede encima del minijuego.
+        AbilityUnlockBanner.HideForContentWindow();
+        OverlaySpeechBubble.DismissForContentWindow();
+
         // EL MAGO DEJA DE RESPONDER A LAS TECLAS, pero sigue vivo y sigue
         // recibiendo golpes (ver `PlayerInputLock`, que explica por qué es un
         // interruptor y no apagar sus componentes). WASD pasa a ser de la

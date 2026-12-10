@@ -7,8 +7,8 @@ using UnityEngine.Tilemaps;
 ///
 /// SE MONTA SOBRE `GoblinAI`, NO LO REEMPLAZA. Perseguir, pegar, congelarse,
 /// morir, soltar botín: todo eso ya funciona y vale igual para ella. Acá viven
-/// solo las cuatro cosas que son suyas — el ciclo de huir y curarse, las dos
-/// telarañas, y el andar nervioso. Es la misma forma en que `RatAgility` le
+/// solo las cosas que son suyas — el ciclo de huir y curarse, sus ataques de
+/// telaraña y el andar nervioso. Es la misma forma en que `RatAgility` le
 /// agrega el zigzag a la Rata sin tocar el cerebro compartido: el día que
 /// alguien ajuste la persecución, la Araña se beneficia sin que nadie la toque.
 ///
@@ -83,19 +83,16 @@ public class SpiderAI : MonoBehaviour
     private const float WebBombCooldown = 9f;
     private const float WebBombTriggerRange = 2.6f;
 
-    // ====================== LOS DOS ATAQUES NUEVOS ======================
+    // ====================== ATAQUE NUEVO ======================
     //
-    // EL ARPON (`SpiderHarpoonWeb`) y LA PLATAFORMA (`SpiderWebPlatform`).
-    // Los dos tienen cooldowns LARGOS y mas largos que los de sus telas de
-    // siempre, y es a proposito: son ataques de los que el jugador se tiene
-    // que acordar, no parte del transito. Una Arania que arponea cada tres
-    // segundos no deja jugar.
+    // EL ARPON (`SpiderHarpoonWeb`) tiene cooldown largo a propósito: es un
+    // ataque que el jugador debe poder leer y responder, no parte del
+    // tránsito. Una Araña que arponea cada tres segundos no deja jugar.
     //
     // Y EL ARPON SOLO CONTRA EL JUGADOR O UN ALIADO, nunca contra un enemigo
     // (ver el comentario de su clase): es un ataque de caza, y cazar a un
     // goblin no significa nada.
     private const float HarpoonCooldown = 14f;
-    private const float PlatformCooldown = 17f;
 
     /// <summary>Distancia minima para arponear. De cerca ya esta la mordida;
     /// el arpon existe para traerte DESDE lejos.</summary>
@@ -136,7 +133,6 @@ public class SpiderAI : MonoBehaviour
     private float healTimer;
     private float webShotTimer;
     private float harpoonTimer;
-    private float platformTimer;
 
     /// <summary>Mientras arponea se queda QUIETA: es la mitad de lo que hace
     /// al ataque justo (ver `SpiderHarpoonWeb`). El booleano recuerda que fue
@@ -306,7 +302,6 @@ public class SpiderAI : MonoBehaviour
         // Arrancan a mitad de camino: ni el primer segundo de la pelea ni
         // nunca. Sorteados para que dos Aranias no coincidan.
         harpoonTimer = Random.Range(HarpoonCooldown * 0.4f, HarpoonCooldown);
-        platformTimer = Random.Range(PlatformCooldown * 0.4f, PlatformCooldown);
         webBombTimer = Random.Range(2f, WebBombCooldown);
 
         if (health != null) health.OnDamaged.AddListener(HandleDamaged);
@@ -684,7 +679,6 @@ public class SpiderAI : MonoBehaviour
         webShotTimer -= Time.deltaTime;
         webBombTimer -= Time.deltaTime;
         harpoonTimer -= Time.deltaTime;
-        platformTimer -= Time.deltaTime;
 
         // ---- EL ARPON, que manda sobre todo lo demas mientras apunta ----
         if (harpoonAimRemaining > 0f)
@@ -697,21 +691,6 @@ public class SpiderAI : MonoBehaviour
             && distance <= SpiderHarpoonWeb.Range && distance >= HarpoonMinRange)
         {
             BeginHarpoon(target);
-            return;
-        }
-
-        // ---- LA PLATAFORMA: se tira ENTRE la Arania y el blanco ----
-        //
-        // En el camino y no encima del jugador: lo que hace es cambiar por
-        // donde se puede caminar, y para eso tiene que estar donde el jugador
-        // VA a pasar. Tirada encima seria una bomba mas.
-        if (platformTimer <= 0f && !SpiderWebPlatform.HasActiveFor(gameObject)
-            && distance <= WebShotRange && distance > WebBombTriggerRange)
-        {
-            platformTimer = PlatformCooldown;
-
-            Vector2 between = Vector2.Lerp(transform.position, target.position, 0.6f);
-            SpiderWebPlatform.Spawn(between, gameObject);
             return;
         }
 

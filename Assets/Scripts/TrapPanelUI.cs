@@ -44,6 +44,7 @@ public class TrapPanelUI : MonoBehaviour
 
     private DeployableTrap owner;
     private List<ShopRowListBuilder.RowRefs> rowRefs = new List<ShopRowListBuilder.RowRefs>();
+    private bool ownsInputLock;
 
     public static void Show(DeployableTrap trap)
     {
@@ -62,8 +63,16 @@ public class TrapPanelUI : MonoBehaviour
     {
         if (instance == null) return;
 
+        DeployableTrap.NotifyPanelHidden(instance.owner);
         instance.owner = null;
         if (instance.panelRoot != null) instance.panelRoot.SetActive(false);
+        GameplayHudHider.Show(instance);
+        GameplayTimeScale.Release(instance);
+        if (instance.ownsInputLock)
+        {
+            PlayerInputLock.Release();
+            instance.ownsInputLock = false;
+        }
     }
 
     private static TrapPanelUI Ensure()
@@ -194,6 +203,13 @@ public class TrapPanelUI : MonoBehaviour
         }
 
         panelRoot.SetActive(true);
+        GameplayTimeScale.RequestPause(this);
+        GameplayHudHider.HideForModal(panelRoot, this);
+        if (!ownsInputLock)
+        {
+            PlayerInputLock.Acquire();
+            ownsInputLock = true;
+        }
         ShopRowListBuilder.ForceRebuildLayout(contentTransform);
         Refresh();
     }
@@ -220,11 +236,24 @@ public class TrapPanelUI : MonoBehaviour
         // SI LA DUEÑA DESAPARECIÓ, el panel se cierra. Una trampa puede morir
         // con el panel abierto (la destruye una explosión, cambia el piso), y
         // un panel sin dueña dejaría botones que recargan la nada.
-        if (panelRoot.activeSelf && owner == null) panelRoot.SetActive(false);
+        if (panelRoot.activeSelf && owner == null)
+        {
+            Hide();
+            return;
+        }
 
         if (!panelRoot.activeSelf) return;
 
         Refresh();
+    }
+
+    private void OnDestroy()
+    {
+        GameplayHudHider.Show(this);
+        GameplayTimeScale.Release(this);
+        if (ownsInputLock) PlayerInputLock.Release();
+        ownsInputLock = false;
+        if (instance == this) instance = null;
     }
 
     private void Refresh()

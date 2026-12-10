@@ -228,6 +228,7 @@ public class Arrow : MonoBehaviour
     private bool hasHit;
     private bool isLanded;
     private bool isCollectible = true;
+    private bool landedByRange;
     private bool isShadow;
     private bool canBreakMirrors;
     private int piercingHitCount;
@@ -335,7 +336,20 @@ public class Arrow : MonoBehaviour
             Physics2D.IgnoreCollision(col, shooterCollider);
         }
 
-        Destroy(gameObject, lifetime);
+        StartCoroutine(LifetimeRoutine());
+    }
+
+    /// <summary>Conserva la vida total actual del proyectil. Si una flecha
+    /// recuperable alcanza su distancia máxima y aterriza sin haber impactado,
+    /// le deja tres segundos adicionales en el suelo para poder recogerla.</summary>
+    private System.Collections.IEnumerator LifetimeRoutine()
+    {
+        yield return new WaitForSeconds(lifetime);
+
+        if (landedByRange && isLanded && isCollectible && !webbed)
+            yield return new WaitForSeconds(3f);
+
+        if (this != null) Destroy(gameObject);
     }
 
     /// <summary>Las flechas "extra" de un abanico (Disparo Triple, Hacha
@@ -422,6 +436,7 @@ public class Arrow : MonoBehaviour
 
         if (traveled >= maxDistance)
         {
+            landedByRange = true;
             Land();
         }
     }
@@ -1458,7 +1473,9 @@ public class Arrow : MonoBehaviour
 
     private void ApplyBurning(Health health, float roundMultiplier)
     {
-        if (!IsAlive(health)) return;
+        // No dejar un estado de quemadura pendiente durante inmunidad de
+        // respawn: sus tics podrían empezar a dañar al terminar la protección.
+        if (!IsAlive(health) || health.IsInvulnerable || RespawnImmunity.IsActiveFor(health)) return;
 
         BurningEffect effect = health.GetComponent<BurningEffect>();
         if (effect == null) effect = health.gameObject.AddComponent<BurningEffect>();
@@ -1503,6 +1520,10 @@ public class Arrow : MonoBehaviour
             Health health = hit.GetComponentInParent<Health>();
             if (health == null) continue;
             if (health.CurrentHealth <= 0) continue;
+            // La explosión también aplica empujón y quemadura aparte del daño;
+            // omitir el objetivo protegido evita que cualquiera de esos efectos
+            // atraviese la inmunidad de respawn.
+            if (health.IsInvulnerable || RespawnImmunity.IsActiveFor(health)) continue;
 
             if (!already.Add(health)) continue;
 

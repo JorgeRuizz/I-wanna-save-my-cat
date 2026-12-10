@@ -518,6 +518,19 @@ public class FirePatch : MonoBehaviour
             if (health == null) health = hit.GetComponentInParent<Health>();
             if (health == null || health.CurrentHealth <= 0) continue;
 
+            GoblinAI enemy = hit.GetComponent<GoblinAI>();
+            if (enemy == null) enemy = hit.GetComponentInParent<GoblinAI>();
+
+            // El caminante de fuego no recibe daño repetido, pero cada nuevo
+            // contacto con una llama reinicia su tiempo antes de aplicar esta
+            // inmunidad. Si no, quedarse sobre fuego lo dejaba ardiendo para
+            // siempre sin que el contacto pudiera renovar el estado.
+            if (enemy != null && enemy.IsFireWalker)
+            {
+                enemy.IgniteAsFireWalker();
+                continue;
+            }
+
             // ====================== EL QUE YA ARDE NO SE QUEMA ======================
             //
             // Pedido (L2-03): el enemigo que entra al fuego "recibe solo el
@@ -531,7 +544,9 @@ public class FirePatch : MonoBehaviour
             // y hasta ahora la llama del piso era la única que no la miraba.
             // El enemigo que cruza se prende al final de este mismo bucle y
             // se la pone, así que el orden da justo lo pedido: cobra el
-            // primer tic y ninguno más.
+            // primer tic y ninguno más. Si ya es caminante de fuego, la
+            // comprobación anterior renueva su temporizador sin volver a
+            // cobrar daño.
             if (hit.GetComponentInParent<FireImmune>() != null) continue;
 
             PlayerController player = hit.GetComponent<PlayerController>();
@@ -554,9 +569,6 @@ public class FirePatch : MonoBehaviour
                 health.TakeDamage(damage, transform.position, "Fuego de la Grieta");
             }
 
-            GoblinAI enemy = hit.GetComponent<GoblinAI>();
-            if (enemy == null) enemy = hit.GetComponentInParent<GoblinAI>();
-
             if (enemy != null) enemy.IgniteAsFireWalker();
         }
 
@@ -570,7 +582,7 @@ public class FirePatch : MonoBehaviour
 
     private void DamagePlayerOnFireContact(Health health, PlayerController player)
     {
-        if (health == null || playerContactDamageTimer > 0f) return;
+        if (IsProtectedFromFire(health) || playerContactDamageTimer > 0f) return;
 
         // TakeDamage dispara HitFeedback, que aplica un empujón normal. Si el
         // jugador ya atravesaba la llama por un impacto fuerte, conserva ese
@@ -591,6 +603,16 @@ public class FirePatch : MonoBehaviour
             player.ApplyKnockback(impactVelocity, impactTime);
     }
 
+    private static bool IsProtectedFromFire(Health health)
+    {
+        // `Health.TakeDamage` ya descarta el daño por invulnerabilidad, pero el
+        // retroceso de las llamas se aplica aparte. Consultar también el estado
+        // de RespawnImmunity evita ambos efectos incluso si otro sistema acaba
+        // de escribir `IsInvulnerable` en este mismo cuadro.
+        return health != null
+            && (health.IsInvulnerable || RespawnImmunity.IsActiveFor(health));
+    }
+
     private void RepelPlayerWhoWalksIntoFire()
     {
         // Update sigue corriendo durante Time.timeScale = 0; no debe dejar
@@ -609,6 +631,10 @@ public class FirePatch : MonoBehaviour
             PlayerController player = hit.GetComponent<PlayerController>();
             if (player == null) player = hit.GetComponentInParent<PlayerController>();
             if (player == null) continue;
+
+            Health playerHealth = hit.GetComponent<Health>();
+            if (playerHealth == null) playerHealth = player.GetComponent<Health>();
+            if (IsProtectedFromFire(playerHealth)) continue;
 
             // ====================== EL FUEGO MAGICO NO EMPUJA: AGARRA ======================
             //
@@ -631,9 +657,6 @@ public class FirePatch : MonoBehaviour
                 PurpleFireTrap.Apply(player.gameObject, lifeRemaining, minDamage, maxDamage);
                 continue;
             }
-
-            Health playerHealth = hit.GetComponent<Health>();
-            if (playerHealth == null) playerHealth = player.GetComponent<Health>();
 
             // Un golpe externo fuerte puede conservar su impulso a través del
             // fuego. El daño de la propia llama no cuenta como ese impacto.

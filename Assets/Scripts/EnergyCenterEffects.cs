@@ -580,6 +580,7 @@ public class EnergyCenterEffects : MonoBehaviour, IKnockbackable
     private readonly List<Vector2> yoYoReturnPath = new List<Vector2>(32);
     private int yoYoReturnWaypoint;
     private float yoYoPathRefresh;
+    private float yoYoReturnStallTimer;
     private Vector2Int yoYoTargetCell;
     private const float PlayerDaggerImpulseWindow = 1.25f;
     private const float RollDamageMinSpeed = 4.5f;
@@ -1492,6 +1493,16 @@ public class EnergyCenterEffects : MonoBehaviour, IKnockbackable
             {
                 knockbackSpeed = 0f;
                 knockbackTimer = 0f;
+                yoYoReturnStallTimer += Time.deltaTime;
+                if (yoYoReturnStallTimer >= 0.85f)
+                {
+                    // Un camino imposible no puede dejar el modo YoYo activo
+                    // indefinidamente. Si el Centro quedó sobre un hueco,
+                    // FinishYoYo lo devuelve primero a su última loseta segura.
+                    RescueFromHoleAfterImpulse();
+                    FinishYoYo();
+                    return;
+                }
             }
         }
 
@@ -1542,6 +1553,7 @@ public class EnergyCenterEffects : MonoBehaviour, IKnockbackable
         }
         yoYoReturning = false;
         yoYoRopeTaut = false;
+        yoYoReturnStallTimer = 0f;
         yoYoPlayer = playerTransform;
         yoYoOutboundDistance = 0f;
 
@@ -2040,6 +2052,44 @@ public class EnergyCenterEffects : MonoBehaviour, IKnockbackable
             }
 
             Vector2 step = knockbackDirection * stepDistance;
+            Vector3 candidatePosition = restPosition + (Vector3)step;
+
+            // El YoYo puede pasar por encima del resto del escenario, pero no
+            // debe colocar su ancla dentro de una celda de hueco. Si el paso
+            // apunta a una, tensa la cuerda y vuelve por el pathfinder en vez
+            // de quedar girando desde el fondo del pozo.
+            if (yoYoActive && RollsOnTheFloor && IsHoleAt(candidatePosition))
+            {
+                yoYoReturning = true;
+                yoYoRopeTaut = true;
+                yoYoPathRefresh = 0f;
+                yoYoReturnStallTimer += Time.deltaTime;
+                if (yoYoReturnStallTimer >= 0.85f)
+                {
+                    RescueFromHoleAfterImpulse();
+                    FinishYoYo();
+                    return;
+                }
+
+                break;
+            }
+
+            if (yoYoActive && RollsOnTheFloor
+                && HoleSupport.LostSupport(candidatePosition, collisionRadius, HoleProbe))
+            {
+                yoYoReturning = true;
+                yoYoRopeTaut = true;
+                yoYoPathRefresh = 0f;
+                yoYoReturnStallTimer += Time.deltaTime;
+                if (yoYoReturnStallTimer >= 0.85f)
+                {
+                    RescueFromHoleAfterImpulse();
+                    FinishYoYo();
+                    return;
+                }
+
+                break;
+            }
 
             // ====================== LA CUERDA NO SE ESTIRA ======================
             //
@@ -2063,6 +2113,7 @@ public class EnergyCenterEffects : MonoBehaviour, IKnockbackable
             if (CanStep(restPosition + (Vector3)step, knockbackDirection))
             {
                 restPosition += (Vector3)step;
+                yoYoReturnStallTimer = 0f;
                 if (yoYoActive && !yoYoReturning) yoYoOutboundDistance += step.magnitude;
                 continue;
             }
@@ -2525,12 +2576,10 @@ public class EnergyCenterEffects : MonoBehaviour, IKnockbackable
     /// <summary>Si el impulso terminó sobre un hueco, lo corre al piso firme
     /// más cercano.
     ///
-    /// POR QUE RETROCEDE Y NO BUSCA ALREDEDOR. El camino por el que vino está
-    /// garantizado pisable —acaba de pasar por ahí—, así que deshacer el
-    /// último tramo es la respuesta más barata y la que menos sorprende: el
-    /// Centro aparece donde el jugador lo vio pasar, no teletransportado a un
-    /// costado. Si aun retrocediendo todo el tirón no hay piso (empezó sobre
-    /// el pozo), se lo deja caer: ahí la caída sí es legítima.</summary>
+    /// Primero vuelve a la última loseta segura registrada. Si no está
+    /// disponible, recorre hacia atrás la trayectoria y finalmente busca una
+    /// loseta centrada cercana para que el Centro nunca quede atrapado sobre
+    /// el hueco al terminar el impulso.</summary>
     private void RescueFromHoleAfterImpulse()
     {
         if (holesTilemap == null || !RollsOnTheFloor) return;
@@ -2543,25 +2592,51 @@ public class EnergyCenterEffects : MonoBehaviour, IKnockbackable
 
         if (!HoleSupport.LostSupport(restPosition, collisionRadius, HoleProbe)) return;
 
-        Vector2 back = -knockbackDirection;
-        if (back.sqrMagnitude < 0.0001f) return;
-
-        back.Normalize();
-
-        // Paso de un cuarto de losa, hasta el largo de la cuerda: más allá no
-        // pudo haber llegado.
-        for (float d = 0.25f; d <= RopeLength; d += 0.25f)
+        // Durante el YoYo se omite la caída real. Si la trayectoria ya
+        // alcanzó una posición sin apoyo (por ejemplo por una partida que
+        // venía de un estado anterior), regresar a la última loseta centrada
+        // evita que el pathfinder intente escapar desde dentro del hueco.
+        Vector3 lastSafeWorld = hasSafeRest && transform.parent != null
+            ? transform.parent.TransformPoint(lastSafeRest)
+            : lastSafeRest;
+        if (hasSafeRest && IsSafeSpot(lastSafeWorld))
         {
-            Vector3 candidate = restPosition + (Vector3)(back * d);
-
-            if (!CanStep(candidate, back)) break;
-            if (HoleSupport.LostSupport(candidate, collisionRadius, HoleProbe)) continue;
-
-            restPosition = candidate;
-            transform.position = candidate;
-            ArrowFx.Burst(candidate, 8, sparkColor, 0.1f, 0.3f, 0.22f);
+            restPosition = lastSafeRest;
+            transform.localPosition = lastSafeRest;
+            ArrowFx.Burst(transform.position, 8, sparkColor, 0.1f, 0.3f, 0.22f);
             return;
         }
+
+        Vector2 back = -knockbackDirection;
+        if (back.sqrMagnitude > 0.0001f)
+        {
+            back.Normalize();
+
+            // Paso de un cuarto de losa, hasta el largo de la cuerda: más allá
+            // no pudo haber llegado.
+            for (float d = 0.25f; d <= RopeLength; d += 0.25f)
+            {
+                Vector3 candidate = restPosition + (Vector3)(back * d);
+
+                if (!CanStep(candidate, back)) break;
+                if (HoleSupport.LostSupport(candidate, collisionRadius, HoleProbe)) continue;
+
+                restPosition = candidate;
+                transform.position = candidate;
+                ArrowFx.Burst(candidate, 8, sparkColor, 0.1f, 0.3f, 0.22f);
+                return;
+            }
+        }
+
+        Vector3 fallback = FindCenteredSafeRespawn(transform.position);
+        Vector3 fallbackWorld = transform.parent != null
+            ? transform.parent.TransformPoint(fallback)
+            : fallback;
+        if (!IsSafeSpot(fallbackWorld)) return;
+
+        restPosition = fallback;
+        transform.localPosition = fallback;
+        ArrowFx.Burst(transform.position, 8, sparkColor, 0.1f, 0.3f, 0.22f);
     }
 
     // ====================== EL BANCO ======================
@@ -3658,10 +3733,11 @@ public class EnergyCenterEffects : MonoBehaviour, IKnockbackable
 
     private void HandleDied()
     {
-        // ANTES DE SOLTAR LA CUERDA, no después: la línea de abajo es
-        // exactamente "la muerte desconecta el lazo" contra la que advierte
-        // el pedido de L2-16. Preguntado después, el escudo compartido no se
-        // daría nunca.
+        // Marcar primero permite que el escudo compartido valide esta muerte.
+        // La conexión se consulta usando el último estado capturado por el
+        // Lazo, que sigue disponible aunque la vida del Centro ya sea cero.
+        // Todo esto ocurre antes de soltar la cuerda.
+        RespawnImmunity.MarkDied(health);
         LassoDeathShield.CenterDied(this, health);
 
         // `force`: el Centro muerto no conserva cuerda aunque el Lazo siga
@@ -3671,8 +3747,6 @@ public class EnergyCenterEffects : MonoBehaviour, IKnockbackable
         // segundos cuando su vida vuelva a subir de cero y su cuerpo reaparezca
         // (ver `HandleHealthChanged`), que es cuando su reaparicion termina de
         // verdad.
-        RespawnImmunity.MarkDied(health);
-
         if (isDead) return;
         isDead = true;
 

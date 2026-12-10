@@ -187,6 +187,7 @@ public class AbilitiesHudIconStyler : MonoBehaviour
         public Image cooldownFill;
         public float phase;
         public Transform rowTransform;
+        public Transform iconTransform;
         public int iconSize;
         public float sparkTimer;
     }
@@ -212,6 +213,11 @@ public class AbilitiesHudIconStyler : MonoBehaviour
         EnsureClonedRow(canvasObj.transform, VaritaRowName);
         EnsureClonedRow(canvasObj.transform, LatigoRowName);
 
+        // Hay filas antiguas duplicadas dentro del Canvas además de las filas
+        // directas que esta tira recoloca. El hueso automático debe quedar sin
+        // feedback de clic en ambas jerarquías, no solo en la que se estiliza.
+        DisablePassiveAutomaticRows(canvasObj.transform);
+
         foreach (RowEntry entry in rows)
         {
             Transform rowTransform = canvasObj.transform.Find(entry.rowName);
@@ -227,11 +233,9 @@ public class AbilitiesHudIconStyler : MonoBehaviour
             }
 
             // La fila automática de hueso tiene una jerarquía distinta a las
-            // filas simples: su icono puede no ser el hijo 1. Desactivar su
-            // feedback antes de intentar encontrar ese icono evita que un
-            // `continue` deje vivo el botón o el check heredado.
+            // filas simples: su icono puede no ser el hijo 1. Su feedback ya
+            // se desactivó en todas las copias antes de procesar esta tira.
             bool passiveAutomaticAbility = entry.type == SpecialAbilityType.HuesoRebotante;
-            if (passiveAutomaticAbility) DisableClickFeedback(rowTransform);
 
             Transform iconTransform = rowTransform.GetChild(1);
             Image iconImage = iconTransform.GetComponent<Image>();
@@ -255,7 +259,7 @@ public class AbilitiesHudIconStyler : MonoBehaviour
             // por error al Dash; no debe anunciarse como activable ni permitir
             // que un clic ejecute esa otra habilidad.
             if (!passiveAutomaticAbility)
-                AddClickGlow(rowTransform, size);
+                AddClickGlow(rowTransform, iconTransform, size);
         }
     }
 
@@ -272,7 +276,7 @@ public class AbilitiesHudIconStyler : MonoBehaviour
     /// compañía lo llevan de 0 a 1 a medida que se recupera, o sea que 1 =
     /// lista). Así el brillo solo aparece cuando de verdad se puede
     /// clickear, sin tener que tocar ni un script de habilidad.</summary>
-    private void AddClickGlow(Transform rowTransform, int iconSize)
+    private void AddClickGlow(Transform rowTransform, Transform iconTransform, int iconSize)
     {
         Button button = rowTransform.GetComponentInChildren<Button>(true);
         if (button == null) return;
@@ -310,6 +314,7 @@ public class AbilitiesHudIconStyler : MonoBehaviour
             cooldownFill = FindCooldownFill(rowTransform),
             phase = glows.Count * 0.7f,
             rowTransform = rowTransform,
+            iconTransform = iconTransform,
             iconSize = iconSize,
             sparkTimer = Random.Range(sparkMinInterval, sparkMaxInterval),
         });
@@ -329,6 +334,7 @@ public class AbilitiesHudIconStyler : MonoBehaviour
             if (passiveButton == null) continue;
             passiveButton.transition = Selectable.Transition.None;
             passiveButton.interactable = false;
+            passiveButton.enabled = false;
         }
 
         Transform[] descendants = rowTransform.GetComponentsInChildren<Transform>(true);
@@ -336,8 +342,8 @@ public class AbilitiesHudIconStyler : MonoBehaviour
         {
             Transform child = descendants[i];
             if (child == null) continue;
-            if (child.name == "ClickGlow" || child.name == ReadyCheckName
-                || child.name == "Check")
+            if (child.name == "ClickGlow" || child.name == "ClickSpark"
+                || child.name == ReadyCheckName || child.name == "Check")
                 child.gameObject.SetActive(false);
         }
 
@@ -352,7 +358,19 @@ public class AbilitiesHudIconStyler : MonoBehaviour
             glows.RemoveAt(i);
         }
 
-        ResetReadyPulse(rowTransform);
+    }
+
+    private void DisablePassiveAutomaticRows(Transform canvasRoot)
+    {
+        if (canvasRoot == null) return;
+
+        Transform[] descendants = canvasRoot.GetComponentsInChildren<Transform>(true);
+        for (int i = 0; i < descendants.Length; i++)
+        {
+            Transform row = descendants[i];
+            if (row == null || row.name != "Bone throw Hud Row") continue;
+            DisableClickFeedback(row);
+        }
     }
 
     private static Sprite sparkSprite;
@@ -481,15 +499,26 @@ public class AbilitiesHudIconStyler : MonoBehaviour
     /// segundo.</summary>
     private void ShowReadyCheck(Glow glow, bool ready)
     {
-        if (glow.rowTransform == null) return;
+        if (glow.rowTransform == null || glow.iconTransform == null) return;
 
-        Transform existing = glow.rowTransform.Find(ReadyCheckName);
+        // Las filas de escena miden 100x100 y su icono visible es un hijo
+        // desplazado dentro de ellas. El check debe anclarse al rect del
+        // icono, no a la esquina inferior de la fila, para que siga al dibujo
+        // aunque cambien sus offsets o la escala del HUD.
+        Transform existing = glow.iconTransform.Find(ReadyCheckName);
+
+        // Limpiar el check antiguo, que se anclaba a la fila y quedaba
+        // desplazado respecto al icono.
+        Transform misplaced = glow.rowTransform.Find(ReadyCheckName);
+        if (misplaced != null && misplaced.parent != glow.iconTransform)
+        {
+            misplaced.gameObject.SetActive(false);
+            Destroy(misplaced.gameObject);
+        }
 
         if (existing == null)
         {
-            // El lado del boton sale del icono de la fila, que es lo que esta
-            // tira ya usa como medida (ver `AddClickGlow`).
-            Image mark = AbilityToggleCheck.Mark(glow.rowTransform, glow.iconSize,
+            Image mark = AbilityToggleCheck.Mark(glow.iconTransform, glow.iconSize,
                 AbilityToggleCheck.Green);
 
             if (mark == null) return;

@@ -193,6 +193,17 @@ public class AbilityUnlockBanner : MonoBehaviour
 
     private void Update()
     {
+        // El minijuego sigue corriendo, así que la alerta conserva su tiempo
+        // normal de vida; solo se oculta visualmente mientras el libro está
+        // encima. Si expira durante la lectura, no reaparece al cerrar.
+        if (FullScreenPanels.ContentWindowOpen && !allowedDuringPause)
+        {
+            SetHiddenForContentWindow(true);
+            return;
+        }
+
+        if (hiddenForContentWindow) SetHiddenForContentWindow(false);
+
         // Cubre cualquier apertura de pausa/tienda que no haya pasado por el
         // botón habitual. El aviso excepcional de Game Over se conserva.
         if (FullScreenPanels.AnyOpen && !allowedDuringPause)
@@ -215,6 +226,29 @@ public class AbilityUnlockBanner : MonoBehaviour
             if (one == null) instances.RemoveAt(i);
             else one.DismissImmediately();
         }
+    }
+
+    /// <summary>Oculta temporalmente las alertas de gameplay al abrir una
+    /// ventana de contenido. Su tiempo de vida sigue corriendo debajo del
+    /// libro y no reaparecen si expiran mientras está abierto.</summary>
+    public static void HideForContentWindow()
+    {
+        for (int i = instances.Count - 1; i >= 0; i--)
+        {
+            AbilityUnlockBanner one = instances[i];
+            if (one == null) instances.RemoveAt(i);
+            else one.SetHiddenForContentWindow(true);
+        }
+    }
+
+    private void SetHiddenForContentWindow(bool hidden)
+    {
+        hiddenForContentWindow = hidden;
+        if (banner.Root == null) return;
+
+        bool shouldBeVisible = !hidden && showing && visibleBanners.Contains(this);
+        if (banner.Root.activeSelf != shouldBeVisible)
+            banner.Root.SetActive(shouldBeVisible);
     }
 
     /// <summary>Descarta avisos actuales y rechaza nuevos mientras el menú
@@ -330,6 +364,7 @@ public class AbilityUnlockBanner : MonoBehaviour
         new System.Collections.Generic.List<Pending>();
 
     private bool showing;
+    private bool hiddenForContentWindow;
 
     /// <summary>La misma alerta pero mas tiempo en pantalla.
     ///
@@ -367,7 +402,8 @@ public class AbilityUnlockBanner : MonoBehaviour
     {
         if ((suppressedForGameOver || suppressedForPause) && !allowDuringGameOver)
             return;
-        if (!allowDuringGameOver && FullScreenPanels.AnyOpen) return;
+        if (!allowDuringGameOver
+            && (FullScreenPanels.AnyOpen || FullScreenPanels.ContentWindowOpen)) return;
         if (banner == null) return;
         allowedDuringPause = allowDuringGameOver;
         if (shopPanel == null) shopPanel = UiFind.InCanvas("ShopPanel");
@@ -470,7 +506,7 @@ public class AbilityUnlockBanner : MonoBehaviour
         // compra rápida, la tira de habilidades, los paneles de la Tienda) y
         // esa, al ser hermana más nueva, taparía el cartel.
         banner.Root.transform.SetAsLastSibling();
-        banner.Root.SetActive(true);
+        banner.Root.SetActive(!hiddenForContentWindow);
 
         if (!visibleBanners.Contains(this)) visibleBanners.Add(this);
         banner.Group.alpha = 1f;

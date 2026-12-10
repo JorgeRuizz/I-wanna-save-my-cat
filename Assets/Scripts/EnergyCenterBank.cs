@@ -43,16 +43,15 @@ public static class EnergyCenterBank
 
     /// <summary>Qué porcentaje de las monedas que el Centro toca se guarda.
     ///
-    /// Arranca en cero: el banco es una decisión del jugador, no algo que le
-    /// pase sin haberlo pedido. Un Centro que empieza quedándose con parte de
-    /// lo que pisa se lee como que te está robando.</summary>
+    /// Arranca en 30%, el valor base del banco al comenzar una partida nueva.
+    /// Los cambios posteriores siguen guardándose por ranura.</summary>
     public static int AbsorbPercent
     {
         get { return absorbPercent; }
         set { absorbPercent = Mathf.Clamp(value, 0, 100); }
     }
 
-    private static int absorbPercent;
+    private static int absorbPercent = 30;
 
     /// <summary>Las monedas que ya pasaron por el sorteo de ESTE Centro.
     ///
@@ -104,7 +103,7 @@ public static class EnergyCenterBank
     public static void ResetAll()
     {
         Balance = 0;
-        absorbPercent = 0;
+        absorbPercent = 30;
         alreadyRolled.Clear();
     }
 

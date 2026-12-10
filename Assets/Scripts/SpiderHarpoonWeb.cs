@@ -29,8 +29,8 @@ using UnityEngine;
 ///
 /// ====================== NO SE PUEDE FORCEJEAR ======================
 ///
-/// A diferencia de la telaraña móvil (`SpiderWebPlatform`, donde moverse SÍ
-/// te salva), de este no hay escapatoria hasta que te da el primer golpe. Es
+/// A diferencia de la telaraña grande que queda fija en el piso, de este no
+/// hay escapatoria hasta que te da el primer golpe. Es
 /// lo que lo hace temible, y lo que obliga a que tenga aviso, alcance
 /// limitado y cooldown largo: un agarre sin salida que además fuera
 /// instantáneo y sin anuncio sería injusto.

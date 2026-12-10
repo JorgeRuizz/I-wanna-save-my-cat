@@ -524,6 +524,10 @@ public class EnemyProjectile : MonoBehaviour
 
             Health health = hit.GetComponent<Health>();
             if (health == null || health.CurrentHealth <= 0) continue;
+            // Los proyectiles del enemigo pueden aplicar explosión, fuego y
+            // retroceso por separado; descartar el impacto entero durante una
+            // inmunidad evita que el retroceso eluda TakeDamage.
+            if (health.IsInvulnerable || RespawnImmunity.IsActiveFor(health)) return true;
 
             if (firedByAlly && hit.GetComponentInParent<SpawnPointObjective>() != null)
                 RoundManager.NotifyAllyAttackedRift();
@@ -563,6 +567,7 @@ public class EnemyProjectile : MonoBehaviour
 
             Health health = hit.GetComponent<Health>();
             if (health == null || health.CurrentHealth <= 0) continue;
+            if (health.IsInvulnerable || RespawnImmunity.IsActiveFor(health)) continue;
 
             Vector2 away = (Vector2)hit.transform.position - center;
             float dist = away.magnitude;

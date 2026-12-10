@@ -91,7 +91,7 @@ public class SpiderSpawner : MonoBehaviour
     /// arriba se pueda seguir sin abrir el otro archivo.</summary>
     private const float SpiderSpriteCells = 20f / 32f;
 
-    /// <summary>El radio del cuerpo físico, en celdas.
+    /// <summary>Radio del collider que cubre solo el cuerpo visible de la araña.
     ///
     /// CHICO, Y MAS CHICO QUE LAS PATAS. Las patas se estiran mucho más allá
     /// del núcleo, pero son un dibujo: si el collider abarcara todo lo que se
@@ -101,7 +101,7 @@ public class SpiderSpawner : MonoBehaviour
     ///
     /// Que el cuerpo físico sea el núcleo y nada más es además lo correcto para
     /// una araña: las patas pasan por encima de las cosas.</summary>
-    private const float SpiderColliderCells = 0.42f;
+    private const float SpiderColliderRadiusCells = 0.30f;
 
     /// <summary>Y cuánto más rápida. Entre la Rata y el Goblin: se mueve como
     /// bicho, no como soldado.</summary>
@@ -476,14 +476,39 @@ public class SpiderSpawner : MonoBehaviour
         // flechas le pasarian por encima del cuerpo sin tocarla, y el jugador
         // no tendria forma de entender por que falla si le apunta al medio.
         //
-        // Se mide en unidades LOCALES —el radio se escala con el transform— asi
-        // que se divide por la escala para pedir el radio en celdas de verdad.
-        CircleCollider2D shape = spider.GetComponent<CircleCollider2D>();
-
-        if (shape != null && scale > 0.001f)
+        // El Prefab usa BoxCollider2D, no CircleCollider2D: el ajuste anterior
+        // no encontraba ningún collider y dejaba el área de impacto en 0.32,
+        // mucho más estrecha que el cuerpo. El nuevo diámetro mundial es 0.60,
+        // ligeramente mayor que el cuerpo (~0.55) y todavía sin abarcar patas.
+        Collider2D bodyCollider = spider.GetComponent<Collider2D>();
+        if (bodyCollider != null && scale > 0.001f)
         {
-            shape.radius = SpiderColliderCells / scale;
-            shape.offset = Vector2.zero;
+            float localDiameter = SpiderColliderRadiusCells * 2f / scale;
+
+            CircleCollider2D circle = bodyCollider as CircleCollider2D;
+            if (circle != null)
+            {
+                circle.radius = SpiderColliderRadiusCells / scale;
+                circle.offset = Vector2.zero;
+            }
+            else
+            {
+                BoxCollider2D box = bodyCollider as BoxCollider2D;
+                if (box != null)
+                {
+                    box.size = new Vector2(localDiameter, localDiameter);
+                    box.offset = Vector2.zero;
+                }
+                else
+                {
+                    CapsuleCollider2D capsule = bodyCollider as CapsuleCollider2D;
+                    if (capsule != null)
+                    {
+                        capsule.size = new Vector2(localDiameter, localDiameter);
+                        capsule.offset = Vector2.zero;
+                    }
+                }
+            }
         }
 
         // EL DIBUJO. Se le fuerza el animador procedural a `Spider` y se le
@@ -519,6 +544,11 @@ public class SpiderSpawner : MonoBehaviour
 
         SpriteSheetAnimator sheetAnimator = spider.GetComponent<SpriteSheetAnimator>();
         if (sheetAnimator != null) DestroyImmediate(sheetAnimator);
+
+        // GoblinReactionSheets también reemplaza el SpriteRenderer al recibir
+        // daño o atacar. La araña hereda esa referencia durante Awake; quitar el
+        // componente y su caché impide que vuelva a dibujar un goblin sobre ella.
+        spider.SuppressGoblinReactionSheets();
 
         ProceduralSpriteAnimator sprites = spider.GetComponent<ProceduralSpriteAnimator>();
         if (sprites == null) sprites = spider.gameObject.AddComponent<ProceduralSpriteAnimator>();

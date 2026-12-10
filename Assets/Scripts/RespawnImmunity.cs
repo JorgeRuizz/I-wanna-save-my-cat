@@ -267,10 +267,14 @@ public class RespawnImmunity : MonoBehaviour
         immunity.companionOwner = owner;
         immunity.companionElapsed = 0f;
 
-        // LO QUE HABIA ANTES, para devolverlo igual. Puede ser true por el
-        // Dash, por un minijuego o por su propia gracia de reaparición, y
-        // apagarlo al terminar sería quitarle un escudo que no es de acá.
-        immunity.companionHadImmunity = companion.IsInvulnerable;
+        // Conserva una protección externa que ya estuviera activa. La gracia
+        // propia de RespawnImmunity no se copia aquí: se consulta directamente
+        // al terminar mediante `remaining` y `shielded`.
+        // No confundir una inmunidad temporal que este mismo componente ya
+        // administra con una protección externa permanente. La temporal se
+        // restaura desde `remaining`/`shielded`; guardar su bool como estado
+        // previo la dejaría prendida para siempre al cerrar este escudo.
+        immunity.companionHadImmunity = companion.IsInvulnerable && !immunity.Active;
 
         companion.IsInvulnerable = true;
     }

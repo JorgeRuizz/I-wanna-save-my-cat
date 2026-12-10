@@ -70,7 +70,9 @@ public static class FullScreenPanels
         {
             if (MenuOpen) return true;
 
-            if (TrapPanelUI.IsOpen) return true;
+            if (TrapPanelUI.IsOpen
+                || ElectrifyingTrapPanelUI.IsOpen
+                || InsecticidePanelUI.IsOpen) return true;
 
             if (shop == null) shop = Object.FindObjectOfType<Shop>();
             if (shop != null && shop.AnyPanelOpen) return true;

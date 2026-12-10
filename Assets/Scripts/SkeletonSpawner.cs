@@ -204,39 +204,22 @@ public class SkeletonSpawner : MonoBehaviour
         Health health = body.GetComponent<Health>();
         if (health != null) health.SetMaxHealth(Mathf.RoundToInt(health.MaxHealth * 4.8f));
 
-        // ====================== EL COLLIDER TIENE QUE SER DEL ESQUELETO ======================
+        // ====================== ZONA DE IMPACTO SOBRE TODO EL DIBUJO ======================
         //
-        // El cuerpo se clona de un goblin, y con el viene su collider: un
-        // circulo de radio 0.16 centrado en el pivote. En un goblin eso cubre
-        // casi todo el bicho; en la Calavera, que mide 1.75 losas y tiene el
-        // pivote EN LOS PIES, cubre nada mas los tobillos.
+        // El collider principal del Goblin es un BoxCollider2D bajo, pensado
+        // para que los pies naveguen por el piso y el enemigo choque con las
+        // paredes correctamente. Levantarlo o agrandarlo para cubrir la
+        // calavera también movería esa colisión física y podría atascar su IA.
         //
-        // De ahi el defecto reportado: un flechazo a la altura de las piernas
-        // la atravesaba sin tocarla. No era punteria — arriba de los tobillos
-        // no habia con que chocar.
-        //
-        // SE REDIMENSIONA, NO SE REEMPLAZA. `GoblinAI` se guarda su collider
-        // en el `Awake` —que ya corrio— y lo usa despues (el Vortice le
-        // cambia el `isTrigger`): cambiarlo por otro componente le dejaria la
-        // referencia colgando.
-        //
-        // Las medidas salen del sprite y no de numeros sueltos: alto 1 unidad
-        // local (28 pixeles a 28 por unidad) con el pivote en 0.07, asi que
-        // el centro del cuerpo esta a 0.43 del pivote. El radio se amplía para
-        // cubrir el cuerpo completo a la escala 2 del prefab; el valor previo
-        // dejaba fuera el pecho y parte de la cabeza, y las flechas parecían
-        // atravesar al Esqueleto.
-        CircleCollider2D hitbox = body.GetComponent<CircleCollider2D>();
-        if (hitbox != null)
-        {
-            const float pivotY = 0.07f;      // SkeletonSpriteFactory.FeetPivot
-            const float spriteHeight = 1f;   // Size / pixelsPerUnit
-
-            hitbox.offset = new Vector2(hitbox.offset.x,
-                spriteHeight * 0.5f - pivotY);
-
-            hitbox.radius = spriteHeight * 0.48f;
-        }
+        // Las flechas usan la zona adicional `ZonaDeDanio`, que cuelga como
+        // trigger vacío del cuerpo y Arrow resuelve hacia su Health padre.
+        // La anterior medía solo 0.48 unidades de alto: cubría las piernas,
+        // pero dejaba costillas y cráneo fuera. La textura de la calavera es
+        // 28x28 a 28 px por unidad; el dibujo ocupa aprox. 0.61 de ancho y
+        // 0.79 de alto, desde y=2 hasta y=23. Centro y=0.38 relativo al
+        // pivote de pies (0.07), con margen de un par de pixeles.
+        body.ConfigureProjectileHurtbox(new Vector2(0.68f, 0.84f),
+            new Vector2(0f, 0.38f));
 
         // ====================== LA BARRA, SOBRE LA CABEZA ======================
         //

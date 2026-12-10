@@ -8,7 +8,11 @@ public class RiftTornadoAttack : MonoBehaviour, IRiftAttack
 {
     private const int MaximumTornadoes = 5;
     private const int CloudSortingOrder = 23;
+    private const int DirectionCandidateCount = 32;
+    private const float DirectionSampleStep = 0.18f;
+    private const float MinimumDirectionSeparationDegrees = 28f;
     private readonly RiftTornado[] tornadoes = new RiftTornado[MaximumTornadoes];
+    private Tilemap[] obstacles;
 
     public bool IsRunning { get; private set; }
 
@@ -34,7 +38,7 @@ public class RiftTornadoAttack : MonoBehaviour, IRiftAttack
 
     private void Begin(Vector2 riftPosition, float tension)
     {
-        Tilemap[] obstacles = GridPathfinder.SceneObstacles();
+        obstacles = GridPathfinder.SceneObstacles();
         launchPoint = FindWalkableLaunchPoint(riftPosition, obstacles);
         tornadoCount = RollCount(GameDifficulty.Current);
         tension01 = tension;
@@ -173,8 +177,9 @@ public class RiftTornadoAttack : MonoBehaviour, IRiftAttack
     private void ReleaseTornadoes()
     {
         released = true;
-        ArrowFx.Burst(launchPoint, 12 + tornadoCount * 3,
-            new Color(0.9f, 0.97f, 1f), 0.08f, 0.25f, 0.75f);
+        Vector2[] selectedDirections = new Vector2[MaximumTornadoes];
+        int selectedCount = 0;
+        float directionOffset = Random.Range(0f, Mathf.PI * 2f);
 
         for (int i = 0; i < tornadoCount; i++)
         {
@@ -182,17 +187,117 @@ public class RiftTornadoAttack : MonoBehaviour, IRiftAttack
             float intensity;
             RollScaleAndIntensity(GameDifficulty.Current, tension01, out size, out intensity);
 
-            Vector2 direction = Random.insideUnitCircle;
-            if (direction.sqrMagnitude < 0.001f) direction = Vector2.right;
-            direction.Normalize();
+            // Repartir los rumbos alrededor de la Grieta y comprobar que cada
+            // uno tenga piso libre por delante. Antes cada tornado elegía una
+            // dirección ciega desde casi el mismo punto; en una Grieta junto a
+            // una pared varios chocaban en el primer paso y sus nubes quedaban
+            // apiladas en el mismo sitio durante toda la duración del efecto.
+            float preferredAngle = directionOffset + (Mathf.PI * 2f * i / Mathf.Max(1, tornadoCount));
+            Vector2 direction;
+            float clearDistance;
+            if (!TryPickClearDirection(launchPoint, size, preferredAngle,
+                selectedDirections, selectedCount, out direction, out clearDistance))
+            {
+                // Si el espacio no permite otro rumbo distinto, omitir ese
+                // tornado evita crear otra nube inmóvil encima de las previas.
+                continue;
+            }
 
-            Vector2 start = launchPoint + Random.insideUnitCircle * 0.16f;
+            int tornadoIndex = selectedCount;
+            selectedDirections[tornadoIndex] = direction;
+
+            Vector2 start = launchPoint + direction * Mathf.Min(0.16f, clearDistance * 0.12f);
             RiftTornado tornado = RiftTornado.Create(transform, start, direction,
                 size, intensity, Random.Range(4.2f, 5.8f) * Mathf.Lerp(1f, 1.12f, tension01),
                 Random.Range(0.55f, 0.9f), Random.Range(0.4f, 0.75f) / Mathf.Max(0.8f, intensity),
                 Random.Range(4.5f, 6.5f));
-            tornadoes[i] = tornado;
+            tornadoes[tornadoIndex] = tornado;
+            selectedCount++;
         }
+
+        ArrowFx.Burst(launchPoint, 12 + selectedCount * 3,
+            new Color(0.9f, 0.97f, 1f), 0.08f, 0.25f, 0.75f);
+    }
+
+    private bool TryPickClearDirection(Vector2 start, float size, float preferredAngle,
+        Vector2[] selected, int selectedCount, out Vector2 bestDirection, out float bestClearDistance)
+    {
+        float cellSize = 1f;
+        if (obstacles != null && obstacles.Length > 0 && obstacles[0] != null)
+        {
+            Vector3 dimensions = obstacles[0].cellSize;
+            cellSize = Mathf.Max(0.5f, Mathf.Min(Mathf.Abs(dimensions.x), Mathf.Abs(dimensions.y)));
+        }
+
+        float probeDistance = Mathf.Max(1.2f, cellSize * 1.35f);
+        float minimumClearDistance = Mathf.Max(0.5f, cellSize * 0.38f);
+        float minimumDot = Mathf.Cos(MinimumDirectionSeparationDegrees * Mathf.Deg2Rad);
+        float bestScore = float.NegativeInfinity;
+        bestDirection = Vector2.zero;
+        bestClearDistance = 0f;
+
+        for (int i = 0; i < DirectionCandidateCount; i++)
+        {
+            float angle = preferredAngle + Mathf.PI * 2f * i / DirectionCandidateCount;
+            Vector2 candidate = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+            float clearDistance = MeasureClearDistance(start, candidate, size, probeDistance);
+            if (clearDistance < minimumClearDistance) continue;
+
+            bool separated = true;
+            for (int j = 0; j < selectedCount; j++)
+            {
+                if (Vector2.Dot(candidate, selected[j]) > minimumDot)
+                {
+                    separated = false;
+                    break;
+                }
+            }
+            if (!separated) continue;
+
+            // Prefiere el rumbo que le tocó en la distribución circular; si
+            // ese apunta a una pared, un rumbo vecino abierto sigue siendo
+            // elegible y los siguientes no se amontonan en la misma salida.
+            float alignment = Vector2.Dot(candidate,
+                new Vector2(Mathf.Cos(preferredAngle), Mathf.Sin(preferredAngle)));
+            float score = clearDistance + alignment * cellSize * 0.35f;
+            if (score <= bestScore) continue;
+
+            bestScore = score;
+            bestDirection = candidate;
+            bestClearDistance = clearDistance;
+        }
+
+        return bestDirection.sqrMagnitude > 0.5f;
+    }
+
+    private float MeasureClearDistance(Vector2 start, Vector2 heading, float size, float maximumDistance)
+    {
+        Vector2 perpendicular = new Vector2(-heading.y, heading.x) * 0.22f * Mathf.Max(0.65f, size);
+        float clearDistance = 0f;
+
+        for (float distance = DirectionSampleStep; distance <= maximumDistance; distance += DirectionSampleStep)
+        {
+            Vector2 point = start + heading * distance;
+            if (!IsClearAtWorld(point, obstacles)
+                || !IsClearAtWorld(point + perpendicular, obstacles)
+                || !IsClearAtWorld(point - perpendicular, obstacles))
+                break;
+
+            clearDistance = distance;
+        }
+
+        return clearDistance;
+    }
+
+    internal static bool IsClearAtWorld(Vector2 point, Tilemap[] obstacleTilemaps)
+    {
+        if (obstacleTilemaps != null && obstacleTilemaps.Length > 0 && obstacleTilemaps[0] != null)
+        {
+            Vector3Int cell = obstacleTilemaps[0].WorldToCell(point);
+            if (!obstacleTilemaps[0].cellBounds.Contains(cell)) return false;
+        }
+
+        return GridPathfinder.IsWalkableWorld(point, obstacleTilemaps);
     }
 }
 
@@ -368,12 +473,7 @@ public class RiftTornado : MonoBehaviour
     {
         if (obstacles == null || obstacles.Length == 0 || obstacles[0] == null)
             obstacles = GridPathfinder.SceneObstacles();
-        if (obstacles != null && obstacles.Length > 0 && obstacles[0] != null)
-        {
-            Vector3Int cell = obstacles[0].WorldToCell(point);
-            if (!obstacles[0].cellBounds.Contains(cell)) return false;
-        }
-        return GridPathfinder.IsWalkableWorld(point, obstacles);
+        return RiftTornadoAttack.IsClearAtWorld(point, obstacles);
     }
 
     private void StopAtWall()

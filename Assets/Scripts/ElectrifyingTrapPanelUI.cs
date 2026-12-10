@@ -88,6 +88,8 @@ public class ElectrifyingTrapPanelUI : MonoBehaviour
         player = playerObject != null ? playerObject.transform : null;
         playerHealth = playerObject != null ? playerObject.GetComponent<Health>() : null;
         root.SetActive(true);
+        GameplayTimeScale.RequestPause(this);
+        GameplayHudHider.HideForModal(root, this);
         controlsRoot.SetActive(true);
         if (!ownsInputLock)
         {
@@ -224,7 +226,7 @@ public class ElectrifyingTrapPanelUI : MonoBehaviour
         if (owner == null || player == null || (playerHealth != null && playerHealth.CurrentHealth <= 0)
             || Vector2.Distance(player.position, owner.transform.position) > 2.2f
             || PlayerInputLock.HoldCount > (ownsInputLock ? 1 : 0)
-            || Time.timeScale <= 0f || CatDialogue.IsActive || DialogueBox.IsOpen || SaveSlotPanel.IsOpen)
+            || CatDialogue.IsActive || DialogueBox.IsOpen || SaveSlotPanel.IsOpen)
         {
             Hide();
             return;
@@ -418,6 +420,8 @@ public class ElectrifyingTrapPanelUI : MonoBehaviour
     private void Hide()
     {
         if (root != null) root.SetActive(false);
+        GameplayHudHider.Show(this);
+        GameplayTimeScale.Release(this);
         owner = null;
         if (ownsInputLock)
         {
@@ -428,6 +432,8 @@ public class ElectrifyingTrapPanelUI : MonoBehaviour
 
     private void OnDestroy()
     {
+        GameplayHudHider.Show(this);
+        GameplayTimeScale.Release(this);
         if (ownsInputLock) PlayerInputLock.Release();
         ownsInputLock = false;
         if (instance == this) instance = null;

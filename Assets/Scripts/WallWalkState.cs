@@ -62,6 +62,7 @@ public class WallWalkState : MonoBehaviour
 
     private float insideTimer;
     private float outsideTimer;
+    private bool pendingFirstDiscoveryAcceptance;
 
     /// <summary>Si la invulnerabilidad la prendió ESTE componente. Hace falta
     /// para no apagar la que haya puesto otra cosa — el arranque de partida
@@ -80,6 +81,7 @@ public class WallWalkState : MonoBehaviour
     {
         health = GetComponent<Health>();
         respawnImmunity = GetComponent<RespawnImmunity>();
+        if (health != null) health.OnDied.AddListener(HandlePlayerDied);
 
         // Garantizado y no asumido: de este `Targetable` depende que los
         // enemigos puedan saltear al jugador, y si no estuviera, el estado de
@@ -97,6 +99,8 @@ public class WallWalkState : MonoBehaviour
 
     private void OnDestroy()
     {
+        if (health != null) health.OnDied.RemoveListener(HandlePlayerDied);
+
         if (IsActive) Exit();
 
         IsActive = false;
@@ -106,6 +110,15 @@ public class WallWalkState : MonoBehaviour
     private void Update()
     {
         if (wallsTilemap == null) return;
+
+        // El evento OnDied hace la limpieza al instante. Esta guarda también
+        // cubre una muerte/restauración de Health que haya ocurrido antes de
+        // que este componente pudiera suscribirse.
+        if (health != null && health.CurrentHealth <= 0)
+        {
+            CancelWallStateForDeath();
+            return;
+        }
 
         // La detección es para cuando el jugador encuentra la pared jugando,
         // no mientras el gato lo carga a través del mapa ni durante la gracia
@@ -163,23 +176,61 @@ public class WallWalkState : MonoBehaviour
             ownsInvulnerability = true;
         }
 
-        // Lo que decide si esto es el premio es haber llegado POR AVALANCHA
-        // habiendo bajado con una. Se pregunta ANTES de `MarkDiscovered`
-        // porque esa marca solo hace algo la primerisima vez y aca ya no
-        // estariamos en ese caso, pero leerlo en este orden es mas claro.
+        // La primera vez, el hallazgo todavía no cuenta hasta que el jugador
+        // acepta el aviso. Si muere con la ventana abierta, se cancela y el
+        // progreso sigue intacto. En entradas posteriores ya no hay diálogo y
+        // se procesa la progresión normalmente.
+        if (!WallClimbProgress.HasSeenTheBug)
+        {
+            pendingFirstDiscoveryAcceptance = true;
+            BugAlertWindow.ShowWallDiscovery(ConfirmFirstDiscovery);
+            return;
+        }
+
+        CommitWallEntry();
+        // La represalia arranca al cerrar el aviso cuando lo haya; después del
+        // primer hallazgo el aviso no se repite y este callback se ejecuta al
+        // instante.
+        BugAlertWindow.ShowWallDiscovery(WallRetaliation.Begin);
+    }
+
+    private void ConfirmFirstDiscovery()
+    {
+        if (!pendingFirstDiscoveryAcceptance || health == null || health.CurrentHealth <= 0)
+            return;
+
+        pendingFirstDiscoveryAcceptance = false;
+        CommitWallEntry();
+        WallRetaliation.Begin();
+    }
+
+    private void CommitWallEntry()
+    {
+        // Lo que decide si esto es el premio es haber vuelto POR AVALANCHA
+        // después de bajar con una. Se evalúa antes de registrar el hallazgo.
         bool earned = WallClimbProgress.MovedByAvalancheRecently
             && WallClimbProgress.MarkClimbedBackWithAvalanche();
 
-        // El descubrimiento queda anotado para siempre, aunque el jugador
-        // muera dos segundos despues. Ver `WallClimbProgress`.
         WallClimbProgress.MarkDiscoveredInsideWall();
-
         if (earned) AwardWallClimb();
+    }
 
-        // La represalia arranca cuando se CIERRA la ventana, no antes: el
-        // jugador tiene que poder leer que acaba de encontrar algo sin que le
-        // caiga una avalancha encima mientras lee.
-        BugAlertWindow.ShowWallDiscovery(WallRetaliation.Begin);
+    private void HandlePlayerDied()
+    {
+        CancelWallStateForDeath();
+    }
+
+    private void CancelWallStateForDeath()
+    {
+        pendingFirstDiscoveryAcceptance = false;
+        insideTimer = 0f;
+        outsideTimer = 0f;
+
+        // La muerte no equivale a salir de la pared por una avalancha: no se
+        // llama Exit(), porque eso podría avanzar el paso de deducción.
+        IsActive = false;
+        ownsInvulnerability = false;
+        WallRetaliation.End();
     }
 
     /// <summary>El momento en que el juego reconoce el hallazgo.

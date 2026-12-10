@@ -156,6 +156,17 @@ public class StaticPullAbility : MonoBehaviour
         return center != null && center.IsAlive && Active && pulled.Contains(center);
     }
 
+    /// <summary>Consulta la conexión capturada por el último ciclo del Lazo
+    /// durante el callback de muerte. A diferencia de `IsConnectedTo`, no
+    /// exige que el Centro siga vivo: `Health.OnDied` puede dispararse después
+    /// de que su vida llegó a cero, pero antes de que `HandleDied` suelte la
+    /// cuerda y limpie el estado. `pulled` conserva si el Lazo estaba activo y
+    /// realmente lo tenía dentro de su campo justo antes de ese callback.</summary>
+    public static bool WasConnectedAtDeath(EnergyCenterEffects center)
+    {
+        return center != null && Active && pulled.Contains(center);
+    }
+
     /// <summary>Vuelca en `into` los Centros que el Lazo tiene agarrados
     /// ahora mismo.
     ///
@@ -759,16 +770,20 @@ public class StaticPullAbility : MonoBehaviour
         // arpón, vuelve solo.
         if (SpiderHarpoonWeb.DraggingPlayer)
         {
-            // El lazo se mantiene puesto (la cuerda se sigue viendo), pero no
-            // tira: arrastrar el Centro detrás de un jugador al que se están
-            // llevando era lo que lo depositaba a los pies de la Araña.
+            // El interruptor sigue encendido, pero la unión física se rompe
+            // durante el agarre: desaparece la cuerda y el Centro deja de
+            // seguir al jugador hasta que se libere. Al soltarse, el ciclo
+            // normal vuelve a conectarlos si siguen dentro del rango.
 
             // Y se tira la ruta que tenían calculada. Sin esto, al soltarlos
             // avanzarían un tramo hacia donde el jugador YA NO está, que es
             // justo el residuo que se quiere evitar.
-            for (int i = 0; i < pulled.Count; i++)
+            for (int i = 0; i < centers.Count; i++)
             {
-                if (pulled[i] != null) pulled[i].CancelStaticPull();
+                EnergyCenterEffects center = centers[i];
+                if (center == null || !center.IsLassoed) continue;
+                center.CancelStaticPull();
+                center.SetLassoed(false);
             }
 
             pulled.Clear();

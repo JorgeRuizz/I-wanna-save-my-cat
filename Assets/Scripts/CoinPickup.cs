@@ -59,6 +59,42 @@ public class CoinPickup : PickupBase
         }
     }
 
+    /// <summary>Devuelve la moneda de piso más cercana para que la coneja
+    /// guíe al jugador durante la maldición del espejo roto. Usa el registro
+    /// vivo de monedas y omite las que vuelan, cayeron en un hueco, ya se
+    /// recogieron/gastaron o siguen ocultas bajo niebla oscura.</summary>
+    public static bool TryFindNearestRabbitGuideCoin(Vector2 origin, out Vector2 position)
+    {
+        position = origin;
+        float nearestDistance = float.MaxValue;
+        CoinPickup nearest = null;
+
+        for (int i = ActiveCoins.Count - 1; i >= 0; i--)
+        {
+            CoinPickup coin = ActiveCoins[i];
+            if (coin == null)
+            {
+                ActiveCoins.RemoveAt(i);
+                continue;
+            }
+
+            if (!coin.isActiveAndEnabled || coin.consumedForPurchase || coin.collected
+                || coin.fallingIntoHole || coin.IsScattering || coin.UnderDarkFog
+                || coin.value <= 0 || coin.GetComponent<EnergyBurstCoin>() != null)
+                continue;
+
+            float distance = ((Vector2)coin.transform.position - origin).sqrMagnitude;
+            if (distance >= nearestDistance) continue;
+
+            nearestDistance = distance;
+            nearest = coin;
+        }
+
+        if (nearest == null) return false;
+        position = nearest.transform.position;
+        return true;
+    }
+
     private void OnEnable()
     {
         if (!ActiveCoins.Contains(this)) ActiveCoins.Add(this);

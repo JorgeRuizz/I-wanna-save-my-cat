@@ -647,6 +647,18 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
         minAttackDamage = Mathf.Max(1, Mathf.RoundToInt(minAttackDamage * allyStatMultiplier));
         maxAttackDamage = Mathf.Max(minAttackDamage, Mathf.RoundToInt(maxAttackDamage * allyStatMultiplier));
 
+        // Si se convierte mientras el fuego temporal está activo, su base de
+        // retorno también pasa a ser la de aliado; al extinguirse no se deben
+        // borrar las mejoras permanentes que acaba de recibir.
+        if (fireWalker && !fireWalkerHadBurningBuff)
+        {
+            fireWalkerPreviousMoveSpeed *= allySpeedMultiplier;
+            fireWalkerPreviousMinDamage = Mathf.Max(1,
+                Mathf.RoundToInt(fireWalkerPreviousMinDamage * allyStatMultiplier));
+            fireWalkerPreviousMaxDamage = Mathf.Max(fireWalkerPreviousMinDamage,
+                Mathf.RoundToInt(fireWalkerPreviousMaxDamage * allyStatMultiplier));
+        }
+
         if (health != null)
         {
             health.SetMaxHealth(Mathf.Max(1, Mathf.RoundToInt(health.MaxHealth * allyStatMultiplier)));
@@ -1139,6 +1151,21 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
         proceduralAnimator = GetComponent<IEnemyAnimator>();
     }
 
+    /// <summary>Quita las pasadas de golpe/ataque que pertenecen al goblin
+    /// cuando este mismo cuerpo se reutiliza para una especie distinta, como
+    /// la Araña. El animador procedural seguirá dibujando su familia propia.</summary>
+    public void SuppressGoblinReactionSheets()
+    {
+        GoblinReactionSheets reactions = reactionSheets;
+        if (reactions == null) reactions = GetComponent<GoblinReactionSheets>();
+
+        reactionSheets = null;
+        if (reactions == null) return;
+
+        reactions.enabled = false;
+        Destroy(reactions);
+    }
+
     /// <summary>Lo usa `SpiderSpawner` al convertir un Goblin Espada en Arania.
     /// Se multiplica en vez de asignar para no perder lo que el Prefab ya
     /// decidia — si manana el Goblin Espada camina distinto, la Arania sigue
@@ -1480,6 +1507,14 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
 
     private bool burningBuffApplied;
     private bool fireWalker;
+    private float fireWalkerTimeRemaining;
+    private bool fireWalkerHadBurningBuff;
+    private bool fireWalkerAddedFireImmune;
+    private bool fireWalkerAddedAssaultFlames;
+    private float fireWalkerPreviousMoveSpeed;
+    private int fireWalkerPreviousMinDamage;
+    private int fireWalkerPreviousMaxDamage;
+    private Color fireWalkerPreviousTint;
 
     /// <summary>True si este enemigo ya cruzó el fuego y se prendió.</summary>
     public bool IsFireWalker => fireWalker;
@@ -1489,7 +1524,9 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
     /// poder distinguirlas de un vistazo.</summary>
     private static readonly Color FireWalkerTint = new Color(1f, 0.62f, 0.26f);
 
-    /// <summary>Lo prende: cruzó el fuego y ahora ES fuego.
+    /// <summary>Lo prende: cruzó fuego y se vuelve temporalmente un caminante
+    /// de fuego. Cada contacto posterior renueva el tiempo; si deja de tocar
+    /// llamas y enemigos encendidos, vuelve a sus stats y estado previos.
     ///
     /// ====================== EL PEDIDO ======================
     ///
@@ -1511,7 +1548,7 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
     ///     `AssaultFlames`;
     ///   - "será el único que podrá atravesar el fuego": `FireImmune`, la
     ///     marca que ya usa la Araña de Lava para no matarse con su propio
-    ///     fuego;
+    ///     fuego; dura lo mismo que el estado temporal;
     ///   - y "stats más poderosos" son los multiplicadores del asalto.
     ///
     /// ES UN ESTADO Y NO UN TIPO, como el plan pedía: cualquier enemigo puede
@@ -1520,15 +1557,89 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
     /// paralelo.</summary>
     public void IgniteAsFireWalker()
     {
-        if (fireWalker) return;
+        if (fireWalker)
+        {
+            // Otro contacto con una llama renueva el estado completo: mientras
+            // el enemigo siga tocando fuego o a otro enemigo en llamas, no se
+            // extingue por quedarse quieto unos segundos.
+            fireWalkerTimeRemaining = FireWalkerDuration();
+            return;
+        }
+
+        fireWalkerHadBurningBuff = burningBuffApplied;
+        fireWalkerAddedFireImmune = GetComponent<FireImmune>() == null;
+        fireWalkerAddedAssaultFlames = GetComponent<AssaultFlames>() == null;
+        fireWalkerPreviousMoveSpeed = moveSpeed;
+        fireWalkerPreviousMinDamage = minAttackDamage;
+        fireWalkerPreviousMaxDamage = maxAttackDamage;
+        fireWalkerPreviousTint = hitFeedback != null
+            ? hitFeedback.BaseColor
+            : (spriteRenderer != null ? spriteRenderer.color : Color.white);
+
         fireWalker = true;
+        fireWalkerTimeRemaining = FireWalkerDuration();
 
         // Lo primero, antes del buff: desde este instante el fuego no le hace
         // nada. Si se pusiera después, el mismo tic que lo prende le cobraría
         // el daño.
-        if (GetComponent<FireImmune>() == null) gameObject.AddComponent<FireImmune>();
+        if (fireWalkerAddedFireImmune) gameObject.AddComponent<FireImmune>();
 
         ApplyBurningBuff(FireWalkerTint);
+    }
+
+    private static float FireWalkerDuration()
+    {
+        switch (GameDifficulty.Current)
+        {
+            case DifficultyLevel.Facil: return 5f;
+            case DifficultyLevel.Dificil: return 10f;
+            default: return 7f;
+        }
+    }
+
+    private void UpdateFireWalkerState()
+    {
+        if (!fireWalker) return;
+
+        fireWalkerTimeRemaining -= Time.deltaTime;
+        if (fireWalkerTimeRemaining <= 0f) ExtinguishFireWalker();
+    }
+
+    private void ExtinguishFireWalker()
+    {
+        if (!fireWalker) return;
+
+        fireWalker = false;
+        fireWalkerTimeRemaining = 0f;
+
+        // Solo retirar componentes que pertenecen a este estado. La Ronda de
+        // Asalto tiene sus propias llamas permanentes y conserva su explosión
+        // de muerte aunque también se haya prendido al cruzar otra llama.
+        if (fireWalkerAddedFireImmune)
+        {
+            FireImmune immunity = GetComponent<FireImmune>();
+            if (immunity != null) Destroy(immunity);
+        }
+
+        if (fireWalkerAddedAssaultFlames)
+        {
+            AssaultFlames flames = GetComponent<AssaultFlames>();
+            if (flames != null) Destroy(flames);
+        }
+
+        if (!fireWalkerHadBurningBuff)
+        {
+            moveSpeed = fireWalkerPreviousMoveSpeed;
+            minAttackDamage = fireWalkerPreviousMinDamage;
+            maxAttackDamage = fireWalkerPreviousMaxDamage;
+            burningBuffApplied = false;
+
+            if (hitFeedback != null) hitFeedback.SetBaseColor(fireWalkerPreviousTint);
+            else if (spriteRenderer != null) spriteRenderer.color = fireWalkerPreviousTint;
+        }
+
+        fireWalkerAddedFireImmune = false;
+        fireWalkerAddedAssaultFlames = false;
     }
 
     /// <summary>Para el "último intento de defensa" de una Grieta (ver
@@ -1710,6 +1821,21 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
         hurtbox.isTrigger = true;
         hurtbox.size = hurtboxSizeOnSprite;
         hurtbox.offset = hurtboxCenterOnSprite;
+    }
+
+    /// <summary>Ajusta la zona adicional que reciben las flechas sin mover
+    /// el collider bajo que el enemigo usa para caminar y chocar con paredes.
+    /// El hijo no lleva `Health` ni `GoblinAI`: el impacto directo de `Arrow`
+    /// resuelve el blanco por su padre, mientras que los ataques de área
+    /// siguen contando una sola vez usando el collider del cuerpo.</summary>
+    public void ConfigureProjectileHurtbox(Vector2 sizeOnSprite, Vector2 centerOnSprite)
+    {
+        EnsureHurtbox();
+        if (hurtbox == null) return;
+
+        hurtbox.size = new Vector2(Mathf.Max(0.01f, sizeOnSprite.x),
+            Mathf.Max(0.01f, sizeOnSprite.y));
+        hurtbox.offset = centerOnSprite;
     }
 
     public void ApplyLastStandBuff(float healthMultiplier, float damageMultiplier, float sizeMultiplier, float speedMultiplier = 1f, float attackCooldownMultiplier = 1f, int flatDamageBonus = 0)
@@ -2550,6 +2676,10 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
     {
         if (isDead) return;
 
+        // El fuego propagado caduca con tiempo de juego y sigue avanzando aun
+        // si otra habilidad controla temporalmente el movimiento del enemigo.
+        UpdateFireWalkerState();
+
         if (freezeOnHitCooldownTimer > 0f) freezeOnHitCooldownTimer -= Time.deltaTime;
 
         if (freezeTimer > 0f)
@@ -3014,7 +3144,8 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
                         // != null` de arriba y por el mismo motivo: si ESTE
                         // golpe mató al jugador, el objetivo ya se puso en null
                         // en el medio de este método.
-                        if (appliesBurnOnHit && currentTarget != null && currentTarget.CompareTag("Player"))
+                        if (appliesBurnOnHit && currentTarget != null && currentTarget.CompareTag("Player")
+                            && !targetHealth.IsInvulnerable && !RespawnImmunity.IsActiveFor(targetHealth))
                         {
                             BurningEffect burn = targetHealth.GetComponent<BurningEffect>();
                             if (burn == null) burn = targetHealth.gameObject.AddComponent<BurningEffect>();

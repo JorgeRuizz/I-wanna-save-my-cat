@@ -667,8 +667,10 @@ public class RoundManager : MonoBehaviour
         GameObject canvas = GameObject.Find("Canvas");
         if (canvas == null) return;
 
-        preparationPanel = new GameObject("RoundPreparationPanel", typeof(RectTransform), typeof(Image));
+        preparationPanel = new GameObject("RoundPreparationPanel", typeof(RectTransform),
+            typeof(Image), typeof(CanvasGroup));
         preparationPanel.transform.SetParent(canvas.transform, false);
+        bellGroup = preparationPanel.GetComponent<CanvasGroup>();
         RectTransform panelRect = preparationPanel.GetComponent<RectTransform>();
         panelRect.anchorMin = panelRect.anchorMax = new Vector2(0.5f, 1f);
         panelRect.pivot = new Vector2(0.5f, 1f);
@@ -823,11 +825,11 @@ public class RoundManager : MonoBehaviour
     {
         if (preparationPanel == null) return;
 
-        if (bellGroup == null)
-        {
-            bellGroup = preparationPanel.GetComponent<CanvasGroup>()
-                ?? preparationPanel.AddComponent<CanvasGroup>();
-        }
+        // Recuperarlo del panel vivo evita conservar una referencia a un
+        // CanvasGroup que otra rutina haya quitado o que perteneciera a una
+        // instancia anterior del panel.
+        bellGroup = preparationPanel.GetComponent<CanvasGroup>();
+        if (bellGroup == null) bellGroup = preparationPanel.AddComponent<CanvasGroup>();
 
         // El aviso y la campana se apartan ante cualquier menú/panel de
         // pausa y también mientras hay un libro de contenido abierto.

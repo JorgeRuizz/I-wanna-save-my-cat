@@ -120,7 +120,8 @@ public class ElectrifyingTrap : MonoBehaviour
         bool playerAlive = playerHealth == null || playerHealth.CurrentHealth > 0;
         bool near = nearest == this && playerAlive && ScreenBannerFactory.IsLivePlay
             && PlayerInputLock.Allows && !CatDialogue.IsActive && !DialogueBox.IsOpen
-            && !SaveSlotPanel.IsOpen && Time.timeScale > 0f;
+            && !SaveSlotPanel.IsOpen && Time.timeScale > 0f
+            && !FullScreenPanels.AnyOpen && !FullScreenPanels.ContentWindowOpen;
         bool panelOwner = ElectrifyingTrapPanelUI.IsOpenFor(this);
         if (panelOwner && (player == null || Vector2.Distance(player.position, transform.position) > PanelRange))
         {

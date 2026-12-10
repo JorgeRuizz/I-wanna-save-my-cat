@@ -148,6 +148,43 @@ public class EnergyCenterShop : MonoBehaviour
         }
     }
 
+    /// <summary>Devuelve la tienda del Centro activo más cercano para la
+    /// barra rápida. Las filas de `GetRows()` conservan los callbacks de esa
+    /// instancia, así que la compra queda asignada al Centro correcto cuando
+    /// el piso tiene más de uno. Un Centro absorbido por un libro no puede
+    /// recibir compras desde el HUD.</summary>
+    public static EnergyCenterShop FindNearestForQuickShop(Transform target)
+    {
+        if (target == null) return null;
+
+        EnergyCenterShop best = null;
+        float bestDistance = float.PositiveInfinity;
+
+        for (int i = ActiveShops.Count - 1; i >= 0; i--)
+        {
+            EnergyCenterShop candidate = ActiveShops[i];
+            if (candidate == null || !candidate.isActiveAndEnabled)
+            {
+                ActiveShops.RemoveAt(i);
+                continue;
+            }
+
+            EnergyCenterEffects effects = candidate.centerEffects;
+            if (effects == null) effects = candidate.GetComponent<EnergyCenterEffects>();
+            if (effects == null) effects = candidate.GetComponentInParent<EnergyCenterEffects>();
+            if (effects == null) effects = candidate.GetComponentInChildren<EnergyCenterEffects>(true);
+            if (effects != null && effects.IsBookReadingAbsorbed) continue;
+
+            float distance = ((Vector2)(candidate.transform.position - target.position)).sqrMagnitude;
+            if (distance >= bestDistance) continue;
+
+            bestDistance = distance;
+            best = candidate;
+        }
+
+        return best;
+    }
+
     /// <summary>Un panel de trampa desplegable cercano tiene prioridad sobre
     /// la tienda contextual del Centro. Lo llama `DeployableTrap.OpenPanel`
     /// antes de abrir su propio menú.</summary>
