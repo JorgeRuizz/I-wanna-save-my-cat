@@ -78,6 +78,7 @@ public static class AbilityFamily
             // Renacer es supervivencia pura: no pega, no mueve, solo te
             // devuelve al piso.
             case SpecialAbilityType.RenacerAutomatico:
+            case SpecialAbilityType.Escudo:
                 return Survival;
 
             // ---- lo que te mueve ----

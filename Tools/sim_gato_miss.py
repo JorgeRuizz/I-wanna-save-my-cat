@@ -41,6 +41,12 @@ def limpio(src):
 
 
 DODGE = limpio(read('LuckyCatDodge.cs'))
+
+# El cartel y su limite se fueron a `MissPopup` cuando aparecio la segunda
+# esquiva del juego (el Escudo): las dos tienen que leerse igual y, sobre
+# todo, compartir el presupuesto de carteles — la pantalla es una sola. Lo
+# que se mide es lo mismo, en el archivo donde ahora vive.
+CARTEL = limpio(read('MissPopup.cs'))
 HEALTH = limpio(read('Health.cs'))
 
 fallos = []
@@ -252,9 +258,11 @@ check('LuckyCatBuff.Active' in DODGE,
       'la esquiva no depende de que el gato este activo')
 
 # Y el cartel es el de siempre.
-check('HitFeedback.FindSharedDamageNumberPrefab()' in DODGE,
+check('MissPopup.Show(' in DODGE,
+      'la esquiva del gato no anuncia el fallo')
+check('HitFeedback.FindSharedDamageNumberPrefab()' in CARTEL,
       'el cartel de fallo no usa el popup de danio que ya existe')
-check('popup.Setup(MissText, MissColor' in DODGE,
+check('popup.Setup(MissText, MissColor' in CARTEL,
       'no se usa la sobrecarga de texto de `DamageNumber`')
 print('')
 print('     y el cartel es el mismo `DamageNumber` de los "-5"   OK')

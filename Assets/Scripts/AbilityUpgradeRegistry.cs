@@ -47,6 +47,7 @@ public static class AbilityUpgradeRegistry
             case SpecialAbilityType.VampiroAcompanante: return PlayerProgress.VampireCompanionUpgradePurchases;
             case SpecialAbilityType.Cobra: return PlayerProgress.CobraUpgradePurchases;
             case SpecialAbilityType.Latigo: return PlayerProgress.WhipUpgradePurchases;
+            case SpecialAbilityType.Escudo: return PlayerProgress.ShieldUpgradePurchases;
             case SpecialAbilityType.VaritaDeCuracion: return PlayerProgress.HealingWandUpgradePurchases;
             case SpecialAbilityType.VentiscaHelada: return PlayerProgress.IceBlizzardUpgradePurchases;
             case SpecialAbilityType.DagaAutomatica: return PlayerProgress.AutoDaggerUpgradePurchases;
@@ -90,6 +91,7 @@ public static class AbilityUpgradeRegistry
         switch (type)
         {
             case SpecialAbilityType.Latigo: PlayerProgress.WhipUpgradePurchases = next; break;
+            case SpecialAbilityType.Escudo: PlayerProgress.ShieldUpgradePurchases = next; break;
             case SpecialAbilityType.Boomerang: PlayerProgress.BoomerangUpgradePurchases = next; break;
             case SpecialAbilityType.LluviaDeMeteoros: PlayerProgress.MeteorRainUpgradePurchases = next; break;
             case SpecialAbilityType.HachaVoladora: PlayerProgress.FlyingAxesUpgradePurchases = next; break;

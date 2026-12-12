@@ -178,6 +178,11 @@ public class PlayerDeathHandler : MonoBehaviour
         // Mientras no este desbloqueado no hace absolutamente nada.
         if (GetComponent<WhipAbility>() == null) gameObject.AddComponent<WhipAbility>();
 
+        // El icono del Escudo. La habilidad en si no necesita componente —es
+        // una tabla que `Health` consulta— pero su fila del HUD si necesita
+        // alguien que la prenda. Ver `ShieldHud`.
+        ShieldHud.Ensure(gameObject);
+
         // LA LUZ DEL JUGADOR. No esta para ver: esta para poder ORIENTARSE en
         // una zona oscura (ver `DarkLight`). Cuatro casillas de radio y a plena
         // intensidad, asi que alrededor suyo se ve normal y dos pasos mas alla

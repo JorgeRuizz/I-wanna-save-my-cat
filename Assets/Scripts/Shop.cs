@@ -242,6 +242,11 @@ public class Shop : MonoBehaviour
     [SerializeField] private Text whipUpgradeLevelText;
     [SerializeField] private LevelPipBar whipUpgradePipBar;
 
+    [Header("Escudo (un solo botón, 5 niveles — la rebaja de daño y la esquiva suben juntas en cada nivel. Ver ShieldAbility)")]
+    [Tooltip("Más caro que las 35 de las demás y más barato que las 50 de la Cobra. Es defensa PERMANENTE: no se gasta, no tiene cooldown y no hay que apuntarla, así que se paga una vez y trabaja toda la partida. Pero tampoco mata nada, que es lo que la deja por debajo de la Cobra.")]
+    [SerializeField] private int shieldUpgradeBaseCost = 45;
+    [SerializeField] private float shieldUpgradeCostGrowth = 1.5f;
+
     [Header("Ventisca Helada (un solo botón, 5 niveles — cooldown/rampa juntos en 1/3, tiempo congelado en 4/5, +25% radio en 2/5 — ver IceBlizzardAbility para el detalle)")]
     [SerializeField] private int iceBlizzardUpgradeBaseCost = 35;
     [SerializeField] private float iceBlizzardUpgradeCostGrowth = 1.5f;
@@ -340,6 +345,7 @@ public class Shop : MonoBehaviour
     private int CurrentVampireCompanionUpgradeCost => ComputeCost(vampireCompanionUpgradeBaseCost, vampireCompanionUpgradeCostGrowth, PlayerProgress.VampireCompanionUpgradePurchases);
     private int CurrentCobraUpgradeCost => ComputeCost(cobraUpgradeBaseCost, cobraUpgradeCostGrowth, PlayerProgress.CobraUpgradePurchases);
     private int CurrentWhipUpgradeCost => ComputeCost(whipUpgradeBaseCost, whipUpgradeCostGrowth, PlayerProgress.WhipUpgradePurchases);
+    private int CurrentShieldUpgradeCost => ComputeCost(shieldUpgradeBaseCost, shieldUpgradeCostGrowth, PlayerProgress.ShieldUpgradePurchases);
     private int CurrentIceBlizzardUpgradeCost => ComputeCost(iceBlizzardUpgradeBaseCost, iceBlizzardUpgradeCostGrowth, PlayerProgress.IceBlizzardUpgradePurchases);
     private int CurrentAutoDaggerUpgradeCost => ComputeCost(autoDaggerUpgradeBaseCost, autoDaggerUpgradeCostGrowth, PlayerProgress.AutoDaggerUpgradePurchases);
     private int CurrentTripleShotUpgradeCost => ComputeCost(tripleShotUpgradeBaseCost, tripleShotUpgradeCostGrowth, PlayerProgress.TripleShotUpgradePurchases);
@@ -538,6 +544,7 @@ public class Shop : MonoBehaviour
             new ShopRowData { isLocked = () => !AbilityPickup.IsOwned(SpecialAbilityType.OrbeOrbital), label = "Orbe Orbital", icon = AbilityIconFactory.Orbit(ShopRowIconSize, new Color(0.3f, 0.8f, 0.75f)), getCost = () => CurrentOrbitalOrbsUpgradeCost, getPurchases = () => PlayerProgress.OrbitalOrbsUpgradePurchases, maxLevel = abilityMaxUpgradeLevel, buy = BuyOrbitalOrbsUpgrade },
             new ShopRowData { isLocked = () => !AbilityPickup.IsOwned(SpecialAbilityType.Cobra), label = "Cobra", icon = CobraSpriteFactory.Still, getCost = () => CurrentCobraUpgradeCost, getPurchases = () => PlayerProgress.CobraUpgradePurchases, maxLevel = abilityMaxUpgradeLevel, buy = BuyCobraUpgrade },
             new ShopRowData { isLocked = () => !AbilityPickup.IsOwned(SpecialAbilityType.Latigo), label = "Látigo", icon = AbilityIconRegistry.Get(SpecialAbilityType.Latigo, ShopRowIconSize), getCost = () => CurrentWhipUpgradeCost, getPurchases = () => PlayerProgress.WhipUpgradePurchases, maxLevel = abilityMaxUpgradeLevel, buy = BuyWhipUpgrade },
+            new ShopRowData { isLocked = () => !AbilityPickup.IsOwned(SpecialAbilityType.Escudo), label = "Escudo", icon = AbilityIconRegistry.Get(SpecialAbilityType.Escudo, ShopRowIconSize), getCost = () => CurrentShieldUpgradeCost, getPurchases = () => PlayerProgress.ShieldUpgradePurchases, maxLevel = abilityMaxUpgradeLevel, buy = BuyShieldUpgrade },
             new ShopRowData { isLocked = () => !AbilityPickup.IsOwned(SpecialAbilityType.VampiroAcompanante), label = "Vampiro Acompañante", icon = QuickShopIconFactory.Droplet(ShopRowIconSize, new Color(0.6f, 0.1f, 0.2f)), getCost = () => CurrentVampireCompanionUpgradeCost, getPurchases = () => PlayerProgress.VampireCompanionUpgradePurchases, maxLevel = abilityMaxUpgradeLevel, buy = BuyVampireCompanionUpgrade },
             new ShopRowData { isLocked = () => !AbilityPickup.IsOwned(SpecialAbilityType.VentiscaHelada), label = "Ventisca Helada", icon = QuickShopIconFactory.Snowflake(ShopRowIconSize, new Color(0.5f, 0.8f, 0.95f)), getCost = () => CurrentIceBlizzardUpgradeCost, getPurchases = () => PlayerProgress.IceBlizzardUpgradePurchases, maxLevel = abilityMaxUpgradeLevel, buy = BuyIceBlizzardUpgrade },
             new ShopRowData { isLocked = () => !AbilityPickup.IsOwned(SpecialAbilityType.DagaAutomatica), label = "Daga Automática", icon = QuickShopIconFactory.Blade(ShopRowIconSize, new Color(0.85f, 0.7f, 0.3f)), getCost = () => CurrentAutoDaggerUpgradeCost, getPurchases = () => PlayerProgress.AutoDaggerUpgradePurchases, maxLevel = abilityMaxUpgradeLevel, buy = BuyAutoDaggerUpgrade },
@@ -1344,6 +1351,19 @@ public class Shop : MonoBehaviour
     /// separarlos obligaria al jugador a elegir entre cosas que no compiten.
     /// Lo que SI es una decision es el nivel 5: ahi la tanda pasa de cuatro
     /// latigazos a ocho, y eso se siente.</summary>
+    /// <summary>Sube el Escudo un nivel: las dos mitades a la vez.
+    ///
+    /// Un solo botón para los dos porcentajes y no uno por mitad, igual que
+    /// el Látigo: separarlos obligaría al jugador a elegir entre "aguantar
+    /// más" y "que fallen más", que es la misma decisión dos veces. Lo que se
+    /// compra es "más escudo".</summary>
+    public void BuyShieldUpgrade()
+    {
+        if (!TryLevelUp(PlayerProgress.ShieldUpgradePurchases, abilityMaxUpgradeLevel) || !TrySpendOnUpgrade(CurrentShieldUpgradeCost)) return;
+
+        AbilityUpgradeRegistry.AddLevels(SpecialAbilityType.Escudo, 1);
+    }
+
     public void BuyWhipUpgrade()
     {
         if (!TryLevelUp(PlayerProgress.WhipUpgradePurchases, abilityMaxUpgradeLevel) || !TrySpendOnUpgrade(CurrentWhipUpgradeCost)) return;

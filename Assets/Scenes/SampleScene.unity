@@ -22358,8 +22358,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   flashColor: {r: 1, g: 0.35, b: 0.35, a: 1}
   poisonFlashColor: {r: 0.35, g: 1, b: 0.35, a: 1}
-  flashBlend: 0.6
-  flashDuration: 0.15
+  flashBlend: 0.85
+  flashDuration: 0.18
   knockbackForce: 0
   knockbackDuration: 0
   shakeScreen: 1
@@ -46769,8 +46769,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   flashColor: {r: 1, g: 0.35, b: 0.35, a: 1}
   poisonFlashColor: {r: 0.35, g: 1, b: 0.35, a: 1}
-  flashBlend: 0.6
-  flashDuration: 0.15
+  flashBlend: 0.85
+  flashDuration: 0.18
   knockbackForce: 0
   knockbackDuration: 0
   shakeScreen: 1
@@ -46968,8 +46968,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   flashColor: {r: 1, g: 0.35, b: 0.35, a: 1}
   poisonFlashColor: {r: 0.35, g: 1, b: 0.35, a: 1}
-  flashBlend: 0.6
-  flashDuration: 0.15
+  flashBlend: 0.85
+  flashDuration: 0.18
   knockbackForce: 0
   knockbackDuration: 0
   shakeScreen: 1

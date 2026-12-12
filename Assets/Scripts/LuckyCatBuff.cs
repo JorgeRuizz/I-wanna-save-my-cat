@@ -124,6 +124,17 @@ public class LuckyCatBuff : MonoBehaviour
     private PlayerAttack playerAttack;
     private PlayerMelee playerMelee;
     private Health playerHealth;
+    /// <summary>Lo que tarda la cancion en irse al acabarse el efecto.
+    ///
+    /// Medido contra lo que ya hay: el fade arranca cuando el efecto YA
+    /// termino —`Restore` devuelve las stats y recien despues apaga la
+    /// musica— asi que lo que se oye es una cola sobre la partida normal y no
+    /// puede durar. El pulso del efecto son los rerolls de stats, cada 3 a 6
+    /// segundos (`statRerollInterval`): dos segundos entran holgados ahi
+    /// adentro y se oyen como una despedida, mientras medio segundo se oiria
+    /// igual que el corte seco que el jugador reporto.</summary>
+    private const float FreeCatSongFadeSeconds = 2f;
+
     private AudioSource freeCatSongSource;
     private bool freeCatSongStartedForBuff;
     private bool freeCatSongPausedByGameplay;
@@ -367,17 +378,45 @@ public class LuckyCatBuff : MonoBehaviour
         return Time.timeScale <= 0f || GameplayTimeScale.EffectiveMultiplier <= 0f;
     }
 
-    private void StopFreeCatSong()
+    /// <summary>Apaga la musica del gato.
+    ///
+    /// ====================== CUANDO SE DESVANECE ======================
+    ///
+    /// Pedido: "cancion de trapped cat liberado debe quitarse con fade al
+    /// acabarse el efecto del upgrade".
+    ///
+    /// Y SOLO AHI. El corte seco se queda para lo demas, porque no es lo
+    /// mismo: cuando el efecto se acaba por su cuenta la cancion se despide,
+    /// pero si el mago muere o el jugador le da a "Empezar de Nuevo", lo que
+    /// sigue es la musica de la muerte o del menu — dejar la del gato
+    /// desvaneciendose encima seria dos canciones peleandose.
+    ///
+    /// `fadeSeconds` en 0 es el corte de siempre.</summary>
+    private void StopFreeCatSong(float fadeSeconds = 0f)
     {
         if (!freeCatSongStartedForBuff) return;
 
         if (freeCatSongSource != null)
         {
             GameObject musicObject = freeCatSongSource.gameObject;
+            bool propio = musicObject != gameObject;
+
+            // El que se apaga se encarga de su propio apagado: desde acá se
+            // suelta la referencia en esta misma línea, así que no queda nadie
+            // de este lado para ir bajándole el volumen (ver `AudioFadeOut`).
+            if (propio && fadeSeconds > 0f)
+            {
+                AudioFadeOut.Begin(freeCatSongSource, fadeSeconds);
+                freeCatSongSource = null;
+                freeCatSongStartedForBuff = false;
+                freeCatSongPausedByGameplay = false;
+                return;
+            }
+
             freeCatSongSource.Stop();
             freeCatSongSource.clip = null;
             freeCatSongSource = null;
-            if (musicObject != gameObject) Destroy(musicObject);
+            if (propio) Destroy(musicObject);
         }
 
         freeCatSongStartedForBuff = false;
@@ -441,7 +480,8 @@ public class LuckyCatBuff : MonoBehaviour
             remaining -= Time.deltaTime;
             if (remaining <= 0f)
             {
-                Restore();
+                // El unico final que se despide con fade: se acabo el tiempo.
+                Restore(true);
                 return;
             }
         }
@@ -626,10 +666,15 @@ public class LuckyCatBuff : MonoBehaviour
     /// restauración debe ocurrir una sola vez: si se conserva el snapshot
     /// después de que vence el buff, una cancelación posterior (por ejemplo,
     /// al morir) podría borrar mejoras compradas desde entonces.</summary>
-    private void Restore()
+    /// <summary>Devuelve todo lo que el gato habia prestado.
+    ///
+    /// `seAcaboSolo` distingue el efecto que llego a su fin —ahi la cancion se
+    /// desvanece— de que lo corten de golpe (muerte, "Empezar de Nuevo",
+    /// teardown), donde se va en seco.</summary>
+    private void Restore(bool seAcaboSolo = false)
     {
         remaining = 0f;
-        StopFreeCatSong();
+        StopFreeCatSong(seAcaboSolo ? FreeCatSongFadeSeconds : 0f);
 
         ClearStats();
         ClearLifeBonus();

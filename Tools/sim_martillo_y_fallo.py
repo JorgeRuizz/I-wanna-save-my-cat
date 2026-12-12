@@ -68,6 +68,11 @@ CURSOR = limpio(read('RepairCursorFactory.cs'))
 HUD = limpio(read('MirrorRepairHud.cs'))
 GATO = limpio(read('LuckyCatDodge.cs'))
 
+# El cartel y su tope viven en `MissPopup` desde que hay dos esquivas (la del
+# gato y la del Escudo): el tope ES compartido o no es tope, porque con dos
+# sistemas contando por separado salen seis carteles juntos.
+CARTEL = limpio(read('MissPopup.cs'))
+
 
 # ======================================================================
 # 1. El martillo es el del boton
@@ -169,28 +174,27 @@ control(contraste(ACERO, FONDOS[0][1]) < PISO,
 print('')
 print('--- cuantos "Fallo" caben ---')
 
-TOPE = int(re.search(r'MaxMissesPerSecond = (\d+)', GATO).group(1))
+TOPE = int(re.search(r'MaxPerSecond = (\d+)', CARTEL).group(1))
 check(TOPE == 3, 'el tope quedo en %d y el pedido dice 3' % TOPE)
 
 # LO QUE SE LIMITA ES EL CARTEL, NO LA ESQUIVA.
-check('if (!CanShowMiss()) return;' in GATO,
+check('if (!CanShow()) return;' in CARTEL,
       'el limite no esta en el cartel')
 # El corte va hasta el bloque del limite, no hasta `ShowMiss`: entre las dos
 # cosas esta la definicion de `CanShowMiss`, y meterla adentro del recorte
 # haria que esta comprobacion se encuentre a si misma.
 cuerpo_absorbe = GATO[GATO.find('public static bool Absorbs'):]
-cuerpo_absorbe = cuerpo_absorbe[:cuerpo_absorbe.find('private const int MaxMissesPerSecond')]
-check('CanShowMiss' not in cuerpo_absorbe,
+check('CanShow' not in cuerpo_absorbe,
       'la esquiva pregunta por el limite de carteles: pasar de tres haria '
       'que el jugador reciba el golpe, que es convertir un limite visual en '
       'perdida de vida')
-check('ShowMiss(health.transform.position);' in cuerpo_absorbe
+check('MissPopup.Show(health.transform.position);' in cuerpo_absorbe
       and 'return true;' in cuerpo_absorbe,
       'la esquiva dejo de funcionar igual')
 
 
 def deslizante(golpes, tope=TOPE):
-    """Espejo de `CanShowMiss`."""
+    """Espejo de `MissPopup.CanShow`."""
     ultimos = [-99.0] * tope
     siguiente = 0
     mostrados = []

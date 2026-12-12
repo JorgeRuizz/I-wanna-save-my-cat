@@ -88,6 +88,7 @@ public class AbilitiesHudIconStyler : MonoBehaviour
         new RowEntry { rowName = CetroRowName, type = SpecialAbilityType.Cetro },
         new RowEntry { rowName = VaritaRowName, type = SpecialAbilityType.VaritaDeCuracion },
         new RowEntry { rowName = LatigoRowName, type = SpecialAbilityType.Latigo },
+        new RowEntry { rowName = EscudoRowName, type = SpecialAbilityType.Escudo },
         // El Lazo Electrico NO va aca: ver el comentario "LAS DE
         // INTERRUPTOR NO ENTRAN" mas abajo.
     };
@@ -104,6 +105,11 @@ public class AbilitiesHudIconStyler : MonoBehaviour
     /// icono. Y era publica para nadie: tampoco se podia prender desde
     /// afuera.</summary>
     public const string LatigoRowName = "Latigo Hud Row";
+
+    /// <summary>Lo mismo para el Escudo: su fila tampoco existe en la escena
+    /// —la habilidad es nueva y no hay nada arrastrado en el Inspector— asi
+    /// que se clona de otra (ver `EnsureClonedRow`).</summary>
+    public const string EscudoRowName = "Escudo Hud Row";
 
     // ====================== LAS DE INTERRUPTOR NO ENTRAN ======================
     //
@@ -212,6 +218,7 @@ public class AbilitiesHudIconStyler : MonoBehaviour
         EnsureClonedRow(canvasObj.transform, CetroRowName);
         EnsureClonedRow(canvasObj.transform, VaritaRowName);
         EnsureClonedRow(canvasObj.transform, LatigoRowName);
+        EnsureClonedRow(canvasObj.transform, EscudoRowName);
 
         // Hay filas antiguas duplicadas dentro del Canvas además de las filas
         // directas que esta tira recoloca. El hueso automático debe quedar sin
@@ -644,7 +651,8 @@ public class AbilitiesHudIconStyler : MonoBehaviour
             if (entry.rowName == SombraRowName || entry.rowName == CobraRowName
                 || entry.rowName == DesvioRowName || entry.rowName == CetroRowName
                 || entry.rowName == VaritaRowName
-                || entry.rowName == LatigoRowName) continue;
+                || entry.rowName == LatigoRowName
+                || entry.rowName == EscudoRowName) continue;
 
             Transform candidate = canvas.Find(entry.rowName);
             if (candidate != null && candidate.childCount >= 2)

@@ -16,7 +16,23 @@ using UnityEngine;
 public class GrateLever : MonoBehaviour
 {
     [SerializeField] private float interactRange = 1.6f;
-    [SerializeField] private KeyCode interactKey = KeyCode.E;
+    /// <summary>Con qué tecla se sube y se baja.
+    ///
+    /// ====================== F Y NO E ======================
+    ///
+    /// Pedido: "reja de hierro que se active y desactive con el botón F, no
+    /// con la E porque choca con el de la tienda".
+    ///
+    /// Y encaja con lo que ya hay: F es la tecla de los paneles de las
+    /// trampas —la electrificante, el insecticida y las desplegables la usan
+    /// igual— mientras que E es la de hablar con cosas (la tienda del Centro,
+    /// el estante, los libros). La reja es una trampa, así que estaba del
+    /// lado equivocado.
+    ///
+    /// EL DEFAULT MANDA porque la palanca se crea por código (ver
+    /// `GratePlacer`): no hay ninguna en la escena que traiga el valor viejo
+    /// serializado.</summary>
+    [SerializeField] private KeyCode interactKey = KeyCode.F;
 
     private IronGrateTrap grate;
     private SpriteRenderer spriteRenderer;
@@ -84,10 +100,17 @@ public class GrateLever : MonoBehaviour
 
         UpdatePrompt(inRange);
 
+        // YA NO SE REPARTE LA E. Las dos guardas que quedaban
+        // (`BlocksOtherInteractKeyActions` y `ConsumeInteractKey`) existían
+        // para arbitrar ESA tecla entre el estante y lo demás; con F no hay
+        // nada que arbitrar, y consumir una E que nadie apretó le robaría la
+        // suya al estante.
+        //
+        // La de la tienda SI se queda: no es un choque de teclas, es que con
+        // una tienda abierta encima no se toca el mundo.
         if (SaveSlotPanel.IsNamingRun || !inRange || !Input.GetKeyDown(interactKey)
-            || BookshelfArchive.BlocksOtherInteractKeyActions || EnergyCenterShop.AnyOpen) return;
+            || EnergyCenterShop.AnyOpen) return;
 
-        BookshelfArchive.ConsumeInteractKey();
         Use();
     }
 
@@ -112,15 +135,15 @@ public class GrateLever : MonoBehaviour
 
         if (grate.IsRaised)
         {
-            prompt.text = "Bajar reja";
+            prompt.text = "Bajar reja (F)";
             return;
         }
 
         // Solo cuesta si hay que REPARARLA. Bajada a mano vuelve a subir
         // gratis, con los golpes que ya traia.
         prompt.text = grate.NeedsRepair
-            ? $"Reparar reja ({grate.RaiseCost} monedas)"
-            : "Levantar reja";
+            ? $"Reparar reja (F) · {grate.RaiseCost} monedas"
+            : "Levantar reja (F)";
     }
 
     private void Use()

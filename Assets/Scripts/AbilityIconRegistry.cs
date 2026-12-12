@@ -96,6 +96,10 @@ public static class AbilityIconRegistry
             case SpecialAbilityType.CentroYoYo:
                 return QuickShopIconFactory.Spiral(size, new Color(0.45f, 0.88f, 1f), 2);
 
+            // El acero del escudo: gris azulado, el unico frio de la tira.
+            case SpecialAbilityType.Escudo:
+                return AbilityIconFactory.Shield(size, new Color(0.62f, 0.72f, 0.85f));
+
             default: return null;
         }
     }

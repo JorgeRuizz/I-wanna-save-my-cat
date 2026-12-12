@@ -22,12 +22,12 @@ using UnityEngine;
 /// hacerle fallar golpes. Esto es una ESQUIVA: se tira por golpe, y el golpe
 /// que falla no existió.
 ///
-/// ====================== Y EL CARTEL NO ES NUEVO ======================
+/// ====================== EL CARTEL ES COMPARTIDO ======================
 ///
-/// Es el mismo `DamageNumber` que dibuja los "-5", con su sobrecarga de
-/// texto libre, que ya existía para los carteles de habilidad desbloqueada.
-/// Nada de una fuente nueva ni de un prefab nuevo: el jugador tiene que leer
-/// el fallo en el mismo lugar y con la misma letra donde lee el daño.
+/// El "¡Falló!" y el límite de cuántos caben se fueron a `MissPopup` cuando
+/// apareció la segunda esquiva del juego (el Escudo). Las dos tienen que
+/// leerse igual y, sobre todo, tienen que compartir el presupuesto de
+/// carteles: la pantalla es una sola. Ver el comentario de `MissPopup`.
 ///
 /// ====================== DONDE SE PREGUNTA ======================
 ///
@@ -39,14 +39,6 @@ public static class LuckyCatDodge
 {
     /// <summary>La probabilidad pedida, tal cual.</summary>
     private const float DodgeChance = 0.77f;
-
-    /// <summary>El dorado del gato, el mismo del ícono de su códice y del
-    /// resplandor de su botón.</summary>
-    private static readonly Color MissColor = new Color(1f, 0.85f, 0.38f);
-
-    /// <summary>Lo que se lee cuando el golpe falla. Corto, porque el cartel
-    /// dura lo que dura un "-5" y compite con la pelea.</summary>
-    private const string MissText = "¡Falló!";
 
     /// <summary>True si este golpe lo esquivó el gato — y entonces no pasa
     /// nada más: ni daño, ni empujón, ni sonido, ni animación de golpe.</summary>
@@ -67,57 +59,7 @@ public static class LuckyCatDodge
 
         if (Random.value > DodgeChance) return false;
 
-        ShowMiss(health.transform.position);
+        MissPopup.Show(health.transform.position);
         return true;
-    }
-
-    // ====================== CUANTOS "¡FALLO!" CABEN ======================
-    //
-    // El gato esquiva el 77% de los golpes, y en una pelea cargada le pegan
-    // muchas veces por segundo: la pantalla se llenaba de carteles dorados
-    // tapando el combate. Tres por segundo alcanzan para que se entienda que
-    // esta esquivando y no borran lo que pasa detras.
-    //
-    // LO QUE SE LIMITA ES EL CARTEL, NO LA ESQUIVA. `Absorbs` sigue
-    // devolviendo true y el golpe se sigue perdiendo: pasar de los tres solo
-    // significa que ese no se anuncia. Atar la mecanica al dibujo seria
-    // convertir un limite visual en una perdida de vida.
-    private const int MaxMissesPerSecond = 3;
-
-    /// <summary>Cuando salio cada uno de los ultimos tres carteles.
-    ///
-    /// Ventana DESLIZANTE y no un contador que se reinicia cada segundo: con
-    /// el contador se podian ver tres al final de un segundo y tres al
-    /// principio del siguiente —seis casi juntos— que es justo el amontonamiento
-    /// que esto viene a sacar. Guardando los tres ultimos, el cuarto espera a
-    /// que el mas viejo cumpla el segundo.</summary>
-    private static readonly float[] lastMisses = { -99f, -99f, -99f };
-    private static int nextMissSlot;
-
-    private static bool CanShowMiss()
-    {
-        float now = Time.time;
-        if (now - lastMisses[nextMissSlot] < 1f) return false;
-
-        lastMisses[nextMissSlot] = now;
-        nextMissSlot = (nextMissSlot + 1) % MaxMissesPerSecond;
-
-        return true;
-    }
-
-    private static void ShowMiss(Vector2 at)
-    {
-        if (!CanShowMiss()) return;
-
-        DamageNumber prefab = HitFeedback.FindSharedDamageNumberPrefab();
-        if (prefab == null) return;
-
-        DamageNumber popup = Object.Instantiate(prefab,
-            new Vector3(at.x, at.y + 0.6f, 0f), Quaternion.identity);
-
-        // La misma escala que un número de daño (1), no la chica de las
-        // frases largas: "¡Falló!" es corto y tiene que pesar lo mismo que
-        // el "-5" que reemplaza.
-        popup.Setup(MissText, MissColor, -1f, 1f);
     }
 }

@@ -47,6 +47,10 @@
     public static int CobraUpgradePurchases;
     public static int WhipUpgradePurchases;
 
+    /// <summary>Niveles de mejora del Escudo (ver `ShieldAbility`). Suben las
+    /// dos cosas a la vez: cuánto daño se come y cuánto esquiva.</summary>
+    public static int ShieldUpgradePurchases;
+
     /// <summary>Los 5 niveles de la Varita de Curacion (ver
     /// `HealingWandAbility`): cada uno sube el porcentaje curado y baja el
     /// cooldown.</summary>
@@ -174,6 +178,10 @@
     public static bool CobraUnlocked;
     public static bool WhipUnlocked;
 
+    /// <summary>Habilidad "Escudo" (ver `ShieldAbility`). Pasiva defensiva,
+    /// con mejora propia de 5 niveles.</summary>
+    public static bool ShieldUnlocked;
+
     /// <summary>Habilidad "Varita de Curacion" (ver `HealingWandAbility`).
     /// Activa, con tecla y cooldown, y CON mejora propia de 5 niveles.</summary>
     public static bool HealingWandUnlocked;
@@ -276,6 +284,15 @@
         DeathTrapsUpgradePurchases = 0;
         FreezeOnHitUpgradePurchases = 0;
         ShadowCloneUpgradePurchases = 0;
+        ShieldUpgradePurchases = 0;
+
+        // Y LA TERCERA QUE SE OLVIDABA. Ver el comentario "DOS QUE SE
+        // OLVIDABAN" más abajo: ahí se arreglaron los dos FLAGS que
+        // sobrevivían a empezar de nuevo, pero los NIVELES del Látigo se
+        // quedaron afuera de esta lista. O sea que el Látigo volvía
+        // bloqueado, como corresponde, y al reconseguirlo aparecía con las
+        // mejoras de la partida anterior ya puestas.
+        WhipUpgradePurchases = 0;
 
         PlayerMaxHpBonus = 0;
         EnergyCenterMaxHpBonus = 0;
@@ -354,6 +371,7 @@
         // Era el defecto reportado como "el latigo viene por defecto". No
         // venia por defecto: venia de la partida anterior.
         WhipUnlocked = false;
+        ShieldUnlocked = false;
         StaticPullUnlocked = false;
         RabbitGuideUnlocked = false;
         RabbitRebuyAvailable = false;

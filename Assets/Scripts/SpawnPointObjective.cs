@@ -98,6 +98,37 @@ public class SpawnPointObjective : BreakableLootObjectBase
     [Tooltip("Qué fracción del sube y baja copia la sombra. En 0 la sombra se queda CLAVADA en el piso mientras el portal flota, que es lo correcto — una sombra que acompaña el movimiento vertical delata que las dos cosas son el mismo objeto. Un poquito de respuesta (achicarse y aclararse cuando sube) sí se aplica siempre, ver UpdateFloat.")]
     [SerializeField] [Range(0f, 1f)] private float shadowFloatResponse = 0f;
 
+    /// <summary>Cuánto se corre la Grieta de golpe cuando le pegan, en
+    /// unidades, medido en el pico.
+    ///
+    /// El cuerpo del portal mide 32 píxeles a 32 PPU, o sea UNA unidad: 0.08
+    /// son dos píxeles y medio del dibujo. Es poco a propósito —el pedido fue
+    /// "que se muevan un poco (...) para que no se note tan estática", no que
+    /// se corra de lugar— pero alcanza para verse, que es más de lo que había.
+    ///
+    /// Ver `Tools/sim_grieta_feeling.py` para la banda: por debajo de 1.5
+    /// píxeles el sacudón no se distingue del sube y baja, y por encima de 4 ya
+    /// se lee como que la Grieta se movió de su lugar.</summary>
+    [Header("Sacudón al recibir daño — el tinte rojo NO está acá, lo hace HitFeedback (ver UpdateHitShake)")]
+    [SerializeField] private float hitShakeDistance = 0.08f;
+
+    /// <summary>Lo que dura el sacudón entero.
+    ///
+    /// El techo lo pone la daga automática: con "Carga Daga" al máximo pega
+    /// cada 0.35 segundos (`baseCooldown` por `minCooldownFraction`), así que
+    /// un sacudón más largo que eso se empalmaría con el siguiente y la Grieta
+    /// quedaría temblando de corrido en vez de dar un respingo por golpe.</summary>
+    [SerializeField] private float hitShakeDuration = 0.22f;
+
+    /// <summary>Cuántas idas y vueltas da en ese rato.
+    ///
+    /// Lo limita la tasa de cuadros, no el gusto: a 30 fps, 0.22 segundos son
+    /// 6 cuadros y medio, y cada medio vaivén necesita por lo menos dos para
+    /// que se vea como un vaivén y no como un parpadeo. De ahí 1.5 — con 2.5
+    /// el sacudón se alias­ea y en una máquina lenta se ve como un corrimiento
+    /// fijo. Ver `Tools/sim_grieta_feeling.py`.</summary>
+    [SerializeField] private float hitShakeOscillations = 1.5f;
+
     [Header("Cerca eléctrica — acercarse MATA (ver RiftShock)")]
     [Tooltip("Tildado: la Grieta fulmina al jugador que se le acerque. Destildalo para volver al comportamiento viejo de portal inofensivo al tacto.")]
     [SerializeField] private bool hasShockField = true;
@@ -124,7 +155,12 @@ public class SpawnPointObjective : BreakableLootObjectBase
     private Health playerHealth;
     private float floatPhase;
     private float baseY;
+    private float baseX;
     private bool floatBaseCaptured;
+
+    private Vector2 hitShakeDirection;
+    private float hitShakeTimer;
+    private bool hitShakeRestPending;
     private float electricSparkTimer;
     private float electricBoltTimer;
     private GoblinAI currentDefender;
@@ -242,6 +278,10 @@ public class SpawnPointObjective : BreakableLootObjectBase
         // Pegarle a una Grieta con la ronda preparandose adelanta la ronda,
         // igual que tocar la campana. Ver `RoundManager.NotifyPlayerAttackedRift`.
         if (health != null) health.OnDamaged.AddListener(HandleDamagedForRound);
+
+        // El respingo va en su propio oyente y no colgado del de la ronda:
+        // son dos cosas distintas que casualmente escuchan lo mismo.
+        if (health != null) health.OnDamaged.AddListener(HandleDamagedForShake);
 
         // Vida según la dificultad elegida (2500 / 5000 / 10000 — ver
         // `GameDifficulty.GetRiftHealth`). Va DESPUÉS de base.Awake porque
@@ -671,9 +711,93 @@ public class SpawnPointObjective : BreakableLootObjectBase
         DarkLight.Attach(gameObject, 3.2f, 0.7f);
     }
 
+    /// <summary>Arranca el respingo: la Grieta se corre en contra de donde
+    /// vino el golpe y se sacude de vuelta a su lugar.
+    ///
+    /// ====================== POR QUE NO ES UN EMPUJON ======================
+    ///
+    /// `HitFeedback` ya reparte retrocesos por `IKnockbackable`, y la Grieta a
+    /// propósito NO la implementa: un empujón la DEJA corrida, y un portal que
+    /// se va caminando de su lugar a flechazos rompe todo lo que cuelga de su
+    /// posición (los enemigos salen de ahí, la cerca eléctrica mide desde ahí).
+    /// Los tres portales de la escena traen `knockbackForce` en 0 justamente
+    /// por eso.
+    ///
+    /// Lo que se pidió es otra cosa: "que se muevan un poco temblando
+    /// alrededor de su posición en contraria a donde recibió el golpe pero
+    /// siempre volviendo al centro". O sea un respingo que vuelve, no un
+    /// desplazamiento — y por eso vive acá, con la posición de reposo a mano,
+    /// en vez de pasar por el embudo de los empujones.</summary>
+    private void HandleDamagedForShake(int amount, Vector2 from)
+    {
+        if (!IsAlive || hitShakeDistance <= 0f || hitShakeDuration <= 0f) return;
+
+        Vector2 away = (Vector2)transform.position - from;
+
+        // Un golpe desde su mismo centro (venenos, cosas de área) no tiene
+        // "de dónde": ahí se elige un lado al azar en vez de no temblar.
+        hitShakeDirection = away.sqrMagnitude < 0.0001f
+            ? Random.insideUnitCircle.normalized
+            : away.normalized;
+
+        hitShakeTimer = hitShakeDuration;
+        hitShakeRestPending = true;
+    }
+
+    /// <summary>Cuánto hay que correr la Grieta de su lugar en este cuadro.
+    ///
+    /// ====================== POR QUE VUELVE SIEMPRE ======================
+    ///
+    /// Porque lo que se guarda es la posición DE REPOSO (`baseX`, `baseY`) y
+    /// lo de acá es un desvío que se le suma. Nunca se lee la posición actual
+    /// para moverla desde ahí, así que no hay nada que se pueda acumular: dos
+    /// golpes seguidos reinician el desvío en vez de sumarse, y el cuadro en
+    /// que el cronómetro llega a cero devuelve exactamente cero.
+    ///
+    /// El coseno arranca en 1 —el primer tirón va para el lado contrario al
+    /// golpe, que es lo pedido— y cruza el centro en cada medio vaivén, que es
+    /// lo que hace que se lea como un temblor y no como un corrimiento. La
+    /// amplitud se apaga lineal para que el último vaivén muera en cero.</summary>
+    private Vector2 UpdateHitShake()
+    {
+        if (hitShakeTimer <= 0f)
+        {
+            // EL CUADRO DE VOLVER AL LUGAR. El cronómetro se gastó el cuadro
+            // pasado dejando un desvío chiquito sin terminar de apagarse; este
+            // devuelve cero para que `UpdateFloat` escriba la posición de
+            // reposo exacta. Sin esto, una Grieta con la flotación apagada se
+            // quedaría para siempre con ese resto encima: nadie más le vuelve
+            // a escribir la posición.
+            hitShakeRestPending = false;
+            return Vector2.zero;
+        }
+
+        // LA CUENTA VA ANTES DE DESCONTAR EL TIEMPO, y eso es justo el tirón.
+        // Al revés, el primer cuadro ya cae con el coseno girado y la amplitud
+        // gastada: el pico que se ve queda en un 70% del pedido, y encima
+        // cambia con los cuadros por segundo de la máquina. Así, el primer
+        // cuadro muestra el tirón entero y siempre el mismo.
+        float t = 1f - hitShakeTimer / hitShakeDuration;
+
+        hitShakeTimer -= Time.deltaTime;
+        if (hitShakeTimer < 0f) hitShakeTimer = 0f;
+
+        float fade = 1f - t;
+        float wave = Mathf.Cos(t * hitShakeOscillations * 2f * Mathf.PI);
+
+        return hitShakeDirection * (hitShakeDistance * fade * wave);
+    }
+
     private void UpdateFloat()
     {
-        if (floatAmplitude <= 0f) return;
+        // EL RESPINGO TAMBIEN PASA POR ACA. Esta función es la única dueña de
+        // la posición de la Grieta, y dos dueños de una posición es una
+        // posición que parpadea entre dos valores. Por eso el `return` de
+        // abajo mira las dos cosas: sin flotación Y sin respingo no hay nada
+        // que escribir, y así una Grieta con la flotación apagada sigue
+        // quedando libre de que esto le toque la posición.
+        bool shaking = hitShakeTimer > 0f || hitShakeRestPending;
+        if (floatAmplitude <= 0f && !shaking) return;
 
         // La altura de referencia se toma en el PRIMER Update y no en Awake:
         // el generador procedural reubica las Grietas durante su propio Awake,
@@ -684,17 +808,28 @@ public class SpawnPointObjective : BreakableLootObjectBase
         if (!floatBaseCaptured)
         {
             baseY = transform.position.y;
+            baseX = transform.position.x;
             floatBaseCaptured = true;
         }
 
-        floatPhase += Time.deltaTime * floatSpeed;
-        float bob = Mathf.Sin(floatPhase) * floatAmplitude;
+        float bob = 0f;
+        if (floatAmplitude > 0f)
+        {
+            floatPhase += Time.deltaTime * floatSpeed;
+            bob = Mathf.Sin(floatPhase) * floatAmplitude;
+        }
+
+        Vector2 shake = UpdateHitShake();
 
         Vector3 position = transform.position;
-        position.y = baseY + bob;
+        position.x = baseX + shake.x;
+        position.y = baseY + bob + shake.y;
         transform.position = position;
 
-        if (groundShadowObj == null) return;
+        // La sombra sigue al sube y baja, no al respingo: una sombra que copia
+        // el temblor lo convierte en "las dos cosas se movieron", y lo que se
+        // movió es el portal.
+        if (groundShadowObj == null || floatAmplitude <= 0f) return;
 
         // La sombra descuenta el sube y baja (salvo la fracción que se le
         // permita copiar) y además se achica y se aclara cuando el portal

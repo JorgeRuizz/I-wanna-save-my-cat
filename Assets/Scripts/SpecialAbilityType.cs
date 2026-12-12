@@ -166,5 +166,16 @@ public enum SpecialAbilityType
     /// ES DE PRENDER Y APAGAR, no de invocar: vive en el panel del retrato
     /// junto a la Sombra, el Lazo y el Imán (ver `SwitchableAbilities`).
     /// Apagada, morir abre el menú como siempre.</summary>
-    RenacerAutomatico = 37
+    RenacerAutomatico = 37,
+
+    /// <summary>"Escudo" (ver `ShieldAbility`) — PASIVA defensiva con mejora
+    /// propia de 5 niveles: los enemigos le hacen un porcentaje menos de daño
+    /// al mago, y además cada golpe tiene una probabilidad de no llegar
+    /// (sale "¡Falló!", el mismo cartel que la esquiva del gato).
+    ///
+    /// Es la tercera defensiva del jugador y la unica que trabaja sobre el
+    /// daño mismo: el Desvio devuelve proyectiles y el Cetro saca enemigos de
+    /// encima, pero las dos necesitan que el golpe venga de una forma
+    /// determinada. Esta vale para todo lo que baje la barra.</summary>
+    Escudo = 38
 }

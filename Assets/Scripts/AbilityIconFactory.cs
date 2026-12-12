@@ -253,6 +253,31 @@ public static class AbilityIconFactory
         });
     }
 
+    /// <summary>Escudo — plano arriba y en punta abajo, la forma que tiene un
+    /// escudo cuando no se lo puede dibujar de perfil.
+    ///
+    /// Se eligio la silueta sola, sin cruz ni remaches: a 24 pixeles el
+    /// adorno adentro se convierte en ruido y lo unico que sobrevive de un
+    /// icono chico es el CONTORNO. Y este contorno no se parece a ninguno de
+    /// los otros de la tira, que es todo lo que se le pide.</summary>
+    public static Sprite Shield(int size, Color color)
+    {
+        return Render(size, color, (x, y) =>
+        {
+            if (y > 0.85f || y < -0.9f) return false;
+
+            // Arriba es un rectangulo; de la mitad para abajo los lados se
+            // van cerrando hasta juntarse en la punta.
+            const float shoulder = 0.2f;
+            const float halfWidth = 0.78f;
+
+            if (y >= shoulder) return Mathf.Abs(x) <= halfWidth;
+
+            float t = (shoulder - y) / (shoulder + 0.9f);
+            return Mathf.Abs(x) <= halfWidth * (1f - t * t);
+        });
+    }
+
     private static Sprite Render(int size, Color mainColor, System.Func<float, float, bool> insideTest)
     {
         Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);

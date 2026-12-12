@@ -32,6 +32,7 @@ public abstract class LootDropperBase : MonoBehaviour
         // deja el diff legible. Sin estar ACA, la habilidad existe, compila,
         // tiene fila en la tienda y no se puede conseguir de ninguna forma.
         SpecialAbilityType.Latigo,
+        SpecialAbilityType.Escudo,
 
         // EL RENACER AUTOMATICO (L3-05), al final por el mismo motivo que el
         // Latigo: el orden no significa nada y agregar al final deja el diff

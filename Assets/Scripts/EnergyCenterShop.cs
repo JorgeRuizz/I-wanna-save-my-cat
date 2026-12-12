@@ -109,8 +109,32 @@ public class EnergyCenterShop : MonoBehaviour
     /// Ahora compra el que cobra. Ver `EnergyCenterUpgrades`.</summary>
     private EnergyCenterUpgrades mine;
 
-    private EnergyCenterUpgrades Mine =>
-        mine != null ? mine : (mine = GetComponent<EnergyCenterUpgrades>());
+    /// <summary>Las mejoras del Centro al que pertenece esta tienda.
+    ///
+    /// ====================== NO PUEDE SER NULL ======================
+    ///
+    /// Porque si lo es, las nueve compras cobran y no aplican: todas hacen
+    /// `TrySpendWithFeedback` y recien despues escriben `Mine.Algo = true`.
+    /// Eso fue un defecto de verdad (ver `BuyCamouflage`), y la forma de que
+    /// no vuelva a pasar no es ponerle una guarda a cada una de las nueve: es
+    /// que no haya null que guardar.
+    ///
+    /// `Ensure` es idempotente y esta tienda vive EN el objeto del Centro
+    /// (ver el comentario de la clase), asi que pedirlo aca no puede montarlo
+    /// en el objeto equivocado. No es un segundo duenio: el duenio sigue
+    /// siendo el Centro, que las instala al nacer — esto es la red.</summary>
+    private EnergyCenterUpgrades Mine
+    {
+        get
+        {
+            if (mine != null) return mine;
+
+            EnergyCenterUpgrades.Ensure(gameObject);
+            mine = GetComponent<EnergyCenterUpgrades>();
+
+            return mine;
+        }
+    }
 
     /// <summary>Lee una defensa con tolerancia a que el componente no esté
     /// todavía. Las filas de la tienda se refrescan muy temprano.</summary>
@@ -478,18 +502,27 @@ public class EnergyCenterShop : MonoBehaviour
         // SE MONTA EN EL CENTRO AL COMPRARLO. Esta tienda vive COLGADA del
         // Centro (ver el comentario de la clase), asi que `gameObject` ya es el
         // Centro: no hace falta buscarlo ni adivinar cual es si hubiera varios.
+        //
+        // ====================== LO QUE SE FUE DE ACA ======================
+        //
+        // Las flechas de rescate y las mejoras del Centro se instalaban
+        // ADENTRO de esta llave, por una llave mal puesta. Y las dos dicen en
+        // su propio comentario que se instalan SIEMPRE, que es exactamente lo
+        // que no pasaba: hasta que el jugador comprara el camuflaje —una de
+        // las nueve defensas, y ni la primera— este Centro no tenia
+        // `EnergyCenterUpgrades`.
+        //
+        // Ese era el defecto reportado: "no funciona comprar habilidades del
+        // centro desde la tienda sin pausa: me descuenta las monedas pero" (no
+        // se aplica). `Mine` era null, las nueve compras cobran ANTES de
+        // escribir la mejora, y la escritura reventaba. Monedas cobradas,
+        // mejora sin aplicar.
+        //
+        // Ahora las instala el Centro al nacer (ver `EnergyCenterEffects`),
+        // que es de quien son.
         if (GetComponent<EnergyCenterCamouflage>() == null)
         {
             gameObject.AddComponent<EnergyCenterCamouflage>();
-
-        // Las flechas de rescate si el Centro termina adentro de una pared.
-        // Se instalan siempre: no es una defensa que se compre, es la salida
-        // de un estado del que no hay otra forma de salir.
-        EnergyCenterWallEscape.Ensure(gameObject);
-
-        // Y sus defensas propias. Va primero que nada en la practica: todo lo
-        // demas de este Centro las consulta (ver `EnergyCenterUpgrades`).
-        EnergyCenterUpgrades.Ensure(gameObject);
         }
 
         RefreshAll();

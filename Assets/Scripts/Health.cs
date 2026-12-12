@@ -76,6 +76,20 @@ public class Health : MonoBehaviour
         // golpe— y no deja anotado un último daño que no hubo.
         if (LuckyCatDodge.Absorbs(this, sourcePosition)) return;
 
+        // ====================== Y EL ESCUDO ======================
+        //
+        // Las dos mitades de la habilidad, en el mismo sitio y en este orden:
+        // primero si el golpe llega, y después cuánto. Ver `ShieldAbility`.
+        //
+        // La rebaja va ANTES de `LastDamageAmount` a propósito: lo que se
+        // anota tiene que ser el daño que de verdad se recibió. Más abajo, el
+        // número flotante, el sonido y la fuerza del empujón salen de ese
+        // valor, así que anotar el daño sin rebajar dibujaría un "-12" y
+        // bajaría 8 de vida.
+        if (ShieldAbility.Dodges(this, sourcePosition)) return;
+
+        amount = ShieldAbility.Reduce(this, amount);
+
         LastDamageAmount = amount;
         LastDamageTime = Time.time;
 

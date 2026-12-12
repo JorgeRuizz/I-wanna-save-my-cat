@@ -627,6 +627,21 @@ public class EnergyCenterEffects : MonoBehaviour, IKnockbackable
 
     private void Awake()
     {
+        // ====================== SUS PARTES, AL NACER ======================
+        //
+        // Las dos se instalaban adentro de la compra del camuflaje, por una
+        // llave mal puesta (ver `EnergyCenterShop.BuyCamouflage`), y las dos
+        // dicen en su propio comentario que van siempre. Van acá porque son
+        // del Centro: `EnergyCenterUpgrades` es donde viven sus nueve
+        // defensas, y TODO lo que cuelga de este objeto las consulta con un
+        // `GetComponent` —la daga, el vampiro, las espinas, los iconos, la
+        // propia tienda— así que si no existen, ninguno de ellos ve nada.
+        EnergyCenterUpgrades.Ensure(gameObject);
+
+        // Y la salida de quedar adentro de una pared, que no es una defensa
+        // que se compre.
+        EnergyCenterWallEscape.Ensure(gameObject);
+
         ApplyWorldHealthBarColor();
 
         // No se toca spriteRenderer.color acá (solo .sprite) — HitFeedback

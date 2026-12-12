@@ -239,6 +239,7 @@ public static class MiniGameRewards
                 {
                     SpecialAbilityType.Dash,               // el paso que salva
                     SpecialAbilityType.Latigo,             // alcance sin acercarse
+                    SpecialAbilityType.Escudo,             // aguantar mas golpes
                     SpecialAbilityType.Cobra,              // llegar lejos de un golpe
                     SpecialAbilityType.ImanDeLoot,         // no volver por lo que quedó atrás
                     SpecialAbilityType.Boomerang,          // pegar y recuperar

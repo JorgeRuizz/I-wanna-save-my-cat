@@ -33,7 +33,19 @@ public class AbilityShopEntry : MonoBehaviour
 
     private void Refresh()
     {
-        bool unlocked = AbilityPickup.IsUnlocked(abilityType);
+        // ====================== LO PRESTADO NO CUENTA ======================
+        //
+        // Pedido: "no deben salir las habilidades que player NO ha
+        // desbloqueado aunque ya le alcance (...) al rescatar al trapped cat
+        // se desbloquean temporalmente nuevas habilidades, esas mejoras no
+        // deben salir en la tienda disponibles para comprar".
+        //
+        // `IsUnlocked` contesta "la puede usar AHORA", y con el gato suelto
+        // eso incluye las que te presta por un rato. La tienda necesita la
+        // otra pregunta: "es suya". Las 20 filas de `Shop` ya usaban el
+        // embudo correcto; esta clase —que maneja las entradas puestas en la
+        // escena— se había quedado con la pregunta vieja.
+        bool unlocked = AbilityPickup.IsOwned(abilityType);
         if (lockedGroup != null) lockedGroup.SetActive(!unlocked);
         if (unlockedGroup != null) unlockedGroup.SetActive(unlocked);
     }
