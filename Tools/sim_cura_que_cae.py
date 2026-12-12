@@ -93,9 +93,24 @@ exigir('game == 3' in runtime,
        'el despachador tendria que conocer el indice 3')
 print('   pero se guarda y se reanuda como los otros tres')
 
-# Y su libro se coloca, uno mas de los que el piso cuenta.
-exigir('AbilityBookProgress.GamesPerFloor + 1' in generador,
-       'tendria que colocarse un libro mas de los que el piso cuenta')
+# ====================== Y SU LIBRO YA NO SE COLOCA ======================
+#
+# Aca se exigia `GamesPerFloor + 1`: el piso colocaba un libro MAS de los que
+# cuenta, para poder jugar este de paso hasta que existiera el piso 2.
+#
+# El propietario cambio esa decision: "los del nivel 1 son 3 solamente, esos 3
+# solo deben quedar pero sin borrar los otros: pues los usaremos despues en
+# siguientes niveles". Asi que lo que hay que medir ahora es el estado
+# contrario — guardado y sin puerta, que es donde ya estaba la Torre.
+#
+# Lo de arriba de este archivo NO cambia: el minijuego sigue entero y sigue
+# teniendo que funcionar el dia que un piso le ponga libro. Ver
+# `Tools/sim_tres_minijuegos.py`, que mide la cuenta de libros del piso.
+exigir('AbilityBookProgress.GamesPerFloor + 1' not in generador,
+       'el piso volvio a colocar un libro de mas: el nivel 1 se queda con sus '
+       'tres')
+exigir('int books = AbilityBookProgress.GamesPerFloor;' in generador,
+       'el piso dejo de pedirle la cuenta de libros a `GamesPerFloor`')
 print('   su libro se coloca suelto en el piso')
 
 # Y NO promete abrir un candado, como si hacen los otros tres.

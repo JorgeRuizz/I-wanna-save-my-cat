@@ -3929,14 +3929,35 @@ public class ProceduralLevelGenerator : MonoBehaviour
         EnergyCenterBallLibrary.Ball centerBall = EnergyCenterBallLibrary.ForCurrentFloor();
         Sprite centerSprite = centerBall != null ? centerBall.Sprite : null;
 
-        // ====================== Y UNO MAS, QUE ESTA DE PASO ======================
+        // ====================== SOLO LOS DEL PISO ======================
         //
-        // Se recorre un libro MAS de los que el piso cuenta.
-        // `GamesPerFloor` sigue en 3, asi que el cuarto no entra en los
-        // objetivos, ni en el estante, ni en los candados: es exactamente lo
-        // pedido — no pertenece a este nivel, esta de paso hasta que exista
-        // el piso 2. Pero se coloca igual, se abre y se puede ganar.
-        int books = AbilityBookProgress.GamesPerFloor + 1;
+        // Pedido: "hay que quitar los minijuegos que no corresponden al nivel
+        // 1, los del nivel 1 son 3 solamente, esos 3 solo deben quedar pero
+        // sin borrar los otros: pues los usaremos después en siguientes
+        // niveles".
+        //
+        // Acá había un `+ 1`: se colocaba un libro MAS de los que el piso
+        // cuenta, para que el cuarto desafío —"La cura que cae", el de los
+        // botiquines— se pudiera jugar "de paso" hasta que existiera el piso
+        // 2. Eso era lo que se había pedido entonces, y ya no.
+        //
+        // NO SE BORRO NADA. `MedkitRushMiniGame` sigue entero, su rama del
+        // despacho sigue en `BookshelfChallenge.InfoFor` (índice 3), sus
+        // recompensas siguen en `MiniGameRewards` y su portada sigue en
+        // `AbilityBookCoverFactory`. Lo único que cambia es que este piso no
+        // le pone libro, así que no hay por dónde abrirlo: el día que exista
+        // el piso 2, lo que hay que escribir es qué índices le tocan a cada
+        // piso, no el minijuego.
+        //
+        // La Torre (`AscentMiniGame`) ya estaba así desde antes: nadie llama a
+        // su `Show`, solo se consulta su `Live` por si quedó una sesión vieja
+        // abierta. Guardada y sin puerta, igual que ésta ahora.
+        //
+        // `GamesPerFloor` es la cuenta buena y la miran todos los demás —el
+        // estante, el archivo, la puerta de salida, los objetivos y los tres
+        // candados (`LockColors.Count`)—, así que pedirle la cuenta a él es lo
+        // que deja a los cinco lugares diciendo lo mismo.
+        int books = AbilityBookProgress.GamesPerFloor;
 
         for (int game = 0; game < books; game++)
         {
