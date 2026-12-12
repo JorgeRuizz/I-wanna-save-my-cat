@@ -95,6 +95,16 @@ public class RooftopTutorial : MonoBehaviour
 
     private IEnumerator Run()
     {
+        // ====================== LOS CONTROLES, PRIMERO ======================
+        //
+        // Antes que el idioma y antes que las ranuras: de esta respuesta
+        // dependen los controles con los que el jugador va a contestar los
+        // otros dos carteles. Igual que el de idioma, esto vive en los DOS
+        // puntos de entrada del juego (`LevelIntroSequence` y
+        // `RooftopTutorial`) y el que llegue primero lo muestra.
+        InputModePrompt.ShowAtRunStart();
+        while (InputModePrompt.IsOpen) yield return null;
+
         GameLanguagePrompt.ShowAtRunStart();
         while (GameLanguagePrompt.IsOpen) yield return null;
 
