@@ -92,7 +92,7 @@ public class SpiderAI : MonoBehaviour
     // Y EL ARPON SOLO CONTRA EL JUGADOR O UN ALIADO, nunca contra un enemigo
     // (ver el comentario de su clase): es un ataque de caza, y cazar a un
     // goblin no significa nada.
-    private const float HarpoonCooldown = 14f;
+    public const float HarpoonCooldown = 14f;
 
     /// <summary>Distancia minima para arponear. De cerca ya esta la mordida;
     /// el arpon existe para traerte DESDE lejos.</summary>
@@ -118,6 +118,11 @@ public class SpiderAI : MonoBehaviour
     private Health health;
     private Rigidbody2D body;
     private SpriteRenderer spriteRenderer;
+
+    /// <summary>Lo que dice mientras pelea. Ver `SpiderPhrases`: es la única
+    /// enemiga del juego que habla, y lo que dice es una invitación a volver
+    /// con las sombras.</summary>
+    private SpiderPhrases phrases;
     private Transform player;
 
     private Vector2 homeHole;
@@ -290,6 +295,7 @@ public class SpiderAI : MonoBehaviour
         health = GetComponent<Health>();
         body = GetComponent<Rigidbody2D>();
         spriteRenderer = GetComponent<SpriteRenderer>();
+        phrases = SpiderPhrases.Ensure(gameObject);
 
         GameObject playerObj = GameObject.FindWithTag("Player");
         if (playerObj != null) player = playerObj.transform;
@@ -304,12 +310,20 @@ public class SpiderAI : MonoBehaviour
         harpoonTimer = Random.Range(HarpoonCooldown * 0.4f, HarpoonCooldown);
         webBombTimer = Random.Range(2f, WebBombCooldown);
 
-        if (health != null) health.OnDamaged.AddListener(HandleDamaged);
+        if (health != null)
+        {
+            health.OnDamaged.AddListener(HandleDamaged);
+            health.OnDied.AddListener(HandleDiedForPhrases);
+        }
     }
 
     private void OnDestroy()
     {
-        if (health != null) health.OnDamaged.RemoveListener(HandleDamaged);
+        if (health != null)
+        {
+            health.OnDamaged.RemoveListener(HandleDamaged);
+            health.OnDied.RemoveListener(HandleDiedForPhrases);
+        }
 
         // Si la matan mientras estaba plantada apuntando el arpon, el cuerpo
         // no puede quedarse con el movimiento suprimido: la conversion por
@@ -356,6 +370,15 @@ public class SpiderAI : MonoBehaviour
         // curándose tranquila. Que salga enojada a medio curar es el premio por
         // haberla seguido.
         Emerge();
+    }
+
+    /// <summary>La frase de despedida. Va colgada de `Health.OnDied` y no del
+    /// `OnDestroy` de este script: al morir, el cuerpo todavía existe un rato
+    /// —y el globo necesita algo a lo que seguir.</summary>
+    private void HandleDiedForPhrases()
+    {
+        if (phrases == null) phrases = GetComponent<SpiderPhrases>();
+        if (phrases != null) phrases.Died();
     }
 
     private void Update()
@@ -721,6 +744,12 @@ public class SpiderAI : MonoBehaviour
     private void BeginHarpoon(Transform target)
     {
         harpoonTimer = HarpoonCooldown;
+
+        // Habla al EMPEZAR a apuntar y no al soltar: el arpón tiene segundo y
+        // medio de aviso, y es justo el rato en que el jugador la está
+        // mirando a ella.
+        if (phrases != null) phrases.HarpoonAttack();
+
         harpoonAimRemaining = SpiderHarpoonWeb.AimSeconds;
 
         // Se usa el mismo predictor que ya usa contra las flechas de Luz: una
@@ -845,6 +874,7 @@ public class SpiderAI : MonoBehaviour
         ReleasePlant();
 
         state = State.Fleeing;
+        if (phrases != null) phrases.BeginFlee();
         fleeTimer = FleeTimeout;
         fleePath = null;
         repathTimer = 0f;
@@ -1054,6 +1084,11 @@ public class SpiderAI : MonoBehaviour
         Vector2 origin = transform.position;
         Vector2 aim = target.position;
         if (SpiderWebPlatform.SmallWebPathCrossesAny(origin, aim, SpiderWebShot.NormalRadius)) return;
+
+        // Después del descarte de arriba: si el tiro no sale, tampoco sale la
+        // frase. Hablar sin atacar la deja comentando algo que no pasó.
+        if (phrases != null) phrases.CombatAttack();
+
         Vector2 direction = (aim - origin).normalized;
 
         SpiderWebShot.Spawn(origin + direction * 0.5f, direction * WebShotSpeed, gameObject,
@@ -1064,6 +1099,7 @@ public class SpiderAI : MonoBehaviour
     private void DropWebBomb()
     {
         webBombTimer = WebBombCooldown;
+        if (phrases != null) phrases.CombatAttack();
 
         WebPatch.Spawn(transform.position, true, gameObject,
             isLava ? BurnDamageForRound() : 0,
