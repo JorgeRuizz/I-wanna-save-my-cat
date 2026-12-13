@@ -454,7 +454,10 @@ chequear('if (IsActive || agreed <= 0) return false;' in DEUDA,
 chequear('CatMirrorRepair.Busy' in OFERTA,
          "se puede pedir otro prestamo mientras el Gato todavia repara: en "
          "ese rato la deuda vale cero y no se nota")
-chequear('alreadyOwing' in OFERTA,
+# CON DEUDA ABIERTA IGUAL HABLA, pero para explicar que no va a prestar. El
+# nombre cambio al mudarse a la barra de dialogo (`CatDialogue`): antes era
+# una rama del panel propio, ahora es la pregunta que no se hace.
+chequear('MirrorDebt.IsActive' in OFERTA and 'CatDialogue.Show' in OFERTA,
          "con deuda abierta ya no se explica por que no hay ayuda")
 
 
