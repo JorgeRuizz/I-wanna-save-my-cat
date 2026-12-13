@@ -512,10 +512,13 @@ puntero = sin_comentarios(leer('PointerOverUi.cs'))
 arco = sin_comentarios(leer('PlayerAttack.cs'))
 daga = sin_comentarios(leer('PlayerMelee.cs'))
 
-exigir('PointerOverUi.BlocksAttack()' in arco,
-       'el arco tendria que usar el juez nuevo')
-exigir('PointerOverUi.BlocksAttack()' in daga,
-       'la daga tendria que usar el juez nuevo')
+# EL JUEZ ES EL MISMO, pero desde el trabajo tactil se le dice de QUE dedo se
+# pregunta (ver `PlayerPointer`): el arco lo consulta a traves del puntero y la
+# daga le pasa el id. Lo que se mide sigue siendo que los dos pasen por el.
+exigir('PlayerPointer.StartedOnUi' in arco,
+       'el arco tendria que usar el juez nuevo (a traves del puntero)')
+exigir('PointerOverUi.BlocksAttack(PlayerPointer.PointerId' in daga,
+       'la daga tendria que usar el juez nuevo, preguntando por su dedo')
 exigir('EventSystem.current.IsPointerOverGameObject()' not in arco,
        'el arco no puede preguntar a secas: los bloqueadores lo dejaban sin '
        'disparar')

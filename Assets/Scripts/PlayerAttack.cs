@@ -339,7 +339,7 @@ public class PlayerAttack : MonoBehaviour
         // En modo de reparación, un fragmento pendiente reserva el puntero:
         // cancela una carga en curso y evita que soltar el clic dispare una
         // flecha. Sobre los fragmentos ya reparados vuelve a funcionar normal.
-        if (MirrorShardBlockers.BlocksCombatAt(Input.mousePosition))
+        if (MirrorShardBlockers.BlocksCombatAt(PlayerPointer.ScreenPosition))
         {
             isHoldingAimClick = false;
             CancelCharge();
@@ -353,13 +353,20 @@ public class PlayerAttack : MonoBehaviour
         // `PointerOverUi` y no `IsPointerOverGameObject` a secas: los pedazos
         // del cristal roto tapan la pantalla entera y, contados como
         // interfaz, dejaban al jugador sin poder disparar (ver `PointerOverUi`).
-        bool clickStartedOnUI = Input.GetMouseButtonDown(0) && PointerOverUi.BlocksAttack();
-        if (Input.GetMouseButtonDown(0))
+        // ====================== EL MOUSE O EL DEDO ======================
+        //
+        // Las cuatro señales del arco —donde apunta, cuando baja, cuando
+        // sube, y si eso empezó sobre un botón— salen de `PlayerPointer`, que
+        // en la computadora es el mouse de siempre y en el celular es el dedo
+        // que tocó el mapa. La mecánica del arco no cambia en nada: sigue
+        // cargando mientras está apoyado y disparando al soltar.
+        bool clickStartedOnUI = PlayerPointer.PressedThisFrame && PlayerPointer.StartedOnUi;
+        if (PlayerPointer.PressedThisFrame)
         {
             isHoldingAimClick = !clickStartedOnUI;
             if (!clickStartedOnUI) nockedArrowHiddenAfterShot = false;
         }
-        if (Input.GetMouseButtonUp(0)) isHoldingAimClick = false;
+        if (PlayerPointer.ReleasedThisFrame) isHoldingAimClick = false;
 
         float chargeT = PlayerProgress.CrossbowUnlocked
             ? UpdateCrossbowMode(aim, clickStartedOnUI)
@@ -392,7 +399,7 @@ public class PlayerAttack : MonoBehaviour
             if (playerController != null) playerController.SetFacingOverride(null);
         }
 
-        if (Input.GetMouseButtonDown(0) && GetAmmo(EquippedType) > 0 && !clickStartedOnUI)
+        if (PlayerPointer.PressedThisFrame && GetAmmo(EquippedType) > 0 && !clickStartedOnUI)
         {
             isCharging = true;
             chargeTimer = 0f;
@@ -408,7 +415,7 @@ public class PlayerAttack : MonoBehaviour
             playerController.SetFacingOverride(aim);
             UpdatePowerBar(chargeT);
 
-            if (Input.GetMouseButtonUp(0))
+            if (PlayerPointer.ReleasedThisFrame)
             {
                 Fire(chargeT, aim);
                 isCharging = false;
@@ -455,7 +462,7 @@ public class PlayerAttack : MonoBehaviour
         {
             if (powerBarFill != null) powerBarFill.gameObject.SetActive(false);
 
-            if (Input.GetMouseButtonDown(0) && GetAmmo(EquippedType) > 0 && !clickStartedOnUI)
+            if (PlayerPointer.PressedThisFrame && GetAmmo(EquippedType) > 0 && !clickStartedOnUI)
             {
                 Fire(1f, aim);
                 chamberedShots--;
@@ -500,7 +507,7 @@ public class PlayerAttack : MonoBehaviour
 
     private Vector2 GetAimDirection()
     {
-        Vector3 mouseWorld = Camera.main.ScreenToWorldPoint(Input.mousePosition);
+        Vector3 mouseWorld = Camera.main.ScreenToWorldPoint(PlayerPointer.ScreenPosition);
         Vector2 dir = (Vector2)mouseWorld - (Vector2)transform.position;
         return dir.sqrMagnitude > 0.0001f ? dir.normalized : Vector2.down;
     }

@@ -168,7 +168,9 @@ else:
 print('')
 print('--- 2. el dagazo ---')
 
-check('public void PlayAttackVisual()' in JUGADOR,
+# La firma recibe la DIRECCION del golpe desde que el dagazo se dibuja hacia
+# donde pega; antes no recibia nada.
+check('public void PlayAttackVisual(Vector2 aimDirection)' in JUGADOR,
       'el mago no sabe reproducir el dagazo')
 check('attackDownFrames = SliceHorizontalSheet(attackDownSheet' in JUGADOR,
       'las hojas del dagazo no se rebanan donde se rebanan las demas')
@@ -176,7 +178,7 @@ check('if (AttackVisualPlaying) return;' in JUGADOR,
       'caminar o quedarse quieto puede pisar el dagazo a mitad de camino')
 check('displayedFrameIndex = displayedFrames.Length - 1;' in JUGADOR,
       'el dagazo cicla: volver al primer cuadro se ve como dos golpes')
-check('controller.PlayAttackVisual();' in DAGA,
+check('controller.PlayAttackVisual(aim);' in DAGA,
       'el golpe de la daga no dispara la animacion')
 
 # Y NO en la Daga Automatica: esa pega sola.

@@ -184,6 +184,48 @@ public class PlayerMelee : MonoBehaviour
         swingRequested = true;
     }
 
+    /// <summary>Pide un dagazo hacia el enemigo más cercano, sin mirar el
+    /// cursor.
+    ///
+    /// ====================== PARA EL BOTON DEL CELULAR ======================
+    ///
+    /// Pedido: "la daga será un botón siempre persiguiendo al player con ícono
+    /// de daga que al presionarlo lanza dagazo apuntando hacia el enemigo más
+    /// cercano al player".
+    ///
+    /// En el celular no hay cursor: el dedo que apunta está ocupado cargando
+    /// el arco, y el que aprieta este botón está sobre el botón. Así que la
+    /// dirección no puede salir de "donde señala el jugador" — tiene que
+    /// salir del mundo.
+    ///
+    /// Y NO ES PUNTERIA NUEVA. `FindNearestGoblinInRange` es la misma que usa
+    /// la Daga Automática (ver `TryAutoAttack`), con el mismo alcance y el
+    /// mismo filtro de `EnemyTargeting`: lo único que faltaba era poder pedir
+    /// un dagazo a mano con esa puntería en vez de con la del mouse.
+    ///
+    /// SIN NADIE CERCA IGUAL PEGA, hacia donde el mago está mirando. Un botón
+    /// que a veces no hace nada se lee como un botón roto, y el barrido tiene
+    /// alcance propio: puede alcanzar algo que `FindNearest` descartó por
+    /// estar fuera del radio de autoataque.</summary>
+    public void RequestSwingAtNearestEnemy()
+    {
+        swingRequested = true;
+        swingDirectionOverride = Vector2.zero;
+
+        Health target = FindNearestGoblinInRange(Mathf.Max(EffectiveRange, GetAutoRange()));
+        if (target == null) return;
+
+        Vector2 toTarget = (Vector2)target.transform.position - (Vector2)transform.position;
+        if (toTarget.sqrMagnitude < 0.0001f) return;
+
+        swingDirectionOverride = toTarget.normalized;
+    }
+
+    /// <summary>La dirección pedida para el próximo dagazo a mano, o cero si
+    /// manda el cursor. Se consume en el mismo cuadro: un botón apretado una
+    /// vez no puede dejar la daga apuntada para siempre.</summary>
+    private Vector2 swingDirectionOverride;
+
     public void IncreaseAttackSpeed(float amount)
     {
         attackCooldown = Mathf.Max(0.1f, attackCooldown - amount);
@@ -273,7 +315,7 @@ public class PlayerMelee : MonoBehaviour
         // El modo de reparación desactiva también la daga automática mientras
         // el puntero esté sobre un fragmento pendiente. Apuntar a uno ya
         // reparado permite volver al combate sin cambiar de modo.
-        if (MirrorShardBlockers.BlocksCombatAt(Input.mousePosition))
+        if (MirrorShardBlockers.BlocksCombatAt(PlayerPointer.ScreenPosition))
         {
             if (rangeArc != null) rangeArc.enabled = false;
             return;
@@ -285,7 +327,8 @@ public class PlayerMelee : MonoBehaviour
         // Ver `PointerOverUi`: los pedazos del cristal roto tapan la pantalla
         // entera y, contados como interfaz, dejaban a la daga sin poder
         // usarse mientras el espejo estuviera roto.
-        bool clickedOnUI = PointerOverUi.BlocksAttack();
+        bool clickedOnUI = PointerOverUi.BlocksAttack(PlayerPointer.PointerId,
+            PlayerPointer.ScreenPosition);
 
         // ====================== EL BOTON DEL ARPON TAMBIEN DISPARA ======================
         //
@@ -299,6 +342,14 @@ public class PlayerMelee : MonoBehaviour
         // Se consume al leerlo, asi que un clic da un dagazo y no mas.
         bool promptSwing = swingRequested;
         swingRequested = false;
+
+        // La dirección que pidió el botón del celular le gana al cursor, y
+        // solo para ESTE dagazo (ver `RequestSwingAtNearestEnemy`).
+        if (promptSwing && swingDirectionOverride.sqrMagnitude > 0.0001f)
+        {
+            aim = swingDirectionOverride;
+        }
+        swingDirectionOverride = Vector2.zero;
 
         // `clickedOnUI` NO lo frena cuando viene del boton: el boton ES
         // interfaz, y preguntarse si el puntero esta sobre interfaz lo
@@ -490,7 +541,7 @@ public class PlayerMelee : MonoBehaviour
 
     private Vector2 GetAimDirection()
     {
-        Vector3 mouseWorld = Camera.main.ScreenToWorldPoint(Input.mousePosition);
+        Vector3 mouseWorld = Camera.main.ScreenToWorldPoint(PlayerPointer.ScreenPosition);
         Vector2 dir = (Vector2)mouseWorld - (Vector2)transform.position;
         return dir.sqrMagnitude > 0.0001f ? dir.normalized : Vector2.down;
     }
@@ -648,7 +699,7 @@ public class PlayerMelee : MonoBehaviour
                     Camera aimCamera = Camera.main;
                     if (aimCamera != null)
                     {
-                        Vector2 cursorWorld = aimCamera.ScreenToWorldPoint(Input.mousePosition);
+                        Vector2 cursorWorld = aimCamera.ScreenToWorldPoint(PlayerPointer.ScreenPosition);
                         if ((cursorWorld - (Vector2)energyCenter.transform.position).sqrMagnitude > 0.0001f)
                             assistedAimPoint = cursorWorld;
                     }

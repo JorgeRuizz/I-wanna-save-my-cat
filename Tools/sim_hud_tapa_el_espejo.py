@@ -379,7 +379,10 @@ control(controles_alcanzables(True, pedazos_encima=True) == 0,
 print('')
 print('--- disparar hacia arriba al centro ---')
 
-check('if (MirrorShardBlockers.BlocksCombatAt(Input.mousePosition)) return true;'
+# La posicion dejo de salir del mouse y sale del dedo que pregunta (ver
+# `PlayerPointer`), pero la reserva del combate sobre una seccion pendiente es
+# exactamente la misma.
+check('if (MirrorShardBlockers.BlocksCombatAt(screenPosition)) return true;'
       in PUNTERO,
       'el combate ya no se reserva sobre una seccion pendiente: sin eso, '
       'destapar el panel haria que reparar tambien dispare')

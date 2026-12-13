@@ -670,6 +670,21 @@ public class PlayerController : MonoBehaviour, IKnockbackable
         moveInput.x = Input.GetAxisRaw("Horizontal");
         moveInput.y = Input.GetAxisRaw("Vertical");
 
+        // ====================== EL PAD DEL CELULAR ======================
+        //
+        // Entra acá, en el mismo lugar donde se leen los ejes del teclado, y
+        // ANTES de las maldiciones: con los controles invertidos el pad se
+        // invierte igual que el teclado (ver el comentario de abajo, que dice
+        // lo mismo del pad del libro).
+        //
+        // Y PISA LOS EJES en vez de sumarse: en el celular no hay teclado que
+        // sumar, y sumar dejaría a un eje trabado si algún día conviven los
+        // dos. Mientras no haya dedo apoyado, `Current` devuelve cero y el
+        // teclado sigue mandando como siempre — en modo computadora esto no
+        // existe (ver `MobileMoveInput.Current`).
+        Vector2 touchPad = MobileMoveInput.Current;
+        if (touchPad.sqrMagnitude > 0.01f) moveInput = touchPad;
+
         // ====================== EL LIBRO DEJA UNA PUERTA ABIERTA ======================
         //
         // Con el libro abierto el teclado es de la bola, no del mago (ver

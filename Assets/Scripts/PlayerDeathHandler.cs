@@ -183,6 +183,10 @@ public class PlayerDeathHandler : MonoBehaviour
         // alguien que la prenda. Ver `ShieldHud`.
         ShieldHud.Ensure(gameObject);
 
+        // Los controles tactiles. En modo computadora no construye nada (ver
+        // `MobileTouchHud`), asi que agregarlo siempre no cuesta nada.
+        MobileTouchHud.Ensure(gameObject);
+
         // LA LUZ DEL JUGADOR. No esta para ver: esta para poder ORIENTARSE en
         // una zona oscura (ver `DarkLight`). Cuatro casillas de radio y a plena
         // intensidad, asi que alrededor suyo se ve normal y dos pasos mas alla

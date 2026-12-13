@@ -41,17 +41,47 @@ public static class PointerOverUi
     /// apretar. Lo preguntan `PlayerAttack` y `PlayerMelee` antes de atacar.</summary>
     public static bool BlocksAttack()
     {
+        // -1 es el id que Unity le da al mouse (boton izquierdo) en el
+        // EventSystem. Ver la sobrecarga de abajo.
+        return BlocksAttack(MousePointerId, Input.mousePosition);
+    }
+
+    /// <summary>El id que Unity le da al mouse en el EventSystem.</summary>
+    public const int MousePointerId = -1;
+
+    /// <summary>La misma pregunta, pero por UN dedo en particular.
+    ///
+    /// ====================== POR QUE HACIA FALTA UN DEDO ======================
+    ///
+    /// Con mouse hay un solo puntero y no hay nada que distinguir. Con la
+    /// pantalla hay varios a la vez, y eso rompe las dos preguntas de arriba:
+    ///
+    ///   - `Input.mousePosition` en un teléfono es el PRIMER toque, no el que
+    ///     pregunta. El dedo apoyado en el pad de movimiento le contestaba al
+    ///     dedo que quería disparar.
+    ///   - `IsPointerOverGameObject()` sin argumento contesta por el último
+    ///     puntero que el EventSystem procesó, que tampoco es el que pregunta.
+    ///
+    /// Las dos APIs tienen su versión con `pointerId`, y en touch ese id es el
+    /// `fingerId` del toque (así lo numera el módulo de input de Unity). Un
+    /// `pointerId` negativo es el mouse, que es lo que usa la sobrecarga sin
+    /// argumentos de arriba.
+    ///
+    /// Ver `PlayerPointer`, que es quien sabe qué dedo está preguntando.</summary>
+    public static bool BlocksAttack(int pointerId, Vector2 screenPosition)
+    {
         // Durante la reparación, los fragmentos pendientes reservan el clic
         // para sus controles aunque Unity no tenga EventSystem activo. Sobre
         // un fragmento ya reparado el combate sí vuelve a estar disponible.
-        if (MirrorShardBlockers.BlocksCombatAt(Input.mousePosition)) return true;
+        if (MirrorShardBlockers.BlocksCombatAt(screenPosition)) return true;
 
         if (EventSystem.current == null) return false;
-        if (!EventSystem.current.IsPointerOverGameObject()) return false;
+        if (!EventSystem.current.IsPointerOverGameObject(pointerId)) return false;
 
         PointerEventData data = new PointerEventData(EventSystem.current)
         {
-            position = Input.mousePosition,
+            position = screenPosition,
+            pointerId = pointerId,
         };
 
         results.Clear();
