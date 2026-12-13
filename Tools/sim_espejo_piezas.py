@@ -852,8 +852,20 @@ if m:
     exigir('Pip' in cuerpo_badge, 'tendria que llevar pips, uno por moneda')
     exigir('price' in cuerpo_badge,
            'la cantidad de pips tendria que salir del precio del pedazo')
-    exigir('Text' not in cuerpo_badge,
-           'el numero se reemplazo por pips: "3" y "2" se leen igual de lejos')
+
+    # EL NUMERO NO REEMPLAZA A LOS PIPS, LOS CONTINUA. La version de hace
+    # varios lotes era un numero solo, y se descarto porque "3" y "2" se leen
+    # igual de lejos: el avance no se veia. Eso sigue valiendo y por eso los
+    # pips siguen siendo lo primero.
+    #
+    # Lo que no se habia previsto es que un pedazo pueda costar treinta
+    # monedas (ver `MirrorShatterEffect.Reshatter`): treinta pips son mas
+    # anchos que el pedazo. De diez en adelante el numero aparece AL FINAL,
+    # con los diez pips delante.
+    exigir('MaxPips' in cuerpo_badge,
+           'los pips no tienen tope: un pedazo de 30 monedas no entra')
+    exigir('BuildCount' in cuerpo_badge,
+           'sin numero, un pedazo de mas de diez no dice cuanto falta')
 
     # La moneda queda; el espejito no, que era redundante.
     exigir('QuickShopIconFactory.Coin' in cuerpo_badge,
@@ -888,12 +900,89 @@ if m:
 print('   pastilla con moneda y pips; ella recibe el clic, el resto no')
 
 # Los pips se llenan con cada clic.
-m = re.search(r'private void Apply\(\)(.*?)\n    \}\n\}', bloques, re.S)
-exigir(m is not None and 'pip < shard.Paid' in m.group(1),
+m = re.search(r'private void Apply\(\)(.*?)\n    \}\n', bloques, re.S)
+exigir(m is not None and 'pip < lit' in m.group(1),
        'los pips tendrian que llenarse con lo pagado')
 exigir(m is not None and 'BadgeRoot' in m.group(1),
        'la pastilla tendria que irse cuando el pedazo queda pagado')
 print('   se llena un pip por clic y la pastilla se va al terminar')
+
+
+# ============================================================
+# 9b-bis. El tope de diez pips, y el numero del final
+# ============================================================
+#
+# Pedido: "cuando el coste de reparar una seccion del espejo supere las 10
+# monedas: el pip del boton solo debe llegar hasta 10 pero despues de eso
+# poner con texto el total (...) si la seccion cuesta 13 habra 10 pips y al
+# final del boton que diga 13 (...) si player da clic los mismos 10 pips
+# permaneceran encendidos pero el numero total bajara a 12, asi hasta tener
+# menos o igual a 10 de costo".
+
+print('--- 9b-bis. diez pips como mucho ---')
+
+_tope = int(re.search(r'MaxPips = (\d+)', bloques).group(1))
+exigir(_tope == 10, 'el tope de pips es %d y se pidio 10' % _tope)
+
+
+def _pastilla(precio, pagado, tope=_tope):
+    """Lo que muestra la pastilla: (pips, encendidos, numero).
+
+    Es la cuenta de `BuildBadge` y `Apply` juntas."""
+    pips = min(precio, tope)
+    falta = max(0, precio - pagado)
+    encendidos = pips - min(falta, pips)
+    numero = str(falta) if falta > pips else ''
+
+    return pips, encendidos, numero
+
+
+# El ejemplo del pedido, paso a paso.
+print('   un pedazo de 13:')
+print('      %-8s %-7s %-12s %s' % ('pagado', 'pips', 'encendidos', 'numero'))
+
+_esperado = [
+    (0, 10, 0, '13'),
+    (1, 10, 0, '12'),
+    (2, 10, 0, '11'),
+    (3, 10, 0, ''),      # faltan 10: entra en el boton y el numero se va
+    (4, 10, 1, ''),
+    (12, 10, 9, ''),
+]
+
+for pagado, pips, encendidos, numero in _esperado:
+    real = _pastilla(13, pagado)
+    print('      %-8d %-7d %-12d %s'
+          % (pagado, real[0], real[1], real[2] if real[2] else '-'))
+
+    exigir(real == (pips, encendidos, numero),
+           'un pedazo de 13 con %d pagadas muestra %s y tendria que mostrar %s'
+           % (pagado, real, (pips, encendidos, numero)))
+
+# LOS PEDAZOS BARATOS NO CAMBIAN. Es la mitad del arreglo: la regla nueva
+# tiene que dar exactamente lo mismo que la vieja donde la vieja andaba.
+_iguales = True
+for precio in range(1, _tope + 1):
+    for pagado in range(0, precio):
+        pips, encendidos, numero = _pastilla(precio, pagado)
+        if pips != precio or encendidos != pagado or numero != '':
+            _iguales = False
+
+exigir(_iguales,
+       'la regla nueva cambia lo que ve un pedazo de diez monedas o menos')
+print('   de 1 a %d monedas se ve exactamente igual que antes' % _tope)
+
+
+# CONTROL: los pips contando LO PAGADO tambien en el desborde, que es como
+# estaba. Un pedazo de 13 con una moneda puesta mostraria un pip encendido y
+# el numero 12: dos cifras distintas para la misma pregunta.
+_viejo_encendidos = 1          # pip < Paid, con Paid = 1
+_nuevo_numero = 12
+control(_viejo_encendidos + 10 - _viejo_encendidos == _nuevo_numero,
+        'con la regla vieja los pips y el numero coincidirian')
+print('   control ok: con la regla vieja el boton diria 1 encendido y 12 '
+      'faltando a la vez')
+
 
 # CONTROL: un numero no muestra avance de un vistazo.
 _pips = ['lleno', 'lleno', 'vacio', 'vacio', 'vacio']
@@ -912,14 +1001,28 @@ _coin = float(re.search(r'CoinSize = ([\d.]+)f', bloques).group(1))
 _pad = float(re.search(r'BadgePadding = ([\d.]+)f', bloques).group(1))
 _alto = float(re.search(r'BadgeHeight = ([\d.]+)f', bloques).group(1))
 
-# el caso mas ancho: cinco pips, que es el precio maximo de Dificil
-_ancho = _pad * 2 + _coin + 4 + 5 * _pip + 4 * _gap
+# EL CASO MAS ANCHO YA NO SON CINCO PIPS. Lo era mientras un pedazo costara
+# de 1 a 5 (`MirrorShardGrid.MaxPrice`); con varios espejos rotos encima
+# puede pedir treinta (ver `Reshatter`). El tope de diez pips mas el numero
+# del final es, ahora, lo mas ancho que la pastilla puede llegar a ser.
+_cuenta_w = float(re.search(r'CountWidth = ([\d.]+)f', bloques).group(1))
+_cuenta_gap = float(re.search(r'CountGap = ([\d.]+)f', bloques).group(1))
+
+_ancho = (_pad * 2 + _coin + 4 + _tope * _pip + (_tope - 1) * _gap
+          + _cuenta_gap + _cuenta_w)
 
 exigir(_ancho < _celda_w and _alto < _celda_h,
        'la pastilla mas ancha (%.0fx%.0f) no entra en la celda mas chica '
        '(%.0fx%.0f)' % (_ancho, _alto, _celda_w, _celda_h))
 print('   la mas ancha (%.0fx%.0f) entra en la celda mas chica (%.0fx%.0f)'
       % (_ancho, _alto, _celda_w, _celda_h))
+
+# CONTROL: sin el tope, un pedazo de treinta monedas pide treinta pips.
+_sin_tope = _pad * 2 + _coin + 4 + 30 * _pip + 29 * _gap
+control(_sin_tope < _celda_w,
+        'sin tope la pastilla de treinta monedas tambien entraba')
+print('   control ok: treinta pips miden %.0f y la celda %.0f'
+      % (_sin_tope, _celda_w))
 
 # CONTROL: la tarjeta vieja, de 46x30.
 control(46 + 16 < 46, 'la tarjeta vieja era mas ancha que esta')

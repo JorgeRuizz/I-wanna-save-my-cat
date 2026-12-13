@@ -62,6 +62,43 @@ public class MirrorShardBlockers : MonoBehaviour
     private const float PipSize = 7f;
     private const float PipGap = 2f;
 
+    // ====================== Y A PARTIR DE DIEZ, UN NUMERO ======================
+    //
+    // Pedido: "cuando el coste de reparar una seccion del espejo supere las
+    // 10 monedas: el pip del boton solo debe llegar hasta 10 pero despues de
+    // eso poner con texto el total (...) si la seccion cuesta 13 habra 10
+    // pips y al final del boton que diga 13 (...) si player da clic los
+    // mismos 10 pips permaneceran encendidos pero el numero total bajara a
+    // 12, asi hasta tener menos o igual a 10 de costo".
+    //
+    // Un pedazo recien roto cuesta de 1 a 5 monedas (`MirrorShardGrid.
+    // MaxPrice`), asi que diez pips alcanzaban de sobra. Lo que los desborda
+    // es romper VARIOS espejos sin reparar: cada uno vuelve a ponerle precio
+    // a todos los pedazos (ver `MirrorShatterEffect.Reshatter`), y con cinco
+    // encima un pedazo puede pedir treinta monedas. Treinta cuadraditos de
+    // siete pixeles son doscientos setenta: mas ancho que el pedazo que
+    // explican.
+    //
+    // ====================== LOS PIPS SON LAS ULTIMAS DIEZ MONEDAS ======================
+    //
+    // Esa es la regla, y es lo que hace que el numero y los pips digan lo
+    // mismo en vez de pelearse. Mientras falten mas de diez, los diez pips
+    // estan apagados —todavia no entraste en la recta final— y el numero
+    // lleva la cuenta de verdad. Al llegar a diez el numero se va y los pips
+    // empiezan a encenderse de a uno, que es exactamente lo que hacian antes
+    // y lo que sigue haciendo un pedazo barato.
+    //
+    // La alternativa era que los pips contaran LO PAGADO tambien en el
+    // desborde: un pedazo de 13 con una moneda puesta mostraria un pip
+    // encendido y el numero 12, dos cifras distintas para la misma pregunta.
+    private const int MaxPips = 10;
+
+    /// <summary>Lo que ocupa el numero al final de la pastilla. Da para dos
+    /// cifras, que es todo lo que puede llegar a hacer falta: el precio mas
+    /// caro posible son cinco monedas por cinco espejos apilados.</summary>
+    private const float CountWidth = 18f;
+    private const float CountGap = 3f;
+
     private const float CoinSize = 12f;
     private const float BadgePadding = 5f;
 
@@ -93,6 +130,10 @@ public class MirrorShardBlockers : MonoBehaviour
         public Image Blocker;
         public GameObject BadgeRoot;
         public Image[] Pips;
+
+        /// <summary>El numero del final, o null si el pedazo nunca paso de
+        /// diez monedas y por lo tanto no lo necesita.</summary>
+        public Text Count;
     }
 
     private readonly List<Cell> cells = new List<Cell>();
@@ -350,13 +391,15 @@ public class MirrorShardBlockers : MonoBehaviour
         return cell;
     }
 
-    /// <summary>La pastilla: una moneda y un pip por cada moneda que cuesta
-    /// el pedazo, llenos los que ya pagaste. Es el control de pago y solo
-    /// aparece durante el modo reparación.</summary>
+    /// <summary>La pastilla: una moneda, hasta diez pips y —si el pedazo
+    /// cuesta más que eso— el número de lo que falta. Es el control de pago y
+    /// solo aparece durante el modo reparación.</summary>
     private void BuildBadge(RectTransform parent, Cell cell, int price, int index)
     {
-        float pipsWidth = price * PipSize + (price - 1) * PipGap;
-        float width = BadgePadding * 2f + CoinSize + 4f + pipsWidth;
+        int pips = Mathf.Min(price, MaxPips);
+        bool overflows = price > MaxPips;
+
+        float width = BadgeWidth(pips, overflows);
 
         GameObject badge = new GameObject("Cartel", typeof(RectTransform), typeof(Image));
         badge.transform.SetParent(parent, false);
@@ -399,9 +442,9 @@ public class MirrorShardBlockers : MonoBehaviour
         coin.sprite = QuickShopIconFactory.Coin(16, Gold);
         coin.raycastTarget = false;
 
-        cell.Pips = new Image[price];
+        cell.Pips = new Image[pips];
 
-        for (int i = 0; i < price; i++)
+        for (int i = 0; i < pips; i++)
         {
             GameObject pip = new GameObject("Pip" + i, typeof(RectTransform));
             pip.transform.SetParent(badge.transform, false);
@@ -421,7 +464,53 @@ public class MirrorShardBlockers : MonoBehaviour
             cell.Pips[i] = image;
         }
 
+        if (overflows) cell.Count = BuildCount(badge.transform, pips);
+
         cell.BadgeRoot = badge;
+    }
+
+    /// <summary>Lo que mide la pastilla con esos pips, con número o sin él.
+    ///
+    /// Se calcula en un solo lado porque se pide en dos momentos distintos:
+    /// al armarla y cada vez que el número se va (ver `Apply`). Dos cuentas
+    /// iguales escritas aparte terminan distintas.</summary>
+    private static float BadgeWidth(int pips, bool withCount)
+    {
+        float pipsWidth = pips * PipSize + Mathf.Max(0, pips - 1) * PipGap;
+        float extra = withCount ? CountGap + CountWidth : 0f;
+
+        return BadgePadding * 2f + CoinSize + 4f + pipsWidth + extra;
+    }
+
+    /// <summary>El número del final: cuántas monedas faltan de verdad.
+    ///
+    /// EN DORADO Y NO EN BLANCO, el mismo oro de la moneda y de los pips
+    /// pagados. El número no es un dato aparte de los pips: es su
+    /// continuación — lo que no entró en la fila.</summary>
+    private static Text BuildCount(Transform parent, int pips)
+    {
+        GameObject obj = new GameObject("Cuenta", typeof(RectTransform));
+        obj.transform.SetParent(parent, false);
+
+        RectTransform rect = (RectTransform)obj.transform;
+        rect.anchorMin = new Vector2(0f, 0.5f);
+        rect.anchorMax = new Vector2(0f, 0.5f);
+        rect.pivot = new Vector2(0f, 0.5f);
+        rect.anchoredPosition = new Vector2(
+            BadgePadding + CoinSize + 4f + pips * (PipSize + PipGap) + CountGap - PipGap,
+            0f);
+        rect.sizeDelta = new Vector2(CountWidth, BadgeHeight);
+
+        Text count = obj.AddComponent<Text>();
+        count.font = UiFont.Pixel;
+        count.fontSize = 12;
+        count.fontStyle = FontStyle.Bold;
+        count.color = PipPaid;
+        count.alignment = TextAnchor.MiddleCenter;
+        count.raycastTarget = false;
+        count.horizontalOverflow = HorizontalWrapMode.Overflow;
+
+        return count;
     }
 
     private void Pay(int index)
@@ -541,12 +630,39 @@ public class MirrorShardBlockers : MonoBehaviour
 
             if (!pending || cell.Pips == null) continue;
 
+            // ====================== LOS PIPS SON LAS ULTIMAS DIEZ ======================
+            //
+            // `lit` sale de lo que FALTA y no de lo pagado, y para un pedazo
+            // de diez o menos da exactamente lo mismo que antes —faltan tres
+            // de cinco es lo mismo que pagaste dos—. Lo que cambia es el
+            // pedazo caro: con trece pendientes, `Min(13, 10)` tapa los diez
+            // pips y ninguno se enciende hasta que la cuenta baje a diez.
+            int remaining = Mathf.Max(0, shard.Price - shard.Paid);
+            int lit = cell.Pips.Length - Mathf.Min(remaining, cell.Pips.Length);
+
             for (int pip = 0; pip < cell.Pips.Length; pip++)
             {
                 if (cell.Pips[pip] == null) continue;
 
-                cell.Pips[pip].color = pip < shard.Paid ? PipPaid : PipDue;
+                cell.Pips[pip].color = pip < lit ? PipPaid : PipDue;
             }
+
+            if (cell.Count == null) continue;
+
+            // EL NUMERO SE VA AL ENTRAR EN LOS DIEZ, y la pastilla se aprieta
+            // con él: dejar el hueco sería dejar un sitio reservado para algo
+            // que ya no vuelve. Y que se angoste es además el aviso de que
+            // este pedazo ya entra en el botón.
+            bool showCount = remaining > cell.Pips.Length;
+            string text = showCount ? remaining.ToString() : string.Empty;
+
+            if (cell.Count.text == text) continue;
+
+            cell.Count.text = text;
+
+            RectTransform badgeRect = (RectTransform)cell.BadgeRoot.transform;
+            badgeRect.sizeDelta = new Vector2(
+                BadgeWidth(cell.Pips.Length, showCount), BadgeHeight);
         }
     }
 }
