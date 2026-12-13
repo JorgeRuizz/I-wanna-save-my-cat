@@ -106,7 +106,18 @@ public static class PlayerPointer
         if (frame == Time.frameCount) return;
         frame = Time.frameCount;
 
-        if (InputMode.IsTouch) RefreshTouch();
+        // ====================== EL MOUSE TAMBIEN SIRVE EN MODO CELULAR ======================
+        //
+        // `Input.touchSupported` y no solo el modo elegido, porque si no, el
+        // cartel de arranque no serviria para lo que se pidio: en una
+        // computadora no hay NINGUN toque, asi que elegir "celular" para mirar
+        // el HUD movil dejaba al arco sin poder apuntar ni disparar.
+        //
+        // Con esto, en modo celular sobre una PC el pad y el boton de la daga
+        // se usan con el mouse (son botones de UI) y el arco apunta con el
+        // cursor. Lo unico que la PC no puede probar es el segundo dedo:
+        // caminar y cargar a la vez necesita dos punteros, y el mouse es uno.
+        if (InputMode.IsTouch && Input.touchSupported) RefreshTouch();
         else RefreshMouse();
     }
 

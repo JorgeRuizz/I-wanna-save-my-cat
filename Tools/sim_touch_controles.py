@@ -329,6 +329,14 @@ check('RestoreScaling' in HUD and 'savedMode' in HUD,
       'el HUD tactil cambia el escalado del Canvas del juego y no lo devuelve: '
       'el principio 1 del plan es que la version de escritorio no cambie')
 
+# Y EN MODO CELULAR SOBRE UNA PC TAMBIEN manda el mouse: sin esto, elegir
+# "celular" en la computadora dejaba al arco sin apuntar (no hay toques que
+# leer), que es justo lo que el cartel de arranque viene a permitir probar.
+check('InputMode.IsTouch && Input.touchSupported' in PUNTERO,
+      'en modo celular sobre una computadora el puntero se queda esperando '
+      'toques que no existen: el arco no podria apuntar ni disparar, y el '
+      'cartel de arranque dejaria de servir para probar el HUD movil en la PC')
+
 modo_pc = PUNTERO[PUNTERO.find('private static void RefreshMouse'):]
 modo_pc = modo_pc[:modo_pc.find('private static void RefreshTouch')]
 check('Input.GetMouseButtonDown(0)' in modo_pc and 'Input.mousePosition' in modo_pc,
