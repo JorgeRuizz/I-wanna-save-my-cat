@@ -120,6 +120,8 @@ public class ProjectCreditsMenu : MonoBehaviour
         button.onClick.AddListener(() => Application.OpenURL(FacebookUrl));
         root.AddComponent<FacebookButtonSparkEffect>();
 
+        HoverTip.Attach(root, FollowInvite("Facebook"), TipWidth);
+
         GameObject labelObject = new GameObject("IconoFacebook", typeof(RectTransform), typeof(Text));
         labelObject.transform.SetParent(root.transform, false);
         RectTransform labelRect = labelObject.GetComponent<RectTransform>();
@@ -147,18 +149,40 @@ public class ProjectCreditsMenu : MonoBehaviour
     {
         EnsureSocialButton(menuPanel, TikTokButtonName, TikTokUrl, 52f,
             new Color(0.045f, 0.05f, 0.075f, 1f), new Color(0.25f, 0.95f, 0.9f),
-            TikTokPixelSprite());
+            TikTokPixelSprite(), "TikTok");
     }
 
     public static void EnsureYouTubeButton(GameObject menuPanel)
     {
         EnsureSocialButton(menuPanel, YouTubeButtonName, YouTubeUrl, 104f,
             new Color(0.07f, 0.075f, 0.09f, 1f), new Color(1f, 0.16f, 0.22f),
-            YouTubePixelSprite());
+            YouTubePixelSprite(), "YouTube");
     }
 
+    /// <summary>Lo que dice el cartel al apuntar cualquiera de los tres.
+    ///
+    /// Pedido: "hover en los botones de redes sociales del menú: que salga un
+    /// texto invitando a seguirnos en las redes sociales para novedades y
+    /// actualizaciones".
+    ///
+    /// NOMBRA LA RED, aunque el logo ya esté dibujado. Los tres botones son
+    /// cuadrados de 46 píxeles con un símbolo adentro, y a ese tamaño la
+    /// marca se reconoce pero el DESTINO no: el cartel es el único lugar
+    /// donde se dice qué pasa al apretar, y la invitación sin el nombre
+    /// serviría igual para los tres.</summary>
+    private static string FollowInvite(string network)
+    {
+        return "Síguenos en " + network + " para enterarte de las novedades "
+            + "y actualizaciones del juego.";
+    }
+
+    /// <summary>Ancho del cartel. Da para dos renglones de la invitación sin
+    /// que ninguno quede colgando de una palabra.</summary>
+    private const float TipWidth = 250f;
+
     private static void EnsureSocialButton(GameObject menuPanel, string objectName,
-        string url, float offsetX, Color backgroundColor, Color outlineColor, Sprite logo)
+        string url, float offsetX, Color backgroundColor, Color outlineColor,
+        Sprite logo, string network)
     {
         if (menuPanel == null || menuPanel.transform.Find(objectName) != null) return;
 
@@ -187,6 +211,8 @@ public class ProjectCreditsMenu : MonoBehaviour
         button.targetGraphic = background;
         button.colors = MenuButtonColors();
         button.onClick.AddListener(() => Application.OpenURL(url));
+
+        HoverTip.Attach(root, FollowInvite(network), TipWidth);
 
         GameObject iconObject = new GameObject("LogoPixel", typeof(RectTransform), typeof(Image));
         iconObject.transform.SetParent(root.transform, false);

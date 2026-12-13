@@ -70,6 +70,11 @@ public class PlayerDeathHandler : MonoBehaviour
     private int diedRound;
     private bool showMirrorFractureRestartAdvice;
 
+    /// <summary>Si ESTA muerte es la que le toca al Gato (ver
+    /// `MirrorShatterEffect.RegisterDeathAskingCat`). Va aparte del consejo
+    /// de reiniciar porque son dos avisos con dos ritmos distintos.</summary>
+    private bool catOffersHelp;
+
     private void Awake()
     {
         OverlaySpeechBubble.ResumeAfterGameOver();
@@ -248,6 +253,7 @@ public class PlayerDeathHandler : MonoBehaviour
         if (playerShadow != null) playerShadow.gameObject.SetActive(false);
 
         showMirrorFractureRestartAdvice = MirrorShatterEffect.RegisterPlayerDeath();
+        catOffersHelp = MirrorShatterEffect.RegisterDeathAskingCat();
         RespawnCatCinematic.DismissCurrentPhrase();
         OverlaySpeechBubble.SuppressForGameOver();
         AbilityUnlockBanner.SuppressForGameOver();
@@ -616,20 +622,25 @@ public class PlayerDeathHandler : MonoBehaviour
         if (shop != null)
         {
             shop.OpenForRetry();
+
+            // ====================== EL GATO SE OFRECE A PAGARLO ======================
+            //
+            // Tiene su propio momento —una muerte sorteada entre la once y la
+            // diecinueve de este cristal— y por eso ya no cuelga del consejo
+            // de reiniciar. Antes salia en la misma muerte que el consejo, o
+            // sea cada cinco, y eso convertia un rescate en un cartel
+            // recurrente.
+            //
+            // Si el Gato dijo algo, el consejo seco de "empeza de nuevo" se
+            // calla esta vez: dos paneles encima del mismo game over es uno
+            // de mas, y el del Gato ya recomienda reiniciar cuando no puede
+            // ayudar (ver `CatDebtOffer`).
+            bool catSpoke = catOffersHelp && CatDebtOffer.TryOffer();
+            catOffersHelp = false;
+
             if (showMirrorFractureRestartAdvice)
             {
-                // ====================== EL GATO SE OFRECE A PAGARLO ======================
-                //
-                // Acá ya se daba el consejo seco de "empezá de nuevo", que es
-                // pedirle al jugador que tire la partida. Antes de eso, el
-                // Gato le ofrece una salida — o le explica por qué esta vez
-                // no se la puede dar (ver `CatDebtOffer`).
-                //
-                // El consejo de reiniciar SIGUE saliendo si no hubo oferta:
-                // con una deuda abierta, eso es exactamente lo que
-                // corresponde recomendar.
-                if (!CatDebtOffer.TryOffer())
-                    shop.ShowMirrorFractureRestartAdvice();
+                if (!catSpoke) shop.ShowMirrorFractureRestartAdvice();
 
                 showMirrorFractureRestartAdvice = false;
             }

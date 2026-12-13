@@ -84,6 +84,38 @@ public class MirrorShatterEffect : MonoBehaviour
     private static MirrorShatterEffect instance;
     private static int deathsWithSevereFracture;
 
+    // ====================== LA AYUDA DEL GATO, UNA POR CRISTAL ======================
+    //
+    // Pedido: "el primer prestamo sera cuando player lleve + de 10 y entre 20
+    // muertes (random sera el trigger) con el espejo roto (...) solo saldra
+    // una vez ofreciendo la ayuda por espejo roto (ojo: si durante 1 espejo
+    // roto se rompio otro no importa, contara como 1 solo espejo roto para
+    // esta condicion)".
+    //
+    // Y "un solo espejo roto" ya estaba resuelto sin querer: el cristal de
+    // pantalla es UNO (ver `Shatter`). Romper otro espejo con el cristal sin
+    // reparar no sortea uno nuevo, encarece el que hay. Asi que el episodio
+    // empieza donde nace el `Grid` y termina donde `Clear` lo borra, y las
+    // tres variables de abajo viven exactamente ese rato.
+
+    /// <summary>Muertes del jugador desde que se rompio este cristal. Cuenta
+    /// con CUALQUIER espejo roto, no con los dos o tres que pide el consejo
+    /// de reiniciar: el pedido dice "con el espejo roto", a secas.</summary>
+    private static int deathsThisShatter;
+
+    /// <summary>En que muerte se ofrece, sorteado al romperse el cristal.
+    ///
+    /// SORTEADO Y NO FIJO porque, fijo, el jugador que ya lo vio una vez
+    /// sabria contar las muertes que le faltan — y la ayuda dejaria de llegar
+    /// como un rescate para llegar como un trámite.</summary>
+    private static int catOfferAtDeath;
+
+    private static bool catOfferSpent;
+
+    /// <summary>El rango del sorteo: "mas de 10 y entre 20".</summary>
+    private const int CatOfferMinDeaths = 11;
+    private const int CatOfferMaxDeaths = 19;
+
     /// <summary>El cristal roto de ahora. Null si no hay ninguno.</summary>
     public static MirrorShardGrid Grid { get; private set; }
 
@@ -119,6 +151,12 @@ public class MirrorShatterEffect : MonoBehaviour
         {
             Grid = MirrorShardGrid.Roll();
             if (instance != null) instance.ResetShown();
+
+            // Empieza el episodio: desde aca se cuentan las muertes y se
+            // sortea en cual de ellas aparece el Gato.
+            deathsThisShatter = 0;
+            catOfferSpent = false;
+            catOfferAtDeath = Random.Range(CatOfferMinDeaths, CatOfferMaxDeaths + 1);
         }
         else
         {
@@ -159,6 +197,8 @@ public class MirrorShatterEffect : MonoBehaviour
     {
         Grid = null;
         deathsWithSevereFracture = 0;
+        deathsThisShatter = 0;
+        catOfferSpent = false;
         MirrorShadePhrases.ResetIntroductionSequence();
 
         MirrorShardBlockers.Clear();
@@ -184,22 +224,40 @@ public class MirrorShatterEffect : MonoBehaviour
         deathsWithSevereFracture = 0;
     }
 
+    /// <summary>Anota una muerte con el cristal roto y contesta si AHORA es
+    /// cuando el Gato se mete.
+    ///
+    /// Devuelve true UNA SOLA VEZ por cristal. Lo que pase despues —si
+    /// ofrece el prestamo o explica por que esta vez no— lo decide
+    /// `CatDebtOffer`, que es quien sabe si ya hay una deuda abierta.
+    ///
+    /// Va aparte de `RegisterPlayerDeath`, que es el consejo seco de empezar
+    /// de nuevo y sale cada cinco muertes: son dos cosas distintas con dos
+    /// ritmos distintos, y mezclarlas ataba la ayuda del Gato a un contador
+    /// que no es el suyo.</summary>
+    public static bool RegisterDeathAskingCat()
+    {
+        if (Grid == null) return false;
+
+        deathsThisShatter++;
+
+        if (catOfferSpent || deathsThisShatter < catOfferAtDeath) return false;
+
+        catOfferSpent = true;
+        return true;
+    }
+
+    /// <summary>Cuantas muertes lleva este cristal, y en cual aparece el
+    /// Gato. Lo mira el simulador.</summary>
+    public static int DeathsThisShatter => deathsThisShatter;
+
+    public static int CatOfferAtDeath => catOfferAtDeath;
+
     /// <summary>Cuánto costaría pagar TODO lo que queda roto ahora mismo. Es
     /// lo que el Gato presta.</summary>
     public static int PriceToFixEverything()
     {
         return Grid != null ? Grid.RemainingPrice : 0;
-    }
-
-    /// <summary>El Gato pagó: el espejo vuelve a estar entero.
-    ///
-    /// Se reusa `Clear`, que es el mismo camino que usa reparar el último
-    /// fragmento a mano. Un segundo camino de "espejo arreglado" sería un
-    /// segundo lugar donde olvidarse de apagar el post-proceso.</summary>
-    public static void FixEverythingAsGift()
-    {
-        Clear();
-        ResetRunWarnings();
     }
 
     /// <summary>Arranca el desvanecido del pegamento. Lo llama

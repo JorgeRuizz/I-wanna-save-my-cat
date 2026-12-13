@@ -301,6 +301,15 @@ public class AbilityBookTestTooltip : MonoBehaviour
     private float tooltipWidth;
     private float tooltipHeight;
 
+    /// <summary>Si sale por ARRIBA del botón en vez de por debajo.
+    ///
+    /// Debajo es lo que corresponde para la tira de habilidades, que vive
+    /// pegada al borde de arriba. Pero el mismo cartel lo usan ahora los
+    /// contadores de abajo a la derecha (ver `HoverTip`), y debajo de ellos
+    /// no hay pantalla: el cartel quedaba aplastado contra el borde y encima
+    /// del contador que explica.</summary>
+    public bool PlaceAbove { get; set; }
+
     public static AbilityBookTestTooltip Create(Transform canvas)
     {
         return Create(canvas, Message, DefaultWidth, DefaultHeight, "TooltipLibroDePrueba");
@@ -393,8 +402,13 @@ public class AbilityBookTestTooltip : MonoBehaviour
         Vector3[] corners = new Vector3[4];
         target.GetWorldCorners(corners);
 
-        // El medio del borde de ABAJO del ícono, en coordenadas del Canvas.
-        Vector3 bottomCenter = canvasRect.InverseTransformPoint((corners[0] + corners[3]) * 0.5f);
+        // El medio del borde que corresponda del ícono, en coordenadas del
+        // Canvas: el de abajo normalmente, el de arriba para los botones
+        // pegados al piso de la pantalla.
+        Vector3 bottomCenter = canvasRect.InverseTransformPoint(
+            PlaceAbove
+                ? (corners[1] + corners[2]) * 0.5f
+                : (corners[0] + corners[3]) * 0.5f);
 
         Rect area = canvasRect.rect;
 
@@ -414,7 +428,13 @@ public class AbilityBookTestTooltip : MonoBehaviour
         // hacia adentro queda descentrado pero ENTERO, que es lo que importa.
         float half = tooltipWidth * 0.5f;
         float x = Mathf.Clamp(bottomCenter.x, area.xMin + half, area.xMax - half);
-        float y = Mathf.Max(bottomCenter.y - Margin, area.yMin + tooltipHeight);
+
+        // El pivote del cartel está arriba al medio, así que saliendo hacia
+        // arriba hay que sumarle su propio alto: si no, el borde de abajo del
+        // cartel quedaría sobre el borde de arriba del botón y se taparían.
+        float y = PlaceAbove
+            ? Mathf.Min(bottomCenter.y + Margin + tooltipHeight, area.yMax)
+            : Mathf.Max(bottomCenter.y - Margin, area.yMin + tooltipHeight);
 
         rect.anchoredPosition = new Vector2(x - area.xMin, y - area.yMin);
     }

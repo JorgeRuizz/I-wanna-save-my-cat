@@ -429,6 +429,18 @@ public class MirrorShardBlockers : MonoBehaviour
         if (grid == null || !MirrorRepairHud.CanRepair) return;
         if (!grid.PayOne(index)) return;
 
+        AfterPaying(index);
+    }
+
+    /// <summary>Lo que pasa DESPUES de que una moneda entró, venga de quien
+    /// venga: el destello, los pips al día y, si fue la última, el final.
+    ///
+    /// Separado del cobro para que el Gato pueda reparar por el mismo camino
+    /// (ver `PayAsCat`). Lo único que lo diferencia del clic del jugador es
+    /// de qué bolsillo sale la moneda; todo lo demás tiene que ser idéntico o
+    /// su reparación se vería distinta de la de uno.</summary>
+    private void AfterPaying(int index)
+    {
         MirrorShardFx.Spark(index, grid);
 
         Apply();
@@ -436,6 +448,71 @@ public class MirrorShardBlockers : MonoBehaviour
         // El último pedazo: arranca el pegamento desvaneciéndose y, cuando
         // termine, el espejo vuelve a estar entero.
         if (grid.AllRepaired) MirrorGlueFade.Begin(grid);
+    }
+
+    // ====================== LO QUE EL GATO NECESITA SABER ======================
+    //
+    // Tres preguntas, y ninguna le pertenece a el: cual pedazo sigue roto,
+    // donde esta en la pantalla, y como se paga sin cobrarle al jugador. Las
+    // tres las contesta esta clase porque es la que tiene la grilla y los
+    // rectangulos; el Gato solo camina y aprieta (ver `CatMirrorRepair`).
+
+    /// <summary>El pedazo roto MAS CERCA de ese punto de pantalla, o -1 si
+    /// ya no queda ninguno.
+    ///
+    /// El mas cercano y no el primero de la lista: recorriendolos por indice,
+    /// el Gato cruzaria la pantalla entera entre un pedazo y el siguiente. Un
+    /// gato que repara va al que tiene al lado.</summary>
+    public static int NearestPending(Vector2 screenPoint)
+    {
+        if (instance == null || instance.grid == null) return -1;
+
+        int best = -1;
+        float bestDistance = float.PositiveInfinity;
+
+        for (int i = 0; i < instance.cells.Count && i < instance.grid.Count; i++)
+        {
+            if (instance.grid.Shards[i].Repaired) continue;
+
+            RectTransform rect = BadgeAt(i);
+            if (rect == null) continue;
+
+            float distance = ((Vector2)rect.position - screenPoint).sqrMagnitude;
+            if (distance >= bestDistance) continue;
+
+            bestDistance = distance;
+            best = i;
+        }
+
+        return best;
+    }
+
+    /// <summary>El rectángulo del pedazo. Su centro es donde está el botón de
+    /// reparar, así que es a donde el Gato camina.
+    ///
+    /// SE DEVUELVE EL BLOQUEADOR Y NO LA PASTILLA, aunque el botón sea la
+    /// pastilla: la pastilla se apaga fuera del modo reparación y un objeto
+    /// apagado no tiene posición útil. El bloqueador cubre la sección entera
+    /// y está siempre, y los dos comparten centro.</summary>
+    public static RectTransform BadgeAt(int index)
+    {
+        if (instance == null || index < 0 || index >= instance.cells.Count) return null;
+
+        Cell cell = instance.cells[index];
+        if (cell == null || cell.Blocker == null) return null;
+
+        return (RectTransform)cell.Blocker.transform;
+    }
+
+    /// <summary>Un clic del Gato: paga sin tocar la cartera del jugador y
+    /// sigue exactamente el mismo camino que un clic suyo.</summary>
+    public static bool PayAsCat(int index)
+    {
+        if (instance == null || instance.grid == null) return false;
+        if (!instance.grid.PayOneAsGift(index)) return false;
+
+        instance.AfterPaying(index);
+        return true;
     }
 
     /// <summary>Apaga los pedazos ya pagados —dejan de tapar los clics y
