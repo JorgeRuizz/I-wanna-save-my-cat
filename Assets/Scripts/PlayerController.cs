@@ -30,6 +30,56 @@ public class PlayerController : MonoBehaviour, IKnockbackable
 
     [Header("Resbalar sobre la nieve (Tormenta de Nieve de las Grietas, ver SnowField)")]
     [Tooltip("Qué tan rápido alcanza la velocidad que querés sobre la nieve MENOS resbalosa (la semi-líquida). Más alto = responde más.")]
+    /// <summary>Cuánto tarda el mago en alcanzar su velocidad máxima,
+    /// recién empezada la partida.
+    ///
+    /// ====================== POR QUE EN SEGUNDOS ======================
+    ///
+    /// Pedido: "lo nuevo es la aceleración, cuanto tarda player en alcanzar la
+    /// velocidad máxima para que se sienta más natural el movimiento (...)
+    /// cada nivel de velocidad aumenta un poquito también en proporción la
+    /// aceleración".
+    ///
+    /// La aceleración de verdad se mide en unidades por segundo al cuadrado, y
+    /// si el número que se guarda fuera ESE, comprar velocidad máxima haría la
+    /// rampa MAS LARGA: más camino que recorrer con el mismo empuje. O sea lo
+    /// contrario de lo pedido, y encima un efecto que el jugador sentiría como
+    /// que la mejora lo volvió pesado.
+    ///
+    /// Guardando el TIEMPO, la aceleración sale de dividir
+    /// (`velocidad / tiempo`) y entonces sube sola con cada nivel de
+    /// velocidad, "en proporción", exactamente como se pidió — y el tiempo que
+    /// el jugador siente es el que está escrito acá.</summary>
+    [SerializeField] private float rampSecondsAtLevelZero = 0.26f;
+
+    /// <summary>Cuánto se acorta esa rampa por cada nivel de "Velocidad de
+    /// Movimiento" comprado en la Tienda.
+    ///
+    /// Multiplicativo y no una resta fija: con una resta, los últimos niveles
+    /// recortan una fracción cada vez más grande de lo que queda y la rampa se
+    /// cae de golpe a cero. Multiplicando, cada nivel saca el mismo
+    /// PORCENTAJE, que es como se lee "un poquito más en proporción".</summary>
+    [SerializeField] [Range(0.5f, 1f)] private float rampSecondsFactorPerSpeedLevel = 0.86f;
+
+    /// <summary>Lo más corta que puede llegar a ser la rampa, pase lo que pase.
+    ///
+    /// ====================== EL PISO ES EL PEDIDO ======================
+    ///
+    /// "Pero que se note siempre la aceleración, que no sea muy rápida
+    /// instantánea, sino que aun en nivel 5 se alcance a percibir el player
+    /// acelerando hasta el tope."
+    ///
+    /// 0.15 s son 7 pasos de física (el paso fijo del proyecto es 0.02) y 4
+    /// cuadros y medio a 30 fps, que es la peor máquina que se mide en este
+    /// proyecto. Y es la misma duración que el juego ya trata como "breve pero
+    /// se ve" en otra parte: el destello rojo de `HitFeedback` dura 0.15.
+    ///
+    /// OJO: que el TIEMPO toque su piso no significa que la mejora deje de
+    /// hacer algo. La aceleración sigue subiendo con cada nivel, porque la
+    /// velocidad máxima sigue subiendo y la rampa tiene que cubrirla en el
+    /// mismo rato. Ver `Tools/sim_aceleracion.py`.</summary>
+    [SerializeField] private float rampSecondsFloor = 0.15f;
+
     [SerializeField] private float iceAccelerationMax = 14f;
     [Tooltip("Lo mismo pero sobre la nieve MÁS resbalosa (la sólida). Bajalo para que patine más; subilo si se vuelve injugable.")]
     [SerializeField] private float iceAccelerationMin = 5f;
@@ -873,12 +923,12 @@ public class PlayerController : MonoBehaviour, IKnockbackable
 
         Vector2 desired = moveInput.normalized * moveSpeed * WebSlowdown() * RiftCurse.SpeedMultiplier;
 
-        // Sobre piso normal la velocidad se fija de una: el control
-        // responde al instante, que es como se jugó siempre.
+        // Sobre piso normal la velocidad SUBE hasta la pedida en vez de
+        // saltar a ella. Ver `WalkVelocityWithRamp`.
         float slip = SnowField.GetSlip(transform.position);
         if (slip <= 0f)
         {
-            rb.velocity = desired;
+            rb.velocity = WalkVelocityWithRamp(desired);
             return;
         }
 
@@ -891,6 +941,77 @@ public class PlayerController : MonoBehaviour, IKnockbackable
         // la inercia y no de un número escondido.
         float acceleration = Mathf.Lerp(iceAccelerationMax, iceAccelerationMin, slip);
         rb.velocity = Vector2.MoveTowards(rb.velocity, desired, acceleration * Time.fixedDeltaTime);
+    }
+
+    /// <summary>La velocidad de este cuadro: la dirección que se pide, con la
+    /// rapidez que la rampa permite todavía.
+    ///
+    /// ====================== ES EL MISMO MECANISMO DE LA NIEVE ======================
+    ///
+    /// `Vector2.MoveTowards` acercándose a lo deseado es exactamente lo que ya
+    /// hacía el campo de nieve tres líneas más abajo. Lo único que cambia es
+    /// de dónde sale el empuje: la nieve usa un número suelto y pensado para
+    /// sentirse torpe, y esto lo calcula para que la rampa dure lo que dice
+    /// `rampSecondsAtLevelZero`.
+    ///
+    /// La nieve sigue siendo mucho más torpe que el piso normal, y eso no es
+    /// casualidad: su empuje máximo (`iceAccelerationMax`, 14) es menos de la
+    /// mitad del que da esta rampa en el nivel 0. Ver
+    /// `Tools/sim_aceleracion.py`, que compara los dos.
+    ///
+    /// ====================== LO QUE NO SE TOCO ======================
+    ///
+    /// FRENAR. Al soltar la tecla, el mago se para en seco igual que siempre.
+    /// Se pidió la aceleración —"cuanto tarda player en alcanzar la velocidad
+    /// máxima"— y una frenada con inercia es otra cosa: de la posición exacta
+    /// en la que uno se detiene dependen el borde de un hueco, la lava y los
+    /// pinchos, así que deslizarse al soltar agregaría muertes que nadie pidió.
+    ///
+    /// DOBLAR. La rampa mira cuánta velocidad lleva el cuerpo SIN mirar hacia
+    /// dónde, así que cambiar de dirección no la reinicia: el que dobla a toda
+    /// velocidad sigue a toda velocidad. Reiniciar en cada giro se leería como
+    /// que el mago se traba, y lo que se pidió que se sienta es el arranque.
+    ///
+    /// Y UN EMPUJON NO ES UN IMPULSO. Si el cuerpo viene MAS rápido que lo que
+    /// se pide —el final de un empujón, de un dash o de un arrastre—
+    /// `MoveTowards` lo baja con el mismo empuje en vez de dejarlo correr: un
+    /// golpe no se convierte en una carrerita gratis.</summary>
+    private Vector2 WalkVelocityWithRamp(Vector2 desired)
+    {
+        float target = desired.magnitude;
+
+        // Sin tecla apretada no hay rampa que calcular: frena como siempre.
+        if (target < 0.0001f) return Vector2.zero;
+
+        float acceleration = target / Mathf.Max(0.0001f, CurrentRampSeconds());
+        float speed = Mathf.MoveTowards(rb.velocity.magnitude, target,
+            acceleration * Time.fixedDeltaTime);
+
+        return desired / target * speed;
+    }
+
+    /// <summary>Lo que tarda hoy la rampa, según los niveles de "Velocidad de
+    /// Movimiento" que el jugador haya comprado.
+    ///
+    /// ====================== EL NIVEL COMPRADO, NO LA VELOCIDAD ======================
+    ///
+    /// Se mira `PlayerProgress.MoveSpeedPurchases` y no `moveSpeed`, y la
+    /// diferencia es el gato: su mejora SUMA velocidad por un rato
+    /// (`LuckyCatBuff`), y la donación de energía la resta. Si la rampa se
+    /// midiera sobre la velocidad actual, un buff temporal también le
+    /// mejoraría la aceleración —una mejora que el jugador no compró— y al
+    /// vencerse se la quitaría.
+    ///
+    /// Con el nivel comprado, el gato hace lo suyo: corre más rápido, y la
+    /// rampa tarda lo mismo en llevarlo a esa velocidad más alta. O sea que
+    /// acelera MAS fuerte sin acelerar durante menos tiempo.</summary>
+    public float CurrentRampSeconds()
+    {
+        int level = Mathf.Max(0, PlayerProgress.MoveSpeedPurchases);
+        float seconds = rampSecondsAtLevelZero
+            * Mathf.Pow(rampSecondsFactorPerSpeedLevel, level);
+
+        return Mathf.Max(rampSecondsFloor, seconds);
     }
 
     private void UpdateBookReadingReturn()
