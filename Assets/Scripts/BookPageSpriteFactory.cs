@@ -24,6 +24,7 @@ public static class BookPageSpriteFactory
 {
     private static Sprite cover;
     private static Sprite page;
+    private static Sprite looseSheet;
     private static Sprite spine;
     private static Sprite playFrame;
     private static Sprite closedBook;
@@ -35,6 +36,28 @@ public static class BookPageSpriteFactory
     /// <summary>Una hoja de pergamino, con la sombra del lomo a la
     /// izquierda.</summary>
     public static Sprite Page => page != null ? page : (page = BuildPage());
+
+    /// <summary>Una hoja SUELTA, arrancada de un cuaderno viejo.
+    ///
+    /// ====================== EN QUE SE DIFERENCIA DE `Page` ======================
+    ///
+    /// `Page` es media hoja de un libro abierto: lleva la sombra del lomo
+    /// pegada al borde izquierdo, que es lo que la hace ver curvada hacia
+    /// adentro. Pegada en un panel suelto, esa sombra se lee como una franja
+    /// oscura sin motivo — hay media hoja de un libro que no está.
+    ///
+    /// Esta no tiene lomo: tiene los cuatro cantos gastados por igual, que es
+    /// como se ve una hoja que anduvo dando vueltas sola. Y es más caqui que
+    /// el papel del libro —más verde, menos crema— porque es más vieja: el
+    /// papel del libro está guardado, éste no.
+    ///
+    /// LAS RAYAS NO ESTAN ACA, y es a propósito. Un sprite de 9 cortes repite
+    /// su centro para estirarse, así que unas rayas dibujadas en la textura
+    /// saldrían a una distancia que depende de cuánto se estiró la hoja — y
+    /// nunca coincidirían con los renglones del texto. Las pone quien sabe
+    /// dónde cae cada renglón (ver `LevelObjectivesPanel`).</summary>
+    public static Sprite LooseSheet =>
+        looseSheet != null ? looseSheet : (looseSheet = BuildLooseSheet());
 
     /// <summary>El lomo: la banda de cuero del medio.</summary>
     public static Sprite Spine => spine != null ? spine : (spine = BuildSpine());
@@ -119,6 +142,52 @@ public static class BookPageSpriteFactory
 
                 int border = Mathf.Min(Mathf.Min(x, y), Mathf.Min(PageSize - 1 - x, PageSize - 1 - y));
                 if (border == 0) color = edge;
+
+                tex.SetPixel(x, y, color);
+            }
+        }
+
+        return Finish(tex, PageSize, 14);
+    }
+
+    // --------------------------------------------------------- la hoja suelta
+
+    private static Sprite BuildLooseSheet()
+    {
+        Texture2D tex = ProceduralSpriteUtils.NewTransparentTexture(PageSize);
+
+        // El caqui: el mismo papel del libro, corrido hacia el verde y
+        // bajado de brillo. Son el mismo material con otra edad, y eso es lo
+        // que los deja verse como del mismo juego.
+        Color khaki = new Color(0.82f, 0.76f, 0.56f);
+        Color khakiDark = new Color(0.71f, 0.65f, 0.46f);
+        Color edge = new Color(0.52f, 0.45f, 0.30f);
+        Color stain = new Color(0.64f, 0.56f, 0.38f);
+
+        for (int y = 0; y < PageSize; y++)
+        {
+            for (int x = 0; x < PageSize; x++)
+            {
+                Color color = Mix(khaki, khakiDark, Grain(x, y));
+
+                // LAS MANCHAS DE LA EDAD. Una mancha grande y suave en cada
+                // esquina, con el mismo ruido determinista del grano: sin
+                // ellas el papel es parejo, y un papel parejo se lee como
+                // cartulina nueva. Van por debajo del canto para que el borde
+                // siga siendo lo más oscuro.
+                float toCorner = Mathf.Min(
+                    Mathf.Min(x, PageSize - 1 - x),
+                    Mathf.Min(y, PageSize - 1 - y)) / (PageSize * 0.5f);
+                color = Mix(color, stain, (1f - toCorner) * 0.45f);
+
+                int border = Mathf.Min(Mathf.Min(x, y),
+                    Mathf.Min(PageSize - 1 - x, PageSize - 1 - y));
+
+                // DOS PIXELES DE CANTO Y NO UNO. Con uno, el borde de la hoja
+                // se pierde contra cualquier fondo claro y el panel parece
+                // flotar sin recorte. Con dos se lee el filo del papel.
+                if (border == 0) color = edge;
+                else if (border == 1) color = Mix(color, edge, 0.55f);
 
                 tex.SetPixel(x, y, color);
             }

@@ -61,13 +61,64 @@ public class LevelObjectivesPanel : MonoBehaviour
     private const float RowHeight = 19f;
     private const float Padding = 8f;
 
-    private static readonly Color Panel = new Color(0.05f, 0.06f, 0.10f, 0.64f);
-    private static readonly Color Edge = new Color(0.38f, 0.78f, 0.82f, 0.85f);
-    private static readonly Color Pending = new Color(0.86f, 0.88f, 0.94f);
-    private static readonly Color Done = new Color(0.45f, 0.92f, 0.55f);
-    private static readonly Color TitleInk = new Color(1f, 0.86f, 0.35f);
+    // ====================== LA LISTA ES UNA HOJA ======================
+    //
+    // Pedido: "que sea una tipo hoja con rayas como si fuera hoja de cuaderno
+    // viejo antiguo color caqui dando la apariencia de hoja antigua (asi como
+    // las hojas de los libros de minijuegos o libro del gato). Asi logrando un
+    // diseño mas homologado al estilo artistico del juego".
+    //
+    // Era un rectangulo azul oscuro semitransparente con un borde celeste:
+    // un panel de interfaz, de cualquier juego. Y el juego ya tenia resuelto
+    // como se ve un papel —el pergamino de los libros— asi que la lista se
+    // dibujaba en un idioma que el resto no habla.
+    //
+    // LA TINTA NO SE INVENTA: son las tres de `AbilityBookWindow`, que son
+    // publicas justamente para esto (lo dice su comentario: "el pergamino no
+    // es solo de esta clase"). Si alguien oscurece el papel del libro, esta
+    // hoja lo acompaña sola.
+
+    /// <summary>El rojo oscuro de los titulos de manuscrito. Sobre papel
+    /// claro, el dorado que usaba antes desaparece.</summary>
+    private static readonly Color TitleInk = AbilityBookWindow.Heading;
+
+    /// <summary>Lo pendiente, en tinta. Y lo hecho, en verde de bosque.
+    ///
+    /// EL VERDE ES OSCURO PORQUE EL PAPEL ES CLARO, y eso no es gusto: es
+    /// medida. El verde de antes —claro, elegido contra el azul noche del
+    /// panel viejo— da 1.4 de contraste sobre el caqui, o sea ilegible. Este
+    /// da 4.8, que es lo que pide un texto corriente
+    /// (`Tools/sim_objetivos_en_papel.py` lo calcula).
+    ///
+    /// Y sigue leyéndose como verde contra la tinta marrón de las filas
+    /// pendientes, que es la otra mitad de su trabajo: el color dice "hecho"
+    /// antes que la marca.</summary>
+    private static readonly Color Pending = AbilityBookWindow.Ink;
+    private static readonly Color Done = new Color(0.10f, 0.30f, 0.11f);
+
+    /// <summary>Las rayas del cuaderno. La misma tinta suave de las reglas
+    /// del libro (`AbilityBookWindow.Rule`), al mismo alfa.</summary>
+    private static readonly Color RuleInk = new Color(
+        AbilityBookWindow.InkSoft.r, AbilityBookWindow.InkSoft.g,
+        AbilityBookWindow.InkSoft.b, 0.45f);
+
+    /// <summary>El canto de la hoja. Lo lleva un `Outline` ademas del que ya
+    /// trae dibujado el sprite: uno solo, a este tamaño, se come el filtrado
+    /// de la interfaz.</summary>
+    private static readonly Color Edge = new Color(0.33f, 0.27f, 0.17f, 0.8f);
+
+    /// <summary>El cuero de la pestaña del ojo. Oscuro a proposito: es lo
+    /// unico que NO es papel, y asi se lee como una lengueta cosida encima en
+    /// vez de como un agujero.</summary>
+    private static readonly Color Tab = new Color(0.24f, 0.15f, 0.09f, 0.96f);
 
     private RectTransform rect;
+
+    /// <summary>El contenedor de las rayas del cuaderno, y las rayas mismas.
+    /// Se reusan entre refrescos: la lista se rehace cada medio segundo y
+    /// crear y destruir cinco objetos a ese ritmo es basura por cuadro.</summary>
+    private GameObject rulesRoot;
+    private readonly List<Image> rules = new List<Image>();
     private Text title;
     private Text body;
     private Button toggleButton;
@@ -351,6 +402,7 @@ public class LevelObjectivesPanel : MonoBehaviour
             }
 
             body.text = builder.ToString();
+            LayRules();
             return;
         }
 
@@ -367,6 +419,143 @@ public class LevelObjectivesPanel : MonoBehaviour
         if (catsLeft > 0) LineRaw("Gatitos por rescatar", catsLeft.ToString(), false);
 
         body.text = builder.ToString();
+        LayRules();
+    }
+
+    /// <summary>Pone una raya debajo de cada renglon escrito.
+    ///
+    /// ====================== SE LE PREGUNTA AL TEXTO DONDE QUEDARON ======================
+    ///
+    /// Y no se calculan a mano. La tentacion es repartir las rayas cada
+    /// `RowHeight` pixeles, que es lo que mide una fila para el panel — pero
+    /// `RowHeight` es cuanto RESERVA el panel por objetivo, no cuanto mide un
+    /// renglon de la fuente: con `fontSize` 11 y `lineSpacing` 1.15 el
+    /// renglon de verdad mide bastante menos, asi que las rayas irian
+    /// corriendose y a la quinta cruzarian el texto por la mitad.
+    ///
+    /// `cachedTextGenerator.lines` dice exactamente donde empezo y cuanto
+    /// midio cada renglon despues de componerlo. Una raya al pie de cada uno
+    /// cae siempre donde tiene que caer, con cualquier fuente y cualquier
+    /// tamaño.
+    ///
+    /// Hay que FORZAR la composicion (`Populate`) porque el texto se acaba de
+    /// escribir en esta misma linea y Unity no lo compone hasta el final del
+    /// cuadro: sin eso, las rayas irian siempre un refresco atrasadas.</summary>
+    private void LayRules()
+    {
+        if (rulesRoot == null || body == null) return;
+
+        RectTransform bodyRect = body.rectTransform;
+        RectTransform rulesRect = (RectTransform)rulesRoot.transform;
+
+        // El contenedor calcado del texto: asi las posiciones que devuelve el
+        // compositor sirven tal cual, sin convertir nada.
+        rulesRect.anchorMin = bodyRect.anchorMin;
+        rulesRect.anchorMax = bodyRect.anchorMax;
+        rulesRect.pivot = bodyRect.pivot;
+        rulesRect.offsetMin = bodyRect.offsetMin;
+        rulesRect.offsetMax = bodyRect.offsetMax;
+        rulesRect.sizeDelta = bodyRect.sizeDelta;
+        rulesRect.anchoredPosition = bodyRect.anchoredPosition;
+
+        bool show = expanded && body.gameObject.activeSelf;
+        if (rulesRoot.activeSelf != show) rulesRoot.SetActive(show);
+        if (!show) return;
+
+        TextGenerator generator = body.cachedTextGenerator;
+        generator.Populate(body.text,
+            body.GetGenerationSettings(bodyRect.rect.size));
+
+        int lines = generator.lineCount;
+        if (lines <= 0) return;
+
+        float scale = 1f / Mathf.Max(0.0001f, body.pixelsPerUnit);
+
+        float step = 0f;
+        float bottom = 0f;
+        int puestas = 0;
+
+        for (int i = 0; i < lines; i++)
+        {
+            UILineInfo line = generator.lines[i];
+
+            // `topY` lo da el compositor en pixeles suyos, contando desde el
+            // pivote del rectangulo —que en esta lista esta arriba—, asi que
+            // el pie del renglon es `topY - height` y sale negativo.
+            bottom = (line.topY - line.height) * scale;
+            step = line.height * scale;
+
+            Place(puestas++, bottom);
+        }
+
+        // ====================== Y SIGUEN HASTA EL PIE DE LA HOJA ======================
+        //
+        // Un cuaderno viene rayado DE FABRICA: las rayas estan antes que lo
+        // escrito y siguen abajo de la ultima linea. Cortandolas donde termina
+        // el texto, el hueco de abajo se lee como media hoja en blanco pegada
+        // a una lista — que es lo que se veia al probarlo.
+        //
+        // Siguen al mismo paso que los renglones escritos, asi que si mañana
+        // aparece un objetivo nuevo cae justo sobre la raya que ya estaba.
+        float floorY = -rulesRect.rect.height;
+
+        while (step > 1f && bottom - step > floorY)
+        {
+            bottom -= step;
+            Place(puestas++, bottom);
+        }
+
+        for (int i = puestas; i < rules.Count; i++)
+        {
+            if (rules[i] != null && rules[i].gameObject.activeSelf)
+                rules[i].gameObject.SetActive(false);
+        }
+    }
+
+    private void Place(int index, float y)
+    {
+        Image rule = RuleAt(index);
+
+        RectTransform ruleRect = rule.rectTransform;
+        ruleRect.anchoredPosition = new Vector2(0f, y);
+        ruleRect.sizeDelta = new Vector2(0f, 1f);
+
+        if (!rule.gameObject.activeSelf) rule.gameObject.SetActive(true);
+    }
+
+    private Image RuleAt(int index)
+    {
+        while (rules.Count <= index)
+        {
+            GameObject obj = new GameObject("Raya", typeof(RectTransform));
+            obj.transform.SetParent(rulesRoot.transform, false);
+
+            RectTransform ruleRect = (RectTransform)obj.transform;
+
+            // ====================== COLGADAS DEL BORDE DE ARRIBA ======================
+            //
+            // Y no del medio, que seria lo intuitivo. El compositor del texto
+            // devuelve posiciones en el espacio local del rectangulo, y el
+            // origen de ese espacio es SU PIVOTE — que para esta lista esta
+            // arriba (ver el `body` en `Build`). O sea que `topY` cuenta
+            // desde el borde de arriba hacia abajo, en negativo.
+            //
+            // Ancladas al medio, las rayas saldrian media altura mas abajo de
+            // donde dice el compositor, y el error crece con el panel.
+            ruleRect.anchorMin = new Vector2(0f, 1f);
+            ruleRect.anchorMax = new Vector2(1f, 1f);
+            ruleRect.pivot = new Vector2(0.5f, 0.5f);
+            ruleRect.offsetMin = new Vector2(-2f, 0f);
+            ruleRect.offsetMax = new Vector2(2f, 0f);
+
+            Image image = obj.AddComponent<Image>();
+            image.color = RuleInk;
+            image.raycastTarget = false;
+
+            rules.Add(image);
+        }
+
+        return rules[index];
     }
 
     private void Line(string label, int have, int total)
@@ -379,7 +568,11 @@ public class LevelObjectivesPanel : MonoBehaviour
         // El color por linea va con etiquetas de texto enriquecido: es un solo
         // `Text` en vez de una fila de objetos por objetivo, que para cinco
         // lineas que cambian cada medio segundo es mucho mas barato.
-        string color = done ? "#73EB8C" : "#DBE0F0";
+        // LOS DOS COLORES SALEN DE LOS MISMOS `Color` DE ARRIBA. Estaban
+        // escritos a mano en hexadecimal —#73EB8C y #DBE0F0, pensados contra
+        // el panel azul de antes— y eran la unica parte de la lista que no
+        // se enteraba de que el fondo habia cambiado a papel.
+        string color = done ? DoneHex : PendingHex;
         string mark = done ? "✔" : "·";
 
         // ====================== SE TRADUCE LA ETIQUETA, NO EL BLOQUE ======================
@@ -403,6 +596,13 @@ public class LevelObjectivesPanel : MonoBehaviour
         if (!string.IsNullOrEmpty(value)) builder.Append("   ").Append(value);
         builder.Append("</color>\n");
     }
+
+    /// <summary>Los dos colores de fila, en el hexadecimal que pide la
+    /// etiqueta `<color=>` del texto enriquecido. Se calculan una vez a
+    /// partir de los `Color` de arriba para que no haya dos definiciones del
+    /// mismo tono.</summary>
+    private static readonly string PendingHex = "#" + ColorUtility.ToHtmlStringRGB(Pending);
+    private static readonly string DoneHex = "#" + ColorUtility.ToHtmlStringRGB(Done);
 
     private static int CountDeliveredBooks(int floor)
     {
@@ -492,7 +692,13 @@ public class LevelObjectivesPanel : MonoBehaviour
         rect.anchoredPosition = new Vector2(-RightMargin, BottomOffset);
 
         Image background = root.GetComponent<Image>();
-        background.color = Panel;
+        background.sprite = BookPageSpriteFactory.LooseSheet;
+
+        // EN NUEVE CORTES Y SIN TEÑIR. El sprite ya trae su color; pintarlo
+        // encima multiplicaria el caqui por otro color y saldria otro papel.
+        // Y en `Sliced`, estirar la hoja a 250x120 no estira sus cantos.
+        background.type = Image.Type.Sliced;
+        background.color = Color.white;
         background.raycastTarget = false;
 
         Outline border = root.AddComponent<Outline>();
@@ -507,6 +713,26 @@ public class LevelObjectivesPanel : MonoBehaviour
         title.rectTransform.offsetMax = new Vector2(-38f, -4f);
         title.rectTransform.sizeDelta = new Vector2(title.rectTransform.sizeDelta.x, RowHeight);
 
+        // La raya del encabezado: la misma que el libro pone debajo de cada
+        // titulo (ver `AbilityBookWindow.Rule`). Es lo que separa el titulo
+        // de la lista sin tener que dejar un hueco.
+        GameObject headRule = new GameObject("RayaDelTitulo",
+            typeof(RectTransform), typeof(Image));
+        headRule.transform.SetParent(root.transform, false);
+
+        RectTransform headRuleRect = (RectTransform)headRule.transform;
+        headRuleRect.anchorMin = new Vector2(0f, 1f);
+        headRuleRect.anchorMax = new Vector2(1f, 1f);
+        headRuleRect.pivot = new Vector2(0.5f, 1f);
+        headRuleRect.offsetMin = new Vector2(Padding - 2f, 0f);
+        headRuleRect.offsetMax = new Vector2(-(Padding - 2f), 0f);
+        headRuleRect.anchoredPosition = new Vector2(0f, -(RowHeight + 2f));
+        headRuleRect.sizeDelta = new Vector2(headRuleRect.sizeDelta.x, 1f);
+
+        Image headRuleImage = headRule.GetComponent<Image>();
+        headRuleImage.color = RuleInk;
+        headRuleImage.raycastTarget = false;
+
         GameObject buttonObject = new GameObject("MostrarOcultarObjetivos", typeof(RectTransform), typeof(Image), typeof(Button));
         buttonObject.transform.SetParent(root.transform, false);
         RectTransform buttonRect = buttonObject.GetComponent<RectTransform>();
@@ -516,7 +742,7 @@ public class LevelObjectivesPanel : MonoBehaviour
         buttonRect.anchoredPosition = new Vector2(-4f, -4f);
         buttonRect.sizeDelta = new Vector2(28f, 24f);
         Image buttonBackground = buttonObject.GetComponent<Image>();
-        buttonBackground.color = new Color(0.12f, 0.16f, 0.24f, 0.95f);
+        buttonBackground.color = Tab;
         toggleButton = buttonObject.GetComponent<Button>();
         toggleButton.targetGraphic = buttonBackground;
         toggleButton.onClick.AddListener(ToggleExpanded);
@@ -531,6 +757,18 @@ public class LevelObjectivesPanel : MonoBehaviour
         iconRect.offsetMax = new Vector2(-5f, -4f);
         toggleIcon = iconObject.GetComponent<Image>();
         toggleIcon.raycastTarget = false;
+
+        // ====================== LAS RAYAS VAN ANTES QUE EL TEXTO ======================
+        //
+        // En una interfaz de Unity el orden de dibujo es el orden de la
+        // jerarquia: lo que se crea despues tapa a lo de antes. Las rayas
+        // tienen que quedar DEBAJO de los renglones, asi que su contenedor se
+        // crea aca, justo antes del texto, y no al final con el resto.
+        //
+        // Y es un hermano del texto, no un hijo: un hijo se dibuja encima de
+        // su padre pase lo que pase, y las rayas quedarian tachando la lista.
+        rulesRoot = new GameObject("Rayas", typeof(RectTransform));
+        rulesRoot.transform.SetParent(root.transform, false);
 
         body = BuildText("Lista", 11, FontStyle.Normal, Pending);
         body.rectTransform.anchorMin = new Vector2(0f, 1f);
@@ -609,6 +847,7 @@ public class LevelObjectivesPanel : MonoBehaviour
         expanded = !expanded;
         restoreExpansionAfterTutorial = false;
         if (body != null) body.gameObject.SetActive(expanded);
+        if (rulesRoot != null) rulesRoot.SetActive(expanded);
         Resize();
         Refresh();
     }
