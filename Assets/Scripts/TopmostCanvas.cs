@@ -45,22 +45,41 @@ public static class TopmostCanvas
         /// no sus botones no se podrían apretar.</summary>
         public const int RepairHud = 5000;
 
+        /// <summary>Lo que dicen el gato, la coneja, el reflejo y la araña:
+        /// los globos de `OverlaySpeechBubble`.
+        ///
+        /// ====================== POR DEBAJO DE LOS CARTELES ======================
+        ///
+        /// Pedido: "los mensajes motivacionales ya sea de gato, coneja o
+        /// sombra hay que ponerlos por debajo en profundidad de las alertas
+        /// de mensaje o de la alerta de cambio de ronda".
+        ///
+        /// Estaba al revés, y había un motivo: lo que dice el reflejo es la
+        /// instrucción para reparar el espejo, y un cartel de paso no debería
+        /// taparla. Pero son dos cosas de peso distinto. Un globo sigue a
+        /// alguien que camina y puede quedar en cualquier parte de la
+        /// pantalla; un cartel aparece arriba, dura cuatro segundos y dice
+        /// algo que CAMBIA LO QUE HAY QUE HACER AHORA —empezó la ronda de
+        /// asalto, te marcó una Grieta—. Si se cruzan, el que tiene que
+        /// ganar es el que caduca.
+        ///
+        /// Y el globo no se pierde: los carteles se van solos, y el reflejo
+        /// repite su frase cada veintipico de segundos mientras el espejo
+        /// siga roto (ver `MirrorShadePhrases.GapSeconds`).
+        ///
+        /// Sigue estando POR ENCIMA del tablero de emergencia y de los
+        /// pedazos de cristal, que es lo que lo hizo mudarse acá: con el
+        /// espejo roto, el globo tiene que leerse.</summary>
+        public const int Speech = 5025;
+
         /// <summary>Los carteles del juego: todo lo que arma
         /// `ScreenBannerFactory`, que por la regla 6.1 es TODO cartel.
         ///
         /// Pedido: "todas las alertas de mensajes deben estar por encima del
         /// efecto espejo roto". Colgaban del Canvas del juego, así que el
         /// post-proceso del cristal los partía igual que al mundo — y un
-        /// aviso que no se puede leer no es un aviso.
-        ///
-        /// POR DEBAJO DEL REFLEJO a propósito: lo que dice el espejo es la
-        /// instrucción para repararlo, y un cartel de paso no debería
-        /// taparla.</summary>
+        /// aviso que no se puede leer no es un aviso.</summary>
         public const int Banner = 5050;
-
-        /// <summary>Lo que dice el reflejo. Es un mensaje para leer, y casi
-        /// nada debería taparlo.</summary>
-        public const int Speech = 5100;
 
         /// <summary>La ruleta de huevos queda por encima del efecto de espejos
         /// rotos y de los controles que podrían quedar debajo.</summary>

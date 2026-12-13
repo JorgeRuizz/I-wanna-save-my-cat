@@ -54,6 +54,29 @@ public class OverlaySpeechBubble : MonoBehaviour
     private float height = DefaultHeight;
 
     private float fadeRemaining = -1f;
+    private float lingerRemaining;
+
+    /// <summary>Cuántos segundos más se queda si su dueño desaparece.
+    ///
+    /// ====================== PARA QUE UNA ULTIMA FRASE SE LEA ======================
+    ///
+    /// Normalmente, un globo sin dueño se va: una frase flotando sola se lee
+    /// como un objeto olvidado. Pero hay un caso en que el dueño desaparecer
+    /// ES el motivo de la frase — la araña diciendo que volverá (ver
+    /// `SpiderPhrases.Died`).
+    ///
+    /// Y ahí la cuenta no daba: un enemigo muerto se borra un segundo después
+    /// (`GoblinAI`, `Destroy(gameObject, 1f)`), así que su despedida de
+    /// sesenta caracteres se veía un segundo y se iba. Lo mismo que no
+    /// mostrarla.
+    ///
+    /// El globo se queda quieto donde estaba el cuerpo —no hace falta nada
+    /// más: `LateUpdate` solo lo mueve mientras haya a quién seguir— y recién
+    /// entonces se desvanece.</summary>
+    public void Linger(float seconds)
+    {
+        lingerRemaining = Mathf.Max(0f, seconds);
+    }
 
     public static OverlaySpeechBubble Show(Transform follow, string phrase, Color ink)
     {
@@ -216,10 +239,12 @@ public class OverlaySpeechBubble : MonoBehaviour
         }
 
         // Si el dueño desapareció, el globo se va con él: una frase flotando
-        // sola se lee como un objeto olvidado.
+        // sola se lee como un objeto olvidado. Salvo que haya pedido quedarse
+        // un rato más, que es lo que hace una última frase (ver `Linger`).
         if (follow == null)
         {
-            if (fadeRemaining < 0f) Dismiss();
+            if (lingerRemaining > 0f) lingerRemaining -= Time.unscaledDeltaTime;
+            else if (fadeRemaining < 0f) Dismiss();
         }
         else
         {
