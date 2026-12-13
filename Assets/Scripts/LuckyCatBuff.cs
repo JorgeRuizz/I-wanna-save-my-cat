@@ -135,6 +135,30 @@ public class LuckyCatBuff : MonoBehaviour
     /// igual que el corte seco que el jugador reporto.</summary>
     private const float FreeCatSongFadeSeconds = 2f;
 
+    /// <summary>Y lo que tarda cuando el mago MUERE.
+    ///
+    /// ====================== POR QUE TAMBIEN SE DESVANECE ======================
+    ///
+    /// Pedido: "cuando player muera con trapped cat activo hay que quitar la
+    /// canción pero de forma fade progresiva: actualmente muere y es mute
+    /// instantáneo y no da buen feeling".
+    ///
+    /// Acá había un corte seco a propósito, por miedo a que la cola de la
+    /// canción se pisara con la música de la muerte. En la mano no se siente
+    /// así: el corte llega con el golpe y lo que se oye es un silencio brusco
+    /// justo en el momento que menos lo necesita.
+    ///
+    /// ====================== POR QUE MAS CORTO QUE EL OTRO ======================
+    ///
+    /// Porque no es el mismo final. Cuando el efecto se acaba solo, la
+    /// partida sigue y la canción se despide sobre el juego normal (2 s).
+    /// Acá hay algo que viene atrás —la animación de caerse dura
+    /// `deathEffectDuration`, 0.8 s, y después el menú— así que la cola se
+    /// mide contra eso: un poco más que la caída, para que la música termine
+    /// cuando el mago ya está en el piso y no antes, y bastante menos que el
+    /// otro fade, para no quedar sonando debajo del Game Over.</summary>
+    private const float FreeCatSongDeathFadeSeconds = 1.2f;
+
     private AudioSource freeCatSongSource;
     private bool freeCatSongStartedForBuff;
     private bool freeCatSongPausedByGameplay;
@@ -256,20 +280,32 @@ public class LuckyCatBuff : MonoBehaviour
         return limpio;
     }
 
-    public static void CancelAll()
+    /// <summary>Corta el buff ya.
+    ///
+    /// `fadeSong` lo pide quien sabe si despues de esto queda algo corriendo:
+    /// la MUERTE si —el mago se cae, el menu tarda— asi que la cancion se
+    /// desvanece. "Empezar de Nuevo" no: ahi se recarga la escena y el objeto
+    /// de la musica se destruye con todo lo demas, asi que un fade no se
+    /// oiria igual y encima quedaria a medias.</summary>
+    public static void CancelAll(bool fadeSong = false)
     {
         // La muerte y "Empezar de Nuevo" también llaman esto como red de
         // seguridad. Si el buff ya terminó, su snapshot viejo no debe volver
         // a aplicarse: el jugador pudo comprar mejoras después de que acabara.
         if (instance == null) return;
+
+        float fade = fadeSong ? FreeCatSongDeathFadeSeconds : 0f;
+
         if (instance.remaining <= 0f)
         {
-            instance.StopFreeCatSong();
+            // El efecto ya se habia acabado solo: su cancion puede estar
+            // justo desvaneciendose, y esto no la apura ni la corta.
+            instance.StopFreeCatSong(fade);
             return;
         }
 
         instance.remaining = 0f;
-        instance.Restore();
+        instance.Restore(fade);
     }
 
     private void Awake()
@@ -481,7 +517,7 @@ public class LuckyCatBuff : MonoBehaviour
             if (remaining <= 0f)
             {
                 // El unico final que se despide con fade: se acabo el tiempo.
-                Restore(true);
+                Restore(FreeCatSongFadeSeconds);
                 return;
             }
         }
@@ -668,13 +704,15 @@ public class LuckyCatBuff : MonoBehaviour
     /// al morir) podría borrar mejoras compradas desde entonces.</summary>
     /// <summary>Devuelve todo lo que el gato habia prestado.
     ///
-    /// `seAcaboSolo` distingue el efecto que llego a su fin —ahi la cancion se
-    /// desvanece— de que lo corten de golpe (muerte, "Empezar de Nuevo",
-    /// teardown), donde se va en seco.</summary>
-    private void Restore(bool seAcaboSolo = false)
+    /// `songFadeSeconds` es lo que tarda la cancion en irse, y cada final
+    /// trae el suyo: el efecto que llego a su fin se despide en
+    /// `FreeCatSongFadeSeconds`, la muerte en `FreeCatSongDeathFadeSeconds`
+    /// —mas corto, porque atras viene el menu— y el teardown en cero, porque
+    /// ahi no queda nadie que pueda correr un fade.</summary>
+    private void Restore(float songFadeSeconds = 0f)
     {
         remaining = 0f;
-        StopFreeCatSong(seAcaboSolo ? FreeCatSongFadeSeconds : 0f);
+        StopFreeCatSong(songFadeSeconds);
 
         ClearStats();
         ClearLifeBonus();

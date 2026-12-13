@@ -56,6 +56,18 @@ public class CurseStatusWindow : MonoBehaviour
     private static readonly Color BarFull = new Color(0.72f, 0.42f, 1f);
     private static readonly Color BarLow = new Color(1f, 0.52f, 0.35f);
 
+    /// <summary>El hueco de la barra y su marco: la piedra morada de los
+    /// espejos de pared (`MirrorSpriteFactory.FrameDark`/`Frame`), para que
+    /// la barra se vea tallada en lo mismo que el resto de la magia oscura y
+    /// no dibujada aparte.</summary>
+    private static readonly Color BarSocket = new Color(0.055f, 0.035f, 0.1f);
+    private static readonly Color BarFrame = new Color(0.22f, 0.15f, 0.34f);
+
+    /// <summary>La punta encendida del relleno, por donde se consume.</summary>
+    private static readonly Color BarCap = new Color(0.95f, 0.88f, 1f);
+
+    private Image barCap;
+
     private static CurseStatusWindow current;
     private static bool miniGameBookSuppressed;
 
@@ -96,6 +108,24 @@ public class CurseStatusWindow : MonoBehaviour
 
         AbilityCardFactory.FillPlain(current.card, "MALDICIÓN", headline, detail,
             IconOf(kind), Curse);
+
+        // ====================== LA VENTANA A LA GRIETA ======================
+        //
+        // `FillPlain` pinta la banda de la ilustración del color de la
+        // familia, que para una maldición es un morado plano. Acá se le pone
+        // encima el fondo en penumbra con sus chispas (ver
+        // `CurseIconFactory.Backdrop`), y por eso el color vuelve a blanco:
+        // un `Image` multiplica su sprite por su color, y teñido de morado el
+        // fondo perdería su propia graduación.
+        //
+        // Va DESPUES de `FillPlain` porque esa es la que pisa el color cada
+        // vez que aparece una maldición nueva.
+        if (current.card != null && current.card.ArtBand != null)
+        {
+            current.card.ArtBand.sprite = CurseIconFactory.Backdrop;
+            current.card.ArtBand.type = Image.Type.Simple;
+            current.card.ArtBand.color = Color.white;
+        }
 
         current.RefreshVisibility();
     }
@@ -167,6 +197,15 @@ public class CurseStatusWindow : MonoBehaviour
             current.barFill.color = fraction <= 0.2f
                 ? BarLow
                 : Color.Lerp(BarLow, BarFull, Mathf.InverseLerp(0.2f, 0.45f, fraction));
+
+            // La punta se esconde cuando ya no queda nada: una punta
+            // encendida sobre una barra vacia se lee como que todavia pasa
+            // algo.
+            if (current.barCap != null)
+            {
+                bool visible = fraction > 0.02f;
+                if (current.barCap.enabled != visible) current.barCap.enabled = visible;
+            }
         }
 
         if (current.rect != null) BannerStack.Slide(current, current.rect, BasePosition);
@@ -174,57 +213,20 @@ public class CurseStatusWindow : MonoBehaviour
 
     /// <summary>El dibujo de cada maldición.
     ///
-    /// ====================== FORMAS QUE YA EXISTEN ======================
+    /// ====================== YA NO SON ICONOS DE TIENDA ======================
     ///
-    /// Son los íconos de `QuickShopIconFactory`, los mismos de la tienda
-    /// rápida. Nueve dibujos nuevos habrían sido nueve archivos que mantener
-    /// para que se vean en una carta que dura treinta segundos.
+    /// Acá había nueve siluetas de `QuickShopIconFactory` —una pantalla, un
+    /// imán, un bloque— elegidas porque ya existían. Servían para una fila de
+    /// 24 píxeles de la tienda rápida; en una carta de 150 se veían como lo
+    /// que eran: señales de tránsito en un juego de magia oscura.
     ///
-    /// Lo que importa de cada elección es que la forma diga el EFECTO, no el
-    /// nombre: el jugador la ve de reojo y tiene que acordarse de qué le está
-    /// pasando, no leer un acertijo.</summary>
+    /// Ahora cada maldición tiene su dibujo propio de 40x40, pintado pixel
+    /// por pixel con la paleta de los espejos de pared y de las Grietas. Ver
+    /// `CurseIconFactory`, que además explica por qué cada dibujo es lo que
+    /// es.</summary>
     private static Sprite IconOf(RiftCurseKind kind)
     {
-        switch (kind)
-        {
-            // Una pantalla: lo que se dio vuelta es la vista, no el mundo.
-            case RiftCurseKind.CamaraInvertida:
-                return QuickShopIconFactory.RetroTv(64, Color.white);
-
-            // Un imán: hacia dónde vas lo decide otro.
-            case RiftCurseKind.ControlesInvertidos:
-                return QuickShopIconFactory.Magnet(64, Color.white);
-
-            // Un bloque macizo: lo aprendido está tapado.
-            case RiftCurseKind.SinMejoras:
-                return QuickShopIconFactory.Block(64, Color.white);
-
-            // La espiral del mareo.
-            case RiftCurseKind.PasoBorracho:
-                return QuickShopIconFactory.Spiral(64, Color.white, 3);
-
-            // Las flechas de tamaño.
-            case RiftCurseKind.Empequenecido:
-                return QuickShopIconFactory.Expand(64, Color.white);
-
-            case RiftCurseKind.LavaCreciente:
-                return QuickShopIconFactory.Flame(64, Color.white);
-
-            // Una bolsa: lo que hacen es llevarse cosas.
-            case RiftCurseKind.FantasmasLadrones:
-                return QuickShopIconFactory.Bag(64, Color.white);
-
-            // Una bomba: cada frase que se te escapa te explota encima.
-            case RiftCurseKind.LenguaDesatada:
-                return QuickShopIconFactory.Bomb(64, Color.white);
-
-            // Una hoja: podés todo, pero cortás menos.
-            case RiftCurseKind.SombraPropia:
-                return QuickShopIconFactory.Blade(64, Color.white);
-
-            default:
-                return QuickShopIconFactory.Spiral(64, Color.white, 3);
-        }
+        return CurseIconFactory.For(kind);
     }
 
     private static CurseStatusWindow Build()
@@ -265,7 +267,7 @@ public class CurseStatusWindow : MonoBehaviour
             window.card.Root.anchoredPosition = Vector2.zero;
         }
 
-        window.barFill = BuildBar(root.transform);
+        window.barFill = BuildBar(root.transform, out window.barCap);
 
         root.transform.SetAsLastSibling();
         root.SetActive(false);
@@ -273,9 +275,32 @@ public class CurseStatusWindow : MonoBehaviour
         return window;
     }
 
-    private const float BarHeight = 11f;
+    /// <summary>Alto de la barra. Trece y no once: con el marco de un píxel
+    /// y la muesca del final, once dejaba el relleno en siete píxeles y la
+    /// barra se leía como una rayita.</summary>
+    private const float BarHeight = 13f;
 
-    private static Image BuildBar(Transform parent)
+    /// <summary>La barra del tiempo que queda.
+    ///
+    /// ====================== SIGUE SIENDO UNA BARRA ======================
+    ///
+    /// Pedido de hace dos lotes, que no cambia: "un progress bar a la inversa
+    /// que diga visualmente sin texto cuánto tiempo le queda". Arranca llena
+    /// y se vacía de derecha a izquierda, sin números. Un contador invita a
+    /// mirarlo; una barra se lee de reojo en medio de una pelea.
+    ///
+    /// ====================== LO QUE SE LE AGREGO ======================
+    ///
+    /// Era un rectángulo oscuro con otro de color adentro. Ahora tiene las
+    /// tres cosas que la hacen parecer parte del juego y no un control de
+    /// sistema operativo:
+    ///
+    ///   - UN MARCO de piedra morada, el mismo de los espejos de pared.
+    ///   - UNA PUNTA ENCENDIDA en el borde del relleno, que es por donde se
+    ///     está consumiendo: ahí es donde el ojo mira para ver si baja.
+    ///   - CUATRO MUESCAS fijas, en los cuartos. Sin ellas, una barra que se
+    ///     vacía despacio parece quieta; contra una muesca se ve avanzar.</summary>
+    private static Image BuildBar(Transform parent, out Image cap)
     {
         GameObject trackObject = new GameObject("Barra",
             typeof(RectTransform), typeof(Image));
@@ -290,8 +315,12 @@ public class CurseStatusWindow : MonoBehaviour
         trackRect.sizeDelta = new Vector2(trackRect.sizeDelta.x, BarHeight);
 
         Image track = trackObject.GetComponent<Image>();
-        track.color = new Color(0.05f, 0.03f, 0.09f, 1f);
+        track.color = BarSocket;
         track.raycastTarget = false;
+
+        Outline frame = trackObject.AddComponent<Outline>();
+        frame.effectColor = BarFrame;
+        frame.effectDistance = new Vector2(1f, -1f);
 
         GameObject fillObject = new GameObject("Relleno",
             typeof(RectTransform), typeof(Image));
@@ -300,8 +329,8 @@ public class CurseStatusWindow : MonoBehaviour
         RectTransform fillRect = fillObject.GetComponent<RectTransform>();
         fillRect.anchorMin = Vector2.zero;
         fillRect.anchorMax = Vector2.one;
-        fillRect.offsetMin = Vector2.zero;
-        fillRect.offsetMax = Vector2.zero;
+        fillRect.offsetMin = new Vector2(1f, 1f);
+        fillRect.offsetMax = new Vector2(-1f, -1f);
         fillRect.pivot = new Vector2(0f, 0.5f);
 
         // Sin `Image.Type.Filled`: se estira con anclas (ver `SetRemaining`).
@@ -310,6 +339,42 @@ public class CurseStatusWindow : MonoBehaviour
         Image fill = fillObject.GetComponent<Image>();
         fill.color = BarFull;
         fill.raycastTarget = false;
+
+        // la punta encendida, pegada al borde derecho del relleno: como es
+        // hija suya, lo sigue sola a medida que el relleno se achica
+        GameObject capObject = new GameObject("Punta",
+            typeof(RectTransform), typeof(Image));
+        capObject.transform.SetParent(fillObject.transform, false);
+
+        RectTransform capRect = capObject.GetComponent<RectTransform>();
+        capRect.anchorMin = new Vector2(1f, 0f);
+        capRect.anchorMax = new Vector2(1f, 1f);
+        capRect.pivot = new Vector2(1f, 0.5f);
+        capRect.offsetMin = new Vector2(-2f, 0f);
+        capRect.offsetMax = new Vector2(0f, 0f);
+
+        cap = capObject.GetComponent<Image>();
+        cap.color = BarCap;
+        cap.raycastTarget = false;
+
+        // las cuatro muescas, por encima del relleno
+        for (int i = 1; i <= 4; i++)
+        {
+            GameObject notch = new GameObject("Muesca" + i,
+                typeof(RectTransform), typeof(Image));
+            notch.transform.SetParent(trackObject.transform, false);
+
+            RectTransform notchRect = notch.GetComponent<RectTransform>();
+            notchRect.anchorMin = new Vector2(i * 0.2f, 0f);
+            notchRect.anchorMax = new Vector2(i * 0.2f, 1f);
+            notchRect.pivot = new Vector2(0.5f, 0.5f);
+            notchRect.sizeDelta = new Vector2(1f, -4f);
+            notchRect.anchoredPosition = Vector2.zero;
+
+            Image notchImage = notch.GetComponent<Image>();
+            notchImage.color = BarSocket;
+            notchImage.raycastTarget = false;
+        }
 
         return fill;
     }
