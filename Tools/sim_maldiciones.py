@@ -6,9 +6,17 @@ acumulan cosas).
 
 QUE COMPRUEBA
   1. Que haya variabilidad de verdad, y no que todas se alarguen parejo.
-  2. Que una marca pueda llegar a 3x la duracion maxima de hoy (20s -> 60s).
-  3. Que NUNCA pase de ese techo, ni con la marca mas larga ni con ninguna.
+  2. Que una marca pueda llegar a 3x su base.
+  3. Que NUNCA pase del techo, ni con la marca mas larga ni con ninguna.
   4. Que las duraciones cortas sigan existiendo.
+
+EL 1.5x (agregado despues)
+  0. Que TODA marca dure exactamente una vez y media lo que duraba, con el
+     mismo sorteo. Y el control de esto no es un sorteo distinto: es dejar el
+     techo donde estaba. Estaba escrito a mano en 60 —"3 x los 20 de la marca
+     mas larga"— y estirar las bases sin tocarlo habria recortado justo los
+     sorteos mas largos, o sea que el 1.5x no se habria aplicado del todo
+     donde mas se nota.
   5. Que al terminar no quede ningun efecto prendido, y que una activacion
      nueva no herede nada de la anterior — en particular los contadores de las
      dos marcas que ACUMULAN cosas (lava y fantasmas), que con el triple de
@@ -40,9 +48,16 @@ BASES = {
 
 MIN_MUL = 0.6
 MAX_MUL = 3.0
-MAX_SECONDS = 60.0
 
-# El maximo que duraba una maldicion ANTES de este cambio.
+# Lo que se estiraron todas las marcas, y el techo que sale de eso.
+ESCALA = 1.5
+BASE_MAS_LARGA = 20.0
+MAX_SECONDS = BASE_MAS_LARGA * ESCALA * MAX_MUL
+
+# El techo que habia antes del 1.5x, escrito a mano. Es el control.
+TECHO_VIEJO = 60.0
+
+# El maximo que duraba una maldicion ANTES de que existiera el sorteo.
 MAX_ANTERIOR = 20.0
 
 fallos = []
@@ -53,19 +68,21 @@ def chequear(ok, msg):
         fallos.append(msg)
 
 
-def roll_duration(base, rng):
-    """`RiftCurse.RollDuration`, tal cual."""
+def roll_duration(base, rng, escala=ESCALA, techo=MAX_SECONDS):
+    """`RiftCurse.RollDuration`, tal cual: la base ya viene estirada por
+    `DurationScale` (ver `DurationOf`) y despues se recorta contra el techo."""
     roll = rng.random()
     multiplier = MIN_MUL + (MAX_MUL - MIN_MUL) * (roll * roll)
-    return min(base * multiplier, MAX_SECONDS)
+    return min(base * escala * multiplier, techo)
 
 
 print("=" * 74)
 print("Duracion de las maldiciones de grieta")
 print("=" * 74)
 print("")
-print("  techo nuevo: %.0fs  (3 x los %.0fs de la marca mas larga de antes)"
-      % (MAX_SECONDS, MAX_ANTERIOR))
+print("  todas duran %.1f veces lo de antes" % ESCALA)
+print("  techo: %.0fs  (3 x los %.0f de la base mas larga, ya estirada)"
+      % (MAX_SECONDS, BASE_MAS_LARGA * ESCALA))
 print("")
 print("  %-21s %-7s %-7s %-8s %-8s %-9s %s"
       % ("marca", "base", "min", "mediana", "max", "< base", "> 2x base"))
@@ -82,13 +99,14 @@ for nombre, base in BASES.items():
     mx = muestras[-1]
     mediana = muestras[N // 2]
 
-    cortas = sum(1 for d in muestras if d < base) / float(N)
-    largas = sum(1 for d in muestras if d > base * 2.0) / float(N)
+    estirada = base * ESCALA
+    cortas = sum(1 for d in muestras if d < estirada) / float(N)
+    largas = sum(1 for d in muestras if d > estirada * 2.0) / float(N)
 
     peor = max(peor, mx)
 
     print("  %-21s %-7.0f %-7.1f %-8.1f %-8.1f %-9.0f%% %.0f%%"
-          % (nombre, base, mn, mediana, mx, cortas * 100, largas * 100))
+          % (nombre, estirada, mn, mediana, mx, cortas * 100, largas * 100))
 
     # --- 3. nunca se pasa del techo
     chequear(mx <= MAX_SECONDS + 0.01,
@@ -120,6 +138,71 @@ chequear(peor > MAX_SECONDS * 0.98,
 
 chequear(peor <= MAX_SECONDS + 0.01,
          "se supero el techo: %.2fs" % peor)
+
+
+# ===================================================================
+# El 1.5x: el mismo sorteo tiene que dar una vez y media.
+# ===================================================================
+print("")
+print("-" * 74)
+print("El 1.5x, marca por marca")
+
+rng_a = random.Random(991)
+rng_b = random.Random(991)
+
+peor_ratio = 99.0
+
+for nombre, base in BASES.items():
+    antes = [roll_duration(base, rng_a, escala=1.0, techo=TECHO_VIEJO)
+             for _ in range(20000)]
+    ahora = [roll_duration(base, rng_b) for _ in range(20000)]
+
+    ratios = [b / a for a, b in zip(antes, ahora)]
+    peor_marca = min(ratios)
+    peor_ratio = min(peor_ratio, peor_marca)
+
+    print("   %-21s %5.1fs -> %5.1fs de media    x%.3f en el peor sorteo"
+          % (nombre, sum(antes) / len(antes), sum(ahora) / len(ahora),
+             peor_marca))
+
+    chequear(abs(peor_marca - ESCALA) < 0.001,
+             "%s: con el mismo sorteo apenas se estiro x%.3f en vez de x%.1f"
+             % (nombre, peor_marca, ESCALA))
+
+print("")
+print("   el estiron mas flojo de todos: x%.3f" % peor_ratio)
+
+
+# ===================================================================
+# Control: estirar las bases y dejar el techo clavado en 60.
+# ===================================================================
+print("")
+print("-" * 74)
+print("Control: el mismo 1.5x con el techo viejo de %.0fs" % TECHO_VIEJO)
+
+rng_a = random.Random(991)
+rng_c = random.Random(991)
+
+mas_larga = max(BASES.values())
+antes = [roll_duration(mas_larga, rng_a, escala=1.0, techo=TECHO_VIEJO)
+         for _ in range(20000)]
+recortada = [roll_duration(mas_larga, rng_c, techo=TECHO_VIEJO)
+             for _ in range(20000)]
+
+ratios = [b / a for a, b in zip(antes, recortada)]
+peor_control = min(ratios)
+clipeadas = sum(1 for d in recortada if d >= TECHO_VIEJO - 0.01) / float(len(recortada))
+
+print("   la marca mas larga (%.0fs de base) contra el techo de %.0f:"
+      % (mas_larga, TECHO_VIEJO))
+print("   el %.0f%% de los sorteos sale recortado, y el peor solo se estira x%.2f"
+      % (clipeadas * 100, peor_control))
+
+if peor_control >= ESCALA - 0.001:
+    fallos.append("EL CONTROL NO FALLO: con el techo viejo tambien daba 1.5x, "
+                  "asi que subir el techo no hacia falta")
+else:
+    print("   CONTROL OK: falla, que es lo que tiene que hacer")
 
 
 # ===================================================================
@@ -399,4 +482,4 @@ if fallos:
         print("  - %s" % f)
     sys.exit(1)
 
-print("TODO OK - varian, llegan a 3x, no lo pasan, y no dejan restos")
+print("TODO OK - duran 1.5x, varian, llegan a 3x, no lo pasan, y no dejan restos")

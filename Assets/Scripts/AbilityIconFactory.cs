@@ -219,40 +219,6 @@ public static class AbilityIconFactory
         });
     }
 
-    public static Sprite Wall(int size, Color color)
-    {
-        return Render(size, color, (x, y) =>
-        {
-            const float gap = 0.06f;
-            bool topLeft = x >= -0.85f && x <= -gap && y >= gap && y <= 0.85f;
-            bool topRight = x >= gap && x <= 0.85f && y >= gap && y <= 0.85f;
-            bool bottomLeft = x >= -0.85f && x <= -gap && y >= -0.85f && y <= -gap;
-            bool bottomRight = x >= gap && x <= 0.85f && y >= -0.85f && y <= -gap;
-            return topLeft || topRight || bottomLeft || bottomRight;
-        });
-    }
-
-    /// <summary>Reja de Hierro — tres barrotes verticales atados por dos
-    /// travesanos.
-    ///
-    /// Se dibuja distinta del muro de ladrillos de `Wall` a proposito: en la
-    /// tienda las dos filas estan una al lado de la otra, y lo que el jugador
-    /// tiene que poder distinguir de un vistazo es "pared maciza" contra "reja
-    /// que se ve a traves". Los huecos entre barrotes son el dato.</summary>
-    public static Sprite Grate(int size, Color color)
-    {
-        return Render(size, color, (x, y) =>
-        {
-            bool bar = (Mathf.Abs(x + 0.6f) <= 0.12f || Mathf.Abs(x) <= 0.12f || Mathf.Abs(x - 0.6f) <= 0.12f)
-                && y >= -0.9f && y <= 0.9f;
-
-            bool cross = Mathf.Abs(x) <= 0.85f
-                && (Mathf.Abs(y - 0.42f) <= 0.1f || Mathf.Abs(y + 0.3f) <= 0.1f);
-
-            return bar || cross;
-        });
-    }
-
     /// <summary>Escudo — plano arriba y en punta abajo, la forma que tiene un
     /// escudo cuando no se lo puede dibujar de perfil.
     ///

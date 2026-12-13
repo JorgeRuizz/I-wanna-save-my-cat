@@ -50,9 +50,9 @@ public static class ShatteredMirrorRage
     /// <summary>Cuántas veces más seguido disparan las Grietas su marca.
     ///
     /// SEIS Y NO TRES, aunque el pedido sea "tres veces más maldiciones". No
-    /// es lo mismo: los disparos que caen mientras hay una maldición en curso
-    /// los rechaza `RiftCurse.Arm` y se pierden. Disparar el doble de seguido
-    /// es lo que hace que, apenas la anterior se va, el próximo tiro ya esté
+    /// es lo mismo: los disparos que caen con la cola de marcas llena los
+    /// rechaza `RiftCurse.Arm` y se pierden. Disparar el doble de seguido es
+    /// lo que hace que, apenas se libera un lugar, el próximo tiro ya esté
     /// ahí en vez de hacerse esperar diez segundos más. Medido, es lo que
     /// lleva el resultado de 2.5 a 2.9.</summary>
     public const float ShotRateMultiplier = 6f;

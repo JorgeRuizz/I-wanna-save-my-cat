@@ -85,8 +85,8 @@ public class QuickShopBar : MonoBehaviour
     private ButtonRefs[] buttons;
     private List<ShopRowData> specialRows;
     private SpecialButtonRefs[] specialButtons;
-    private EnergyCenterShop quickShopCenter;
-    private Transform playerTransform;
+    private GameObject moreButtonRoot;
+    private RectTransform moreButtonRect;
     private GameObject panelRoot;
     private GameObject specialRowRoot;
     private GridLayoutGroup specialGrid;
@@ -114,10 +114,7 @@ public class QuickShopBar : MonoBehaviour
         if (canvas == null || shop == null) return;
 
         BuildEntries();
-        GameObject playerObject = GameObject.FindGameObjectWithTag("Player");
-        if (playerObject != null) playerTransform = playerObject.transform;
-        quickShopCenter = EnergyCenterShop.FindNearestForQuickShop(playerTransform);
-        specialRows = BuildSpecialRows(quickShopCenter);
+        specialRows = BuildSpecialRows();
         BuildUI();
         RefreshAll();
 
@@ -134,65 +131,37 @@ public class QuickShopBar : MonoBehaviour
         RefreshAll();
     }
 
-    private List<ShopRowData> BuildSpecialRows(EnergyCenterShop center)
+    /// <summary>Lo que se puede comprar en el segundo renglón.
+    ///
+    /// ====================== SOLO LO QUE YA ES TUYO ======================
+    ///
+    /// Pedido: "no deben salir habilidades en esta tienda si aún no las tengo
+    /// desbloqueadas (...) solo debo poder comprar mejoras de habilidades que
+    /// ya tengo, si no las tengo no tiene caso y es dinero perdido".
+    ///
+    /// Las MEJORAS de habilidad ya lo cumplían: cada fila de
+    /// `Shop.GetAbilityShopRows` viene con su `isLocked` y
+    /// `IsSpecialUpgradeAffordable` la descarta si el jugador no tiene la
+    /// habilidad. Las trampas también, porque son objetos que se compran y se
+    /// ponen, no mejoras de nada.
+    ///
+    /// EL AGUJERO ERAN LAS DEL CENTRO, y acá se tapa. Este método les pegaba
+    /// un "Centro · " adelante y las metía en la fila: diez desbloqueos de
+    /// habilidades que el Centro NO tiene, con su insignia de nivel 1, que es
+    /// exactamente lo que se ve como "mejoras de habilidades que ni siquiera
+    /// tengo". Y encima las agregaba SIEMPRE: `FindNearestForQuickShop`
+    /// devuelve el Centro más cercano del piso, sin límite de distancia, así
+    /// que salían aunque el jugador estuviera en la otra punta.
+    ///
+    /// No se pierde nada: el Centro tiene su propio panel de tienda, con su
+    /// botón de proximidad, que es donde esas compras se entienden —ahí se ve
+    /// de qué Centro se está hablando.</summary>
+    private List<ShopRowData> BuildSpecialRows()
     {
         List<ShopRowData> rows = shop.GetAbilityShopRows();
         rows.AddRange(shop.GetQuickTrapShopRows());
 
-        if (center != null)
-        {
-            List<ShopRowData> centerRows = center.GetRows();
-            for (int i = 0; i < centerRows.Count; i++)
-            {
-                ShopRowData row = centerRows[i];
-                if (row == null) continue;
-                row.label = "Centro · " + row.label;
-                rows.Add(row);
-            }
-        }
-
         return rows;
-    }
-
-    private void RefreshQuickShopCenter()
-    {
-        if (playerTransform == null)
-        {
-            GameObject playerObject = GameObject.FindGameObjectWithTag("Player");
-            if (playerObject != null) playerTransform = playerObject.transform;
-        }
-
-        EnergyCenterShop nearest = EnergyCenterShop.FindNearestForQuickShop(playerTransform);
-        if (nearest == quickShopCenter) return;
-
-        quickShopCenter = nearest;
-        specialRows = BuildSpecialRows(quickShopCenter);
-        hoveredSpecialIndex = -1;
-        clickRevealText = null;
-        clickRevealTarget = null;
-        clickRevealForce = false;
-        clickRevealTimer = 0f;
-
-        if (specialRowRoot == null) return;
-
-        // El Centro puede aparecer/desaparecer después de crear la barra
-        // (por ejemplo, al reconstruir un piso procedural). Se rehace solo
-        // esta fila de botones; las compras de stats permanecen intactas.
-        for (int i = specialRowRoot.transform.childCount - 1; i >= 0; i--)
-        {
-            Transform child = specialRowRoot.transform.GetChild(i);
-            child.gameObject.SetActive(false);
-            Destroy(child.gameObject);
-        }
-
-        specialButtons = new SpecialButtonRefs[specialRows.Count];
-        for (int i = 0; i < specialButtons.Length; i++)
-        {
-            specialButtons[i] = BuildSpecialButton(specialRowRoot.transform, i);
-            specialButtons[i].root.SetActive(false);
-        }
-
-        specialRowRoot.SetActive(false);
     }
 
     private void BuildEntries()
@@ -221,21 +190,34 @@ public class QuickShopBar : MonoBehaviour
         return generated;
     }
 
+    /// <summary>Los once iconos del renglon de stats.
+    ///
+    /// EL TAMANIO YA NO SE PIDE, y es a proposito. Antes cada icono se
+    /// generaba del tamanio exacto del boton (`iconSize`), asi que la tienda
+    /// grande y esta barra construian dos texturas distintas del mismo
+    /// dibujo. Los de `ShopStatIconFactory` son pixel art de 24: se dibujan
+    /// una vez y los agranda la UI, que es lo que corresponde — y de paso
+    /// estos botones y las filas de la Tienda muestran EXACTAMENTE la misma
+    /// imagen en vez de dos versiones parecidas.
+    ///
+    /// El tercero es el carcaj y no una flecha porque lo que se mejora aca es
+    /// la CAPACIDAD; la flecha suelta es el boton de comprar munición, que
+    /// solo existe en la Tienda grande.</summary>
     private Sprite[] BuildDefaultIcons()
     {
         return new Sprite[EntryCount]
         {
-            QuickShopIconFactory.Heart(iconSize, new Color(0.85f, 0.12f, 0.16f)),
-            QuickShopIconFactory.Heart(iconSize, new Color(0.15f, 0.65f, 0.78f)),
-            QuickShopIconFactory.ArrowUp(iconSize, new Color(0.6f, 0.42f, 0.2f)),
-            QuickShopIconFactory.Bolt(iconSize, new Color(0.95f, 0.85f, 0.2f)),
-            QuickShopIconFactory.Spearhead(iconSize, new Color(0.9f, 0.35f, 0.1f)),
-            QuickShopIconFactory.Hourglass(iconSize, new Color(0.58f, 0.28f, 0.78f)),
-            QuickShopIconFactory.Blade(iconSize, new Color(0.78f, 0.8f, 0.85f)),
-            QuickShopIconFactory.Expand(iconSize, new Color(0.25f, 0.75f, 0.35f)),
-            QuickShopIconFactory.Bolt(iconSize, new Color(0.95f, 0.55f, 0.15f)),
-            QuickShopIconFactory.Clover(iconSize, new Color(0.22f, 0.7f, 0.32f)),
-            QuickShopIconFactory.Star(iconSize, new Color(0.95f, 0.8f, 0.25f)),
+            ShopStatIconFactory.Heart,
+            ShopStatIconFactory.CenterHeart,
+            ShopStatIconFactory.Quiver,
+            ShopStatIconFactory.WingedBoot,
+            ShopStatIconFactory.Broadhead,
+            ShopStatIconFactory.Hourglass,
+            ShopStatIconFactory.Dagger,
+            ShopStatIconFactory.DaggerReach,
+            ShopStatIconFactory.DaggerSpeed,
+            ShopStatIconFactory.Clover,
+            ShopStatIconFactory.CritStar,
         };
     }
 
@@ -306,6 +288,13 @@ public class QuickShopBar : MonoBehaviour
             specialButtons[i] = BuildSpecialButton(specialRowRoot.transform, i);
             specialButtons[i].root.SetActive(false);
         }
+
+        // ÚLTIMO HERMANO, SIEMPRE. El renglón lo acomoda un `GridLayoutGroup`,
+        // que ordena por orden de hermano y saltea a los apagados: creándolo
+        // al final, el botón cae solo en la casilla siguiente a la última
+        // compra visible, sea la tercera o la décima.
+        BuildMoreButton(specialRowRoot.transform);
+
         specialRowRoot.SetActive(false);
 
         BuildNameLabel(panelRoot.transform);
@@ -630,6 +619,99 @@ public class QuickShopBar : MonoBehaviour
         };
     }
 
+    /// <summary>Cuántas compras entran en el segundo renglón.
+    ///
+    /// Pedido: "limitar la cantidad de items nuevos que aparecen abajo en el
+    /// 2do renglón para que no se desborden del container tapando los
+    /// objetivos a la derecha: que sean 10 como máximo y si llega un 11
+    /// aparecerá en la posición del 11 un botón para abrir la tienda".
+    ///
+    /// El renglón no tenía tope: se estiraba hasta donde entrara en el Canvas
+    /// (ver `maxColumns`), y como el panel está centrado, crecía hacia los dos
+    /// costados hasta meterse debajo del panel de objetivos. Diez compras más
+    /// el botón son once casillas de 50 píxeles: 546, que es más o menos lo
+    /// mismo que mide el renglón de stats de arriba y entra sin tocar
+    /// nada.</summary>
+    private const int MaxSpecialButtons = 10;
+
+    /// <summary>El botón de la casilla 11: abre la Tienda de Habilidades.
+    ///
+    /// No es una compra, así que no lleva ni precio ni insignia de nivel: lo
+    /// único que dice es "hay más". Se le pone el mismo marco dorado que a lo
+    /// comprable porque es clickeable, y eso es lo que el marco dorado
+    /// significa en esta barra.</summary>
+    private void BuildMoreButton(Transform parent)
+    {
+        GameObject buttonObj = CreateUIObject("VerMasEnLaTienda", parent);
+        LayoutElement layoutElement = buttonObj.AddComponent<LayoutElement>();
+        layoutElement.preferredWidth = buttonWidth;
+        layoutElement.preferredHeight = buttonHeight;
+
+        Image border = buttonObj.AddComponent<Image>();
+        border.color = affordableBorderColor;
+
+        Button button = buttonObj.AddComponent<Button>();
+        button.targetGraphic = border;
+        button.onClick.AddListener(OnMoreButtonClicked);
+
+        QuickShopButtonView view = buttonObj.AddComponent<QuickShopButtonView>();
+        view.bar = this;
+        view.index = MoreButtonIndex;
+        view.isSpecialUpgrade = true;
+
+        GameObject bgObj = CreateUIObject("Background", buttonObj.transform);
+        RectTransform bgRect = bgObj.GetComponent<RectTransform>();
+        bgRect.anchorMin = Vector2.zero;
+        bgRect.anchorMax = Vector2.one;
+        bgRect.offsetMin = new Vector2(2f, 2f);
+        bgRect.offsetMax = new Vector2(-2f, -2f);
+        Image bgImg = bgObj.AddComponent<Image>();
+        bgImg.color = buttonBackgroundColor;
+        bgImg.raycastTarget = false;
+
+        GameObject iconObj = CreateUIObject("Icon", buttonObj.transform);
+        RectTransform iconRect = iconObj.GetComponent<RectTransform>();
+        iconRect.anchorMin = new Vector2(0.5f, 1f);
+        iconRect.anchorMax = new Vector2(0.5f, 1f);
+        iconRect.pivot = new Vector2(0.5f, 1f);
+        iconRect.anchoredPosition = new Vector2(0f, -3f);
+        iconRect.sizeDelta = new Vector2(iconSize, iconSize);
+        Image iconImg = iconObj.AddComponent<Image>();
+        iconImg.sprite = ShopStatIconFactory.MoreInShop;
+        iconImg.preserveAspect = true;
+        iconImg.raycastTarget = false;
+
+        GameObject labelObj = CreateUIObject("Label", buttonObj.transform);
+        RectTransform labelRect = labelObj.GetComponent<RectTransform>();
+        labelRect.anchorMin = new Vector2(0f, 0f);
+        labelRect.anchorMax = new Vector2(1f, 0f);
+        labelRect.pivot = new Vector2(0.5f, 0f);
+        labelRect.anchoredPosition = new Vector2(0f, 4f);
+        labelRect.sizeDelta = new Vector2(0f, 16f);
+        Text label = labelObj.AddComponent<Text>();
+        label.font = UiFont.Pixel;
+        label.fontSize = 10;
+        label.alignment = TextAnchor.MiddleCenter;
+        label.color = coinColor;
+        label.fontStyle = FontStyle.Bold;
+        label.text = "MÁS";
+        label.raycastTarget = false;
+
+        moreButtonRoot = buttonObj;
+        moreButtonRect = buttonObj.GetComponent<RectTransform>();
+        moreButtonRoot.SetActive(false);
+    }
+
+    /// <summary>El índice con el que el botón de "ver más" se anuncia al pasar
+    /// el mouse. Negativo a propósito: así `NotifySpecialHover` lo distingue de
+    /// cualquier fila real sin tener que preguntar nada más.</summary>
+    private const int MoreButtonIndex = -2;
+
+    private void OnMoreButtonClicked()
+    {
+        if (shop != null) shop.OpenShop();
+    }
+
     private GameObject CreateUIObject(string name, Transform parent)
     {
         GameObject obj = new GameObject(name, typeof(RectTransform));
@@ -755,13 +837,17 @@ public class QuickShopBar : MonoBehaviour
         if (specialRefreshTimer <= 0f)
         {
             specialRefreshTimer = 0.25f;
-            RefreshQuickShopCenter();
             RefreshSpecialUpgrades();
         }
 
         if (clickRevealForce && !string.IsNullOrEmpty(clickRevealText))
         {
             ShowNameLabel(clickRevealText, clickRevealTarget);
+        }
+        else if (hoveredSpecialIndex == MoreButtonIndex && moreButtonRoot != null
+            && moreButtonRoot.activeInHierarchy)
+        {
+            ShowNameLabel("Ver más en la Tienda de Habilidades", moreButtonRect);
         }
         else if (hoveredSpecialIndex >= 0 && specialButtons != null && hoveredSpecialIndex < specialButtons.Length
             && specialButtons[hoveredSpecialIndex].root != null
@@ -813,6 +899,7 @@ public class QuickShopBar : MonoBehaviour
         if (specialButtons == null || specialRows == null || specialGrid == null || specialRowRoot == null) return;
 
         int availableCount = 0;
+        int hiddenCount = 0;
         bool layoutChanged = false;
         for (int i = 0; i < specialButtons.Length; i++)
         {
@@ -820,13 +907,21 @@ public class QuickShopBar : MonoBehaviour
             bool affordable = IsSpecialUpgradeAffordable(data);
             SpecialButtonRefs refs = specialButtons[i];
 
-            if (refs.root.activeSelf != affordable)
+            // LO QUE NO ENTRA NO SE DIBUJA. Las primeras diez compras que se
+            // pueden pagar ocupan el renglón; las demás se cuentan y salen por
+            // el botón del final. Se recorre en el orden de siempre (primero
+            // las mejoras de habilidad, después las trampas), así que el
+            // renglón no se reordena solo entre un cuadro y el siguiente.
+            bool shown = affordable && availableCount < MaxSpecialButtons;
+            if (affordable && !shown) hiddenCount++;
+
+            if (refs.root.activeSelf != shown)
             {
-                refs.root.SetActive(affordable);
+                refs.root.SetActive(shown);
                 layoutChanged = true;
             }
-            refs.button.interactable = affordable;
-            if (affordable)
+            refs.button.interactable = shown;
+            if (shown)
             {
                 if (data.maxLevel > 0)
                     refs.levelText.text = $"N{data.getPurchases() + 1}";
@@ -838,6 +933,13 @@ public class QuickShopBar : MonoBehaviour
             }
         }
 
+        bool showMore = hiddenCount > 0;
+        if (moreButtonRoot != null && moreButtonRoot.activeSelf != showMore)
+        {
+            moreButtonRoot.SetActive(showMore);
+            layoutChanged = true;
+        }
+
         bool showSpecialRow = availableCount > 0;
         if (specialRowRoot.activeSelf != showSpecialRow)
         {
@@ -846,10 +948,12 @@ public class QuickShopBar : MonoBehaviour
         }
         if (!showSpecialRow) return;
 
+        int cells = availableCount + (showMore ? 1 : 0);
+
         RectTransform canvasRect = canvas.transform as RectTransform;
         float availableWidth = canvasRect != null ? Mathf.Max(buttonWidth, canvasRect.rect.width - 28f) : 900f;
         int maxColumns = Mathf.Max(1, Mathf.FloorToInt((availableWidth + buttonSpacing) / (buttonWidth + buttonSpacing)));
-        int desiredColumns = Mathf.Min(availableCount, maxColumns);
+        int desiredColumns = Mathf.Min(cells, maxColumns);
         if (specialGrid.constraintCount != desiredColumns)
         {
             specialGrid.constraintCount = desiredColumns;

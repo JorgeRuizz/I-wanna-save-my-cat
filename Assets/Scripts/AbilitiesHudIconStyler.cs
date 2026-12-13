@@ -200,6 +200,47 @@ public class AbilitiesHudIconStyler : MonoBehaviour
 
     private readonly List<Glow> glows = new List<Glow>();
     private readonly List<RectTransform> placed = new List<RectTransform>();
+
+    private static float stripBottomY = DefaultStripBottomY;
+
+    /// <summary>Lo que vale el borde antes de que la tira se acomode por
+    /// primera vez: el margen de arriba y nada más. Nunca es menos que esto,
+    /// así que quien lo consulte antes de tiempo recibe una respuesta
+    /// conservadora en vez de un cero que lo mandaría al techo de la
+    /// pantalla.</summary>
+    private const float DefaultStripBottomY = -66f;
+
+    private float maxGlowSize;
+
+    /// <summary>Dónde TERMINA la tira, en unidades del Canvas (negativo, que
+    /// es hacia abajo). Lo pregunta la carta de maldición para no quedarle
+    /// encima (ver `CurseStatusWindow`).
+    ///
+    /// ====================== POR QUE NO ALCANZA CON LA ALTURA DE LA FILA ======================
+    ///
+    /// Porque lo que sobresale no es la fila: es su RESPLANDOR. El halo de
+    /// una habilidad lista mide `glowSizeFactor` veces el ícono —dos veces y
+    /// media— y es hijo de la fila, así que cuelga bastante por debajo de su
+    /// rectángulo. Medir la fila sola daba un borde que no era el que se ve,
+    /// y por eso la carta a veces quedaba encimada.
+    ///
+    /// Por eso el número que sale de acá es el PEOR CASO —todos los
+    /// resplandores encendidos y el latido en su pico— y no la medida del
+    /// cuadro actual: ver `MeasureStripBottom`.
+    ///
+    /// Se recalcula en el acomodo y no por cuadro: el acomodo corre justo
+    /// cuando cambia qué filas se ven, que es lo único que mueve este
+    /// borde.</summary>
+    public static float StripBottomY => stripBottomY;
+
+    /// <summary>Al recargar la escena el valor viejo sobreviviría: es
+    /// estático. Si el piso nuevo no tiene tira, la carta de maldición se
+    /// colgaría de un borde que ya no existe.</summary>
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStatics()
+    {
+        stripBottomY = DefaultStripBottomY;
+    }
     private GameObject menuPanel;
     private GameObject shopPanel;
     private int lastVisibleSignature = -1;
@@ -306,6 +347,11 @@ public class AbilitiesHudIconStyler : MonoBehaviour
         glowRect.pivot = new Vector2(0.5f, 0.5f);
         glowRect.anchoredPosition = Vector2.zero;
         glowRect.sizeDelta = Vector2.one * (iconSize * glowSizeFactor);
+
+        // Lo que mide el resplandor mas grande de la tira. Lo pregunta
+        // `MeasureStripBottom`: es el que decide hasta donde baja lo que se
+        // dibuja, y no la fila.
+        if (iconSize * glowSizeFactor > maxGlowSize) maxGlowSize = iconSize * glowSizeFactor;
 
         Image glowImg = glowObj.AddComponent<Image>();
         glowImg.sprite = GlowSprite();
@@ -875,6 +921,51 @@ public class AbilitiesHudIconStyler : MonoBehaviour
             row.anchoredPosition = new Vector2(x, topMarginY);
             x -= iconSpacing;
         }
+
+        MeasureStripBottom();
+    }
+
+    /// <summary>Anota hasta dónde baja la tira, resplandores incluidos.
+    ///
+    /// ====================== SE CALCULA, NO SE MIDE ======================
+    ///
+    /// Lo obvio era preguntarle a `CalculateRelativeRectTransformBounds`
+    /// cuánto ocupa cada fila con todo lo que le cuelga. Y da el número
+    /// exacto del cuadro actual, que es justamente el problema: el
+    /// resplandor se prende y se apaga según si la habilidad está lista, y
+    /// la fila además LATE (ver `ApplyReadyPulse`). El borde medido así sube
+    /// y baja varias veces por segundo, y la carta de maldición que lo sigue
+    /// se pondría a saltar sola.
+    ///
+    /// Así que se calcula el PEOR CASO, que no cambia nunca: la fila con el
+    /// resplandor encendido y el latido en su punto más alto. La carta queda
+    /// quieta y nunca la tapa nada, que es lo que se pidió.
+    ///
+    /// LA CUENTA. Las filas tienen pivote arriba a la derecha, así que su
+    /// `anchoredPosition.y` ES su borde de arriba y todo crece hacia abajo:
+    ///
+    ///   - la fila sola baja su propio alto;
+    ///   - el resplandor está centrado en la fila y mide `maxGlowSize`, así
+    ///     que baja medio alto de fila más medio resplandor — que es más,
+    ///     porque el resplandor mide dos veces y media el ícono;
+    ///   - y todo eso escalado por `rowScale` y por el pico del latido.</summary>
+    private void MeasureStripBottom()
+    {
+        float pulseTop = 1f + Mathf.Max(0f, readyPulseScale);
+        float lowest = topMarginY;
+
+        foreach (RectTransform row in placed)
+        {
+            if (row == null || !row.gameObject.activeSelf) continue;
+
+            float height = row.rect.height;
+            float reach = Mathf.Max(height, height * 0.5f + maxGlowSize * 0.5f);
+            float bottom = row.anchoredPosition.y - rowScale * pulseTop * reach;
+
+            if (bottom < lowest) lowest = bottom;
+        }
+
+        stripBottomY = lowest;
     }
 }
 

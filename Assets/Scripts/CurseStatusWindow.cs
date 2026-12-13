@@ -45,8 +45,44 @@ public class CurseStatusWindow : MonoBehaviour
 {
     /// <summary>Arriba a la derecha, lejos del HUD de la izquierda y del
     /// minimapa de abajo: es información de fondo, no el centro de la
-    /// atención.</summary>
-    private static readonly Vector2 BasePosition = new Vector2(-14f, -108f);
+    /// atención.
+    ///
+    /// ====================== SIEMPRE DEBAJO DE LAS HABILIDADES ======================
+    ///
+    /// Pedido: "quiero que siempre estén por debajo del container de
+    /// habilidades hud: actualmente a veces queda encimado a las
+    /// habilidades".
+    ///
+    /// Y ese "a veces" era la pista. La altura estaba clavada en -108, que
+    /// deja la carta justo debajo del RECTANGULO de las filas de
+    /// habilidades... pero lo que la tapaba no era el rectángulo: era el
+    /// RESPLANDOR de las habilidades listas, que mide dos veces y media el
+    /// ícono y cuelga bastante más abajo (ver
+    /// `AbilitiesHudIconStyler.StripBottomY`). Por eso solo se encimaba
+    /// cuando había habilidades cargadas — o sea, a veces.
+    ///
+    /// Ahora se le pregunta a la tira dónde termina de verdad y la carta se
+    /// cuelga de ahí. El `Min` es la otra mitad: la carta nunca SUBE de
+    /// donde estaba, solo baja lo que haga falta, así que con la tira vacía
+    /// el HUD se ve igual que siempre.</summary>
+    private static Vector2 BasePosition
+    {
+        get
+        {
+            float y = Mathf.Min(DefaultY,
+                AbilitiesHudIconStyler.StripBottomY - GapUnderStrip);
+
+            return new Vector2(-14f, y);
+        }
+    }
+
+    /// <summary>Lo más arriba que puede quedar: lo de siempre.</summary>
+    private const float DefaultY = -108f;
+
+    /// <summary>El aire entre lo último que dibuja la tira y el techo de la
+    /// carta. Ocho píxeles: menos y los dos bordes se tocan y se leen como
+    /// una sola pieza.</summary>
+    private const float GapUnderStrip = 8f;
 
     /// <summary>El morado de las Grietas. Es el mismo que ya usan la Grieta,
     /// el estallido del espejo y la tensión del Lazo: que una maldición salga
@@ -67,6 +103,12 @@ public class CurseStatusWindow : MonoBehaviour
     private static readonly Color BarCap = new Color(0.95f, 0.88f, 1f);
 
     private Image barCap;
+    private Image[] waitingPips;
+
+    /// <summary>Cuántas marcas esperan turno. Vive acá y no en la instancia
+    /// porque `RiftCurse` lo avisa también cuando no hay ninguna maldición
+    /// puesta — y entonces esta ventana ni existe todavía.</summary>
+    private static int waitingCount;
 
     private static CurseStatusWindow current;
     private static bool miniGameBookSuppressed;
@@ -128,6 +170,41 @@ public class CurseStatusWindow : MonoBehaviour
         }
 
         current.RefreshVisibility();
+        current.ApplyPosition();
+        current.RefreshWaitingPips();
+    }
+
+    /// <summary>Cuántas marcas hay haciendo cola detrás de esta.
+    ///
+    /// ====================== POR QUE SE VEN ======================
+    ///
+    /// Porque si no, apilarlas no existe. Pedido: "si 2 grietas te marcan o 1
+    /// grieta 2 veces habrá 2 maldiciones listas para atacar al player". Esa
+    /// segunda marca, sin nada en pantalla, es una sorpresa que llega medio
+    /// minuto más tarde y se lee como que la maldición "no se fue".
+    ///
+    /// Un rombo por marca, del morado de las Grietas, debajo de la barra: el
+    /// mismo idioma que el resto de la carta y sin una sola palabra. La
+    /// cuenta es chica a propósito —el tope son tres (ver
+    /// `RiftCurse.MaxWaitingMarks`)—, así que no hace falta un número.</summary>
+    public static void SetWaiting(int count)
+    {
+        waitingCount = Mathf.Max(0, count);
+
+        if (current != null) current.RefreshWaitingPips();
+    }
+
+    private void RefreshWaitingPips()
+    {
+        if (waitingPips == null) return;
+
+        for (int i = 0; i < waitingPips.Length; i++)
+        {
+            if (waitingPips[i] == null) continue;
+
+            bool lit = i < waitingCount;
+            if (waitingPips[i].enabled != lit) waitingPips[i].enabled = lit;
+        }
     }
 
     /// <summary>La maldición terminó: la carta se va y suelta su carril.</summary>
@@ -208,7 +285,14 @@ public class CurseStatusWindow : MonoBehaviour
             }
         }
 
-        if (current.rect != null) BannerStack.Slide(current, current.rect, BasePosition);
+        current.ApplyPosition();
+    }
+
+    /// <summary>La deja donde va: debajo de la tira de habilidades y, si justo
+    /// hay un cartel, un carril más abajo todavía (ver `BannerStack`).</summary>
+    private void ApplyPosition()
+    {
+        if (rect != null) BannerStack.Slide(this, rect, BasePosition);
     }
 
     /// <summary>El dibujo de cada maldición.
@@ -253,7 +337,7 @@ public class CurseStatusWindow : MonoBehaviour
         window.rect.pivot = new Vector2(1f, 1f);
         window.rect.anchoredPosition = BasePosition;
         window.rect.sizeDelta = new Vector2(AbilityCardFactory.CardWidth,
-            AbilityCardFactory.CardHeight + BarHeight);
+            AbilityCardFactory.CardHeight + BarHeight + PipRowHeight);
 
         // ---- la carta, la misma de las habilidades ----
         window.card = AbilityCardFactory.Build(root.transform);
@@ -268,6 +352,8 @@ public class CurseStatusWindow : MonoBehaviour
         }
 
         window.barFill = BuildBar(root.transform, out window.barCap);
+        window.waitingPips = BuildWaitingPips(root.transform);
+        window.RefreshWaitingPips();
 
         root.transform.SetAsLastSibling();
         root.SetActive(false);
@@ -306,12 +392,19 @@ public class CurseStatusWindow : MonoBehaviour
             typeof(RectTransform), typeof(Image));
         trackObject.transform.SetParent(parent, false);
 
+        // COLGADA DE ARRIBA, no apoyada abajo. Antes iba pegada al borde
+        // inferior del conjunto, y eso alcanzaba mientras la barra FUERA el
+        // borde inferior. Con los rombos de las marcas en espera debajo, una
+        // barra anclada al piso se iría con ellos y dejaría un hueco entre la
+        // carta y la barra. Colgada del alto de la carta queda donde va,
+        // crezca lo que crezca por debajo.
         RectTransform trackRect = trackObject.GetComponent<RectTransform>();
-        trackRect.anchorMin = new Vector2(0f, 0f);
-        trackRect.anchorMax = new Vector2(1f, 0f);
-        trackRect.pivot = new Vector2(0.5f, 0f);
+        trackRect.anchorMin = new Vector2(0f, 1f);
+        trackRect.anchorMax = new Vector2(1f, 1f);
+        trackRect.pivot = new Vector2(0.5f, 1f);
         trackRect.offsetMin = new Vector2(2f, 0f);
         trackRect.offsetMax = new Vector2(-2f, 0f);
+        trackRect.anchoredPosition = new Vector2(0f, -AbilityCardFactory.CardHeight);
         trackRect.sizeDelta = new Vector2(trackRect.sizeDelta.x, BarHeight);
 
         Image track = trackObject.GetComponent<Image>();
@@ -377,6 +470,64 @@ public class CurseStatusWindow : MonoBehaviour
         }
 
         return fill;
+    }
+
+    /// <summary>Alto del renglón de los rombos. Doce: el rombo mide nueve en
+    /// diagonal y necesita un píxel de aire arriba y abajo para que no se
+    /// toque ni con la barra ni con el borde.</summary>
+    private const float PipRowHeight = 12f;
+
+    /// <summary>Lo que mide un rombo de lado. Nueve rotado cuarenta y cinco
+    /// grados entra justo en el renglón.</summary>
+    private const float PipSize = 9f;
+
+    /// <summary>Un rombo por marca en espera.
+    ///
+    /// SON CUADRADOS GIRADOS, no un dibujo nuevo. A nueve píxeles, un sprite
+    /// pintado a mano no se distingue de una figura geométrica — y un rombo
+    /// ya es la forma que el juego usa para "algo pendiente de la Grieta".
+    /// Se crean los tres de una vez y se prenden y apagan: construirlos y
+    /// destruirlos cada vez que cambia la cuenta sería basura por cuadro.
+    ///
+    /// Se arman tantos como marcas puedan esperar, y ese número lo dice
+    /// `RiftCurse`: dos listas que se tienen que mantener iguales a mano
+    /// terminan distintas.</summary>
+    private static Image[] BuildWaitingPips(Transform parent)
+    {
+        Image[] pips = new Image[RiftCurse.MaxWaitingMarks];
+
+        for (int i = 0; i < pips.Length; i++)
+        {
+            GameObject pipObject = new GameObject("MarcaEnEspera" + (i + 1),
+                typeof(RectTransform), typeof(Image));
+            pipObject.transform.SetParent(parent, false);
+
+            // Pegados a la DERECHA y creciendo hacia la izquierda, igual que
+            // la carta: la carta cuelga del borde derecho de la pantalla, así
+            // que el primer rombo tiene que caer siempre en el mismo lugar
+            // aunque aparezcan o desaparezcan los otros.
+            RectTransform pipRect = pipObject.GetComponent<RectTransform>();
+            pipRect.anchorMin = new Vector2(1f, 0f);
+            pipRect.anchorMax = new Vector2(1f, 0f);
+            pipRect.pivot = new Vector2(0.5f, 0.5f);
+            pipRect.sizeDelta = new Vector2(PipSize, PipSize);
+            pipRect.anchoredPosition = new Vector2(-8f - i * (PipSize + 5f),
+                PipRowHeight * 0.5f);
+            pipRect.localEulerAngles = new Vector3(0f, 0f, 45f);
+
+            Image pip = pipObject.GetComponent<Image>();
+            pip.color = BarFull;
+            pip.raycastTarget = false;
+
+            Outline edge = pipObject.AddComponent<Outline>();
+            edge.effectColor = BarSocket;
+            edge.effectDistance = new Vector2(1f, -1f);
+
+            pip.enabled = false;
+            pips[i] = pip;
+        }
+
+        return pips;
     }
 
     private void OnDestroy()

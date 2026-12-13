@@ -2,14 +2,21 @@ using System;
 using UnityEngine;
 
 /// <summary>
-/// Íconos placeholder generados por código, usados por `QuickShopBar` y
-/// `TopHud` — mismo truco de siempre en este proyecto (ver
-/// `HeartSpriteFactory`, `PadlockSpriteFactory`, etc.): una forma simple con
-/// un anillo de contorno más oscuro y un reflejo arriba a la izquierda, para
-/// que se lea como "ícono" y no como una silueta plana. Son solo para no
-/// dejar los botones en blanco — el día que haya arte real, lo más fácil es
-/// asignar un sprite propio en el array `icons`/`customIcons` del Inspector
-/// (tiene prioridad sobre lo que generan estos métodos).
+/// Íconos placeholder generados por código: una forma simple con un anillo de
+/// contorno más oscuro y un reflejo arriba a la izquierda, para que se lea
+/// como "ícono" y no como una silueta plana.
+///
+/// ====================== YA NO SON LOS DE LA TIENDA ======================
+///
+/// Los once botones de stats y los de las trampas se fueron a
+/// `ShopStatIconFactory`, que son dibujos pixel por pixel en vez de siluetas
+/// rellenas. Ahí está explicado por qué.
+///
+/// Lo que queda acá lo siguen usando el HUD de arriba (`TopHud`), la rueda de
+/// flechas (`ArrowTypeHud`), las habilidades y el Centro. Son botones chicos
+/// donde una silueta de un color alcanza, y además varios reciben el color de
+/// afuera —el tipo de flecha equipado, por ejemplo—, que es justo lo que estos
+/// métodos saben hacer y los dibujos fijos no.
 /// </summary>
 public static class QuickShopIconFactory
 {
@@ -321,31 +328,6 @@ public static class QuickShopIconFactory
             bool hourHand = DistanceToSegment(p, center, new Vector2(0.4f, 0.3f)) <= 0.11f;
 
             return !(minuteHand || hourHand);
-        });
-    }
-
-    public static Sprite Expand(int size, Color color)
-    {
-        return Render(size, color, (x, y) =>
-        {
-            bool inBar = Mathf.Abs(y) <= 0.12f && Mathf.Abs(x) <= 0.9f;
-            bool inLeftHead = InsideTriangle(x, y, new Vector2(-0.95f, 0f), new Vector2(-0.55f, 0.3f), new Vector2(-0.55f, -0.3f));
-            bool inRightHead = InsideTriangle(x, y, new Vector2(0.95f, 0f), new Vector2(0.55f, 0.3f), new Vector2(0.55f, -0.3f));
-            return inBar || inLeftHead || inRightHead;
-        });
-    }
-
-    public static Sprite Clover(int size, Color color)
-    {
-        const float r = 0.42f;
-        const float d = 0.42f;
-        return Render(size, color, (x, y) =>
-        {
-            bool l1 = InsideCircle(x, y, 0f, d, r);
-            bool l2 = InsideCircle(x, y, 0f, -d, r);
-            bool l3 = InsideCircle(x, y, d, 0f, r);
-            bool l4 = InsideCircle(x, y, -d, 0f, r);
-            return l1 || l2 || l3 || l4;
         });
     }
 

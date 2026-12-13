@@ -159,11 +159,14 @@ public class RiftCurseProjectile : MonoBehaviour
 
         if (Vector2.Distance(transform.position, playerObj.transform.position) > HitRadius) return;
 
-        // SI NO HABÍA LUGAR PARA UNA MALDICIÓN NUEVA, SE DESHACE SIN CANTAR
-        // NADA. `Arm` devuelve false cuando ya hay una marcada, una activa o el
-        // descanso corriendo. Sin este camino, el impacto sacaría el cartel de
-        // "LA GRIETA TE MARCÓ" y después no pasaría nada — una amenaza que
-        // miente una vez deja de dar miedo para siempre.
+        // SI NO HABÍA LUGAR PARA UNA MARCA MÁS, SE DESHACE SIN CANTAR NADA.
+        // `Arm` devuelve false cuando la cola de marcas ya está llena (ver
+        // `RiftCurse.MaxWaitingMarks`). Sin este camino, el impacto sacaría el
+        // cartel de "LA GRIETA TE MARCÓ" y después no pasaría nada — una
+        // amenaza que miente una vez deja de dar miedo para siempre.
+        //
+        // Lo que ya NO devuelve false es tener una maldición puesta: esa marca
+        // se forma detrás y se cobra cuando le toque.
         if (RiftCurse.Arm())
         {
             ArrowFx.Burst(transform.position, 26, Purple, 0.14f, 0.7f, 1.6f);
