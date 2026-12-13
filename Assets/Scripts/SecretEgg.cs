@@ -156,6 +156,32 @@ public class SecretEgg : MonoBehaviour
             Mathf.Sin(Time.time * SwayFrequency + GetInstanceID() * 0.013f) * SwayAngle);
 
         if (hiddenByDarkness || player == null || playerMelee == null || Time.time < nextEscapeCheck) return;
+
+        // ====================== NO HUYE DE UN FANTASMA ======================
+        //
+        // Reporte: "cuando player se acerca porque esta respawneando siendo
+        // revivido por gato, esta regla no debe aplicar; no debe mandar a los
+        // huevos a otra parte porque se supone que en ese respawn el player
+        // aun no esta en partida, sino que esta en modo fantasma".
+        //
+        // Y pasaba todo el tiempo: al morir, el cuerpo sale flotando hacia
+        // arriba y despues el Gato lo lleva al sitio donde revive (ver
+        // `PlayerDeathHandler` y `RespawnCatCinematic`). Ese viaje cruza media
+        // pantalla, y cada huevo que rozaba al pasar salia corriendo — el
+        // jugador volvia a la vida y sus huevos estaban en otro lado, sin
+        // ninguna explicacion.
+        //
+        // LA CONDICION ES UNA SOLA, y es la que el propio juego ya usa para
+        // decir "ya se puede jugar": `PlayerMelee` apagado. `PlayerDeathHandler`
+        // lo apaga al morir y lo vuelve a prender en la misma linea en que
+        // devuelve el control y la recogida de loot, con el comentario de que
+        // "poder jugar y poder levantar cosas son el mismo momento". Huir de
+        // alguien que no puede pegarte es del mismo momento.
+        //
+        // Preguntarlo asi y no enumerar estados —muerto, en cinematica, con el
+        // control bloqueado— es lo que evita tener dos relojes que algun dia
+        // se desincronizan.
+        if (!playerMelee.isActiveAndEnabled) return;
         float requiredDistance = playerMelee.ManualEffectiveRange + HitRadius + EscapeMargin;
         if (((Vector2)player.position - (Vector2)transform.position).sqrMagnitude >= requiredDistance * requiredDistance) return;
 

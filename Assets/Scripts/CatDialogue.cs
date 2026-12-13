@@ -116,6 +116,32 @@ public class CatDialogue : MonoBehaviour
     private float shownFor;
     private bool waiting;
 
+    // ====================== Y A VECES PREGUNTA ======================
+    //
+    // Pedido: "quiero que el diseño sea el mismo que las ventanas de dialogo
+    // que salen al principio del nivel, por ejemplo cuando se explica el
+    // nivel y sale un dialogo del centro de energia con su sprite; quiero
+    // que ese mismo diseño se mantenga para esta ventana de dialogo con
+    // eleccion".
+    //
+    // La oferta del Gato (ver `CatDebtOffer`) se habia armado como un panel
+    // aparte, con su propio fondo y sus propios botones. Era otra ventana
+    // mas en un juego que ya tiene una barra para que alguien te hable, y se
+    // notaba: misma funcion, otro idioma.
+    //
+    // Preguntar es una linea normal a la que no se le puede pasar de largo:
+    // en vez del "[Espacio] para seguir" aparecen las respuestas, y hasta
+    // que no se elija una no se cierra.
+    private Action<int> onChosen;
+    private GameObject choiceRoot;
+
+    /// <summary>Alto de cada respuesta y el aire entre ellas.</summary>
+    private const float ChoiceHeight = 30f;
+    private const float ChoiceGap = 8f;
+
+    /// <summary>Si la barra esta esperando una respuesta.</summary>
+    public static bool IsAsking => current != null && current.onChosen != null;
+
     /// <summary>La frase entera, y cuántas de sus letras ya se escribieron. El
     /// `Text` nunca es la fuente de la verdad: siempre se arma desde acá (ver
     /// `ApplyReveal`).</summary>
@@ -176,6 +202,11 @@ public class CatDialogue : MonoBehaviour
         current.revealedChars = 0f;
         current.ApplyReveal();
 
+        // Una linea nueva cancela la pregunta anterior: la barra es una sola
+        // y dos juegos de respuestas encima serian dos preguntas a la vez.
+        current.onChosen = null;
+        current.ClearChoices();
+
         current.onAdvance = onAdvance;
         current.shownFor = 0f;
         current.waiting = true;
@@ -188,6 +219,145 @@ public class CatDialogue : MonoBehaviour
 
         current.gameObject.SetActive(true);
         current.ShowPanel();
+    }
+
+    /// <summary>Una línea con respuestas, en la misma barra de siempre.
+    ///
+    /// ====================== POR QUE PAUSA EL JUEGO ======================
+    ///
+    /// Las líneas normales no lo hacen: el Centro comenta cosas en medio del
+    /// combate y congelar la torre cada vez sería insoportable. Pero una
+    /// línea normal se pasa sola apretando una tecla, y ésta NO se puede
+    /// pasar: hay que contestarla. Dejar a los goblins caminando mientras el
+    /// jugador decide si acepta una deuda es pedirle que elija rápido, que es
+    /// lo contrario de lo que una elección necesita.</summary>
+    public static void Ask(string speaker, Sprite portrait, string body,
+        string[] options, Action<int> onChosen)
+    {
+        if (options == null || options.Length == 0)
+        {
+            onChosen?.Invoke(0);
+            return;
+        }
+
+        Show(speaker, portrait, body, null);
+
+        if (current == null)
+        {
+            onChosen?.Invoke(0);
+            return;
+        }
+
+        current.onChosen = onChosen;
+        current.BuildChoices(options);
+
+        GameplayTimeScale.RequestPause(current);
+    }
+
+    /// <summary>Las respuestas, en fila ARRIBA de la barra.
+    ///
+    /// Arriba y no adentro: la barra ya tiene sus tres franjas medidas
+    /// (retrato, nombre, cuerpo) y meterles una cuarta obligaría a reacomodar
+    /// las otras tres solo para las líneas que preguntan. Encima, además,
+    /// quedan a la altura donde el ojo ya está leyendo.</summary>
+    private void BuildChoices(string[] options)
+    {
+        ClearChoices();
+
+        choiceRoot = new GameObject("Respuestas", typeof(RectTransform));
+        choiceRoot.transform.SetParent(transform, false);
+
+        RectTransform rootRect = (RectTransform)choiceRoot.transform;
+        rootRect.anchorMin = new Vector2(0f, 1f);
+        rootRect.anchorMax = new Vector2(1f, 1f);
+        rootRect.pivot = new Vector2(0.5f, 0f);
+        rootRect.offsetMin = new Vector2(0f, 0f);
+        rootRect.offsetMax = new Vector2(0f, 0f);
+        rootRect.anchoredPosition = new Vector2(0f, ChoiceGap);
+        rootRect.sizeDelta = new Vector2(rootRect.sizeDelta.x, ChoiceHeight);
+
+        float width = (PanelMaxWidth - ChoiceGap * (options.Length + 1))
+            / options.Length;
+
+        for (int i = 0; i < options.Length; i++)
+        {
+            int index = i;
+
+            GameObject obj = new GameObject("Respuesta" + i, typeof(RectTransform));
+            obj.transform.SetParent(choiceRoot.transform, false);
+
+            RectTransform rect = (RectTransform)obj.transform;
+            rect.anchorMin = new Vector2(0f, 0.5f);
+            rect.anchorMax = new Vector2(0f, 0.5f);
+            rect.pivot = new Vector2(0f, 0.5f);
+            rect.anchoredPosition = new Vector2(
+                ChoiceGap + i * (width + ChoiceGap), 0f);
+            rect.sizeDelta = new Vector2(width, ChoiceHeight);
+
+            Image background = obj.AddComponent<Image>();
+
+            // La primera en verde y las demas en gris: la respuesta que
+            // acepta es la que el Gato propone, y el color dice cual es sin
+            // que haya que leer las dos para encontrarla.
+            background.color = index == 0
+                ? new Color(0.17f, 0.33f, 0.21f, 0.95f)
+                : new Color(0.2f, 0.21f, 0.25f, 0.95f);
+
+            Button button = obj.AddComponent<Button>();
+            button.targetGraphic = background;
+            button.onClick.AddListener(() => Choose(index));
+
+            GameObject textObj = new GameObject("Texto", typeof(RectTransform));
+            textObj.transform.SetParent(obj.transform, false);
+
+            RectTransform textRect = (RectTransform)textObj.transform;
+            textRect.anchorMin = Vector2.zero;
+            textRect.anchorMax = Vector2.one;
+            textRect.offsetMin = new Vector2(6f, 0f);
+            textRect.offsetMax = new Vector2(-6f, 0f);
+
+            Text text = textObj.AddComponent<Text>();
+            text.font = UiFont.Pixel;
+            text.fontSize = 13;
+            text.color = new Color(0.95f, 0.96f, 1f);
+            text.alignment = TextAnchor.MiddleCenter;
+            text.horizontalOverflow = HorizontalWrapMode.Wrap;
+            text.verticalOverflow = VerticalWrapMode.Overflow;
+            text.raycastTarget = false;
+            text.text = options[index];
+
+            SelfLocalizedText.Mark(text);
+            text.text = GameLanguage.Translate(options[index]);
+        }
+
+        // ESCONDIDAS HASTA QUE TERMINE DE ESCRIBIRSE LA PREGUNTA. Puestas
+        // desde el primer cuadro, el jugador apurado elige antes de leer —y
+        // la primera respuesta es la que abre una deuda—.
+        choiceRoot.SetActive(false);
+    }
+
+    private void Choose(int index)
+    {
+        Action<int> next = onChosen;
+        onChosen = null;
+
+        ClearChoices();
+
+        waiting = false;
+        grace = GraceAfterAdvance;
+        HidePanel();
+
+        GameplayTimeScale.Release(this);
+
+        next?.Invoke(index);
+    }
+
+    private void ClearChoices()
+    {
+        if (choiceRoot == null) return;
+
+        Destroy(choiceRoot);
+        choiceRoot = null;
     }
 
     /// <summary>Pone el boton de saltar, una sola vez para toda la charla.
@@ -254,6 +424,16 @@ public class CatDialogue : MonoBehaviour
 
         Destroy(current.gameObject);
         current = null;
+    }
+
+    /// <summary>Red de seguridad: si la barra muere con una pregunta abierta
+    /// —recargar la escena en medio de una— el juego NO puede quedarse
+    /// pausado para siempre. Es el mismo seguro que lleva `DialogueBox`.</summary>
+    private void OnDestroy()
+    {
+        GameplayTimeScale.Release(this);
+
+        if (current == this) current = null;
     }
 
     private static CatDialogue Build()
@@ -502,6 +682,26 @@ public class CatDialogue : MonoBehaviour
             || Input.GetKeyDown(KeyCode.KeypadEnter)
             || Input.GetKeyDown(KeyCode.E)
             || Input.GetMouseButtonDown(0);
+
+        // MIENTRAS HAY PREGUNTA, LA TECLA SOLO COMPLETA LA ESCRITURA. Pasar
+        // de largo cerraria la barra sin respuesta, y quien llamo se quedaria
+        // esperando una eleccion que nunca llega.
+        if (onChosen != null)
+        {
+            if (advanceKey && IsTyping)
+            {
+                revealedChars = fullBody.Length;
+                ApplyReveal();
+            }
+
+            if (!IsTyping && choiceRoot != null && !choiceRoot.activeSelf)
+            {
+                choiceRoot.SetActive(true);
+                if (hintText != null) hintText.text = "Elige una respuesta";
+            }
+
+            return;
+        }
 
         if (!advanceKey) return;
 
