@@ -350,13 +350,13 @@ public class Chest : LootDropperBase
             }
             else if (inRange)
             {
-                bool isPurchasable = chestType == ChestType.Purchasable;
-                int currentCost = GetCurrentCost();
-                string buyLine = !isPurchasable ? "" : (currentCost > 0 ? $"Abrir ({currentCost} monedas)" : "Abrir");
-                string autoOpenLine = GetAutoOpenHintText();
-
-                if (string.IsNullOrEmpty(buyLine)) promptLabel.text = autoOpenLine;
-                else promptLabel.text = string.IsNullOrEmpty(autoOpenLine) ? buyLine : $"{buyLine}\n{autoOpenLine}";
+                // ====================== "ABRIR" YA NO SE ESCRIBE ======================
+                //
+                // Esa linea era la que decia que apretar, y eso ahora lo dice
+                // el boton del cofre (ver `InteractPrompt`), con el precio al
+                // pie. Lo que SI se sigue escribiendo es la pista de la
+                // apertura automatica: explica algo que un dibujo no puede.
+                promptLabel.text = GetAutoOpenHintText();
             }
             else
             {
@@ -365,6 +365,15 @@ public class Chest : LootDropperBase
         }
 
         if (IsBuriedInSnow()) return;
+
+        // EL BOTON DEL COFRE. Las mismas condiciones que la tecla de abajo,
+        // porque es la misma accion por otro camino.
+        if (inRange && chestType == ChestType.Purchasable)
+        {
+            InteractPrompt.Offer(transform, QuickShopIconFactory.Chest(ChestIconSize, Color.white),
+                Vector2.Distance(transform.position, player.position),
+                TryOpen, GetCurrentCost(), ChestButtonOffset);
+        }
 
         if (!SaveSlotPanel.IsNamingRun && !BookshelfArchive.BlocksOtherInteractKeyActions
             && !EnergyCenterShop.AnyOpen && chestType == ChestType.Purchasable
@@ -470,6 +479,12 @@ public class Chest : LootDropperBase
 
         return Mathf.RoundToInt(cost * Mathf.Pow(repurchasePriceMultiplier, purchasesCount));
     }
+
+    /// <summary>Tamanio del dibujo del boton, y cuanto se corre del cofre.
+    /// ARRIBA y no al costado: el cofre es ancho y bajo, y a los lados queda
+    /// encima de lo que suelta al abrirse.</summary>
+    private const int ChestIconSize = 28;
+    private static readonly Vector2 ChestButtonOffset = new Vector2(0f, 34f);
 
     private void TryOpen()
     {

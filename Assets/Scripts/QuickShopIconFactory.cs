@@ -391,6 +391,86 @@ public static class QuickShopIconFactory
     /// hasta ahora. Pasar un valor propio (ver `CoinPickup`) sirve para que
     /// el sprite generado mida LO MISMO que el sprite de verdad al que
     /// reemplaza, sin tener que retocar la escala/el collider del Prefab.</summary>
+    // ====================== LOS BOTONES DE ACCION ======================
+    //
+    // Los cuatro dibujos de `InteractPromptButton`, el botón que reemplaza a
+    // los carteles de texto de proximidad. Van acá y no en una fábrica nueva
+    // porque es la misma familia: mismo `Render`, mismo contorno, mismo
+    // tamaño, y así un ícono de acción se puede reusar en el HUD o en la
+    // Tienda el día que haga falta.
+    //
+    // LA REGLA: tienen que distinguirse por SILUETA, no por
+    // detalle. A 22 píxeles el adorno interno desaparece y lo único que queda
+    // es el contorno, así que un cofre ancho y bajo, un libro alto con lomo y
+    // un candado con argolla no se pueden confundir ni mirándolos de reojo.
+    //
+    // Son TRES y no cuatro porque las dos puertas no necesitaron dibujo: la de
+    // salida no tiene nada que ofrecer (la abre el Centro forzándola, y se
+    // cruza caminando) y la de pago se lee mejor con un candado, que dice
+    // "cerrado, pagá" sin una palabra.
+
+    /// <summary>Cofre: cuerpo ancho y bajo con la tapa marcada y el cerrojo al
+    /// medio. El hueco entre tapa y cuerpo es lo que lo hace leer como algo
+    /// que se ABRE y no como una caja.</summary>
+    public static Sprite Chest(int size, Color color)
+    {
+        return Render(size, color, (x, y) =>
+        {
+            bool body = Mathf.Abs(x) <= 0.82f && y >= -0.72f && y <= 0.1f;
+            bool lid = Mathf.Abs(x) <= 0.82f && y >= 0.22f && y <= 0.6f
+                && Mathf.Abs(x) <= 0.82f - Mathf.Max(0f, y - 0.42f) * 1.6f;
+
+            // El cerrojo cruza el hueco: cofre cerrado con algo que abrir.
+            bool latch = Mathf.Abs(x) <= 0.13f && y >= -0.02f && y <= 0.34f;
+
+            // Y un agujero de llave en el cuerpo, que es el unico detalle que
+            // sobrevive al tamanio chico porque es un HUECO, no una linea.
+            bool keyhole = (x * x + (y + 0.3f) * (y + 0.3f)) <= 0.02f;
+
+            return (body || lid || latch) && !keyhole;
+        });
+    }
+
+    /// <summary>Libro: alto, con el lomo a la izquierda y dos renglones.
+    /// Los renglones son huecos y no líneas por el mismo motivo que el
+    /// agujero de la llave del cofre.</summary>
+    public static Sprite Book(int size, Color color)
+    {
+        return Render(size, color, (x, y) =>
+        {
+            bool cover = x >= -0.62f && x <= 0.62f && y >= -0.85f && y <= 0.85f;
+
+            // El lomo: una franja vacía que separa la tapa del canto.
+            bool spineGap = x >= -0.42f && x <= -0.3f;
+
+            bool line1 = x >= -0.18f && x <= 0.42f
+                && y >= 0.18f && y <= 0.3f;
+            bool line2 = x >= -0.18f && x <= 0.42f
+                && y >= -0.16f && y <= -0.04f;
+
+            return cover && !spineGap && !line1 && !line2;
+        });
+    }
+
+    /// <summary>Candado: cuerpo con argolla arriba. Para lo que se abre
+    /// pagando — la argolla dice "cerrado" sin una sola palabra.</summary>
+    public static Sprite Padlock(int size, Color color)
+    {
+        return Render(size, color, (x, y) =>
+        {
+            bool body = Mathf.Abs(x) <= 0.58f && y >= -0.78f && y <= 0.12f;
+
+            // La argolla: mas alta y mas gruesa que el primer intento, donde
+            // quedaba en dos pixeles y se leia como una cajita encima.
+            float ringDistance = Mathf.Sqrt(x * x + (y - 0.12f) * (y - 0.12f));
+            bool shackle = y > 0.12f && ringDistance >= 0.3f && ringDistance <= 0.5f;
+
+            bool keyhole = (x * x + (y + 0.2f) * (y + 0.2f)) <= 0.02f;
+
+            return (body || shackle) && !keyhole;
+        });
+    }
+
     private static Sprite Render(int size, Color mainColor, Func<float, float, bool> insideTest, float pixelsPerUnit = 0f)
     {
         Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);

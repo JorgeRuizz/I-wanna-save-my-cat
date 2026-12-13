@@ -122,6 +122,11 @@ public class BookshelfArchive : MonoBehaviour
         if (!near || BookshelfArchiveWindow.IsOpen || EnergyCenterShop.AnyOpen
             || InteractKeyConsumedThisFrame) return;
         if (!ScreenBannerFactory.IsLivePlay || !PlayerInputLock.Allows) return;
+        // EL BOTON DEL ESTANTE, con el mismo alcance que la tecla.
+        InteractPrompt.Offer(transform, QuickShopIconFactory.Book(28, Color.white),
+            Vector2.Distance(transform.position, player.position),
+            () => BookshelfArchiveWindow.Open(), 0, new Vector2(0f, 38f));
+
         if (Input.GetKeyDown(interactKey))
         {
             ConsumeInteractKey();
@@ -145,7 +150,11 @@ public class BookshelfArchive : MonoBehaviour
         if (cachedLegend != legend)
         {
             cachedLegend = legend;
-            cachedPromptText = "Archivo de minijuegos (E)\n" + legend;
+            // LO QUE QUEDA ES LO QUE INFORMA. "Archivo de minijuegos (E)"
+            // decia que apretar, y eso ahora lo dice el boton del libro (ver
+            // `InteractPrompt`); la cuenta de libros desbloqueados y
+            // entregados no la puede decir ningun dibujo, asi que se queda.
+            cachedPromptText = legend;
         }
         if (prompt.text != cachedPromptText) prompt.text = cachedPromptText;
     }

@@ -736,6 +736,16 @@ public class KnowledgeBookPickup : MonoBehaviour
         // asi la tecla y el boton no pueden terminar haciendo cosas
         // distintas, y el guardia de `lastInteractHandledFrame` evita que un
         // clic y una tecla en el mismo cuadro abran dos veces.
+        // ====================== ESTE NO OFRECE: YA TIENE SU BOTON ======================
+        //
+        // El libro de conocimiento construye su propio boton de proximidad
+        // (ver `BuildInteractButton` / `SetInteractButtonVisible`): lo sigue
+        // desde arriba, lleva el dibujo del libro abierto de
+        // `BookPageSpriteFactory` y encima muestra el progreso de la lectura.
+        //
+        // Ofrecerlo tambien por `InteractPrompt` seria tener DOS botones para
+        // el mismo libro, que es justo lo que se pidio no hacer. Mismo caso
+        // que el Centro de Energia y su `EnergyCenterShopButton`.
         if (PlayerInputLock.Allows && !BookshelfArchive.BlocksOtherInteractKeyActions
             && !EnergyCenterShop.AnyOpen
             && Input.GetKeyDown(KeyCode.E)

@@ -187,6 +187,10 @@ public class PlayerDeathHandler : MonoBehaviour
         // `MobileTouchHud`), asi que agregarlo siempre no cuesta nada.
         MobileTouchHud.Ensure(gameObject);
 
+        // El boton de accion de proximidad, el que reemplaza a los carteles de
+        // texto. Va en las dos versiones (ver `InteractPromptButton`).
+        InteractPromptButton.Ensure(gameObject);
+
         // LA LUZ DEL JUGADOR. No esta para ver: esta para poder ORIENTARSE en
         // una zona oscura (ver `DarkLight`). Cuatro casillas de radio y a plena
         // intensidad, asi que alrededor suyo se ve normal y dos pasos mas alla

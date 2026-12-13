@@ -127,7 +127,16 @@ public class PaidRoomDoor : MonoBehaviour
 
         if (promptLabel != null)
         {
-            promptLabel.text = inRange ? $"Abrir ({cost} monedas)" : "";
+            // El precio y el "abrir" se fueron al boton (ver `InteractPrompt`),
+            // que los dibuja con un candado y el numero al pie.
+            promptLabel.text = "";
+        }
+
+        if (inRange)
+        {
+            InteractPrompt.Offer(transform, QuickShopIconFactory.Padlock(28, Color.white),
+                Vector2.Distance(transform.position, player.position),
+                TryPay, cost, new Vector2(0f, 40f));
         }
 
         if (!SaveSlotPanel.IsNamingRun && inRange && Input.GetKeyDown(interactKey)

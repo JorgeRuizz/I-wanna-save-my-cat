@@ -23,7 +23,12 @@ public class EnergyCenterShop : MonoBehaviour
     [SerializeField] private float interactRange = 1.6f;
     [SerializeField] private KeyCode interactKey = KeyCode.E;
     [SerializeField] private TextMesh promptLabel;
-    [SerializeField] private string openPrompt = "Tienda del Centro (E)";
+    /// <summary>Vacio a proposito desde que los carteles de proximidad son
+    /// botones: el Centro YA tenia el suyo (`EnergyCenterShopButton`, uno para
+    /// todos los Centros, con su bolsa dorada), asi que el texto era lo unico
+    /// repetido de los dos. El campo se deja —no se borra— para que una escena
+    /// que le haya puesto un texto a mano siga mandando.</summary>
+    [SerializeField] private string openPrompt = "";
     [SerializeField] private string closePrompt = "Cerrar (E)";
 
     [Header("Panel (empieza apagado)")]
