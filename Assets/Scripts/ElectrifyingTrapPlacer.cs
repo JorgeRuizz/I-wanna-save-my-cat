@@ -130,6 +130,14 @@ public class ElectrifyingTrapPlacer : MonoBehaviour
         UpdatePreview();
         if (!PlayerInputLock.Allows) return;
 
+
+        // ====================== LOS BOTONES DEL CELULAR ======================
+        //
+        // Las MISMAS acciones que las teclas de abajo. La barra las dibuja
+        // solo en modo celular, y el que no gira no ofrece girar (ver
+        // `PlacementControls`).
+        PlacementControls.Offer(ConfirmPlacement, null, CancelPlacement, spotValid);
+
         if (Input.GetKeyDown(KeyCode.Escape))
         {
             CancelPlacement();
@@ -145,7 +153,9 @@ public class ElectrifyingTrapPlacer : MonoBehaviour
         Camera camera = Camera.main;
         if (camera == null) return;
 
-        Vector3 mouseScreen = Input.mousePosition;
+        // EL PUNTERO Y NO EL MOUSE: en la computadora es el mouse de siempre,
+        // en el celular el dedo que toco el mapa (ver `PlayerPointer`).
+        Vector3 mouseScreen = PlayerPointer.ScreenPosition;
         mouseScreen.z = Mathf.Abs(camera.transform.position.z - transform.position.z);
         Vector2 mouseWorld = camera.ScreenToWorldPoint(mouseScreen);
         Vector2 offset = mouseWorld - (Vector2)transform.position;

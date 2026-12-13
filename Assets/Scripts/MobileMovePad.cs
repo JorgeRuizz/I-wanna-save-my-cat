@@ -32,6 +32,14 @@ public class MobileMovePad : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
 {
     private Vector2Int direction;
 
+    /// <summary>A quien le avisa este boton. Por defecto al canal del mago;
+    /// el pad de los minijuegos pasa el suyo (ver `MiniGameTouchInput`).
+    ///
+    /// SE PASA UN DESTINO EN VEZ DE COPIAR EL DIBUJO: las cuatro flechas, el
+    /// triangulo girado, el contorno y los tres caminos de soltar son los
+    /// mismos para los dos pads. Lo unico distinto es a quien le hablan.</summary>
+    private System.Action<Vector2Int, bool> report;
+
     /// <summary>Lado de cada flecha, en pixeles de Canvas.
     ///
     /// El pad del libro usa 17 porque vive adentro de una ventanita de 300 px.
@@ -51,28 +59,55 @@ public class MobileMovePad : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
 
     public static GameObject Build(Transform parent)
     {
-        GameObject root = new GameObject("PadMovilDeMovimiento", typeof(RectTransform));
+        return Build(parent, MobileMoveInput.Set, new Vector2(Margin, Margin),
+            ButtonSize, "PadMovilDeMovimiento");
+    }
+
+    /// <summary>Corre el pad para que no quede debajo del notch, de la barra
+    /// del sistema ni de una esquina redondeada.
+    ///
+    /// Se llama por cuadro desde `MobileTouchHud` y no una vez al construir: el
+    /// area segura cambia al rotar el aparato y al aparecer la barra del
+    /// sistema. En la computadora el area segura es toda la pantalla, asi que
+    /// esto no mueve nada.</summary>
+    public static void ApplySafeArea(GameObject pad, Canvas canvas)
+    {
+        if (pad == null) return;
+
+        RectTransform rect = pad.transform as RectTransform;
+        if (rect == null) return;
+
+        Vector2 inset = SafeAreaInsets.BottomLeft(canvas);
+        rect.anchoredPosition = new Vector2(Margin + inset.x, Margin + inset.y);
+    }
+
+    /// <summary>El mismo pad, para otro destino y en otro sitio.</summary>
+    public static GameObject Build(Transform parent, System.Action<Vector2Int, bool> report,
+        Vector2 anchoredPosition, float buttonSize, string name)
+    {
+        GameObject root = new GameObject(name, typeof(RectTransform));
         root.transform.SetParent(parent, false);
 
         RectTransform rootRect = (RectTransform)root.transform;
         rootRect.anchorMin = new Vector2(0f, 0f);
         rootRect.anchorMax = new Vector2(0f, 0f);
         rootRect.pivot = new Vector2(0f, 0f);
-        rootRect.anchoredPosition = new Vector2(Margin, Margin);
-        rootRect.sizeDelta = new Vector2(ButtonSize * 3f + Gap * 2f,
-            ButtonSize * 3f + Gap * 2f);
+        rootRect.anchoredPosition = anchoredPosition;
+        rootRect.sizeDelta = new Vector2(buttonSize * 3f + Gap * 2f,
+            buttonSize * 3f + Gap * 2f);
 
-        float step = ButtonSize + Gap;
-        Arrow(rootRect, new Vector2Int(0, 1), new Vector2(0f, step), 0f);
-        Arrow(rootRect, new Vector2Int(0, -1), new Vector2(0f, -step), 180f);
-        Arrow(rootRect, new Vector2Int(-1, 0), new Vector2(-step, 0f), 90f);
-        Arrow(rootRect, new Vector2Int(1, 0), new Vector2(step, 0f), -90f);
+        float step = buttonSize + Gap;
+        Arrow(rootRect, new Vector2Int(0, 1), new Vector2(0f, step), 0f, buttonSize, report);
+        Arrow(rootRect, new Vector2Int(0, -1), new Vector2(0f, -step), 180f, buttonSize, report);
+        Arrow(rootRect, new Vector2Int(-1, 0), new Vector2(-step, 0f), 90f, buttonSize, report);
+        Arrow(rootRect, new Vector2Int(1, 0), new Vector2(step, 0f), -90f, buttonSize, report);
 
         return root;
     }
 
     private static void Arrow(RectTransform parent, Vector2Int direction,
-        Vector2 offset, float spin)
+        Vector2 offset, float spin, float buttonSize,
+        System.Action<Vector2Int, bool> report)
     {
         GameObject obj = new GameObject("Flecha" + direction.x + "_" + direction.y,
             typeof(RectTransform), typeof(Image));
@@ -83,7 +118,7 @@ public class MobileMovePad : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
         rect.anchorMax = new Vector2(0.5f, 0.5f);
         rect.pivot = new Vector2(0.5f, 0.5f);
         rect.anchoredPosition = offset;
-        rect.sizeDelta = new Vector2(ButtonSize, ButtonSize);
+        rect.sizeDelta = new Vector2(buttonSize, buttonSize);
 
         Image face = obj.GetComponent<Image>();
         face.color = Face;
@@ -99,7 +134,7 @@ public class MobileMovePad : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
         tipRect.anchorMin = new Vector2(0.5f, 0.5f);
         tipRect.anchorMax = new Vector2(0.5f, 0.5f);
         tipRect.pivot = new Vector2(0.5f, 0.5f);
-        tipRect.sizeDelta = new Vector2(ButtonSize * 0.55f, ButtonSize * 0.55f);
+        tipRect.sizeDelta = new Vector2(buttonSize * 0.55f, buttonSize * 0.55f);
         tipRect.localRotation = Quaternion.Euler(0f, 0f, spin);
 
         Image tipImage = tip.GetComponent<Image>();
@@ -107,26 +142,33 @@ public class MobileMovePad : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
         tipImage.color = Ink;
         tipImage.raycastTarget = false;
 
-        obj.AddComponent<MobileMovePad>().direction = direction;
+        MobileMovePad pad = obj.AddComponent<MobileMovePad>();
+        pad.direction = direction;
+        pad.report = report;
     }
 
     public void OnPointerDown(PointerEventData eventData)
     {
-        MobileMoveInput.Set(direction, true);
+        Report(true);
     }
 
     public void OnPointerUp(PointerEventData eventData)
     {
-        MobileMoveInput.Set(direction, false);
+        Report(false);
     }
 
     public void OnPointerExit(PointerEventData eventData)
     {
-        MobileMoveInput.Set(direction, false);
+        Report(false);
     }
 
     private void OnDisable()
     {
-        MobileMoveInput.Set(direction, false);
+        Report(false);
+    }
+
+    private void Report(bool down)
+    {
+        if (report != null) report(direction, down);
     }
 }

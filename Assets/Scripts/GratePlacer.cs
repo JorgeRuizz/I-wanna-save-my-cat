@@ -86,6 +86,14 @@ public class GratePlacer : MonoBehaviour
         DrawPreviewIfChanged();
         UpdateHint();
 
+
+        // ====================== LOS BOTONES DEL CELULAR ======================
+        //
+        // Las MISMAS acciones que las teclas de abajo. La barra las dibuja
+        // solo en modo celular, y el que no gira no ofrece girar (ver
+        // `PlacementControls`).
+        PlacementControls.Offer(Confirm, null, Cancel, pendingValid);
+
         if (PlayerInputLock.Allows && Input.GetKeyDown(cancelKey))
         {
             Cancel();

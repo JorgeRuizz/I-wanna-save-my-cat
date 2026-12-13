@@ -272,6 +272,14 @@ public class TrapPlacer : MonoBehaviour
 
         UpdateHint();
 
+
+        // ====================== LOS BOTONES DEL CELULAR ======================
+        //
+        // Las MISMAS acciones que las teclas de abajo. La barra las dibuja
+        // solo en modo celular, y el que no gira no ofrece girar (ver
+        // `PlacementControls`).
+        PlacementControls.Offer(Confirm, RotateOneQuarter, Cancel, spotValid);
+
         if (PlayerInputLock.Allows && Input.GetKeyDown(cancelKey))
         {
             Cancel();
@@ -405,6 +413,14 @@ public class TrapPlacer : MonoBehaviour
             case 3: return "la derecha";
             default: return "arriba";
         }
+    }
+
+    /// <summary>Un cuarto de vuelta, lo mismo que la tecla de girar. Existe
+    /// como metodo para que el boton del celular pueda pedir exactamente eso
+    /// en vez de tener la cuenta escrita dos veces.</summary>
+    private void RotateOneQuarter()
+    {
+        quarterTurns = (quarterTurns + 1) & 3;
     }
 
     private void Confirm()

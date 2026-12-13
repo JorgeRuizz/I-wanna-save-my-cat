@@ -124,6 +124,14 @@ public class SpikeTrapPlacer : MonoBehaviour
         pendingSpotValid = IsSpotValid(snapped);
         if (ghostRenderer != null) ghostRenderer.color = pendingSpotValid ? validGhostColor : invalidGhostColor;
 
+
+        // ====================== LOS BOTONES DEL CELULAR ======================
+        //
+        // Las MISMAS acciones que las teclas de abajo. La barra las dibuja
+        // solo en modo celular, y el que no gira no ofrece girar (ver
+        // `PlacementControls`).
+        PlacementControls.Offer(ConfirmPlacement, null, CancelPlacement, pendingSpotValid);
+
         if (PlayerInputLock.Allows && Input.GetKeyDown(confirmKey) && pendingSpotValid)
         {
             ConfirmPlacement();

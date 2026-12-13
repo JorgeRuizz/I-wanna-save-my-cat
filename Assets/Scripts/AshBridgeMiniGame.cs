@@ -407,6 +407,12 @@ public class AshBridgeMiniGame : MonoBehaviour
         Vector2 input = new Vector2(
             (Input.GetKey(KeyCode.D) ? 1f : 0f) - (Input.GetKey(KeyCode.A) ? 1f : 0f),
             (Input.GetKey(KeyCode.W) ? 1f : 0f) - (Input.GetKey(KeyCode.S) ? 1f : 0f));
+
+        // EL PAD DEL CELULAR, por el mismo sitio y con la misma cuenta. Pisa
+        // el teclado cuando hay dedo apoyado, y devuelve cero cuando no hay
+        // pad: en la computadora esto no existe (ver `MiniGameTouchInput`).
+        Vector2 touchSteer = MiniGameTouchInput.Current;
+        if (touchSteer.sqrMagnitude > 0.01f) input = touchSteer;
         ballBrain.Steer(input, SteeringAcceleration, SteeringMaxSpeed);
 
         Vector2 current = ball.position;
@@ -930,6 +936,10 @@ public class AshBridgeMiniGame : MonoBehaviour
         view.SetViewport(viewport);
         view.SetRendering(true);
         dagger = AbilityBookDagger.Create(view, viewport, ballBrain, board.transform);
+
+        // El pad de direcciones del celular: endereza la bola con un empujon
+        // mas suave que un golpe de daga, igual que el teclado.
+        MiniGameTouchPad.Ensure(pageHost.transform);
         BuildTimerHud(pageHost.transform);
         BuildCodeHud(pageHost.transform);
         BuildProgress(pageHost.transform);

@@ -417,6 +417,16 @@ public class AbilityBookWindow : MonoBehaviour
         cover.type = Image.Type.Simple;
         cover.color = Color.white;
 
+        // ====================== TAPA, PERO NO SE APRIETA ======================
+        //
+        // El libro tiene que seguir frenando los clics del mundo que caigan
+        // detras —para eso es un fondo— pero no puede CONTAR como "el jugador
+        // apreto un boton": en el celular, golpear la bola es tocar la pagina,
+        // y `PointerOverUi` descartaria ese dedo. La marca separa esas dos
+        // cosas; los botones de verdad del libro siguen frenando, porque el
+        // que manda es el objetivo mas alto bajo el dedo.
+        root.AddComponent<ClickThroughMarker>();
+
         BuildSpine();
 
         float pageWidth = (windowWidth - CoverPadding * 2f - SpineWidth - PageGap * 2f) * 0.5f;
@@ -460,6 +470,10 @@ public class AbilityBookWindow : MonoBehaviour
 
         Image image = page.AddComponent<Image>();
         image.sprite = BookPageSpriteFactory.Page;
+
+        // Igual que la tapa: tapa el mundo, pero tocarla no es apretar un
+        // boton. Ver el comentario de `root.AddComponent<ClickThroughMarker>`.
+        page.AddComponent<ClickThroughMarker>();
 
         // La izquierda se espeja para que la sombra del lomo caiga hacia
         // adentro en las dos páginas. Es el detalle que hace que se lea como un

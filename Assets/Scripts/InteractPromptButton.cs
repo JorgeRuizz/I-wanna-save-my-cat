@@ -88,9 +88,15 @@ public class InteractPromptButton : MonoBehaviour
         float scaleFactor = Mathf.Max(0.01f, uiCanvas != null ? uiCanvas.scaleFactor : 1f);
         Vector2 anchored = localPoint - anchorReference + pending.ScreenOffset / scaleFactor;
 
+        // Igual que el boton de la daga: el tope cuenta el area segura.
+        Vector2 insetMin = SafeAreaInsets.BottomLeft(uiCanvas);
+        Vector2 insetMax = SafeAreaInsets.TopRight(uiCanvas);
+
         float half = ButtonSize * 0.5f;
-        anchored.x = Mathf.Clamp(anchored.x, half, canvasRect.rect.width - half);
-        anchored.y = Mathf.Clamp(anchored.y, half, canvasRect.rect.height - half);
+        anchored.x = Mathf.Clamp(anchored.x, half + insetMin.x,
+            canvasRect.rect.width - half - insetMax.x);
+        anchored.y = Mathf.Clamp(anchored.y, half + insetMin.y,
+            canvasRect.rect.height - half - insetMax.y);
 
         rootRect.anchoredPosition = anchored;
         return true;

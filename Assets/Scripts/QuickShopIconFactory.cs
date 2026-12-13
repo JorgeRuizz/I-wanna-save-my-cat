@@ -452,6 +452,28 @@ public static class QuickShopIconFactory
         });
     }
 
+    /// <summary>Girar: un anillo con un hueco arriba y una punta de flecha
+    /// que sale del anillo, apuntando a donde sigue el giro.
+    ///
+    /// La punta SOBRESALE del grosor del anillo a proposito: metida adentro se
+    /// confundia con el propio anillo y el icono se leia como una "o".</summary>
+    public static Sprite Rotate(int size, Color color)
+    {
+        return Render(size, color, (x, y) =>
+        {
+            float radius = Mathf.Sqrt(x * x + y * y);
+            bool ring = radius >= 0.4f && radius <= 0.68f;
+
+            // El hueco por donde "entra" el giro, arriba a la derecha.
+            bool gap = y > 0.3f && x > -0.15f;
+
+            bool head = InsideTriangle(x, y, new Vector2(0.1f, 0.88f),
+                new Vector2(0.1f, 0.18f), new Vector2(0.78f, 0.53f));
+
+            return (ring && !gap) || head;
+        });
+    }
+
     /// <summary>Candado: cuerpo con argolla arriba. Para lo que se abre
     /// pagando — la argolla dice "cerrado" sin una sola palabra.</summary>
     public static Sprite Padlock(int size, Color color)

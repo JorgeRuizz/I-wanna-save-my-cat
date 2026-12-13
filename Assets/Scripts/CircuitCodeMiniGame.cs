@@ -680,7 +680,15 @@ public class CircuitCodeMiniGame : MonoBehaviour
             || ballBrain == null || ballBrain.Falling || finished) return;
 
         Vector2Int direction;
-        if (Input.GetKeyDown(KeyCode.W) || Input.GetKeyDown(KeyCode.UpArrow))
+
+        // EL PASO DEL PAD DEL CELULAR. Se consume: una pulsacion es UN paso,
+        // no un paso por cuadro mientras el dedo siga apoyado (ver
+        // `MiniGameTouchInput.ConsumeStep`).
+        if (MiniGameTouchInput.ConsumeStep(out Vector2Int touchStep))
+        {
+            direction = touchStep;
+        }
+        else if (Input.GetKeyDown(KeyCode.W) || Input.GetKeyDown(KeyCode.UpArrow))
             direction = Vector2Int.up;
         else if (Input.GetKeyDown(KeyCode.S) || Input.GetKeyDown(KeyCode.DownArrow))
             direction = Vector2Int.down;
@@ -964,6 +972,10 @@ public class CircuitCodeMiniGame : MonoBehaviour
         view.SetRendering(true);
         dagger = AbilityBookDagger.Create(view, viewport, ballBrain, board.transform,
             HandleDaggerHit);
+
+        // El pad de direcciones del celular: un paso de loseta por pulsacion,
+        // igual que WASD.
+        MiniGameTouchPad.Ensure(pageHost.transform);
         BuildTimer(pageHost.transform);
         BuildProgress(pageHost.transform);
         pauseButton = BuildButton(pageHost.transform, "Pausa", "PAUSAR",

@@ -142,7 +142,19 @@ public class AbilityBookDagger : MonoBehaviour
         art.color = inReach && cooldown <= 0f ? Ready : TooFar;
 
         if (!inReach || cooldown > 0f) return;
-        if (!Input.GetMouseButtonDown(1)) return;
+        // ====================== GOLPEAR CON EL DEDO ======================
+        //
+        // En la computadora sigue siendo el clic derecho. En el celular no hay
+        // clic derecho, asi que el golpe es UN TOQUE sobre la pagina: el mismo
+        // dedo que ya esta apuntando, que es como se juega en una pantalla.
+        //
+        // Y por eso la pagina del libro esta marcada como `ClickThroughMarker`
+        // (ver `AbilityBookWindow`): sin eso `PlayerPointer` descartaria el
+        // dedo por caer sobre interfaz, y no habria con que golpear. No hay
+        // riesgo de que ademas dispare el arco del mago: con un minijuego
+        // abierto `PlayerAttack` esta frenado por `PlayerInputLock`.
+        bool tapped = InputMode.IsTouch && tapHits && PlayerPointer.PressedThisFrame;
+        if (!Input.GetMouseButtonDown(1) && !tapped) return;
 
         cooldown = Cooldown;
         Vector2 hitDirection = toBall / distance;
@@ -164,6 +176,19 @@ public class AbilityBookDagger : MonoBehaviour
     /// pantalla a mundo del minijuego es de las cosas que NO se pueden tener
     /// escritas dos veces: son tres pasos encadenados y el día que uno cambie,
     /// la copia apunta a otro lado.</summary>
+    private bool tapHits = true;
+
+    /// <summary>Si un toque cuenta como golpe de daga.
+    ///
+    /// Se apaga mientras el minijuego pone al jugador a APUNTAR otra cosa —
+    /// hoy el arco de luz de `BalanceMiniGame`, que se tira con el mismo
+    /// toque. Con los dos escuchando, un solo toque golpearia la bola Y
+    /// soltaria la flecha.</summary>
+    public void SetTapHits(bool enabled)
+    {
+        tapHits = enabled;
+    }
+
     public bool TryGetMouseWorld(out Vector2 world)
     {
         // La cuenta vive en la cámara, que es la única que sabe su encuadre

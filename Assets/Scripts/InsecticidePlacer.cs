@@ -90,6 +90,14 @@ public class InsecticidePlacer : MonoBehaviour
         if (!IsPlacing) return;
         UpdatePreview();
         if (!PlayerInputLock.Allows) return;
+
+        // ====================== LOS BOTONES DEL CELULAR ======================
+        //
+        // Las MISMAS acciones que las teclas de abajo. La barra las dibuja
+        // solo en modo celular, y el que no gira no ofrece girar (ver
+        // `PlacementControls`).
+        PlacementControls.Offer(Confirm, null, Cancel, candidateValid);
+
         if (Input.GetKeyDown(KeyCode.Escape)) Cancel();
         else if (Input.GetKeyDown(KeyCode.Mouse0) && candidateValid) Confirm();
     }
@@ -98,7 +106,9 @@ public class InsecticidePlacer : MonoBehaviour
     {
         Camera camera = Camera.main;
         if (camera == null || previewRoot == null) return;
-        Vector3 screen = Input.mousePosition;
+        // EL PUNTERO Y NO EL MOUSE: en la computadora es el mouse de siempre,
+        // en el celular el dedo que toco el mapa (ver `PlayerPointer`).
+        Vector3 screen = PlayerPointer.ScreenPosition;
         screen.z = Mathf.Abs(camera.transform.position.z - transform.position.z);
         Vector2 mouseWorld = camera.ScreenToWorldPoint(screen);
         Vector2 offset = mouseWorld - (Vector2)transform.position;

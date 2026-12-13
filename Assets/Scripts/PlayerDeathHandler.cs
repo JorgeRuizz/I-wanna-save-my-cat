@@ -191,6 +191,10 @@ public class PlayerDeathHandler : MonoBehaviour
         // texto. Va en las dos versiones (ver `InteractPromptButton`).
         InteractPromptButton.Ensure(gameObject);
 
+        // La barra de confirmar/girar/cancelar de los colocadores. Solo se
+        // construye en modo celular (ver `PlacementControlsBar`).
+        PlacementControlsBar.Ensure(gameObject);
+
         // LA LUZ DEL JUGADOR. No esta para ver: esta para poder ORIENTARSE en
         // una zona oscura (ver `DarkLight`). Cuatro casillas de radio y a plena
         // intensidad, asi que alrededor suyo se ve normal y dos pasos mas alla

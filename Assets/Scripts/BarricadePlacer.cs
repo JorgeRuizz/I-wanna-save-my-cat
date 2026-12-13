@@ -119,6 +119,15 @@ public class BarricadePlacer : MonoBehaviour
         pendingSpotValid = walkable && anchored;
         if (ghostRenderer != null) ghostRenderer.color = pendingSpotValid ? validGhostColor : invalidGhostColor;
 
+
+        // ====================== LOS BOTONES DEL CELULAR ======================
+        //
+        // Las MISMAS acciones que las teclas de abajo. La barra las dibuja
+        // solo en modo celular, y el que no gira no ofrece girar (ver
+        // `PlacementControls`).
+        PlacementControls.Offer(ConfirmPlacement, RotateOneStep, CancelPlacement,
+            pendingSpotValid);
+
         if (PlayerInputLock.Allows && Input.GetKeyDown(confirmKey) && pendingSpotValid)
         {
             ConfirmPlacement();
@@ -131,7 +140,9 @@ public class BarricadePlacer : MonoBehaviour
 
     private Vector2 GetClampedMouseWorldPosition()
     {
-        Vector3 mouseWorld = Camera.main.ScreenToWorldPoint(Input.mousePosition);
+        // EL PUNTERO Y NO EL MOUSE: en la computadora es el mouse de siempre,
+        // en el celular el dedo que toco el mapa (ver `PlayerPointer`).
+        Vector3 mouseWorld = Camera.main.ScreenToWorldPoint(PlayerPointer.ScreenPosition);
         Vector2 origin = transform.position;
         Vector2 offset = (Vector2)mouseWorld - origin;
 
@@ -141,6 +152,15 @@ public class BarricadePlacer : MonoBehaviour
         }
 
         return origin + offset;
+    }
+
+    /// <summary>Un paso de giro, el mismo que la tecla de girar en sentido
+    /// horario. Un solo boton y no dos: en una pantalla, dos botones para dos
+    /// sentidos del mismo giro es un boton de mas — dando la vuelta se llega
+    /// igual a cualquier angulo.</summary>
+    private void RotateOneStep()
+    {
+        ghostRotation -= rotationStepDegrees;
     }
 
     private void ConfirmPlacement()

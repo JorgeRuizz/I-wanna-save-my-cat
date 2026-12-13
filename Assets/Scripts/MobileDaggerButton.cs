@@ -141,9 +141,16 @@ public class MobileDaggerButton : MonoBehaviour
 
         // Y nunca se sale de la pantalla: pegado al mago mientras se pueda, y
         // apoyado en el borde cuando el mago camina contra una pared.
+        // El tope de pantalla cuenta el area segura: apoyado contra el borde
+        // de un telefono con notch, el boton quedaria medio tapado.
+        Vector2 insetMin = SafeAreaInsets.BottomLeft(uiCanvas);
+        Vector2 insetMax = SafeAreaInsets.TopRight(uiCanvas);
+
         float half = ButtonSize * 0.5f;
-        anchored.x = Mathf.Clamp(anchored.x, half, canvasRect.rect.width - half);
-        anchored.y = Mathf.Clamp(anchored.y, half, canvasRect.rect.height - half);
+        anchored.x = Mathf.Clamp(anchored.x, half + insetMin.x,
+            canvasRect.rect.width - half - insetMax.x);
+        anchored.y = Mathf.Clamp(anchored.y, half + insetMin.y,
+            canvasRect.rect.height - half - insetMax.y);
 
         rootRect.anchoredPosition = anchored;
     }

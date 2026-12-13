@@ -28,6 +28,7 @@ public class MobileTouchHud : MonoBehaviour
 {
     private GameObject pad;
     private GameObject daggerButton;
+    private Canvas canvas;
     private bool built;
 
     private CanvasScaler gameScaler;
@@ -75,6 +76,9 @@ public class MobileTouchHud : MonoBehaviour
         }
 
         MobileMoveInput.PadVisible = showPad;
+
+        // El area segura, cada cuadro: puede cambiar al rotar el aparato.
+        if (showPad) MobileMovePad.ApplySafeArea(pad, canvas);
     }
 
     private void Build()
@@ -100,7 +104,7 @@ public class MobileTouchHud : MonoBehaviour
 
         // El mismo Canvas de los carteles: por encima del mundo y por debajo
         // de los menús.
-        Canvas canvas = TopmostCanvas.GetMatchingGameCanvas("CanvasControlesTactiles",
+        canvas = TopmostCanvas.GetMatchingGameCanvas("CanvasControlesTactiles",
             TopmostCanvas.Order.Banner);
         if (canvas == null) return;
 

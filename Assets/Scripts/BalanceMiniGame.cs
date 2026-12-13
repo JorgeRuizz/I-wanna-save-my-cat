@@ -2340,6 +2340,13 @@ public class BalanceMiniGame : MonoBehaviour
 
         ShowShootingModeLabel();
 
+        // MIENTRAS SE APUNTA, LA DAGA NO ESCUCHA EL TOQUE. En el celular el
+        // golpe de daga y el disparo del arco son el MISMO gesto (un toque en
+        // la pagina), asi que con los dos escuchando un solo toque golpearia
+        // la bola y soltaria la flecha. El clic derecho de la computadora
+        // sigue golpeando normalmente: ahi son dos botones distintos.
+        if (dagger != null) dagger.SetTapHits(false);
+
         bool fired = false;
 
         while (!fired)
@@ -2357,10 +2364,13 @@ public class BalanceMiniGame : MonoBehaviour
             // `GetMouseButtonDown(0)` y no el clic derecho: el derecho ya
             // significa "golpear la bola" en este minijuego, y el jugador
             // tiene que poder seguir usandolo para moverse mientras apunta.
-            if (Input.GetMouseButtonDown(0)) fired = true;
+            bool tapped = InputMode.IsTouch && PlayerPointer.PressedThisFrame;
+            if (Input.GetMouseButtonDown(0) || tapped) fired = true;
 
             yield return null;
         }
+
+        if (dagger != null) dagger.SetTapHits(true);
 
         HideShootingModeLabel();
 

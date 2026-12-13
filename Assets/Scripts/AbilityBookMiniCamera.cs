@@ -117,8 +117,13 @@ public class AbilityBookMiniCamera : MonoBehaviour
 
         if (viewport == null) return false;
 
+        // EL PUNTERO Y NO EL MOUSE. En la computadora `PlayerPointer` ES el
+        // mouse; en el celular es el dedo que toco la pagina. Y como esta
+        // conversion es la UNICA que pasa de pantalla al mundo del minijuego
+        // (la usan la daga y el arco de luz), cambiarla aca alcanza para que
+        // los tres minijuegos del piso se puedan apuntar con el dedo.
         if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(
-                viewport, Input.mousePosition, canvasCamera, out Vector2 local))
+                viewport, PlayerPointer.ScreenPosition, canvasCamera, out Vector2 local))
         {
             return false;
         }
