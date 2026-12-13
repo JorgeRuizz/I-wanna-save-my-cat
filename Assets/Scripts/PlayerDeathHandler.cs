@@ -299,7 +299,10 @@ public class PlayerDeathHandler : MonoBehaviour
         // línea, antes de `CaptureDeathSnapshot` — si no, la pantalla de
         // Game Over mostraría los números hackeados como si fueran los stats
         // reales con los que murió el jugador.
-        LuckyCatBuff.CancelAll();
+        // Con fade: el mago tarda en caerse y el menu en aparecer, asi que
+        // cortar la cancion en seco deja un silencio brusco justo en el peor
+        // momento. Ver `LuckyCatBuff.FreeCatSongDeathFadeSeconds`.
+        LuckyCatBuff.CancelAll(true);
         TrappedCat.RemoveFreedCats();
 
         diedRound = roundManager != null ? roundManager.CurrentRound : 1;

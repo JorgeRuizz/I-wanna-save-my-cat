@@ -77,6 +77,8 @@ CENTRO_TIENDA = limpio(read('EnergyCenterShop.cs'))
 CENTRO = limpio(read('EnergyCenterEffects.cs'))
 GATO = limpio(read('LuckyCatBuff.cs'))
 FADE = limpio(read('AudioFadeOut.cs'))
+MUERTE_JUGADOR = limpio(read('PlayerDeathHandler.cs'))
+TIENDA_EMPEZAR = limpio(read('Shop.cs'))
 ESCENA = io.open(os.path.join(RAIZ, 'Assets', 'Scenes', 'SampleScene.unity'),
                  encoding='utf-8', errors='replace').read()
 
@@ -358,11 +360,11 @@ print('--- 3. la cancion con fade ---')
 
 check('private void StopFreeCatSong(float fadeSeconds = 0f)' in GATO,
       'el apagado de la cancion no acepta fade')
-check('Restore(bool seAcaboSolo = false)' in GATO,
-      '`Restore` no distingue el final natural de que lo corten')
-check('Restore(true);' in GATO,
-      'nadie pide el fade: el unico que tiene que pedirlo es el final por '
-      'tiempo cumplido')
+check('Restore(float songFadeSeconds = 0f)' in GATO,
+      '`Restore` no recibe cuanto tiene que durar el fade: cada final trae el '
+      'suyo (final natural, muerte, teardown)')
+check('Restore(FreeCatSongFadeSeconds);' in GATO,
+      'el final por tiempo cumplido dejo de pedir su fade')
 
 # EL FADE SOLO EN EL FINAL NATURAL. La muerte y "Empezar de Nuevo" cortan.
 def cuerpo(src, firma):
@@ -373,14 +375,54 @@ def cuerpo(src, firma):
     return trozo[:min(cortes)] if cortes else trozo
 
 
-cancel = cuerpo(GATO, 'public static void CancelAll()')
-check('Restore(true)' not in cancel and 'instance.Restore();' in cancel,
-      'la muerte y "Empezar de Nuevo" apagan la cancion con fade: ahi lo que '
-      'sigue es la musica de la muerte o del menu, y quedarian dos peleando')
+# ====================== CADA FINAL TIENE SU FADE ======================
+#
+# Aca se exigia que la muerte cortara en seco, por miedo a que la cola se
+# pisara con la musica del menu. El propietario lo probo y dijo lo
+# contrario: "cuando player muera con trapped cat activo hay que quitar la
+# cancion pero de forma fade progresiva: actualmente muere y es mute
+# instantaneo y no da buen feeling".
+#
+# Asi que ahora hay DOS fades y un corte, y lo que se mide es que cada final
+# use el suyo.
+cancel = cuerpo(GATO, 'public static void CancelAll(bool fadeSong = false)')
+check('FreeCatSongDeathFadeSeconds' in cancel,
+      'la muerte volvio a cortar la cancion en seco')
+check('fadeSong ?' in cancel,
+      '`CancelAll` no distingue quien la llama: la muerte necesita fade y '
+      '"Empezar de Nuevo" no, porque ahi se recarga la escena y el objeto de '
+      'la musica se destruye con todo lo demas')
+
+check('LuckyCatBuff.CancelAll(true);' in MUERTE_JUGADOR,
+      'la muerte no pide el fade')
+check('LuckyCatBuff.CancelAll();' in TIENDA_EMPEZAR,
+      '"Empezar de Nuevo" pide fade: ahi no hay nadie que lo pueda correr')
 
 destruir = cuerpo(GATO, 'private void OnDestroy()')
-check('Restore(true)' not in destruir,
+check('FreeCatSongFadeSeconds' not in destruir
+      and 'FreeCatSongDeathFadeSeconds' not in destruir,
       'el teardown apaga con fade: no hay quien lo corra, el objeto se va')
+
+# Y EL DE LA MUERTE ES MAS CORTO QUE EL DEL FINAL NATURAL: atras viene el
+# menu, mientras que el natural se despide sobre la partida normal.
+import re as _re
+FADE_NATURAL = float(_re.search(r'FreeCatSongFadeSeconds = ([0-9.]+)f', GATO).group(1))
+FADE_MUERTE = float(_re.search(r'FreeCatSongDeathFadeSeconds = ([0-9.]+)f', GATO).group(1))
+CAIDA = float(_re.search(r'deathEffectDuration = ([0-9.]+)f', MUERTE_JUGADOR).group(1))
+
+print('     fade natural %.1f s | fade de muerte %.1f s | la caida dura %.1f s'
+      % (FADE_NATURAL, FADE_MUERTE, CAIDA))
+
+check(FADE_MUERTE < FADE_NATURAL,
+      'el fade de la muerte (%.1f s) no es mas corto que el del final natural '
+      '(%.1f s): atras viene el menu' % (FADE_MUERTE, FADE_NATURAL))
+check(FADE_MUERTE > CAIDA,
+      'el fade de la muerte (%.1f s) termina antes que la caida del mago '
+      '(%.1f s): la musica se apagaria con el mago todavia cayendo'
+      % (FADE_MUERTE, CAIDA))
+check(FADE_MUERTE < CAIDA * 3,
+      'el fade de la muerte (%.1f s) dura mas que el triple de la caida '
+      '(%.1f s): quedaria sonando debajo del Game Over' % (FADE_MUERTE, CAIDA))
 
 # Y EL QUE SE APAGA ES DUENIO DE SU APAGADO.
 check('AudioFadeOut.Begin(' in GATO,
@@ -453,6 +495,12 @@ control(not (reroll_min * 2 < reroll_min),
 control(not fade(0.0001)[0][0] > 0,
         'un fade de un cuadro: eso no es un fade, es el corte seco que el '
         'jugador reporto')
+
+control(not (0.0 > CAIDA),
+        'cortar la cancion en seco al morir (como estaba): el silencio llega '
+        'con el golpe y el mago todavia tarda %.1f s en terminar de caerse — '
+        'es el "mute instantaneo que no da buen feeling" que se reporto'
+        % CAIDA)
 
 
 print('')
