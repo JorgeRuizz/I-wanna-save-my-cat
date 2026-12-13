@@ -219,4 +219,22 @@ public class MirrorShardGrid
 
         return true;
     }
+
+    /// <summary>Lo mismo, pero SIN COBRARLE AL JUGADOR.
+    ///
+    /// Es lo que hace el Gato cuando repara el espejo que te prestó (ver
+    /// `CatMirrorRepair`): el pedazo avanza igual, su pip se enciende igual y
+    /// el último sigue disparando el final — lo único que cambia es de qué
+    /// bolsillo sale la moneda. Por eso no es un camino nuevo de reparación
+    /// sino la misma línea sin el `TrySpend`: si fueran dos rutinas, un día
+    /// una de las dos se olvidaría de encender el pip.</summary>
+    public bool PayOneAsGift(int index)
+    {
+        if (Shards == null || index < 0 || index >= Shards.Length) return false;
+        if (Shards[index].Repaired) return false;
+
+        Shards[index].Paid++;
+
+        return true;
+    }
 }

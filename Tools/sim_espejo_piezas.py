@@ -1436,9 +1436,19 @@ exigir('RepairAllBroken' in espejo and 'RepairAllBroken' in pegamento,
 m = re.search(r'public void RepairPaid\(\)(.*?)\n    \}', espejo, re.S)
 exigir(m is not None and 'TrySpend' not in m.group(1),
        'RepairPaid no puede cobrar: ya se cobro moneda por moneda')
-exigir(bloques.count('PayOne') == 1 and 'Currency.TrySpend(1)' in modelo,
+# UN SOLO LUGAR DONDE SALE PLATA DEL JUGADOR. Lo que se cuenta es el cobro,
+# no las formas de pagar: desde que el Gato repara el espejo que presto, hay
+# un segundo camino (`PayOneAsGift`) que avanza el pedazo igual pero NO toca
+# la cartera — y eso es justamente lo que esta linea tiene que seguir
+# garantizando.
+exigir(bloques.count('grid.PayOne(') == 1 and modelo.count('Currency.TrySpend') == 1,
        'el unico cobro tendria que ser de a una moneda, en un solo lugar')
+regalo = re.search(r'public bool PayOneAsGift\(int index\)(.*?)\n    \}',
+                   modelo, re.S)
+exigir(regalo is not None and 'TrySpend' not in regalo.group(1),
+       'el pago del Gato no puede cobrarle al jugador')
 print('   se paga solo clickeando pedazos, de a una moneda y en un solo lugar')
+print('   y lo que paga el Gato avanza igual sin tocar la cartera')
 
 
 # ============================================================

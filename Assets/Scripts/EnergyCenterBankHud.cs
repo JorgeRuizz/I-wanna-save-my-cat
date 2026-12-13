@@ -55,16 +55,61 @@ public class EnergyCenterBankHud : MonoBehaviour
 
     /// <summary>El mismo hueco que ocupa el contador de huevos, corrido a la
     /// izquierda lo que mide el de los huevos mas un respiro.</summary>
-    private const float Width = 76f;
-    private const float Height = 26f;
+    public const float Width = 76f;
+    public const float Height = 26f;
+
+    /// <summary>El aire desde el borde de la pantalla. Lo comparte la fila
+    /// entera.</summary>
+    public const float BottomMargin = 14f;
     private const float EggCounterWidth = 70f;
     private const float Margin = 14f;
     private const float Gap = 8f;
+
+    /// <summary>Donde va el contador numero `slot` de la fila de abajo a la
+    /// derecha, contando desde el de los huevos hacia la izquierda.
+    ///
+    /// ====================== LA FILA SE MIDE EN UN SOLO LADO ======================
+    ///
+    /// El cero es el banco. El uno es la deuda con el Gato, que se pidio
+    /// explicitamente "a un lado del contador de monedas que hay en el banco
+    /// con el mismo diseño" (ver `MirrorDebtHud`).
+    ///
+    /// Y la cuenta vive aca porque aca estan los numeros. Copiada alla, el
+    /// dia que el contador de huevos cambie de ancho los dos se separan un
+    /// pixel y nadie entiende por que.</summary>
+    public static float SlotOffsetX(int slot)
+    {
+        return -(Margin + EggCounterWidth + Gap + slot * (Width + Gap));
+    }
 
     private Text label;
     private Image plate;
     private Image iconImage;
     private int shown = -1;
+
+    // ====================== CUANDO VALE LA PENA RETIRAR ======================
+    //
+    // Pedido: "agregar feeling visual cuando banco ya tiene 33 monedas o mas
+    // (una cifra que vale la pena retirar): el contador debera brillar con
+    // particulas doradas y con animacion de movimiento para incitar al player
+    // a dar clic".
+    //
+    // El contador siempre estuvo ahi y siempre dijo el numero, que es
+    // exactamente el problema: un numero que esta siempre no se mira. Lo que
+    // avisa que PASO ALGO no es el dato, es que el dato se mueva.
+    private const int WorthWithdrawing = 33;
+
+    /// <summary>Cada cuanto estalla un puniado de chispas. Un poco mas de un
+    /// segundo: seguido es una fuente encendida y se vuelve parte del
+    /// decorado; mas espaciado y el jugador se pierde el aviso.</summary>
+    private const float SparkleInterval = 1.15f;
+
+    private Vector2 restPosition;
+    private Color restPlate;
+    private float sparkleTimer;
+    private bool shining;
+
+    private static readonly Color Gold = new Color(1f, 0.86f, 0.35f);
 
     /// <summary>Lo crea si no existe. Idempotente y barata: la llama
     /// `PlayerController` al arrancar, que es el momento en que hay gameplay
@@ -89,7 +134,7 @@ public class EnergyCenterBankHud : MonoBehaviour
         rect.anchorMin = new Vector2(1f, 0f);
         rect.anchorMax = new Vector2(1f, 0f);
         rect.pivot = new Vector2(1f, 0f);
-        rect.anchoredPosition = new Vector2(-(Margin + EggCounterWidth + Gap), Margin);
+        rect.anchoredPosition = new Vector2(SlotOffsetX(0), Margin);
         rect.sizeDelta = new Vector2(Width, Height);
 
         // EL FONDO ES EL BOTON. Un icono suelto no se lee como algo que se
@@ -138,6 +183,15 @@ public class EnergyCenterBankHud : MonoBehaviour
         // codigo: si no, en una zona oscura la penumbra lo tapa.
         UiAboveWorld.Ensure();
 
+        restPosition = rect.anchoredPosition;
+        restPlate = plate.color;
+
+        // ARRIBA Y NO ABAJO: este contador vive pegado al borde inferior de
+        // la pantalla, y el cartel sale debajo del boton por defecto.
+        HoverTip.Attach(host,
+            "Tu banco en el Centro. Haz clic para abrirlo y retirar lo que "
+            + "tienes guardado.", 260f, true);
+
         Write();
     }
 
@@ -152,9 +206,70 @@ public class EnergyCenterBankHud : MonoBehaviour
             || (FullScreenPanels.ContentWindowOpen && !EnergyCenterBankPanel.IsOpen);
 
         if (plate != null && plate.enabled == tapado) SetVisible(!tapado);
-        if (tapado) return;
+        if (tapado)
+        {
+            // Escondido no late: la animacion seguiria corriendo contra un
+            // contador que no se ve y volveria a aparecer a mitad de latido.
+            Shine(false);
+            return;
+        }
 
         Write();
+        Shine(EnergyCenterBank.Balance >= WorthWithdrawing);
+    }
+
+    /// <summary>El contador pidiendo que lo aprieten.
+    ///
+    /// ====================== TRES COSAS A LA VEZ, Y NINGUNA SOLA ALCANZA ======================
+    ///
+    /// - EL LATIDO. Un cambio de tamanio es lo unico que se ve con el ojo de
+    ///   costado, que es como se mira un rincon de la pantalla mientras se
+    ///   pelea en el medio.
+    /// - EL BALANCEO. Sin el, en el pico del latido el contador queda quieto
+    ///   un instante y se lee como un parpadeo de la pantalla. Va en otro
+    ///   ritmo a proposito —2.1 contra 3.2— para que los dos no coincidan
+    ///   nunca y el movimiento no se vuelva un metronomo.
+    /// - LAS CHISPAS DORADAS, que son las que dicen que esto es DINERO y no
+    ///   una alerta. Salen del mismo sitio que las del resto del juego
+    ///   (`ArcaneAura.RingBurstUi`), tenidas de oro en vez del morado de la
+    ///   magia.
+    ///
+    /// Y SE APAGA ENTERO AL BAJAR DE LA CIFRA, devolviendo escala, posicion y
+    /// color: si no, retirar las monedas dejaria el contador torcido en
+    /// cualquier punto del balanceo.</summary>
+    private void Shine(bool on)
+    {
+        RectTransform rect = (RectTransform)transform;
+
+        if (!on)
+        {
+            if (!shining) return;
+
+            shining = false;
+            rect.localScale = Vector3.one;
+            rect.anchoredPosition = restPosition;
+            if (plate != null) plate.color = restPlate;
+            return;
+        }
+
+        shining = true;
+
+        // Sin escalar el tiempo: con la ventana del banco abierta el juego
+        // esta en pausa, y el contador que la abrio no puede congelarse.
+        float t = Time.unscaledTime;
+
+        float beat = 0.5f + 0.5f * Mathf.Sin(t * 3.2f);
+        rect.localScale = Vector3.one * (1f + 0.07f * beat);
+        rect.anchoredPosition = restPosition + new Vector2(0f, Mathf.Sin(t * 2.1f) * 2.5f);
+
+        if (plate != null)
+            plate.color = Color.Lerp(restPlate, new Color(0.22f, 0.17f, 0.05f, 0.85f), beat);
+
+        sparkleTimer -= Time.unscaledDeltaTime;
+        if (sparkleTimer > 0f) return;
+
+        sparkleTimer = SparkleInterval;
+        ArcaneAura.RingBurstUi(rect, 7, Gold, 30f);
     }
 
     private void SetVisible(bool on)
