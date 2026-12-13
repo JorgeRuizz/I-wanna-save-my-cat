@@ -652,10 +652,10 @@ public class SpawnPointObjective : BreakableLootObjectBase
     /// <summary>Las Grietas marcan al jugador cada tanto (ver `RiftCurse`).
     ///
     /// EL FRENO DE VERDAD NO ESTA ACA, y es importante: por mas Grietas vivas
-    /// que haya en un piso, el que decide si se puede armar una maldicion es
-    /// `RiftCurse.Arm`, que dice que no mientras haya una marcada, una activa o
-    /// el descanso corriendo. O sea que seis Grietas disparando no dan seis
-    /// maldiciones: dan seis intentos de la misma unica maldicion posible. El
+    /// que haya en un piso, el que decide si se puede marcar es
+    /// `RiftCurse.HasRoomForMark`. Seis Grietas disparando no dan seis
+    /// maldiciones encima: dan como mucho una puesta y tres marcas haciendo
+    /// cola, que se cobran de a una (ver `RiftCurse.MaxWaitingMarks`). El
     /// reloj de aca solo evita que el cielo se llene de meteoritos.</summary>
     private void UpdateCurseShot()
     {
@@ -679,8 +679,12 @@ public class SpawnPointObjective : BreakableLootObjectBase
         if (CatDialogue.IsActive || DialogueBox.IsOpen) return;
         if (RespawnCatCinematic.IsPlaying || LevelIntroSequence.IsPlaying) return;
 
-        // Si ya hay una maldicion en curso no se gasta el tiro.
-        if (RiftCurse.Current != RiftCurse.Phase.None) return;
+        // Si no entra una marca mas no se gasta el tiro. Antes aca se
+        // preguntaba si habia ALGUNA maldicion en curso, y esa era la razon
+        // de fondo de que las marcas no se acumularan: con una puesta,
+        // ninguna Grieta del piso volvia a disparar. Ahora la pregunta la
+        // contesta `RiftCurse`, que es quien sabe cuantas caben en la cola.
+        if (!RiftCurse.HasRoomForMark) return;
 
         GameObject playerObj = GameObject.FindWithTag("Player");
         if (playerObj == null) return;

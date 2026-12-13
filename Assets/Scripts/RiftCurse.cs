@@ -37,10 +37,21 @@ public enum RiftCurseKind
 /// limpia el piso entero no la sufriría nunca, y una amenaza que se puede
 /// evitar siendo bueno no amenaza a nadie.
 ///
-/// UNA SOLA A LA VEZ, SIEMPRE. No hay forma de encadenar dos: mientras haya
-/// uno marcado o activo, un impacto nuevo no arma nada. Apilar "controles al
-/// revés" con "cámara al revés" y "paso borracho" no es más difícil: es
-/// imposible, y lo imposible se lee como un juego roto, no como un desafío.
+/// UNA SOLA PEGANDO A LA VEZ, PERO LAS MARCAS HACEN COLA. Apilar "controles
+/// al revés" con "cámara al revés" y "paso borracho" ENCIMA no es más
+/// difícil: es imposible, y lo imposible se lee como un juego roto. Así que
+/// nunca hay dos maldiciones puestas al mismo tiempo.
+///
+/// Lo que sí se acumula es la MARCA, que es otra cosa. Pedido: "si 2 grietas
+/// te marcan o 1 grieta 2 veces habrá 2 maldiciones listas para atacar al
+/// player (...) está bien tener varias en espera para ser activadas".
+///
+/// Antes el segundo impacto no armaba nada y se perdía: con una maldición en
+/// curso, las otras Grietas del piso ni siquiera disparaban. Ahora la marca
+/// se forma en la cola (ver `waiting`) y se cobra cuando la anterior termina
+/// y pasa el descanso. O sea que meterse entre tres Grietas sale caro un
+/// buen rato, que es lo que tiene que pasar, sin que el mando se vuelva
+/// ilegible en ningún momento.
 ///
 /// NINGUNA MATA POR SÍ SOLA, y esto es una regla dura, no una intención. Lo
 /// que hacen todas es cambiar cómo se juega un rato; ninguna te quita vida,
@@ -139,6 +150,14 @@ public static class RiftCurse
     /// porque comparten la misma fase.</summary>
     public static bool ArmEverything()
     {
+        // EL ESTALLIDO NO HACE COLA. Lo que lo hace distinto de una marca
+        // normal es que caigan todas juntas; puesto en la fila seria una
+        // maldicion mas, con la diferencia de que al llegarle el turno
+        // reventaria sin que el jugador recuerde por que. Con el camino
+        // ocupado, la tension del Lazo cae al `Arm` suelto (ver `LassoBond`),
+        // que si hace cola.
+        if (Current != Phase.None || cooldownTimer > 0f) return false;
+
         if (!Arm(RiftCurseOrigin.LazoRoto)) return false;
 
         alsoActive.Clear();
@@ -152,6 +171,78 @@ public static class RiftCurse
         return true;
     }
     public static RiftCurseKind Kind { get; private set; }
+
+    // ====================== LAS MARCAS QUE ESPERAN TURNO ======================
+    //
+    // Cada una guarda QUE maldicion va a ser y DE DONDE salio. Las dos cosas
+    // se deciden al marcar y no al cobrar, por dos motivos distintos:
+    //
+    //   - la maldicion, para poder elegir una que no se repita con las que ya
+    //     estan en la fila (ver `PickKind`): tres marcas seguidas de "camara
+    //     invertida" se leen como un error, no como castigo;
+    //   - el origen, porque el cartel de una marca del Lazo dice otra cosa que
+    //     el de una marca de Grieta, y para cuando salga de la cola puede no
+    //     haber ni Grietas ni tension con que adivinarlo.
+    private struct PendingMark
+    {
+        public RiftCurseKind kind;
+        public RiftCurseOrigin origin;
+    }
+
+    private static readonly List<PendingMark> waiting = new List<PendingMark>();
+
+    /// <summary>Cuantas marcas pueden estar esperando ADEMAS de la que ya esta
+    /// en curso.
+    ///
+    /// ====================== POR QUE HAY UN TOPE ======================
+    ///
+    /// Porque la cola no se vacia rapido: entre que una marca se cobra y la
+    /// siguiente empieza a contar hay la maldicion entera mas el descanso de
+    /// 30 segundos. Sin tope, un mal rato entre cuatro Grietas deja al
+    /// jugador con una fila de maldiciones que lo acompania varios minutos
+    /// —incluso despues de haber limpiado el piso—, y un castigo que sigue
+    /// cobrandose cuando el error ya se corrigio deja de ser un castigo.
+    ///
+    /// DOS, y el numero esta medido, no elegido: ver
+    /// `Tools/sim_maldiciones_en_cola.py`. La vara es cuanto tarda el jugador
+    /// en quedar limpio despues de irse de la zona de Grietas, y el limite
+    /// que se le puso son DOS maldiciones enteras del peor caso (25 de marca
+    /// + 1.5 de aviso + 90 de duracion + 30 de descanso, o sea 293 segundos):
+    /// arrastrar mas que eso cuando el error ya se corrigio deja de ser un
+    /// castigo. Medido sobre tres minutos entre cuatro Grietas:
+    ///
+    ///     sin cola   se cobran 2.5 maldiciones, y la deuda dura 18s
+    ///     con 1      3.5 maldiciones, deuda peor de 173s
+    ///     con 2      4.5 maldiciones, deuda peor de 240s   &lt;-- entra
+    ///     con 3      5.5 maldiciones, deuda peor de 374s   &lt;-- se pasa
+    ///     sin tope   15 maldiciones, y la deuda no termina nunca
+    ///
+    /// Con dos esperando ya se cumple el pedido con margen: la del medio mas
+    /// las dos de la cola son tres maldiciones por cobrar, y lo que se pidio
+    /// eran dos.</summary>
+    public const int MaxWaitingMarks = 2;
+
+    /// <summary>Cuantas marcas hay esperando turno (sin contar la que ya esta
+    /// marcada o pegando). Lo miran la carta y el simulador.</summary>
+    public static int WaitingCount => waiting.Count;
+
+    /// <summary>Si entra una marca mas.
+    ///
+    /// La pregunta la hace la Grieta ANTES de disparar (ver
+    /// `SpawnPointObjective.UpdateCurseShot`). Antes ahi se preguntaba si
+    /// habia alguna maldicion en curso, y esa era la razon de fondo de que
+    /// las marcas no se acumularan: con una puesta, las demas Grietas del
+    /// piso no gastaban ni el tiro.</summary>
+    public static bool HasRoomForMark
+    {
+        get
+        {
+            if (TutorialLevel.IsActive) return false;
+            if (Current == Phase.None && cooldownTimer <= 0f) return true;
+
+            return waiting.Count < MaxWaitingMarks;
+        }
+    }
 
     private static float phaseTimer;
     private static float companyWaited;
@@ -251,12 +342,25 @@ public static class RiftCurse
         // repetirlo en cada fuente nueva.
         if (TutorialLevel.IsActive) return false;
 
-        if (Current != Phase.None || cooldownTimer > 0f) return false;
+        // Con el camino libre, la marca empieza a contar ya mismo.
+        if (Current == Phase.None && cooldownTimer <= 0f) return BeginMark(origin);
 
-        List<RiftCurseKind> possible = Available();
-        if (possible.Count == 0) return false;
+        // Y si no, se forma en la cola en vez de perderse.
+        return Enqueue(origin);
+    }
 
-        Kind = possible[Random.Range(0, possible.Count)];
+    /// <summary>Esta marca empieza a contar AHORA.</summary>
+    private static bool BeginMark(RiftCurseOrigin origin)
+    {
+        RiftCurseKind kind;
+        if (!PickKind(out kind)) return false;
+
+        return BeginMark(kind, origin, fromQueue: false);
+    }
+
+    private static bool BeginMark(RiftCurseKind kind, RiftCurseOrigin origin, bool fromQueue)
+    {
+        Kind = kind;
         Current = Phase.Armed;
 
         // ====================== CON EL ESPEJO ROTO NO TE MARCA ======================
@@ -271,24 +375,115 @@ public static class RiftCurse
         companyWaited = 0f;
 
         EnsureRunner();
+        Announce(origin, fromQueue);
 
-        // LA ALERTA DE LA MARCA NO DICE CUÁL ES, a propósito: si dijera "se te
-        // van a invertir los controles", el jugador se prepara y la espera deja
-        // de pesar. Lo que tiene que saber es que algo quedó pendiente.
+        return true;
+    }
+
+    /// <summary>Esta marca se pone al final de la fila.</summary>
+    private static bool Enqueue(RiftCurseOrigin origin)
+    {
+        if (waiting.Count >= MaxWaitingMarks) return false;
+
+        RiftCurseKind kind;
+        if (!PickKind(out kind)) return false;
+
+        waiting.Add(new PendingMark { kind = kind, origin = origin });
+
+        // El reloj tiene que estar corriendo aunque no haya nada puesto: es el
+        // que va a sacar esta marca de la cola cuando se libere el camino.
+        EnsureRunner();
+
+        AbilityUnlockBanner.Alert(
+            "OTRA MARCA ENCIMA",
+            waiting.Count == 1
+                ? "Esta espera su turno. Primero se cobra la anterior."
+                : "Ya son " + waiting.Count + " esperando turno. Se cobran de a una.");
+
+        CurseStatusWindow.SetWaiting(waiting.Count);
+
+        return true;
+    }
+
+    /// <summary>Saca la primera de la fila y la pone a contar. La llama el
+    /// reloj cuando no hay nada puesto y el descanso ya pasó.</summary>
+    private static void PromoteWaiting()
+    {
+        PendingMark next = waiting[0];
+        waiting.RemoveAt(0);
+
+        BeginMark(next.kind, next.origin, fromQueue: true);
+        CurseStatusWindow.SetWaiting(waiting.Count);
+    }
+
+    /// <summary>Qué maldición le toca a esta marca.
+    ///
+    /// NO SE REPITE CON LAS QUE YA ESTAN EN JUEGO mientras haya con qué: ni
+    /// con la que está puesta ni con las que esperan turno. Dos marcas
+    /// seguidas de lo mismo no se leen como "me marcaron dos veces" sino como
+    /// que la primera no se fue, y encima se desperdicia la mitad del
+    /// catálogo. Si ya se usaron todas las del piso, se sortea entre todas:
+    /// repetir es mejor que no cobrar nada.</summary>
+    private static bool PickKind(out RiftCurseKind kind)
+    {
+        kind = RiftCurseKind.CamaraInvertida;
+
+        List<RiftCurseKind> possible = Available();
+        if (possible.Count == 0) return false;
+
+        List<RiftCurseKind> fresh = new List<RiftCurseKind>();
+        for (int i = 0; i < possible.Count; i++)
+        {
+            if (Current != Phase.None && possible[i] == Kind) continue;
+            if (IsWaiting(possible[i])) continue;
+
+            fresh.Add(possible[i]);
+        }
+
+        List<RiftCurseKind> pool = fresh.Count > 0 ? fresh : possible;
+        kind = pool[Random.Range(0, pool.Count)];
+
+        return true;
+    }
+
+    private static bool IsWaiting(RiftCurseKind kind)
+    {
+        for (int i = 0; i < waiting.Count; i++)
+        {
+            if (waiting[i].kind == kind) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>El cartel de la marca.
+    ///
+    /// NO DICE CUÁL ES, a propósito: si dijera "se te van a invertir los
+    /// controles", el jugador se prepara y la espera deja de pesar. Lo que
+    /// tiene que saber es que algo quedó pendiente.</summary>
+    private static void Announce(RiftCurseOrigin origin, bool fromQueue)
+    {
+        if (fromQueue)
+        {
+            AbilityUnlockBanner.Alert(
+                "TE TOCA LA SIGUIENTE",
+                waiting.Count > 0
+                    ? "Lo que dejaste pendiente empieza a contar. Faltan " + waiting.Count + "."
+                    : "Lo que dejaste pendiente empieza a contar. Es la última.");
+            return;
+        }
+
         if (origin == RiftCurseOrigin.LazoRoto)
         {
             AbilityUnlockBanner.Alert(
                 "TU LAZO SE ESTIRÓ DEMASIADO",
                 "Lejos de tu Centro, tu energía se desordena. Vuelve con él.");
-        }
-        else
-        {
-            AbilityUnlockBanner.Alert(
-                "LA GRIETA TE MARCÓ",
-                "Algo tuyo quedó del otro lado. Lo van a pedir cuando quieran.");
+            return;
         }
 
-        return true;
+        AbilityUnlockBanner.Alert(
+            "LA GRIETA TE MARCÓ",
+            "Algo tuyo quedó del otro lado. Lo van a pedir cuando quieran.");
     }
 
     /// <summary>Qué maldiciones puede usar ESTE piso. Las dos que tocan el
@@ -326,6 +521,12 @@ public static class RiftCurse
         ClearBurst();
         phaseTimer = 0f;
         companyWaited = 0f;
+
+        // LA FILA SE VA CON TODO LO DEMAS. Esto lo llaman la muerte y el
+        // cambio de piso: una marca que sobrevive a cualquiera de las dos es
+        // una deuda de otra partida cobrandose en esta.
+        waiting.Clear();
+        CurseStatusWindow.SetWaiting(0);
     }
 
     private static void ClearBurst()
@@ -349,6 +550,14 @@ public static class RiftCurse
     private static void Tick(float dt)
     {
         if (cooldownTimer > 0f) cooldownTimer -= dt;
+
+        // El camino quedo libre y hay marcas esperando: le toca a la primera.
+        // Va antes del `switch` para que el turno empiece en el mismo cuadro
+        // en que se libera, y no uno despues.
+        if (Current == Phase.None && cooldownTimer <= 0f && waiting.Count > 0)
+        {
+            PromoteWaiting();
+        }
 
         switch (Current)
         {
@@ -552,11 +761,13 @@ public static class RiftCurse
     /// hace que la larga se note: si todas duraran mucho, ninguna duraría
     /// mucho.
     ///
-    /// Y HAY UN TECHO DURO ADEMAS DEL MULTIPLICADOR. `MaxSeconds` son 60 — tres
-    /// veces los 20 de la marca más larga que existe hoy. El multiplicador por
-    /// sí solo ya respeta ese número, porque 3 x 20 son justo 60; el tope está
-    /// igual para que el día que alguien suba una duración base, la cuenta no
-    /// se escape sin que nadie lo note.</summary>
+    /// Y HAY UN TECHO DURO ADEMAS DEL MULTIPLICADOR: `MaxSeconds`, que es el
+    /// sorteo más alto sobre la marca más larga que existe hoy. El
+    /// multiplicador por sí solo ya respeta ese número; el tope está igual
+    /// para que el día que alguien suba una duración base, la cuenta no se
+    /// escape sin que nadie lo note. Se calcula en vez de escribirse a mano
+    /// justamente porque ya pasó una vez: estaba clavado en 60 y al estirar
+    /// las marcas habría recortado los sorteos largos en silencio.</summary>
     private static float RollDuration(RiftCurseKind kind)
     {
         float roll = Random.value;
@@ -586,13 +797,50 @@ public static class RiftCurse
     /// </summary>
     private const float MaxDurationMultiplier = 3f;
 
-    /// <summary>El techo absoluto, en segundos: tres veces los 20 de la marca
-    /// más larga de `DurationOf`. Ver `RollDuration`.</summary>
-    private const float MaxSeconds = 60f;
+    /// <summary>Cuánto se estiran TODAS las marcas respecto de lo que duraban.
+    ///
+    /// Pedido: "las maldiciones hay que hacerlas más largas en duración a
+    /// 1.5x del actual en todas las dificultades".
+    ///
+    /// ====================== EN TODAS LAS DIFICULTADES ======================
+    ///
+    /// Y eso sale gratis, porque la dificultad nunca tocó la duración: este
+    /// archivo no mira `GameDifficulty` por ningún lado. Lo que hace que dos
+    /// marcas iguales duren distinto es el sorteo de `RollDuration` (entre
+    /// 0.6 y 3 veces la base), que es el mismo en Fácil y en Difícil.
+    ///
+    /// ====================== UN SOLO NUMERO Y NO NUEVE ======================
+    ///
+    /// Multiplicar acá y no reescribir las nueve bases de `DurationOf`: así
+    /// la relación entre ellas —que la Lengua Desatada sea la más corta
+    /// porque es la única que hace daño— se mantiene sola, y el día que haya
+    /// que volver atrás se cambia un número.</summary>
+    private const float DurationScale = 1.5f;
+
+    /// <summary>La base más larga de `DurationOf` (la del `default`). Vive
+    /// acá porque de ella sale el techo de abajo.</summary>
+    private const float LongestBaseSeconds = 20f;
+
+    /// <summary>El techo absoluto, en segundos: el sorteo más alto sobre la
+    /// marca más larga. Se CALCULA en vez de escribirse, porque es la cuenta
+    /// que antes estaba escrita a mano (60 = 3 x 20) y que al estirar las
+    /// marcas habría quedado recortando justo los sorteos más largos — o sea
+    /// que el 1.5x no se habría aplicado del todo.</summary>
+    private const float MaxSeconds =
+        LongestBaseSeconds * DurationScale * MaxDurationMultiplier;
 
     /// <summary>La duración BASE de cada marca — lo que dura un sorteo
-    /// promedio. La de verdad la decide `RollDuration`.</summary>
+    /// promedio. La de verdad la decide `RollDuration`.
+    ///
+    /// Lo que devuelve ya viene estirado por `DurationScale`: las bases de
+    /// abajo son las originales, y la relación entre ellas es lo que
+    /// importa.</summary>
     private static float DurationOf(RiftCurseKind kind)
+    {
+        return BaseDurationOf(kind) * DurationScale;
+    }
+
+    private static float BaseDurationOf(RiftCurseKind kind)
     {
         switch (kind)
         {
