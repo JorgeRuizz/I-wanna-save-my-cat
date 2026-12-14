@@ -110,7 +110,7 @@ public class MirrorDebtHud : MonoBehaviour
 
         // Ranura 1: la 0 es el banco (ver `EnergyCenterBankHud.SlotOffsetX`).
         rect.anchoredPosition = new Vector2(EnergyCenterBankHud.SlotOffsetX(1),
-            EnergyCenterBankHud.BottomMargin);
+            EnergyCenterBankHud.RowY);
         rect.sizeDelta = new Vector2(EnergyCenterBankHud.Width,
             EnergyCenterBankHud.Height);
 

@@ -2,42 +2,40 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// El botón de la daga del celular: va pegado al mago, y al pulsarlo tira el
-/// dagazo hacia el enemigo más cercano.
+/// El botón de la daga del celular: vive en la esquina de abajo a la
+/// derecha, y al pulsarlo tira el dagazo hacia el enemigo más cercano.
 ///
-/// ====================== EL PEDIDO ======================
+/// ====================== DEJO DE PERSEGUIR AL MAGO ======================
 ///
-/// "La daga será un botón siempre persiguiendo al player con ícono de daga
-/// que al presionarlo lanza dagazo apuntando hacia el enemigo más cercano al
-/// player."
+/// El pedido original decía "un botón siempre persiguiendo al player", y así
+/// estaba: pegado a su derecha, cruzando la pantalla con él. Para ver dónde
+/// iba a pegar era perfecto; para APRETARLO era lo peor posible — el botón
+/// principal de ataque se movía mientras uno estiraba el pulgar, y con el
+/// mago caminando hacia una esquina terminaba arriba a la izquierda, del
+/// lado del otro pulgar.
 ///
-/// ====================== NO ES UN BOTON NUEVO ======================
+/// Pedido nuevo: "poner el botón de daga en otra posición más cómoda para el
+/// pulgar derecho". Un control se aprieta sin mirar, y eso pide que esté
+/// siempre en el mismo sitio. Dónde, y qué se corrió para hacerle lugar,
+/// está explicado en `MobileHudSpace`.
 ///
-/// Un botón de UI que sigue a algo del mundo ya existe tres veces en el
-/// juego: `EnergyCenterShopButton`, `RabbitHealButton` y `SpiderEscapePrompt`
-/// —éste último además ya llamaba a `PlayerMelee.RequestSwing()`—. La cuenta
-/// de "pasar una posición del mundo a una del Canvas" sale de ahí tal cual:
-/// `WorldToScreenPoint` y después `ScreenPointToLocalPointInRectangle`, que es
-/// lo único que funciona igual con el Canvas en modo cámara.
+/// Y no se pierde nada al despegarlo del mago: la daga apunta sola al
+/// enemigo más cercano (ver `PlayerMelee.RequestSwingAtNearestEnemy`), así
+/// que el botón nunca tuvo que señalar a dónde.
 ///
-/// ====================== PEGADO PERO NO ENCIMA ======================
+/// ====================== SE ESCONDE CUANDO NO HAY A QUIEN PEGARLE ======================
 ///
-/// Se dibuja corrido a la derecha y abajo del mago, no sobre él: un pulgar
-/// apoyado justo encima del personaje tapa exactamente lo que el jugador
-/// necesita mirar. Y queda del lado contrario al pad de movimiento, que vive
-/// abajo a la izquierda.
+/// Si no hay mago —murió, todavía no nació— el botón se va. Un control que
+/// no hace nada apretado es peor que no estar: el jugador lo aprieta, no pasa
+/// nada, y deja de confiar en él.
 /// </summary>
 public class MobileDaggerButton : MonoBehaviour
 {
-    private const float ButtonSize = 62f;
-
-    /// <summary>Cuánto se corre del mago, en pixeles de Canvas. A la derecha
-    /// para no pelearse con el pad, y un poco abajo para no tapar la barra de
-    /// vida que el mago lleva encima.</summary>
-    private static readonly Vector2 ScreenOffset = new Vector2(58f, -34f);
+    /// <summary>El lado del botón sale de `MobileHudSpace`, que es quien
+    /// también sabe cuánto hay que correr lo que vivía en esa esquina.</summary>
+    private const float ButtonSize = MobileHudSpace.DaggerSize;
 
     private Transform player;
-    private Camera cam;
     private Canvas uiCanvas;
     private RectTransform canvasRect;
     private RectTransform rootRect;
@@ -49,10 +47,13 @@ public class MobileDaggerButton : MonoBehaviour
             typeof(RectTransform), typeof(Image), typeof(Button));
         obj.transform.SetParent(parent, false);
 
+        // ANCLADO A LA ESQUINA, no a una posición de pantalla calculada: el
+        // botón tiene que caer en el mismo sitio en cualquier teléfono, y de
+        // eso se encarga el ancla.
         RectTransform rect = (RectTransform)obj.transform;
-        rect.anchorMin = new Vector2(0f, 0f);
-        rect.anchorMax = new Vector2(0f, 0f);
-        rect.pivot = new Vector2(0.5f, 0.5f);
+        rect.anchorMin = new Vector2(1f, 0f);
+        rect.anchorMax = new Vector2(1f, 0f);
+        rect.pivot = new Vector2(1f, 0f);
         rect.sizeDelta = new Vector2(ButtonSize, ButtonSize);
 
         Image face = obj.GetComponent<Image>();
@@ -72,9 +73,18 @@ public class MobileDaggerButton : MonoBehaviour
         iconRect.sizeDelta = new Vector2(ButtonSize * 0.62f, ButtonSize * 0.62f);
 
         Image iconImage = icon.GetComponent<Image>();
-        // La misma hoja que la fila de "Dagas Arrojadizas" de la Tienda: el
-        // jugador ya asocia ese dibujo con la daga.
-        iconImage.sprite = QuickShopIconFactory.Blade(36, new Color(0.78f, 0.88f, 0.95f));
+
+        // ====================== EL MISMO DIBUJO QUE LA TIENDA ======================
+        //
+        // Pedido: homologar el diseño con el de la Tienda, y con el de
+        // VELOCIDAD DE DAGA en particular. Acá había una silueta plana de
+        // `QuickShopIconFactory.Blade`, que es de la familia de íconos que la
+        // Tienda ya dejó de usar.
+        //
+        // Y es el de velocidad y no el de daño porque eso es lo que el botón
+        // hace: los rastros naranjas dicen "dale, otra vez" — un botón que se
+        // aprieta seguido, no una estadística.
+        iconImage.sprite = ShopStatIconFactory.DaggerSpeed;
         iconImage.preserveAspect = true;
         iconImage.raycastTarget = false;
 
@@ -115,48 +125,41 @@ public class MobileDaggerButton : MonoBehaviour
             melee = found.GetComponent<PlayerMelee>();
         }
 
-        if (cam == null) cam = Camera.main;
-        if (cam == null || canvasRect == null) return;
-
-        Vector3 screen = cam.WorldToScreenPoint(player.position);
-
-        // Fuera de cámara no se dibuja: un botón de daga suelto en una esquina,
-        // lejos del mago, no se lee como suyo.
-        if (screen.z < 0f || screen.x < 0f || screen.x > Screen.width
-            || screen.y < 0f || screen.y > Screen.height)
+        // ====================== LA ESQUINA SE PRESTA ======================
+        //
+        // Mientras se coloca una trampa, esa misma esquina es la barra de
+        // confirmar / girar / cancelar (ver `PlacementControlsBar`): se ancla
+        // al mismo rincón y su botón de confirmar —el de más a la derecha, el
+        // que el pulgar alcanza sin estirarse— cae justo debajo de la daga.
+        //
+        // Apretar confirmar y que salga un dagazo es peor que quedarse unos
+        // segundos sin dagazo, así que la daga se aparta. Es lo mismo que
+        // hace el gato del minimapa cuando la palanca le toma el sitio (ver
+        // `CatCodexButton`).
+        //
+        // SE LE PREGUNTA A `PlacementControls` Y NO A LA BARRA porque la
+        // oferta es la verdad: la barra también la lee de ahí, y así no hay
+        // un tercer estado que pueda quedar desincronizado. Acepta la oferta
+        // del cuadro anterior, así que no importa quién corra primero.
+        if (PlacementControls.TryTake(out PlacementControls.Pending placing)
+            && placing.Valid)
         {
             if (gameObject.activeSelf) gameObject.SetActive(false);
             return;
         }
 
-        if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect,
-                new Vector2(screen.x, screen.y), CanvasCamera, out Vector2 localPoint))
-            return;
-
         if (!gameObject.activeSelf) gameObject.SetActive(true);
+        if (rootRect == null) return;
 
-        Vector2 anchorReference = new Vector2(canvasRect.rect.xMin, canvasRect.rect.yMin);
-        float scaleFactor = Mathf.Max(0.01f, uiCanvas != null ? uiCanvas.scaleFactor : 1f);
-        Vector2 anchored = localPoint - anchorReference + ScreenOffset / scaleFactor;
+        // El área segura por encima del margen: en un teléfono con barra de
+        // gestos, la esquina de abajo a la derecha es justo donde el sistema
+        // se queda con los toques.
+        Vector2 insetBottom = SafeAreaInsets.BottomLeft(uiCanvas);
+        Vector2 insetRight = SafeAreaInsets.TopRight(uiCanvas);
 
-        // Y nunca se sale de la pantalla: pegado al mago mientras se pueda, y
-        // apoyado en el borde cuando el mago camina contra una pared.
-        // El tope de pantalla cuenta el area segura: apoyado contra el borde
-        // de un telefono con notch, el boton quedaria medio tapado.
-        Vector2 insetMin = SafeAreaInsets.BottomLeft(uiCanvas);
-        Vector2 insetMax = SafeAreaInsets.TopRight(uiCanvas);
-
-        float half = ButtonSize * 0.5f;
-        anchored.x = Mathf.Clamp(anchored.x, half + insetMin.x,
-            canvasRect.rect.width - half - insetMax.x);
-        anchored.y = Mathf.Clamp(anchored.y, half + insetMin.y,
-            canvasRect.rect.height - half - insetMax.y);
-
-        rootRect.anchoredPosition = anchored;
+        rootRect.anchoredPosition = new Vector2(
+            -(MobileHudSpace.DaggerMargin + insetRight.x),
+            MobileHudSpace.DaggerMargin + insetBottom.y);
     }
 
-    private Camera CanvasCamera => uiCanvas != null
-        && uiCanvas.renderMode != RenderMode.ScreenSpaceOverlay
-        ? (uiCanvas.worldCamera != null ? uiCanvas.worldCamera : cam)
-        : null;
 }

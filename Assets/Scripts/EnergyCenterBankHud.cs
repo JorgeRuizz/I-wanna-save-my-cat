@@ -61,6 +61,15 @@ public class EnergyCenterBankHud : MonoBehaviour
     /// <summary>El aire desde el borde de la pantalla. Lo comparte la fila
     /// entera.</summary>
     public const float BottomMargin = 14f;
+
+    /// <summary>A que altura apoya la fila de contadores de verdad.
+    ///
+    /// EN EL CELULAR NO ES `BottomMargin`: la esquina de abajo a la derecha
+    /// paso a ser el boton de daga, que es donde cae el pulgar derecho sin
+    /// que la mano se mueva, y tres contadores debajo de un pulgar son tres
+    /// contadores que no se leen. La fila entera sube por encima del boton
+    /// (ver `MobileHudSpace`).</summary>
+    public static float RowY => BottomMargin + MobileHudSpace.ColumnLift;
     private const float EggCounterWidth = 70f;
     private const float Margin = 14f;
     private const float Gap = 8f;
@@ -104,6 +113,7 @@ public class EnergyCenterBankHud : MonoBehaviour
     /// decorado; mas espaciado y el jugador se pierde el aviso.</summary>
     private const float SparkleInterval = 1.15f;
 
+    private RectTransform bankRect;
     private Vector2 restPosition;
     private Color restPlate;
     private float sparkleTimer;
@@ -134,7 +144,7 @@ public class EnergyCenterBankHud : MonoBehaviour
         rect.anchorMin = new Vector2(1f, 0f);
         rect.anchorMax = new Vector2(1f, 0f);
         rect.pivot = new Vector2(1f, 0f);
-        rect.anchoredPosition = new Vector2(SlotOffsetX(0), Margin);
+        rect.anchoredPosition = new Vector2(SlotOffsetX(0), RowY);
         rect.sizeDelta = new Vector2(Width, Height);
 
         // EL FONDO ES EL BOTON. Un icono suelto no se lee como algo que se
@@ -183,6 +193,7 @@ public class EnergyCenterBankHud : MonoBehaviour
         // codigo: si no, en una zona oscura la penumbra lo tapa.
         UiAboveWorld.Ensure();
 
+        bankRect = rect;
         restPosition = rect.anchoredPosition;
         restPlate = plate.color;
 
@@ -215,6 +226,7 @@ public class EnergyCenterBankHud : MonoBehaviour
         }
 
         Write();
+        Repin();
         Shine(EnergyCenterBank.Balance >= WorthWithdrawing);
     }
 
@@ -277,6 +289,36 @@ public class EnergyCenterBankHud : MonoBehaviour
         if (plate != null) plate.enabled = on;
         if (iconImage != null) iconImage.enabled = on;
         if (label != null) label.enabled = on;
+    }
+
+    /// <summary>Vuelve a dejar el contador en su ranura.
+    ///
+    /// ====================== POR QUE SE REVISA Y NO SE PONE Y YA ======================
+    ///
+    /// Este contador nace con el nivel y la pregunta de "PC o celular" se
+    /// hace al arrancar la partida (ver `InputModePrompt.ShowAtRunStart`), o
+    /// sea que puede nacer ANTES de que haya respuesta. Puesto una sola vez
+    /// al nacer, probando desde la PC el contador se quedaba en la esquina,
+    /// debajo del boton de daga.
+    ///
+    /// Y hay que escribirle tambien a `restPosition` y no solo al rectangulo:
+    /// es la altura a la que vuelve el latido de las 33 monedas, asi que
+    /// moverlo sin avisarle lo bajaria de un tiron en el cuadro siguiente.
+    ///
+    /// Cuesta comparar dos numeros; mover algo solo pasa el cuadro en que la
+    /// respuesta cambio.</summary>
+    private void Repin()
+    {
+        if (bankRect == null) return;
+
+        Vector2 home = new Vector2(SlotOffsetX(0), RowY);
+        if (restPosition == home) return;
+
+        restPosition = home;
+
+        // Si esta latiendo, el latido lo reacomoda solo en el cuadro
+        // siguiente; si no, hay que moverlo aca.
+        if (!shining) bankRect.anchoredPosition = home;
     }
 
     private void Write()

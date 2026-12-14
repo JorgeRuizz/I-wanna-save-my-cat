@@ -68,7 +68,10 @@ public class SecretEggCounter : MonoBehaviour
         rect.anchorMin = new Vector2(1f, 0f);
         rect.anchorMax = new Vector2(1f, 0f);
         rect.pivot = new Vector2(1f, 0f);
-        rect.anchoredPosition = new Vector2(-14f, 14f);
+        // La fila entera sube por encima del boton de daga cuando se juega
+        // con la pantalla; el numero sale de un solo lado para que los tres
+        // contadores suban LO MISMO (ver `MobileHudSpace`).
+        rect.anchoredPosition = new Vector2(-14f, 14f + MobileHudSpace.ColumnLift);
         rect.sizeDelta = new Vector2(70f, 26f);
 
         GameObject iconObj = new GameObject("Huevo", typeof(RectTransform));

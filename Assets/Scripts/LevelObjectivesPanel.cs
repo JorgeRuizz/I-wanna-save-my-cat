@@ -310,6 +310,15 @@ public class LevelObjectivesPanel : MonoBehaviour
             return;
         }
 
+        // La respuesta de "PC o celular" puede llegar despues de que este
+        // panel se construya (ver `PanelBottomY` y `InputModePrompt`). Dos
+        // floats comparados por cuadro; mover solo pasa cuando cambio.
+        if (rect != null)
+        {
+            Vector2 home = new Vector2(-RightMargin, PanelBottomY);
+            if (rect.anchoredPosition != home) rect.anchoredPosition = home;
+        }
+
         // ====================== CON EL MENU ABIERTO, NO ESTA ======================
         //
         // La lista vive en el Canvas del juego y queda justo debajo del menú,
@@ -689,7 +698,7 @@ public class LevelObjectivesPanel : MonoBehaviour
         rect.anchorMin = new Vector2(1f, 0f);
         rect.anchorMax = new Vector2(1f, 0f);
         rect.pivot = new Vector2(1f, 0f);
-        rect.anchoredPosition = new Vector2(-RightMargin, BottomOffset);
+        rect.anchoredPosition = new Vector2(-RightMargin, PanelBottomY);
 
         Image background = root.GetComponent<Image>();
         background.sprite = BookPageSpriteFactory.LooseSheet;
@@ -824,6 +833,26 @@ public class LevelObjectivesPanel : MonoBehaviour
     /// defecto, mientras que un hueco de 40 pixeles en una esquina no lo nota
     /// nadie.</summary>
     private const float BottomOffset = 48f;
+
+    /// <summary>A que altura apoya de verdad.
+    ///
+    /// ====================== EN EL CELULAR SUBE ======================
+    ///
+    /// La esquina de abajo a la derecha paso a ser el boton de daga y la fila
+    /// de contadores se le subio encima, asi que este panel —que se apoya
+    /// justo arriba de esa fila— sube lo mismo (ver `MobileHudSpace`). Al
+    /// sumarle a todos el mismo numero, los ocho pixeles que ya habia entre
+    /// el panel y los contadores siguen siendo ocho sin recalcular nada.
+    ///
+    /// Y ARRIBA NO CHOCA CON LA CARTA DE MALDICION. Es la unica pieza del HUD
+    /// que vive en esta misma columna: se cuelga del final de la tira de
+    /// habilidades (ver `CurseStatusWindow.BasePosition`) y con la tira del
+    /// juego termina a 320 del piso, mientras que este panel desplegado mide
+    /// 128 y llega a 292. La lista del tutorial es mas larga y llegaria hasta
+    /// 349, por encima de la carta, pero en el tutorial no hay Grietas que
+    /// maldigan a nadie (ver `RiftCurse`), asi que las dos cosas no coinciden
+    /// nunca. La cuenta entera esta en `Tools/sim_daga_esquina.py`.</summary>
+    private static float PanelBottomY => BottomOffset + MobileHudSpace.ColumnLift;
 
     /// <summary>Plegado es una sola línea; desplegado crece para la lista.</summary>
     private void Resize()

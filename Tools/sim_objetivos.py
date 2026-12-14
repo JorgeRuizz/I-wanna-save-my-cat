@@ -45,7 +45,14 @@ BOTTOM = number(PANEL, 'BottomOffset')
 RIGHT = number(PANEL, 'RightMargin')
 
 # El contador de huevos: `anchoredPosition` y `sizeDelta` del C#.
-m = re.search(r'rect\.anchoredPosition = new Vector2\(-([0-9.]+)f, ([0-9.]+)f\);\s*\n'
+#
+# El `+ MobileHudSpace.ColumnLift` del final es opcional a proposito: en el
+# celular esa esquina es del boton de daga y la columna entera sube (ver
+# `Tools/sim_daga_esquina.py`). Lo que se mide aca es el reparto de la
+# esquina, que no cambia — el contador y el panel suben LO MISMO, asi que la
+# distancia entre los dos es la misma en los dos modos.
+m = re.search(r'rect\.anchoredPosition = new Vector2\(-([0-9.]+)f, ([0-9.]+)f'
+              r'(?: \+ MobileHudSpace\.ColumnLift)?\);\s*\n'
               r'\s*rect\.sizeDelta = new Vector2\(([0-9.]+)f, ([0-9.]+)f\);', EGGS)
 assert m, 'no se pudo leer el contador de huevos'
 
