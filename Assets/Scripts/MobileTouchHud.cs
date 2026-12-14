@@ -62,9 +62,15 @@ public class MobileTouchHud : MonoBehaviour
         if (!built) Build();
         if (!built) return;
 
-        // El pad del libro manda cuando está: ver el comentario de la clase.
+        // DOS COSAS LA APAGAN, y las dos vienen de afuera: el pad del libro
+        // (ver el comentario de la clase) y el propio minimapa, que se
+        // esconde con el menu y con cualquier ventana de contenido. La
+        // palanca ES el minimapa, asi que se va con el.
+        //
+        // Y se acomoda cada cuadro: el minimapa se amplia, se achica y se
+        // corre solo (ver `MobileMoveStick.Follow`).
         bool bookPadUp = PlayerPreviewWindow.WalkingControlsVisible;
-        bool showPad = !bookPadUp;
+        bool showPad = !bookPadUp && MobileMoveStick.Follow(pad, canvas);
 
         if (pad != null && pad.activeSelf != showPad)
         {
@@ -76,9 +82,6 @@ public class MobileTouchHud : MonoBehaviour
         }
 
         MobileMoveInput.PadVisible = showPad;
-
-        // El area segura, cada cuadro: puede cambiar al rotar el aparato.
-        if (showPad) MobileMovePad.ApplySafeArea(pad, canvas);
     }
 
     private void Build()
@@ -108,7 +111,7 @@ public class MobileTouchHud : MonoBehaviour
             TopmostCanvas.Order.Banner);
         if (canvas == null) return;
 
-        pad = MobileMovePad.Build(canvas.transform);
+        pad = MobileMoveStick.Build(canvas.transform);
         daggerButton = MobileDaggerButton.Build(canvas.transform, canvas);
 
         MobileMoveInput.PadVisible = true;

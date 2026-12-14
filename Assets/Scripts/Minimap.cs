@@ -102,6 +102,25 @@ public class Minimap : MonoBehaviour
     private RectTransform frameRect;
     private bool expanded;
 
+    // ====================== EL MINIMAPA ES AHORA UN CONTROL ======================
+    //
+    // En el celular el recuadro del minimapa es la palanca de movimiento: el
+    // dedo se apoya encima y arrastra (ver `MobileMoveStick`). El joystick
+    // vive en otro Canvas —el de los controles tactiles— asi que necesita
+    // saber donde esta y cuanto mide ESTE recuadro, que ademas cambia de
+    // tamanio y de esquina al ampliarse.
+    //
+    // Se expone el rectangulo y no una copia de sus numeros: copiados, el dia
+    // que el minimapa se mueva el joystick se queda donde estaba.
+    private static Minimap live;
+
+    /// <summary>El recuadro del minimapa de esta escena, o null.</summary>
+    public static RectTransform FrameRect =>
+        live != null ? live.frameRect : null;
+
+    /// <summary>Si esta ampliado al centro de la pantalla.</summary>
+    public static bool IsExpanded => live != null && live.expanded;
+
     private bool[] visited;
     private Texture2D fogTexture;
     private bool fogDirty;
@@ -135,6 +154,8 @@ public class Minimap : MonoBehaviour
         shopPanel = UiFind.InCanvas("ShopPanel");
 
         BuildUI(canvasObj.transform);
+
+        live = this;
         RefreshMarkers();
     }
 
@@ -168,6 +189,11 @@ public class Minimap : MonoBehaviour
         tex.Apply();
 
         return Sprite.Create(tex, new Rect(0f, 0f, w, h), new Vector2(0.5f, 0.5f), 1f);
+    }
+
+    private void OnDestroy()
+    {
+        if (live == this) live = null;
     }
 
     private void BuildUI(Transform canvas)

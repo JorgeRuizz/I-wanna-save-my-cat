@@ -3,25 +3,19 @@ using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 /// <summary>
-/// El pad de cuatro direcciones del celular, abajo a la izquierda.
+/// Un pad de cuatro flechas: una por dirección, con su triángulo girado.
 ///
-/// ====================== POR QUE HACE FALTA UN PAD ======================
+/// ====================== YA NO ES EL CONTROL DEL MAGO ======================
 ///
-/// Porque el arco se queda con el toque libre del mapa: "esto se hará con
-/// touch global en el mapa (...) player mantiene el dedo empieza la carga del
-/// arco". Si caminar también fuera tocar el piso, cada paso sería un flechazo.
-/// Entonces caminar necesita su propio control, y un control es HUD: un dedo
-/// apoyado acá no carga el arco, porque `PointerOverUi` ya sabe distinguir
-/// "interfaz que se aprieta" de "interfaz que solo tapa".
+/// Lo fue: era la cruceta del celular, abajo a la izquierda. Caminar en el
+/// celular pasó a ser un arrastre sobre el minimapa (ver `MobileMoveStick`),
+/// y la cruceta se fue con sus 174 píxeles de esquina.
 ///
-/// ====================== ES EL PAD DEL LIBRO, MAS GRANDE ======================
-///
-/// Mismo dibujo y mismos eventos que `BookEscortPad` —`OnPointerDown` /
-/// `OnPointerUp` / `OnPointerExit`, una flecha por dirección, el triángulo de
-/// `QuickShopIconFactory.ArrowUp` girado cuatro veces— porque ese pad ya está
-/// probado y el jugador ya lo conoce de los minijuegos. Lo que cambia es el
-/// tamaño: el del libro mide 17 px porque vive adentro de una ventanita, y un
-/// pulgar necesita bastante más (ver `ButtonSize`).
+/// Lo que queda es el pad GENÉRICO, que sigue usando el minijuego del libro
+/// (`MiniGameTouchPad`): mismos eventos —`OnPointerDown` / `OnPointerUp` /
+/// `OnPointerExit`— y el triángulo de `QuickShopIconFactory.ArrowUp` girado
+/// cuatro veces. Quien lo arma le pasa el tamaño, el sitio y a quién le
+/// avisa.
 ///
 /// `OnPointerExit` suelta la dirección: arrastrando el pulgar fuera del botón
 /// el mago se para, en vez de quedarse caminando porque el "arriba" del dedo
@@ -40,46 +34,11 @@ public class MobileMovePad : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
     /// mismos para los dos pads. Lo unico distinto es a quien le hablan.</summary>
     private System.Action<Vector2Int, bool> report;
 
-    /// <summary>Lado de cada flecha, en pixeles de Canvas.
-    ///
-    /// El pad del libro usa 17 porque vive adentro de una ventanita de 300 px.
-    /// Acá manda el pulgar: la guía de la Fase 1 del plan pide 48 dp de
-    /// blanco táctil, y 54 deja ese margen incluso en una pantalla donde el
-    /// Canvas escale un poco para abajo. Ver `PLAN_VERSION_MOVIL.md`.</summary>
-    private const float ButtonSize = 54f;
+    /// <summary>El aire entre flecha y flecha.</summary>
     private const float Gap = 6f;
-
-    /// <summary>Lo que el pad se separa del borde de la pantalla. Suficiente
-    /// para que no quede debajo de la barra del sistema ni de una esquina
-    /// redondeada; la Safe Area de verdad es trabajo de la Fase 6.</summary>
-    private const float Margin = 26f;
 
     private static readonly Color Face = new Color(0.12f, 0.11f, 0.16f, 0.55f);
     private static readonly Color Ink = new Color(0.92f, 0.90f, 0.98f, 0.75f);
-
-    public static GameObject Build(Transform parent)
-    {
-        return Build(parent, MobileMoveInput.Set, new Vector2(Margin, Margin),
-            ButtonSize, "PadMovilDeMovimiento");
-    }
-
-    /// <summary>Corre el pad para que no quede debajo del notch, de la barra
-    /// del sistema ni de una esquina redondeada.
-    ///
-    /// Se llama por cuadro desde `MobileTouchHud` y no una vez al construir: el
-    /// area segura cambia al rotar el aparato y al aparecer la barra del
-    /// sistema. En la computadora el area segura es toda la pantalla, asi que
-    /// esto no mueve nada.</summary>
-    public static void ApplySafeArea(GameObject pad, Canvas canvas)
-    {
-        if (pad == null) return;
-
-        RectTransform rect = pad.transform as RectTransform;
-        if (rect == null) return;
-
-        Vector2 inset = SafeAreaInsets.BottomLeft(canvas);
-        rect.anchoredPosition = new Vector2(Margin + inset.x, Margin + inset.y);
-    }
 
     /// <summary>El mismo pad, para otro destino y en otro sitio.</summary>
     public static GameObject Build(Transform parent, System.Action<Vector2Int, bool> report,

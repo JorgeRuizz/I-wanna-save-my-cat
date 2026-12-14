@@ -37,6 +37,7 @@ public class CatCodexButton : MonoBehaviour
 
     private Image icon;
     private Image glow;
+    private Button button;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void Install()
@@ -119,13 +120,33 @@ public class CatCodexButton : MonoBehaviour
         icon.color = new Color(1f, 0.85f, 0.38f);
         icon.preserveAspect = true;
 
-        Button button = gameObject.AddComponent<Button>();
+        button = gameObject.AddComponent<Button>();
         button.targetGraphic = icon;
         button.onClick.AddListener(CatCodexWindow.Toggle);
     }
 
     private void Update()
     {
+        // ====================== EN EL CELULAR ESTE GATO SE VA ======================
+        //
+        // Porque es el mismo. La palanca de movimiento del celular se dibuja
+        // con este dibujo y este dorado, en el centro del minimapa, y dos
+        // toques sobre ella abren el mismo libro (ver `MobileMoveStick`). Si
+        // el de la esquina siguiera puesto habria dos gatos dorados pegados
+        // haciendo lo mismo, y encima uno de los dos estaria debajo de la
+        // zona de arrastre — o sea que ni se podria apretar.
+        //
+        // Se esconde el DIBUJO y se apaga el boton, no el objeto: apagado, un
+        // `MonoBehaviour` deja de correr su `Update` y no podria volver a
+        // prenderse al cambiar a computadora.
+        bool takenOver = MobileMoveStick.Active;
+
+        if (icon != null && icon.enabled == takenOver) icon.enabled = !takenOver;
+        if (glow != null && glow.enabled == takenOver) glow.enabled = !takenOver;
+        if (button != null && button.enabled == takenOver) button.enabled = !takenOver;
+
+        if (takenOver) return;
+
         // El pulso del resplandor, solo cuando hay algo nuevo que leer.
         if (glow != null)
         {

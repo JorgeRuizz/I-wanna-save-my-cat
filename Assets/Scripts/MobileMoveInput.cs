@@ -51,6 +51,25 @@ public static class MobileMoveInput
         if (direction.y != 0) held.y = down ? direction.y : 0f;
     }
 
+    /// <summary>La direccion entera de una vez, para la palanca.
+    ///
+    /// ====================== POR QUE NO VA POR `Set` ======================
+    ///
+    /// `Set` guarda eje por eje porque viene de botones: apretar arriba no
+    /// tiene por que borrar lo que dijo el de la derecha. La palanca es lo
+    /// contrario — un solo dedo que dice las dos cosas a la vez— y escrita
+    /// por ejes dejaria el eje que vale cero con el valor anterior pegado.
+    ///
+    /// SE ESPERA UN VECTOR YA NORMALIZADO, y eso lo decide quien llama. El
+    /// jugador no camina mas despacio por empujar poco: `PlayerController`
+    /// normaliza la direccion antes de aplicarle la velocidad, asi que la
+    /// magnitud solo serviria para que el modo por casillas —que compara
+    /// contra 0.5— no reconociera un empujon corto. Ver `MobileMoveStick`.</summary>
+    public static void SetVector(Vector2 direction)
+    {
+        held = direction;
+    }
+
     public static void ReleaseAll()
     {
         held = Vector2.zero;
