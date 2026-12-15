@@ -14,10 +14,14 @@ using UnityEngine;
 ///
 /// ====================== EL CLIP YA VIENE RECORTADO ======================
 ///
-/// La grabación original (`Assets/audio/u_2c8g87fmmx-bow-sound-596323.mp3`)
-/// dura 3.11 s y trae dos cosas: el tirón del arco hasta 1.25 s y, tras un
-/// silencio, el impacto de la flecha. El impacto ya tiene su propio efecto
-/// (ver `HitSound`), así que `Resources/bow-draw.mp3` es solo el tirón.
+/// La grabación dura 3.11 s y trae dos cosas: el tirón del arco hasta 1.25 s
+/// y, tras un silencio, el impacto de la flecha. El impacto ya tiene su
+/// propio efecto (ver `HitSound`), así que de `Resources/bow-draw.mp3` se usa
+/// solo el primer tramo.
+///
+/// SE RECORTA AL CARGARLO Y NO EN EL ARCHIVO (ver `AudioSlice`): un MP3
+/// cortado a mano empieza en mitad del flujo, y si el importador no lo
+/// decodifica el clip entra mudo sin que nada falle a la vista.
 ///
 /// ====================== POR QUE EL TONO SE ESTIRA ======================
 ///
@@ -118,9 +122,19 @@ public static class BowDrawSound
         if (source != null && source.isPlaying) source.Stop();
     }
 
+    /// <summary>Hasta donde llega el tirón, en segundos de la grabación. A
+    /// partir de ahí hay silencio y después el impacto de la flecha. Medido
+    /// con `Tools/sim_sonidos_de_flecha.py`.</summary>
+    private const float DrawEnd = 1.254f;
+
     private static AudioClip Clip()
     {
-        if (clip == null) clip = Resources.Load<AudioClip>(ClipName);
+        if (clip == null)
+        {
+            clip = AudioSlice.Cut(Resources.Load<AudioClip>(ClipName),
+                0f, DrawEnd, "TironDeArco");
+        }
+
         return clip;
     }
 

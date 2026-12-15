@@ -9,11 +9,15 @@ using UnityEngine;
 /// Pedido: el impacto contra enemigos usa la grabación de flecha dando en el
 /// blanco, y el impacto contra cajas usa la de flecha contra madera.
 ///
-/// Las dos salen de `Resources`, y las dos vienen recortadas de grabaciones
-/// más largas que están en `Assets/audio` — la del blanco traía TRES flechazos
-/// seguidos con el ruido de la sala entre uno y otro, y la de madera traía el
-/// vuelo de la flecha antes del golpe, que son casi dos décimas de retraso
-/// entre el impacto y su sonido.
+/// Las dos salen de `Resources`, y las dos SE RECORTAN AL CARGARLAS: la del
+/// blanco trae TRES flechazos seguidos con el ruido de la sala entre uno y
+/// otro, y la de madera trae el vuelo de la flecha antes del golpe, que son
+/// casi dos décimas de retraso entre el impacto y su sonido.
+///
+/// El recorte se hace sobre las muestras y no sobre el archivo (ver
+/// `AudioSlice`): cortado a mano, el MP3 empieza en mitad del flujo y queda
+/// a merced de lo tolerante que sea el importador — y cuando no lo
+/// decodifica, el clip entra con cero muestras y el impacto no suena.
 ///
 /// QUIEN DECIDE EL MATERIAL VIVE ACA, en `SurfaceOf`, y no en quien dispara:
 /// el día que algo nuevo sea de madera se agrega en un solo renglón, y no hay
@@ -129,10 +133,31 @@ public static class HitSound
             || target.GetComponent<Barricade>() != null;
     }
 
+    // ====================== DONDE ESTA CADA GOLPE ======================
+    //
+    // Medido con `Tools/sim_sonidos_de_flecha.py`, que lee la envolvente del
+    // MP3 sin decodificarlo. Son segundos dentro de la grabacion original.
+
+    /// <summary>El primero de los tres flechazos de la grabacion del blanco.
+    /// El ataque entra a los 0.288 s; se arranca un poco antes para no
+    /// comerselo, y se corta cuando la cola se funde con el ruido de sala.</summary>
+    private const float FleshFrom = 0.27f;
+    private const float FleshTo = 0.66f;
+
+    /// <summary>El golpe en madera. La grabacion trae antes el vuelo de la
+    /// flecha, y el golpe entra a los 0.204 s: arrancar ahi es la diferencia
+    /// entre que el impacto suene cuando pega o dos decimas despues.</summary>
+    private const float WoodFrom = 0.185f;
+    private const float WoodTo = 0.58f;
+
     private static AudioClip FleshClip()
     {
         if (arrowFleshClip == null)
-            arrowFleshClip = Resources.Load<AudioClip>("arrow-hit-enemy");
+        {
+            arrowFleshClip = AudioSlice.Cut(
+                Resources.Load<AudioClip>("arrow-hit-enemy"),
+                FleshFrom, FleshTo, "FlechazoEnCarne");
+        }
 
         return arrowFleshClip;
     }
@@ -140,7 +165,11 @@ public static class HitSound
     private static AudioClip WoodClip()
     {
         if (arrowWoodClip == null)
-            arrowWoodClip = Resources.Load<AudioClip>("arrow-hit-wood");
+        {
+            arrowWoodClip = AudioSlice.Cut(
+                Resources.Load<AudioClip>("arrow-hit-wood"),
+                WoodFrom, WoodTo, "FlechazoEnMadera");
+        }
 
         return arrowWoodClip;
     }

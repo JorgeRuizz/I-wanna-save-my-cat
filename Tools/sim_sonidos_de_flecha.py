@@ -20,11 +20,11 @@ EL PEDIDO
 
 QUE SE REVISA
 
-  1. Que los tres clips existan en `Resources`, con su `.meta`.
-  2. Que el impacto en carne sea UN solo flechazo y empiece en seguida.
-  3. Que el impacto en madera empiece en seguida: la grabacion original trae
-     el vuelo de la flecha antes del golpe.
-  4. Que el clip del arco sea solo el tiron, sin el impacto que viene detras.
+  1. Que las tres grabaciones esten en `Resources`, ENTERAS, con su `.meta`.
+  2. Que la ventana de recorte del impacto en carne agarre UN solo flechazo y
+     arranque pegada al ataque.
+  3. Que la del impacto en madera se saltee el vuelo de la flecha.
+  4. Que la del arco agarre solo el tiron, sin el impacto que viene detras.
   5. Que el tiron termine EXACTAMENTE con la carga, con el arco sin mejoras y
      con el arco mejorado hasta el piso.
   6. Que una flecha suene distinto segun pegue en carne o en madera.
@@ -32,7 +32,7 @@ QUE SE REVISA
 
 LOS CONTROLES, QUE TIENEN QUE FALLAR
 
-  A. Las grabaciones sin recortar, tal como vinieron.
+  A. Las grabaciones enteras, sin ventana de recorte.
   B. El tiron a velocidad fija, sin seguir la carga.
   C. No cortar el tiron cuando el jugador suelta antes de tiempo.
 """
@@ -84,6 +84,14 @@ CARNE = os.path.join(RES, 'arrow-hit-enemy.mp3')
 MADERA = os.path.join(RES, 'arrow-hit-wood.mp3')
 TIRON = os.path.join(RES, 'bow-draw.mp3')
 
+# Las ventanas de recorte viven en el codigo (ver `AudioSlice`): el archivo
+# que Unity importa es la grabacion entera.
+CORTE_CARNE = (numero(GOLPE, r'FleshFrom = ([\d.]+)f', 'el inicio del recorte en carne'),
+               numero(GOLPE, r'FleshTo = ([\d.]+)f', 'el fin del recorte en carne'))
+CORTE_MADERA = (numero(GOLPE, r'WoodFrom = ([\d.]+)f', 'el inicio en madera'),
+                numero(GOLPE, r'WoodTo = ([\d.]+)f', 'el fin en madera'))
+CORTE_TIRON = (0.0, numero(ARCO, r'DrawEnd = ([\d.]+)f', 'el fin del tiron'))
+
 ORIG_CARNE = os.path.join(
     CRUDO, 'freesound_community-062709_arrow_hits_targetwav-39975.mp3')
 ORIG_MADERA = os.path.join(CRUDO, 'dennish18-arrow-wood-impact-146418.mp3')
@@ -119,41 +127,57 @@ print("-" * 74)
 print("1. El impacto en enemigos")
 print("")
 
-golpes_carne = golpes(CARNE)
 golpes_orig = golpes(ORIG_CARNE)
+dentro = [(a, b) for a, b in golpes_orig
+          if a >= CORTE_CARNE[0] and b <= CORTE_CARNE[1] + 0.05]
 
-print("   la grabacion original dura %.2f s y trae %d flechazos:"
-      % (ficha(ORIG_CARNE)['duracion'], len(golpes_orig)))
+print("   la grabacion dura %.2f s y trae %d flechazos:"
+      % (ficha(CARNE)['duracion'], len(golpes_orig)))
 for a, b in golpes_orig:
     print("      %5.2f s a %5.2f s" % (a, b))
 
-print("   el recorte dura %.3f s y trae %d:"
-      % (ficha(CARNE)['duracion'], len(golpes_carne)))
-for a, b in golpes_carne:
-    print("      %5.3f s a %5.3f s" % (a, b))
+print("")
+print("   la ventana de recorte va de %.3f a %.3f (%.0f ms)"
+      % (CORTE_CARNE[0], CORTE_CARNE[1],
+         (CORTE_CARNE[1] - CORTE_CARNE[0]) * 1000))
+print("   y adentro cae %d flechazo(s): %s"
+      % (len(dentro), [('%.2f-%.2f' % t) for t in dentro]))
 
-chequear(len(golpes_carne) == 1,
-         "el clip de carne trae %d flechazos y tiene que traer uno"
-         % len(golpes_carne))
+chequear(len(dentro) == 1,
+         "la ventana de carne agarra %d flechazos y tiene que agarrar uno"
+         % len(dentro))
 
 # SIN RETRASO. Un impacto que suena una decima despues del impacto deja de
 # leerse como el impacto.
 RETRASO_MAXIMO = 0.06
-if golpes_carne:
-    chequear(golpes_carne[0][0] <= RETRASO_MAXIMO,
-             "el flechazo empieza a los %.0f ms del clip y el tope es %.0f"
-             % (golpes_carne[0][0] * 1000, RETRASO_MAXIMO * 1000))
+if dentro:
+    retraso = dentro[0][0] - CORTE_CARNE[0]
+    chequear(0 <= retraso <= RETRASO_MAXIMO,
+             "entre el arranque del recorte y el flechazo hay %.0f ms"
+             % (retraso * 1000))
 
 # Y CORTO. Con el arco disparando seguido, un clip largo se amontona consigo
 # mismo: diez flechas serian diez colas sonando a la vez.
 LARGO_MAXIMO = 0.7
-chequear(ficha(CARNE)['duracion'] <= LARGO_MAXIMO,
-         "el clip de carne dura %.2f s; con tiro rapido se amontona"
-         % ficha(CARNE)['duracion'])
+largo_carne = CORTE_CARNE[1] - CORTE_CARNE[0]
+chequear(largo_carne <= LARGO_MAXIMO,
+         "el recorte de carne dura %.2f s; con tiro rapido se amontona"
+         % largo_carne)
 
 print("")
-print("   un flechazo, empieza a los %.0f ms, dura %.0f ms   OK"
-      % (golpes_carne[0][0] * 1000, ficha(CARNE)['duracion'] * 1000))
+print("   un flechazo, arranca %.0f ms antes del ataque, dura %.0f ms   OK"
+      % ((dentro[0][0] - CORTE_CARNE[0]) * 1000, largo_carne * 1000))
+
+print("")
+print("Control A: usar la grabacion entera, sin ventana")
+print("")
+print("   son %.2f s con %d flechazos: cada flecha sonaria como tres, y la"
+      % (ficha(CARNE)['duracion'], len(golpes_orig)))
+print("   cola taparia a la flecha siguiente.")
+if len(golpes_orig) <= 1:
+    fallos.append("EL CONTROL A NO FALLO: la grabacion ya traia un solo golpe")
+else:
+    print("   CONTROL OK")
 
 
 # ====================================================================
@@ -164,28 +188,36 @@ print("-" * 74)
 print("2. El impacto en cajas")
 print("")
 
-golpes_madera = golpes(MADERA)
 golpes_madera_orig = golpes(ORIG_MADERA)
 
-print("   la grabacion original trae el vuelo de la flecha y despues el golpe:")
+print("   la grabacion trae el vuelo de la flecha y despues el golpe:")
 for a, b in golpes_madera_orig:
     print("      %5.3f s a %5.3f s" % (a, b))
 
-# El golpe es el tramo mas fuerte, que en la original es el segundo.
+# El golpe es el tramo mas fuerte, que en la grabacion es el ultimo.
 inicio_orig = golpes_madera_orig[-1][0] if golpes_madera_orig else 0.0
-inicio = golpes_madera[0][0] if golpes_madera else 0.0
+retraso_madera = inicio_orig - CORTE_MADERA[0]
+largo_madera = CORTE_MADERA[1] - CORTE_MADERA[0]
 
-print("   el golpe empezaba a los %.0f ms y ahora empieza a los %.0f"
-      % (inicio_orig * 1000, inicio * 1000))
+print("")
+print("   la ventana va de %.3f a %.3f (%.0f ms)"
+      % (CORTE_MADERA[0], CORTE_MADERA[1], largo_madera * 1000))
+print("   el golpe empieza a los %.0f ms de la grabacion, o sea %.0f ms"
+      % (inicio_orig * 1000, retraso_madera * 1000))
+print("   despues del arranque del recorte")
 
-chequear(inicio <= RETRASO_MAXIMO,
-         "el golpe en madera empieza a los %.0f ms del clip y el tope es %.0f"
-         % (inicio * 1000, RETRASO_MAXIMO * 1000))
-chequear(ficha(MADERA)['duracion'] <= LARGO_MAXIMO,
-         "el clip de madera dura %.2f s" % ficha(MADERA)['duracion'])
+chequear(0 <= retraso_madera <= RETRASO_MAXIMO,
+         "entre el arranque del recorte y el golpe en madera hay %.0f ms"
+         % (retraso_madera * 1000))
+chequear(largo_madera <= LARGO_MAXIMO,
+         "el recorte de madera dura %.2f s" % largo_madera)
 
-print("   empieza a los %.0f ms, dura %.0f ms   OK"
-      % (inicio * 1000, ficha(MADERA)['duracion'] * 1000))
+# Y QUE SE SALTEE EL VUELO: la grabacion arranca con la flecha viajando.
+chequear(CORTE_MADERA[0] > golpes_madera_orig[0][0],
+         "la ventana arranca antes del vuelo de la flecha: el golpe sonaria "
+         "tarde, que es justo lo que se vino a arreglar")
+
+print("   se saltea el vuelo y arranca pegada al golpe   OK")
 
 
 # ====================================================================
@@ -197,24 +229,30 @@ print("3. El clip del arco")
 print("")
 
 tramos_orig = tramos(ORIG_TIRON)
-tramos_tiron = tramos(TIRON)
+dentro_tiron = [(a, b) for a, b in tramos_orig if a < CORTE_TIRON[1]]
 
-print("   la grabacion original dura %.2f s y trae %d sonidos separados por "
-      "silencio:" % (ficha(ORIG_TIRON)['duracion'], len(tramos_orig)))
+print("   la grabacion dura %.2f s y trae %d sonidos separados por silencio:"
+      % (ficha(TIRON)['duracion'], len(tramos_orig)))
 for a, b in tramos_orig:
     print("      %5.2f s a %5.2f s" % (a, b))
-print("   el recorte trae %d:" % len(tramos_tiron))
-for a, b in tramos_tiron:
-    print("      %5.3f s a %5.3f s" % (a, b))
+
+print("")
+print("   la ventana va de %.3f a %.3f, y adentro cae %d"
+      % (CORTE_TIRON[0], CORTE_TIRON[1], len(dentro_tiron)))
 
 chequear(len(tramos_orig) >= 2,
-         "la grabacion original ya traia un solo sonido: habria que revisar "
-         "de donde salio la idea de recortarla")
-chequear(len(tramos_tiron) == 1,
-         "el clip del arco trae %d sonidos y tiene que traer solo el tiron"
-         % len(tramos_tiron))
+         "la grabacion ya traia un solo sonido: habria que revisar de donde "
+         "salio la idea de recortarla")
+chequear(len(dentro_tiron) == 1,
+         "la ventana del arco agarra %d sonidos y tiene que agarrar solo el "
+         "tiron" % len(dentro_tiron))
+chequear(dentro_tiron and CORTE_TIRON[1] >= dentro_tiron[0][1] - 0.02,
+         "la ventana corta el tiron antes de que termine")
+chequear(len(tramos_orig) < 2 or CORTE_TIRON[1] <= tramos_orig[1][0],
+         "la ventana se mete en el impacto de la flecha, que ya tiene su "
+         "propio efecto")
 
-LARGO_TIRON = ficha(TIRON)['duracion']
+LARGO_TIRON = CORTE_TIRON[1] - CORTE_TIRON[0]
 print("")
 print("   solo el tiron, %.3f s   OK" % LARGO_TIRON)
 
@@ -381,6 +419,22 @@ for madera in ('BreakableCrate', 'Bookshelf', 'Barricade'):
 chequear('arrow-hit-enemy' in GOLPE and 'arrow-hit-wood' in GOLPE,
          "`HitSound` no carga los dos clips nuevos")
 
+# EL RECORTE ES AL VUELO Y NO EN EL ARCHIVO. Un MP3 cortado a mano empieza en
+# mitad del flujo y queda a merced del importador: si no lo decodifica, el
+# clip entra con cero muestras y el impacto no suena, sin que nada falle a la
+# vista. Fue exactamente el reporte.
+chequear(GOLPE.count('AudioSlice.Cut(') == 2,
+         "`HitSound` no recorta los clips al cargarlos")
+chequear('AudioSlice.Cut(' in ARCO,
+         "el tiron del arco no se recorta al cargarlo")
+
+# Y lo que Unity importa son las grabaciones ENTERAS.
+for recorte, entera in ((CARNE, ORIG_CARNE), (MADERA, ORIG_MADERA),
+                        (TIRON, ORIG_TIRON)):
+    chequear(abs(ficha(recorte)['duracion'] - ficha(entera)['duracion']) < 0.01,
+             "%s no es la grabacion entera: quedo un recorte a mano"
+             % os.path.basename(recorte))
+
 # El clip seco de antes ya no lo carga nadie.
 chequear('Resources.Load<AudioClip>("arrow-hit")' not in GOLPE,
          "todavia se carga el clip seco viejo")
@@ -413,5 +467,5 @@ if fallos:
         print("FALLA: " + f)
     sys.exit(1)
 
-print("TODO OK - carne y madera suenan distinto, y el arco termina de")
-print("tensarse justo cuando la flecha esta lista")
+print("TODO OK - las grabaciones entran enteras, cada ventana agarra lo suyo")
+print("y el arco termina de tensarse justo cuando la flecha esta lista")
