@@ -1678,6 +1678,19 @@ public class Arrow : MonoBehaviour
             critBonus: critBonus, healsEnergyCenters: true, playHitSound: false);
     }
 
+    /// <summary>La vida de un aliado convertido, o null si eso no es un
+    /// aliado. Solo la mira la cadena del Rayo (ver
+    /// `FindNearestUnhitGoblin`).</summary>
+    private static Health AlliedHealth(Collider2D hit)
+    {
+        if (hit == null) return null;
+
+        GoblinAI creature = hit.GetComponentInParent<GoblinAI>();
+        if (creature == null || !creature.IsConvertedAlly) return null;
+
+        return creature.GetComponent<Health>();
+    }
+
     private Health FindNearestUnhitGoblin(Vector2 fromPosition, System.Collections.Generic.HashSet<Health> alreadyHit)
     {
         Collider2D[] hits = Physics2D.OverlapCircleAll(fromPosition, lightningChainRadius);
@@ -1687,7 +1700,16 @@ public class Arrow : MonoBehaviour
 
         foreach (Collider2D hit in hits)
         {
-            Health health = EnemyTargeting.GetDamageableHealth(hit);
+            // LOS ALIADOS TAMBIEN ENTRAN EN LA CADENA, y se buscan aparte
+            // porque `EnemyTargeting` los descarta a proposito: es la
+            // punteria de las armas, y ninguna arma apunta a los propios.
+            //
+            // El rayo si los alcanza, pero para CURARLOS: quien decide eso es
+            // `LightningBoltFx`, en el momento del impacto. Sin esta linea el
+            // rayo saltaba por encima del aliado como si no existiera, y
+            // curarlo solo pasaba si le pegaba la flecha de lleno.
+            Health health = EnemyTargeting.GetDamageableHealth(hit)
+                ?? AlliedHealth(hit);
             if (health == null || alreadyHit.Contains(health)) continue;
 
             float dist = Vector2.Distance(fromPosition, hit.transform.position);

@@ -400,6 +400,8 @@ public class AvalancheMass : MonoBehaviour
     /// `PlayerController.ApplyCarry`).</summary>
     private void UpdateCapture()
     {
+        DragCentersInside();
+
         if (player == null || playerController == null) return;
 
         Vector2 offset = (Vector2)player.position - (Vector2)transform.position;
@@ -439,6 +441,44 @@ public class AvalancheMass : MonoBehaviour
             // Release) ya conto que algo grande cayo.
         }
     }
+
+    /// <summary>Los Centros de Energia que queden adentro del cumulo bajan
+    /// con el, igual que el jugador.
+    ///
+    /// Pedido: "Centro de energia debe poder ser arrastrado tambien por la
+    /// avalancha". Quien decide si de verdad se lo puede llevar es el propio
+    /// Centro (ver `EnergyCenterEffects.DragByAvalanche`): levitando no, con
+    /// el Lazo puesto a media fuerza, y recien golpeado por una daga tampoco.
+    ///
+    /// SE BUSCAN POR CUADRO Y NO UNA VEZ: en un piso puede haber mas de un
+    /// Centro, uno puede despertarse en mitad del ataque (ver
+    /// `DormantEnergyCenter`) y otro puede morirse. La busqueda cuesta porque
+    /// son dos o tres objetos, no cientos.</summary>
+    private void DragCentersInside()
+    {
+        EnergyCenterEffects[] centers = FindObjectsOfType<EnergyCenterEffects>();
+        if (centers == null) return;
+
+        foreach (EnergyCenterEffects center in centers)
+        {
+            if (center == null) continue;
+
+            Vector2 offset = (Vector2)center.transform.position - (Vector2)transform.position;
+            if (Mathf.Abs(offset.x) > halfWidth || Mathf.Abs(offset.y) > halfHeight) continue;
+
+            if (!center.DragByAvalanche(Vector2.down * fallSpeed)) continue;
+
+            centerFxTimer -= Time.deltaTime;
+            if (centerFxTimer <= 0f)
+            {
+                centerFxTimer = 0.08f;
+                ArrowFx.Burst(center.transform.position, 3,
+                    new Color(0.9f, 0.95f, 1f), 0.12f, 0.3f, 0.5f);
+            }
+        }
+    }
+
+    private float centerFxTimer;
 
     /// <summary>Va dejando nieve por donde pasa, reusando los mismos parches
     /// de la Tormenta de Nieve. Solo el ancho del cúmulo, y con vida más corta

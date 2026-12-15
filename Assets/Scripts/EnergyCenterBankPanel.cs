@@ -39,12 +39,22 @@ public class EnergyCenterBankPanel : MonoBehaviour
     private const float BoxWidth = 300f;
     private const float BoxHeight = 214f;
 
+    // ====================== LA MISMA HOJA QUE LOS OBJETIVOS ======================
+    //
+    // Pedido: "mejorar diseño y ux de interfaz del banco del mundo que se
+    // abre al dar clic abajo a la derecha en el contador de monedas: no se
+    // entiende muy bien el propósito ni cómo funciona o se configura,
+    // meterlo en estilo de hoja vieja color caqui, algo así como la hoja de
+    // los objetivos en estilo de diseño homologado".
+    //
+    // Así que la tinta sale de donde ya sale la del libro y la de la lista de
+    // objetivos (`AbilityBookWindow`), y el fondo es la misma hoja suelta
+    // (`BookPageSpriteFactory.LooseSheet`). Homologado quiere decir
+    // exactamente eso: no un caqui parecido, el mismo.
     private static readonly Color Backdrop = new Color(0.03f, 0.04f, 0.08f, 0.82f);
-    private static readonly Color BoxColor = new Color(0.09f, 0.11f, 0.17f, 0.98f);
-    private static readonly Color Frame = new Color(0.75f, 0.68f, 0.35f, 0.9f);
-    private static readonly Color Gold = new Color(0.98f, 0.84f, 0.42f);
-    private static readonly Color Ink = new Color(0.88f, 0.9f, 0.96f);
-    private static readonly Color InkSoft = new Color(0.62f, 0.66f, 0.76f);
+    private static readonly Color Gold = AbilityBookWindow.Heading;
+    private static readonly Color Ink = AbilityBookWindow.Ink;
+    private static readonly Color InkSoft = AbilityBookWindow.InkSoft;
 
     private Text balanceLabel;
     private Text percentLabel;
@@ -129,19 +139,13 @@ public class EnergyCenterBankPanel : MonoBehaviour
         boxRect.anchoredPosition = Vector2.zero;
         boxRect.sizeDelta = new Vector2(BoxWidth, BoxHeight);
 
-        Image border = box.AddComponent<Image>();
-        border.color = Frame;
-
-        GameObject inner = NewUi("Fondo", box.transform);
-        RectTransform innerRect = inner.GetComponent<RectTransform>();
-        innerRect.anchorMin = Vector2.zero;
-        innerRect.anchorMax = Vector2.one;
-        innerRect.offsetMin = new Vector2(2f, 2f);
-        innerRect.offsetMax = new Vector2(-2f, -2f);
-
-        Image fill = inner.AddComponent<Image>();
-        fill.color = BoxColor;
-        fill.raycastTarget = false;
+        // EN NUEVE CORTES Y SIN TEÑIR, igual que la lista de objetivos: el
+        // sprite ya trae su caqui, y pintarlo encima lo multiplicaria por
+        // otro color y saldria otro papel.
+        Image sheet = box.AddComponent<Image>();
+        sheet.sprite = BookPageSpriteFactory.LooseSheet;
+        sheet.type = Image.Type.Sliced;
+        sheet.color = Color.white;
 
         // El mismo planeta que el Centro de verdad: el ícono del HUD y este
         // salen de `EarthSpriteFactory`, así que la ventana se lee como "esto
@@ -158,32 +162,51 @@ public class EnergyCenterBankPanel : MonoBehaviour
         planetImage.raycastTarget = false;
         planetImage.preserveAspect = true;
 
-        Label(box.transform, "EL BANCO DEL CENTRO", 14, FontStyle.Bold, Gold,
+        Label(box.transform, "LA ALCANCÍA DEL CENTRO", 14, FontStyle.Bold, Gold,
             new Vector2(0f, -14f), TextAnchor.MiddleCenter);
 
+        // ====================== QUE DICE Y POR QUE ======================
+        //
+        // El reporte fue "no se entiende muy bien el propósito ni cómo
+        // funciona o se configura". Y la ventana efectivamente no lo decía:
+        // mostraba un saldo, un porcentaje y un botón, sin contar en ningún
+        // lado de dónde sale ese saldo ni qué hace el porcentaje.
+        //
+        // Ahora lo dice en orden, de arriba hacia abajo: QUE ES, CUANTO HAY,
+        // QUE HACER CON ESO, y recién al final el botón que lo cambia. Es el
+        // orden en que alguien que abre esto por primera vez se hace las
+        // preguntas.
+        Label(box.transform,
+            "El Centro se traga las monedas que pisa mientras rueda.\nAquí se guardan hasta que se las pidas.",
+            10, FontStyle.Normal, InkSoft,
+            new Vector2(0f, -32f), TextAnchor.UpperCenter);
+
         balanceLabel = Label(box.transform, string.Empty, 17, FontStyle.Bold, Gold,
-            new Vector2(0f, -46f), TextAnchor.MiddleCenter);
+            new Vector2(0f, -56f), TextAnchor.MiddleCenter);
+
+        Label(box.transform, "CUÁNTO SE TRAGA", 11, FontStyle.Bold, Ink,
+            new Vector2(0f, -102f), TextAnchor.MiddleCenter);
 
         percentLabel = Label(box.transform, string.Empty, 12, FontStyle.Bold, Ink,
-            new Vector2(0f, -106f), TextAnchor.MiddleCenter);
+            new Vector2(0f, -118f), TextAnchor.MiddleCenter);
 
         Label(box.transform,
-            "De las que el Centro pisa mientras rueda, no de las que juntas tú.",
+            "Lo que no se traga, cae al suelo para ti.",
             10, FontStyle.Normal, InkSoft,
-            new Vector2(0f, -126f), TextAnchor.MiddleCenter);
+            new Vector2(0f, -134f), TextAnchor.MiddleCenter);
 
         // De a diez, igual que en el libro: un selector de uno en uno serían
         // cien clics para cruzar el rango, y entre 30 y 31 no hay diferencia.
         MiniGameButton.Build(box.transform, "Menos", "−10",
-            new Vector2(0.5f, 1f), new Vector2(-74f, -142f), new Vector2(52f, 26f),
+            new Vector2(0.5f, 1f), new Vector2(-74f, -156f), new Vector2(52f, 26f),
             MiniGameButton.PauseColor, () => Step(-10));
 
         MiniGameButton.Build(box.transform, "Mas", "+10",
-            new Vector2(0.5f, 1f), new Vector2(74f, -142f), new Vector2(52f, 26f),
+            new Vector2(0.5f, 1f), new Vector2(74f, -156f), new Vector2(52f, 26f),
             MiniGameButton.PauseColor, () => Step(10));
 
         withdrawButton = MiniGameButton.Build(box.transform, "Cobrar", "COBRAR TODO",
-            new Vector2(0.5f, 1f), new Vector2(0f, -72f), new Vector2(148f, 26f),
+            new Vector2(0.5f, 1f), new Vector2(0f, -80f), new Vector2(148f, 26f),
             MiniGameButton.PauseColor, Withdraw);
 
         MiniGameButton.Build(box.transform, "Cerrar", "CERRAR",

@@ -628,6 +628,20 @@ public class FirePatch : MonoBehaviour
             repelBuffer[i] = null;
             if (hit == null || hit.isTrigger) continue;
 
+            // EL CAMPO MAGICO TAMBIEN DEJA TIESO AL CENTRO. Sin daño: lo
+            // que le quita es el turno (ver
+            // `EnergyCenterEffects.StunByPurpleFire`). Va antes del filtro de
+            // jugador porque el Centro no es uno.
+            if (DevoursLightArrows)
+            {
+                EnergyCenterEffects center = hit.GetComponentInParent<EnergyCenterEffects>();
+                if (center != null)
+                {
+                    center.StunByPurpleFire(lifeRemaining);
+                    continue;
+                }
+            }
+
             PlayerController player = hit.GetComponent<PlayerController>();
             if (player == null) player = hit.GetComponentInParent<PlayerController>();
             if (player == null) continue;

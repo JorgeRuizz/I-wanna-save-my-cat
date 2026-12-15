@@ -121,10 +121,26 @@ public class LightningChainRunner : MonoBehaviour
     /// <summary>Si ese blanco es un Centro de Energía, lo cura y lo dice.
     /// Devuelve false para cualquier otra cosa, que entonces recibe el golpe
     /// normal.</summary>
+    /// <summary>True si a eso no se le pega: se le cura.
+    ///
+    /// ====================== NO SOLO EL CENTRO ======================
+    ///
+    /// Pedido: "flecha de electricidad no solo debe curar al centro si entra
+    /// en contacto con dicha electricidad; tambien debe curar todo aliado, no
+    /// dañarlo porque ya es aliado convertido por luz".
+    ///
+    /// Y tiene razon de fondo: la Flecha de Luz es la unica del juego que no
+    /// hace daño, justamente porque lo que hace es cambiar de bando a quien
+    /// toca (ver `Arrow.ConvertToAlly`). Que la flecha siguiente lo
+    /// electrocute deshace eso en medio segundo.
+    ///
+    /// `IsConvertedAlly` es la misma pregunta que ya usan la Cobra, las
+    /// trampas electricas y la punteria de los enemigos para no pegarle a los
+    /// propios.</summary>
     private static bool TryChargeEnergyCenter(Health target, int amount, Vector2 point)
     {
         if (target == null || amount <= 0) return false;
-        if (target.GetComponentInParent<EnergyCenterEffects>() == null) return false;
+        if (!IsFriend(target)) return false;
 
         // SE MIDE LO QUE DE VERDAD ENTRA, no lo que el rayo traía. Con el
         // Centro casi lleno, anunciar "+20 HP" cuando solo le faltaban 3 sería
@@ -144,6 +160,15 @@ public class LightningChainRunner : MonoBehaviour
         // se lastima". Un Centro con la vida llena tampoco tiene que recibir el
         // golpe.
         return true;
+    }
+
+    private static bool IsFriend(Health target)
+    {
+        if (target == null) return false;
+        if (target.GetComponentInParent<EnergyCenterEffects>() != null) return true;
+
+        GoblinAI creature = target.GetComponent<GoblinAI>();
+        return creature != null && creature.IsConvertedAlly;
     }
 
     private IEnumerator RunChain()

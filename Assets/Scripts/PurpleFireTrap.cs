@@ -123,14 +123,32 @@ public class PurpleFireTrap : MonoBehaviour
         return player != null && player.GetComponent<PurpleFireTrap>() != null;
     }
 
+    /// <summary>Lo mismo, sin tener que tener al mago a mano. Lo pregunta el
+    /// HUD, que no sabe de quién es cada botón (ver `PurpleFreeze`).</summary>
+    public static bool Holding { get; private set; }
+
     private void Extend(float seconds, bool nuevo)
     {
         remaining = Mathf.Max(remaining, seconds);
 
         if (holdingLock) return;
 
-        PlayerInputLock.AcquireMovement();
+        // ====================== CANDADO ENTERO, NO SOLO LAS PIERNAS ======================
+        //
+        // Pedido nuevo: "también a player sin poder atacar con flechas ni
+        // daga ni usar el hud de cambio de flechas o el de habilidades ni el
+        // de la tienda que sale durante gameplay sin pausa".
+        //
+        // Reemplaza al L2-22, que pedía justo lo contrario —"pero sigue
+        // apuntando y disparando, que es lo único que le queda"—. Ahora no le
+        // queda nada, que es de lo que se trata estar inmovilizado.
+        //
+        // Las flechas y la daga se caen solas con este cambio:
+        // `PlayerAttack` y `PlayerMelee` ya preguntan por `PlayerInputLock`.
+        // El HUD no preguntaba nada y lo apaga `PurpleFreeze`.
+        PlayerInputLock.Acquire();
         holdingLock = true;
+        Holding = true;
 
         // EL PRIMER MORDISCO ES AL TOQUE y los siguientes cada tres segundos.
         // Un campo que te agarra y tarda tres segundos en hacer algo se lee
@@ -225,7 +243,8 @@ public class PurpleFireTrap : MonoBehaviour
         if (!holdingLock) return;
 
         holdingLock = false;
-        PlayerInputLock.ReleaseMovement();
+        Holding = false;
+        PlayerInputLock.Release();
     }
 
     /// <summary>Red de seguridad. Morir quemado, cambiar de piso o recargar la

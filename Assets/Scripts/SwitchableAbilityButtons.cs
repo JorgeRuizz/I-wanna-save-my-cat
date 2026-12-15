@@ -248,6 +248,10 @@ public class SwitchableAbilityButtons : MonoBehaviour
 
     private void Update()
     {
+        // Inmovilizado por el fuego morado no se prenden ni se apagan
+        // habilidades (ver `PurpleFreeze`).
+        PurpleFreeze.Apply(stripRect != null ? stripRect.gameObject : null);
+
         if (slots.Count == 0)
         {
             if (!TryBuild())

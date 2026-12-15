@@ -205,6 +205,10 @@ public class ArrowTypeHud : MonoBehaviour
 
     private void Update()
     {
+        // Inmovilizado por el fuego morado no se cambia de flecha (ver
+        // `PurpleFreeze`).
+        PurpleFreeze.Apply(hudRoot);
+
         RefreshAll();
 
         // DESPUES de `RefreshAll` y no antes: ese metodo repinta el borde de
@@ -265,9 +269,14 @@ public class ArrowTypeHud : MonoBehaviour
         };
     }
 
+    /// <summary>El panel entero, para poder apagarlo de una (ver
+    /// `PurpleFreeze`).</summary>
+    private GameObject hudRoot;
+
     private void BuildUI(Transform parent)
     {
         GameObject panelRoot = CreateUIObject("ArrowTypeHud", parent);
+        hudRoot = panelRoot;
         RectTransform panelRect = panelRoot.GetComponent<RectTransform>();
         panelRect.anchorMin = new Vector2(0f, 1f);
         panelRect.anchorMax = new Vector2(0f, 1f);

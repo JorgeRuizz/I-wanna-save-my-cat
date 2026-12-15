@@ -802,6 +802,10 @@ public class QuickShopBar : MonoBehaviour
 
     private void Update()
     {
+        // Inmovilizado por el fuego morado tampoco se compra (ver
+        // `PurpleFreeze`).
+        PurpleFreeze.Apply(panelRoot);
+
         // Se mira `buttons`, que es lo que este método de verdad recorre.
         // Antes se miraba solo `panelRoot`, que se asigna mucho antes: la
         // guarda custodiaba una cosa distinta de la que se usaba.

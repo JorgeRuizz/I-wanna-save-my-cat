@@ -379,6 +379,87 @@ public class EnergyCenterEffects : MonoBehaviour, IKnockbackable
     /// ES LA UNICA PUERTA desde afuera, y chequea el destino a proposito: las
     /// flechas de rescate no pueden servir para meterlo MAS adentro de la
     /// pared ni para cruzarlo al otro lado del mapa.</summary>
+
+    // ====================== LA AVALANCHA TAMBIEN SE LO LLEVA ======================
+    //
+    // Pedido: "Centro de energia debe poder ser arrastrado tambien por la
+    // avalancha; a menos que tenga la habilidad levitacion; y siempre
+    // pudiendo salir de la avalancha si player tiene el lazo activo y cerca
+    // pero con resistencia de la misma avalancha, o si recibe un dagazo por
+    // parte del player tambien darle un impulso que lo pueda sacar".
+
+    /// <summary>Cuanto del arrastre le queda a la avalancha cuando el Lazo
+    /// esta enganchado. No cero: el pedido es que el jugador pueda sacarlo
+    /// "pero con resistencia de la misma avalancha", asi que la nieve sigue
+    /// tirando y el Lazo tiene que ganarle remando.</summary>
+    private const float AvalancheLassoResistance = 0.45f;
+
+    /// <summary>Por encima de esta velocidad propia, la avalancha no lo
+    /// agarra: viene de un dagazo y el impulso lo saca. Es la misma que ya
+    /// separa un Centro rodando de un Centro quieto
+    /// (`RollDamageMinSpeed`).</summary>
+    private float AvalancheBreakoutSpeed => RollDamageMinSpeed;
+
+    /// <summary>La avalancha intenta llevarselo. Devuelve true si de verdad
+    /// se lo esta llevando.
+    ///
+    /// ====================== UNA SOLA PUERTA ======================
+    ///
+    /// La avalancha no sabe —ni tiene que saber— que es la Levitacion, que
+    /// es el Lazo ni cuanta velocidad trae el Centro de un dagazo. Pregunta
+    /// una vez y el Centro contesta.
+    ///
+    /// Y el movimiento sale por `TryNudgeRest`, que es la unica puerta que ya
+    /// existia para moverlo desde afuera: asi la avalancha tampoco lo puede
+    /// meter adentro de una pared.</summary>
+    // ====================== EL FUEGO MORADO TAMBIEN LO AGARRA A EL ======================
+    //
+    // Pedido: "el ataque en area morada que lanza fuego morado debe
+    // incapacitar tambien centro de energia en la cuadricula o posicion donde
+    // haga contacto; a diferencia del player no le hara daño, solo lo
+    // incapacitara sin ataques, defensas ni poder moverse".
+
+    private float purpleStunRemaining;
+    private float purpleStunFxTimer;
+
+    /// <summary>True mientras el fuego morado lo tenga tieso.</summary>
+    public bool PurpleStunned => purpleStunRemaining > 0f;
+
+    /// <summary>Lo deja tieso por esos segundos. SIN DAÑO: a diferencia del
+    /// mago, al Centro el campo no le muerde la vida — le quita el turno.
+    ///
+    /// Se estira, no se apila: las nueve celdas del 3x3 llaman todas acá
+    /// mientras el Centro siga adentro, igual que con el mago (ver
+    /// `PurpleFireTrap.Apply`).</summary>
+    public void StunByPurpleFire(float seconds)
+    {
+        if (isDead || seconds <= 0f) return;
+
+        purpleStunRemaining = Mathf.Max(purpleStunRemaining, seconds);
+    }
+
+    public bool DragByAvalanche(Vector2 velocity)
+    {
+        if (isDead || isFallingIntoHole || isVortexSucked) return false;
+
+        // LEVITANDO NO SE LO LLEVA. Es lo mismo que se compra para que no se
+        // caiga a un pozo: no necesita piso, y una avalancha es algo que
+        // barre el piso.
+        if (!RollsOnTheFloor) return false;
+
+        // UN DAGAZO LO SACA. Si viene rodando fuerte, lo que manda es su
+        // propio impulso; la nieve no lo frena.
+        if (knockbackSpeed >= AvalancheBreakoutSpeed) return false;
+
+        float strength = StaticPullAbility.IsConnectedTo(this)
+            ? AvalancheLassoResistance
+            : 1f;
+
+        TryNudgeRest(velocity * strength * Time.deltaTime);
+
+        return true;
+    }
+
     public bool TryNudgeRest(Vector2 delta)
     {
         Vector3 candidate = restPosition + (Vector3)delta;
@@ -751,8 +832,28 @@ public class EnergyCenterEffects : MonoBehaviour, IKnockbackable
             return;
         }
 
-        if (bookReadingLocked)
+        if (purpleStunRemaining > 0f) purpleStunRemaining -= Time.deltaTime;
+
+        // ====================== TIESO SE QUEDA IGUAL QUE LEYENDO ======================
+        //
+        // El fuego morado entra por la MISMA rama que el libro y no por una
+        // propia, porque pide exactamente lo mismo: que no siga a nadie, que
+        // no se mueva por inercia y que no dispare nada, pero que siga vivo y
+        // a la vista flotando. Una rama nueva seria una segunda definicion de
+        // "quieto" que habria que mantener al dia.
+        if (bookReadingLocked || purpleStunRemaining > 0f)
         {
+            if (purpleStunRemaining > 0f)
+            {
+                purpleStunFxTimer -= Time.deltaTime;
+                if (purpleStunFxTimer <= 0f)
+                {
+                    purpleStunFxTimer = 0.12f;
+                    ArrowFx.Burst(transform.position, 3,
+                        new Color(0.62f, 0.28f, 0.85f), 0.12f, 0.3f, 0.45f);
+                }
+            }
+
             // El libro ocupa el piso, no detiene el resto del gameplay. Solo
             // se suprime el seguimiento y la inercia del Centro mientras lee.
             float lockedFloat = RollsOnTheFloor
@@ -1488,7 +1589,30 @@ public class EnergyCenterEffects : MonoBehaviour, IKnockbackable
                 yoYoPathRefresh = 0.4f;
                 yoYoReturnPath.Clear();
                 yoYoReturnWaypoint = 0;
-                List<Vector2> path = GridPathfinder.FindPath(transform.position, yoYoPlayer.position, obstacleTilemaps, true);
+                // ====================== PARA EL YOYO, UN HUECO ES PISO ======================
+                //
+                // Reporte: "la habilidad yoyo ahora no funciona bien con
+                // huecos: choca con ellos como si fueran pared cuando debe
+                // interpretarlos como piso simplemente dejando que el yoyo
+                // haga bien la habilidad de estirarse y contraerse".
+                //
+                // Y era literal: `obstacleTilemaps` incluye el tilemap de
+                // huecos, asi que el pathfinder los trataba igual que una
+                // pared y el Centro volvia rodeandolos — o se quedaba sin
+                // ruta y colgado del otro lado. `solidTilemaps` es el mismo
+                // juego sin los huecos.
+                //
+                // Y SE PUEDE, porque durante el ataque el Centro no se cae:
+                // `TryStartHoleFall` corta en seco mientras `yoYoActive`, y
+                // al terminar `FinishYoYo` lo devuelve a la ultima loseta
+                // firme (ver `RescueFromHoleAfterImpulse`). Pasar por encima
+                // de un pozo no tiene consecuencia, asi que esquivarlo solo
+                // le quita alcance al ataque.
+                //
+                // SEGUIR AL JUGADOR CON EL LAZO SIGUE ESQUIVANDOLOS: ese es
+                // otro camino (`staticPullPath`), con su propio
+                // `avoidHazards`, y ahi el Centro SI se cae.
+                List<Vector2> path = GridPathfinder.FindPath(transform.position, yoYoPlayer.position, solidTilemaps, true);
                 if (path != null) yoYoReturnPath.AddRange(path);
                 while (yoYoReturnWaypoint < yoYoReturnPath.Count
                     && Vector2.Distance(transform.position, yoYoReturnPath[yoYoReturnWaypoint]) < 0.18f)
