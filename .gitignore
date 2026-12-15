@@ -41,3 +41,11 @@ Thumbs.db
 /Assets/*.zip.meta
 /Assets/fonts/*.zip
 /Assets/fonts/*.zip.meta
+
+# La firma de Android NUNCA entra al repo: es publico, y con el keystore
+# cualquiera puede publicar actualizaciones haciendose pasar por la app.
+*.keystore
+*.jks
+keystore.properties
+/*.aab
+/*.apk
