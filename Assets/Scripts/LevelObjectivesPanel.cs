@@ -346,6 +346,8 @@ public class LevelObjectivesPanel : MonoBehaviour
 
         if (!shouldShow) return;
 
+        UpdateFadeUnderPlayer();
+
         if (Input.GetKeyDown(ToggleKey) && !SaveSlotPanel.IsNamingRun)
         {
             ToggleExpanded();
@@ -911,4 +913,112 @@ public class LevelObjectivesPanel : MonoBehaviour
         texture.Apply();
         return Sprite.Create(texture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size);
     }
+
+    // ================================================================
+    // CUANDO EL MAGO SE METE DEBAJO
+    // ================================================================
+    //
+    // Pedido: "cuando player choque en view con los objetivos: hacerla
+    // semitransparente mientras permanece cerca el player, por si lo
+    // minimizado tapa al player (...) con dejar un 15% yo creo está bien para
+    // ver bien el fondo".
+
+    /// <summary>Lo que queda de la hoja cuando el mago está debajo. Un 15%:
+    /// lo justo para saber que la lista sigue ahí, y no tanto como para
+    /// perder de vista al mago, que es de lo que se trata.</summary>
+    private const float HiddenAlpha = 0.15f;
+
+    /// <summary>Cuánto se agranda el rectángulo de la hoja para decidir si el
+    /// mago "está cerca". Sin este margen la hoja parpadearía en el borde:
+    /// un paso adentro, un paso afuera, y el jugador peleando contra un
+    /// desvanecido que se prende y se apaga.
+    ///
+    /// Y es lo que hace que se quede translúcida "mientras permanece cerca"
+    /// en vez de solo mientras lo tapa exactamente.</summary>
+    private const float NearMargin = 36f;
+
+    /// <summary>Lo que tarda en desvanecerse y en volver. Corto, pero no
+    /// instantáneo: un panel que cambia de opacidad de un cuadro al otro se
+    /// lee como un parpadeo roto.</summary>
+    private const float FadeSeconds = 0.18f;
+
+    private CanvasGroup fade;
+    private Camera worldCamera;
+
+    /// <summary>Desvanece la hoja mientras el mago le quede debajo.
+    ///
+    /// ====================== SE MIDE EN PANTALLA, NO EN EL MUNDO ======================
+    ///
+    /// "Chocar en view" es taparse en la PANTALLA, que no es lo mismo que
+    /// estar cerca en el mundo: la hoja está clavada a una esquina y el mago
+    /// se mueve con la cámara. Así que se pasa al mago a coordenadas de
+    /// pantalla y se pregunta si cae dentro del rectángulo de la hoja,
+    /// agrandado por `NearMargin`.
+    ///
+    /// `RectangleContainsScreenPoint` es lo que hace que esto valga igual con
+    /// el Canvas en modo cámara y en modo overlay, y con cualquier escala:
+    /// recibe el punto de pantalla y la cámara del Canvas, y resuelve el
+    /// resto.
+    ///
+    /// ====================== Y DEJA DE COMERSE LOS TOQUES ======================
+    ///
+    /// Desvanecida sigue siendo un rectángulo de interfaz, y la interfaz se
+    /// come los clics: en el celular, el toque del mago en esa esquina es el
+    /// que dispara el arco (ver `PointerOverUi`). Una hoja casi invisible que
+    /// igual se traga el disparo sería peor que una hoja opaca, así que
+    /// mientras está desvanecida también deja pasar.</summary>
+    private void UpdateFadeUnderPlayer()
+    {
+        if (root == null || rect == null) return;
+
+        if (fade == null)
+        {
+            fade = root.GetComponent<CanvasGroup>();
+            if (fade == null) fade = root.AddComponent<CanvasGroup>();
+        }
+
+        float target = PlayerIsUnder() ? HiddenAlpha : 1f;
+
+        if (!Mathf.Approximately(fade.alpha, target))
+        {
+            float step = Time.unscaledDeltaTime / Mathf.Max(0.01f, FadeSeconds);
+            fade.alpha = Mathf.MoveTowards(fade.alpha, target, step);
+        }
+
+        bool traslucida = fade.alpha < 0.9f;
+        if (fade.blocksRaycasts == traslucida) fade.blocksRaycasts = !traslucida;
+    }
+
+    private bool PlayerIsUnder()
+    {
+        GameObject player = GameObject.FindWithTag("Player");
+        if (player == null) return false;
+
+        if (worldCamera == null) worldCamera = Camera.main;
+        if (worldCamera == null) return false;
+
+        Vector3 screen = worldCamera.WorldToScreenPoint(player.transform.position);
+        if (screen.z < 0f) return false;
+
+        Canvas canvas = root.GetComponentInParent<Canvas>();
+        Camera uiCamera = canvas != null
+            && canvas.renderMode != RenderMode.ScreenSpaceOverlay
+            ? canvas.worldCamera
+            : null;
+
+        // El margen se aplica agrandando el rectángulo un momento y
+        // devolviéndolo: es más barato que convertir el punto a coordenadas
+        // locales a mano, y no hace falta que nadie vea la hoja agrandada
+        // porque pasa dentro del mismo cuadro, antes de dibujar.
+        Vector2 original = rect.sizeDelta;
+        rect.sizeDelta = original + Vector2.one * (NearMargin * 2f);
+
+        bool under = RectTransformUtility.RectangleContainsScreenPoint(
+            rect, new Vector2(screen.x, screen.y), uiCamera);
+
+        rect.sizeDelta = original;
+
+        return under;
+    }
+
 }
