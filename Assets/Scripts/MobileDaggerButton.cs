@@ -148,6 +148,20 @@ public class MobileDaggerButton : MonoBehaviour
             return;
         }
 
+        // CON EL MENU O LA TIENDA ABIERTOS, NO ESTA. Vive en un Canvas por
+        // encima de todo (ver `WorldButtonGate`), asi que si no se esconde se
+        // dibuja sobre la ventana.
+        //
+        // NO PREGUNTA POR EL ESPEJO, a diferencia de los botones que cuelgan
+        // del mundo: este es un control fijo, y esconderlo porque el trozo de
+        // SU esquina todavia no se reparo dejaria al jugador sin atacar
+        // durante toda la reparacion.
+        if (WorldButtonGate.Hidden)
+        {
+            if (gameObject.activeSelf) gameObject.SetActive(false);
+            return;
+        }
+
         if (!gameObject.activeSelf) gameObject.SetActive(true);
         if (rootRect == null) return;
 

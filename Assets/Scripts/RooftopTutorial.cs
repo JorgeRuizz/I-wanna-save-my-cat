@@ -787,11 +787,43 @@ public class RooftopTutorial : MonoBehaviour
 
         EasterRabbit.SpawnAsCompanion(where, player);
 
-        // Y queda ganada para toda la partida: desde aca la coneja aparece en
-        // cada piso (ver `PlayerProgress.RabbitGuideUnlocked`). Sin esto la
-        // promesa del Gato — "aquí y en todos los pisos que sigan" — se
-        // rompia al primer cambio de escena.
+        GrantTutorialRewards();
+    }
+
+    /// <summary>Lo que el tutorial deja ganado para siempre.
+    ///
+    /// ====================== POR QUE ESTA EN UN METODO ======================
+    ///
+    /// Reporte: "cuando salto el tutorial no me sale el botón de la coneja en
+    /// el hud arriba ni el botón para respawn automático sin que aparezca el
+    /// menú game over".
+    ///
+    /// Y era cierto: los premios estaban escritos DOS VECES —acá, al
+    /// despedirse el Gato, y de nuevo en `GiveWhatTheTutorialWouldHaveGiven`
+    /// para el que se lo saltea— y las dos listas se habían separado. Ya
+    /// había pasado antes con las cuatro Flechas de Luz, que también faltaban
+    /// del lado del salteo; esta vez faltaba la Coneja.
+    ///
+    /// Dos listas que tienen que decir lo mismo terminan diciendo cosas
+    /// distintas. Ahora es una sola y las dos puertas pasan por acá.
+    ///
+    /// ====================== Y EL RENACER AUTOMATICO ======================
+    ///
+    /// Que no lo daba ninguna de las dos: era solo botín sorteado. Entra
+    /// porque el Gato ya lo promete en la primera frase del tutorial —"y si
+    /// caes, vuelves, sabiendo todo lo que ya sabías; aquí morir solo cuesta
+    /// tiempo"— y ese interruptor ES esa frase: volver sin pasar por la
+    /// pantalla de derrota (ver `PlayerDeathHandler`). Prometida en el
+    /// tutorial y entregada por sorteo, la frase quedaba a deber.</summary>
+    private static void GrantTutorialRewards()
+    {
+        // La coneja queda ganada para toda la partida: desde aca aparece en
+        // cada piso (ver `EasterRabbit.SpawnForFloor`). Sin esto la promesa
+        // del Gato — "aquí y en todos los pisos que sigan" — se rompia al
+        // primer cambio de escena.
         PlayerProgress.RabbitGuideUnlocked = true;
+
+        AbilityPickup.SetUnlocked(SpecialAbilityType.RenacerAutomatico);
     }
 
     private IEnumerator SendTheCenterDown(Vector2Int holeCell, Vector2 fallPoint)
@@ -1204,6 +1236,10 @@ public class RooftopTutorial : MonoBehaviour
         // comentario de arriba dice que no debe existir.
         PlayerProgress.LightArrowUnlocked = true;
         PlayerAmmo.LightAmmo += RooftopProps.TutorialLightArrowCount;
+
+        // Y lo que se gana al final del tutorial, por el mismo motivo: el que
+        // se lo saltea tiene que quedar donde quedaria el que lo juega.
+        GrantTutorialRewards();
     }
 
     private Vector2 CellCenter(Vector2Int cell)

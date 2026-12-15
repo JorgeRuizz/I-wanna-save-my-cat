@@ -515,6 +515,8 @@ public static class GameLanguage
             "Empuja el Centro al hueco\n(clic derecho)", "Push the Core into the pit\n(right click)",
             "Baja cuando\nestés listo", "Descend when\nyou are ready",
             "WASD para moverte\nClic izquierdo para disparar", "WASD to move\nLeft click to shoot",
+            "Arrastra al gato del minimapa\npara caminar\nMantén el dedo en el mapa\ny suelta para disparar",
+                "Drag the cat on the minimap\nto walk\nHold your finger on the map\nand release to shoot",
             "Llegamos. Yo salí de esta torre; tu gato sigue adentro, encerrado hasta el fondo.\nHay que bajar limpiando, piso por piso, hasta que no les quede base. Y si caes, vuelves — sabiendo todo lo que ya sabías. Aquí morir solo cuesta tiempo.",
                 "We made it. I escaped this tower; your cat is still inside, imprisoned at the very bottom.\nWe have to fight our way down, floor by floor, until they have nowhere left to hide. If you fall, you come back knowing everything you learned. Death only costs time here.",
             "Una cosa más, que no sale de ninguna caja: los dados. Al cerrar este mensaje, ábrelos con un clic en el botón que ves brillar; ahí te juegas lo que haya tirado en el piso.\nNo regalan nada: cambian lo que tienes por lo que te falta, y a veces te dejan sin las dos cosas.",

@@ -520,15 +520,38 @@ public class MenuPanelUI : MonoBehaviour
         }
 
         lastScreenSize = new Vector2Int(Screen.width, Screen.height);
+
+        Vector2 pantalla = ScreenInCanvasUnits();
         panelRect.sizeDelta = new Vector2(
-            Mathf.Min(panelSize.x, Screen.width - panelScreenMargin * 2f),
-            Mathf.Min(panelSize.y - extraShrink, Screen.height - panelScreenMargin * 2f));
+            Mathf.Min(panelSize.x, pantalla.x - panelScreenMargin * 2f),
+            Mathf.Min(panelSize.y - extraShrink, pantalla.y - panelScreenMargin * 2f));
 
         // El panel está centrado, así que para que el recorte salga SOLO de
         // abajo hay que subir su centro la mitad de lo que se achicó — si no,
         // se come lo mismo de arriba, donde están el título y las
         // estadísticas. Es el mismo criterio de `ReflowBottomButtonStack`.
         panelRect.anchoredPosition = panelBaseAnchored + Vector2.up * (extraShrink * 0.5f);
+    }
+
+    /// <summary>La pantalla medida en las unidades en las que estan escritos
+    /// los tamaños de este panel.
+    ///
+    /// NO SON PIXELES. Acá se comparaba `panelSize` contra `Screen.width`
+    /// directo, y eso solo da lo mismo mientras el `CanvasScaler` esté en
+    /// `ConstantPixelSize`. En celular NO lo está: escala contra 1280x720
+    /// (ver `MobileTouchHud`), así que en un teléfono de 2400x1080 la pantalla
+    /// mide 1280x720 unidades y no 2400x1080 — comparar contra los píxeles
+    /// crudos deja el recorte dormido y el panel se sale por abajo.</summary>
+    private Vector2 ScreenInCanvasUnits()
+    {
+        Canvas canvas = panelRect != null
+            ? panelRect.GetComponentInParent<Canvas>()
+            : null;
+
+        float scale = canvas != null ? canvas.scaleFactor : 1f;
+        if (scale <= 0.0001f) scale = 1f;
+
+        return new Vector2(Screen.width / scale, Screen.height / scale);
     }
 
     private void Update()
@@ -542,6 +565,10 @@ public class MenuPanelUI : MonoBehaviour
             if (Screen.width != lastScreenSize.x || Screen.height != lastScreenSize.y) ApplyPanelSize();
             return;
         }
+
+        // ANTES de medir: `FitToContent` ajusta el contenedor a donde
+        // quedaron los hijos, asi que primero hay que acomodarlos.
+        ApplyInputLayout();
 
         UpdateCauseRowVisibility();
         UpdateBuyRespawnButtonState();
@@ -773,9 +800,10 @@ public class MenuPanelUI : MonoBehaviour
         Vector2 wanted = new Vector2(
             (maxX - minX) + contentPadding.x * 2f,
             (maxY - minY) + contentPadding.y * 2f);
+        Vector2 pantalla = ScreenInCanvasUnits();
         wanted = new Vector2(
-            Mathf.Min(wanted.x, Screen.width - panelScreenMargin * 2f),
-            Mathf.Min(wanted.y, Screen.height - panelScreenMargin * 2f));
+            Mathf.Min(wanted.x, pantalla.x - panelScreenMargin * 2f),
+            Mathf.Min(wanted.y, pantalla.y - panelScreenMargin * 2f));
 
         // El contenido no está centrado respecto del panel (el título está
         // más arriba de lo que baja el último botón), así que además de
@@ -1342,4 +1370,316 @@ public class MenuPanelUI : MonoBehaviour
 
         return null;
     }
+
+    // ================================================================
+    // EL ACOMODO DEL CELULAR
+    // ================================================================
+    //
+    // Pedido: "los textos del menú casi no se miran en móvil, hay que hacer
+    // el menú game over y stats de partida más grandes adaptados a que se
+    // miren bien en una pantalla móvil promedio cuidando también el tamaño
+    // del container, puede ser más grande o direccionarlo en horizontal (me
+    // gusta más esto)".
+    //
+    // ====================== POR QUE NO SE VEIA ======================
+    //
+    // En celular el Canvas se escala contra 1280x720 (ver `MobileTouchHud`),
+    // así que lo que vale no son los píxeles sino la fracción de pantalla. Un
+    // texto de 16 sobre 720 de alto, en un teléfono cuyo lado corto mide unos
+    // 68 mm, son 1.5 mm de letra. La guía de accesibilidad pide 14 dp — unos
+    // 2.6 mm — así que hacía falta casi el doble.
+    //
+    // ====================== Y POR QUE EN DOS COLUMNAS ======================
+    //
+    // El panel medía 344 de ancho por 560 de alto: una columna angosta y
+    // altísima, que es la forma de un teléfono DE PIE. Pero el juego está
+    // trabado en paisaje (ver `PLAN_VERSION_MOVIL`), así que esa forma
+    // desperdicia los 1280 de ancho y pelea por los 720 de alto — justo al
+    // revés de lo que hay.
+    //
+    // Acostado, los seis botones entran en una columna a la derecha con
+    // 70 de alto cada uno (unos 38 dp en el teléfono más chico) y el resumen
+    // de la partida queda entero a la izquierda, con letra de 24. Nada se
+    // achica para cuadrar: hay sitio de sobra.
+    //
+    // ====================== EL CONTENEDOR SE ACOMODA SOLO ======================
+    //
+    // No hay que calcularlo: `FitToContent` ya mide a todos los hijos y
+    // ajusta el panel alrededor, todos los cuadros. Mover los hijos alcanza.
+
+    private const float TouchButtonWidth = 340f;
+    private const float TouchButtonHeight = 70f;
+    private const float TouchButtonGap = 10f;
+    private const float TouchColumnGap = 28f;
+    private const float TouchStatsWidth = 460f;
+    private const float TouchStatsRowHeight = 36f;
+    private const float TouchStatsRowSpacing = 4f;
+    private const int TouchStatsFont = 28;
+    private const int TouchButtonFont = 28;
+    private const int TouchTitleFont = 34;
+
+    private struct SavedRect
+    {
+        public RectTransform Rect;
+        public Vector2 Position;
+        public Vector2 Size;
+    }
+
+    private struct SavedFont
+    {
+        public Text Label;
+        public int Size;
+        public bool Resize;
+        public int ResizeMax;
+    }
+
+    private readonly List<SavedRect> savedRects = new List<SavedRect>();
+    private readonly List<SavedFont> savedFonts = new List<SavedFont>();
+    private readonly List<float> savedRowHeights = new List<float>();
+
+    /// <summary>Si el acomodo que está puesto es el de celular. `null`
+    /// mientras no se puso ninguno.</summary>
+    private bool? layoutIsTouch;
+
+    /// <summary>Cambia entre el acomodo de computadora y el de celular.
+    ///
+    /// SE PREGUNTA POR CUADRO Y NO UNA SOLA VEZ AL ARRANCAR. Este panel se
+    /// construye al cargar la escena y el cartel de "¿PC o celular?" aparece
+    /// después (ver `InputModePrompt.ShowAtRunStart`): decidido en `Awake`,
+    /// probar el HUD móvil desde la computadora dejaba el menú con el
+    /// acomodo de escritorio hasta reiniciar el juego.
+    ///
+    /// Y SE GUARDA COMO VENIA, para poder volver. Si no, elegir celular y
+    /// después computadora dejaría el menú acostado para siempre.</summary>
+    private void ApplyInputLayout()
+    {
+        bool touch = InputMode.IsTouch;
+        if (layoutIsTouch.HasValue && layoutIsTouch.Value == touch) return;
+
+        if (!layoutIsTouch.HasValue) CaptureLayout();
+
+        layoutIsTouch = touch;
+
+        if (touch) ApplyTouchLayout();
+        else RestoreLayout();
+
+        if (statsRect != null) LayoutRebuilder.ForceRebuildLayoutImmediate(statsRect);
+    }
+
+    private void Remember(RectTransform rect)
+    {
+        if (rect == null) return;
+
+        savedRects.Add(new SavedRect
+        {
+            Rect = rect,
+            Position = rect.anchoredPosition,
+            Size = rect.sizeDelta,
+        });
+    }
+
+    private void RememberFonts(Transform root)
+    {
+        if (root == null) return;
+
+        foreach (Text label in root.GetComponentsInChildren<Text>(true))
+        {
+            savedFonts.Add(new SavedFont
+            {
+                Label = label,
+                Size = label.fontSize,
+                Resize = label.resizeTextForBestFit,
+                ResizeMax = label.resizeTextMaxSize,
+            });
+        }
+    }
+
+    private void CaptureLayout()
+    {
+        Remember(TitleRect());
+        Remember(TitleBarRect());
+        Remember(statsRect);
+
+        foreach (RectTransform button in TouchButtons()) Remember(button);
+
+        RememberFonts(TitleRect());
+        RememberFonts(statsRect);
+        foreach (RectTransform button in TouchButtons()) RememberFonts(button);
+
+        savedRowHeights.Clear();
+        foreach (LayoutElement row in StatRows()) savedRowHeights.Add(row.preferredHeight);
+    }
+
+    private void RestoreLayout()
+    {
+        foreach (SavedRect saved in savedRects)
+        {
+            if (saved.Rect == null) continue;
+
+            saved.Rect.anchoredPosition = saved.Position;
+            saved.Rect.sizeDelta = saved.Size;
+        }
+
+        foreach (SavedFont saved in savedFonts)
+        {
+            if (saved.Label == null) continue;
+
+            saved.Label.fontSize = saved.Size;
+            saved.Label.resizeTextForBestFit = saved.Resize;
+            saved.Label.resizeTextMaxSize = saved.ResizeMax;
+        }
+
+        int index = 0;
+        foreach (LayoutElement row in StatRows())
+        {
+            if (index < savedRowHeights.Count) row.preferredHeight = savedRowHeights[index];
+            index++;
+        }
+
+        VerticalLayoutGroup group = statsRect != null
+            ? statsRect.GetComponent<VerticalLayoutGroup>()
+            : null;
+        if (group != null) group.spacing = statsRowSpacing;
+    }
+
+    private void ApplyTouchLayout()
+    {
+        List<RectTransform> column = TouchButtons();
+        if (column.Count == 0) return;
+
+        float stackHeight = column.Count * TouchButtonHeight
+            + (column.Count - 1) * TouchButtonGap;
+
+        float contentWidth = TouchStatsWidth + TouchColumnGap + TouchButtonWidth;
+        float leftCenter = -contentWidth * 0.5f + TouchStatsWidth * 0.5f;
+        float rightCenter = contentWidth * 0.5f - TouchButtonWidth * 0.5f;
+
+        // ---- la columna de botones, a la derecha ----
+        for (int i = 0; i < column.Count; i++)
+        {
+            RectTransform button = column[i];
+
+            button.sizeDelta = new Vector2(TouchButtonWidth, TouchButtonHeight);
+            button.anchoredPosition = new Vector2(rightCenter,
+                stackHeight * 0.5f - TouchButtonHeight * 0.5f
+                    - i * (TouchButtonHeight + TouchButtonGap));
+
+            foreach (Text label in button.GetComponentsInChildren<Text>(true))
+            {
+                // El precio del botón de comprar ronda tiene su propio
+                // tamaño y su propia franja: lo maneja `StyleBuyRespawnButton`.
+                if (buyRespawnCost != null && label == buyRespawnCost) continue;
+
+                label.fontSize = TouchButtonFont;
+                if (label.resizeTextForBestFit) label.resizeTextMaxSize = TouchButtonFont;
+            }
+        }
+
+        // ---- el resumen de la partida, a la izquierda ----
+        if (statsRect != null)
+        {
+            foreach (LayoutElement row in StatRows()) row.preferredHeight = TouchStatsRowHeight;
+
+            VerticalLayoutGroup group = statsRect.GetComponent<VerticalLayoutGroup>();
+            if (group != null) group.spacing = TouchStatsRowSpacing;
+
+            foreach (Text label in statsRect.GetComponentsInChildren<Text>(true))
+            {
+                label.fontSize = TouchStatsFont;
+                if (label.resizeTextForBestFit) label.resizeTextMaxSize = TouchStatsFont;
+            }
+
+            int rows = statsRect.childCount;
+            float statsHeight = rows * TouchStatsRowHeight
+                + Mathf.Max(0, rows - 1) * TouchStatsRowSpacing + 8f;
+
+            statsRect.sizeDelta = new Vector2(TouchStatsWidth, statsRect.sizeDelta.y);
+
+            // El pivote del bloque de stats es el borde de ARRIBA (lo pone
+            // `SetupStatsLayout`), así que su `y` es ese borde y no su
+            // centro: para dejarlo centrado contra la columna de botones hay
+            // que subirlo medio bloque.
+            statsRect.anchoredPosition = new Vector2(leftCenter, statsHeight * 0.5f);
+        }
+
+        // ---- el título, encima de las dos columnas ----
+        RectTransform title = TitleRect();
+        if (title != null)
+        {
+            Text titleLabel = title.GetComponent<Text>();
+            if (titleLabel != null)
+            {
+                titleLabel.fontSize = TouchTitleFont;
+                if (titleLabel.resizeTextForBestFit) titleLabel.resizeTextMaxSize = TouchTitleFont;
+            }
+
+            float titleHeight = Mathf.Max(title.sizeDelta.y, TouchTitleFont + 12f);
+            title.sizeDelta = new Vector2(title.sizeDelta.x, titleHeight);
+            title.anchoredPosition = new Vector2(0f,
+                stackHeight * 0.5f + TouchColumnGap + titleHeight * 0.5f);
+
+            // La barra dorada se dibujó detrás del título con la posición que
+            // el título tenía entonces (ver `StyleTitle`): no lo sigue sola.
+            RectTransform bar = TitleBarRect();
+            if (bar != null)
+            {
+                bar.anchoredPosition = new Vector2(0f, title.anchoredPosition.y);
+                bar.sizeDelta = new Vector2(bar.sizeDelta.x, titleHeight + 10f);
+            }
+        }
+    }
+
+    private RectTransform TitleRect()
+    {
+        if (menuPanel == null) return null;
+
+        Transform title = menuPanel.transform.Find(titleName);
+        return title as RectTransform;
+    }
+
+    private RectTransform TitleBarRect()
+    {
+        if (menuPanel == null) return null;
+
+        Transform bar = menuPanel.transform.Find(TitleBarName);
+        return bar as RectTransform;
+    }
+
+    /// <summary>Los botones del menú, de arriba hacia abajo y SOLO LOS QUE
+    /// ESTAN. El de la Tienda se esconde con el cristal roto (ver
+    /// `MenuShopButtonGate`): contándolo igual, la columna quedaría con un
+    /// hueco en el medio.</summary>
+    private List<RectTransform> TouchButtons()
+    {
+        List<RectTransform> found = new List<RectTransform>();
+        if (menuPanel == null) return found;
+
+        foreach (ButtonStyle entry in buttons)
+        {
+            Transform button = menuPanel.transform.Find(entry.objectName);
+            if (button == null || !button.gameObject.activeSelf) continue;
+
+            RectTransform rect = button as RectTransform;
+            if (rect != null) found.Add(rect);
+        }
+
+        return found;
+    }
+
+    private List<LayoutElement> StatRows()
+    {
+        List<LayoutElement> rows = new List<LayoutElement>();
+        if (statsRect == null) return rows;
+
+        foreach (Transform child in statsRect)
+        {
+            if (child.name == BackdropName) continue;
+
+            LayoutElement row = child.GetComponent<LayoutElement>();
+            if (row != null) rows.Add(row);
+        }
+
+        return rows;
+    }
+
 }

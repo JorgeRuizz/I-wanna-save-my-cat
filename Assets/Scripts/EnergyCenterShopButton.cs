@@ -124,6 +124,15 @@ public class EnergyCenterShopButton : MonoBehaviour
         if (cam == null) return;
 
         Vector3 screen = cam.WorldToScreenPoint(nearest.position);
+
+        // Ni sobre una ventana grande ni sobre un trozo de espejo sin
+        // reparar (ver `WorldButtonGate`).
+        if (WorldButtonGate.HiddenAt(new Vector2(screen.x, screen.y)))
+        {
+            if (root.activeSelf) root.SetActive(false);
+            return;
+        }
+
         // Fuera de cámara o detrás de ella: no dejamos un botón separado del Centro.
         if (screen.z < 0f || screen.x < 0f || screen.x > Screen.width
             || screen.y < 0f || screen.y > Screen.height)

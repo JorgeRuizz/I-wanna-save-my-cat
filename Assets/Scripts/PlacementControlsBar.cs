@@ -60,6 +60,14 @@ public class PlacementControlsBar : MonoBehaviour
             return;
         }
 
+        // Ni encima del menu ni de la Tienda (ver `WorldButtonGate`). Sin el
+        // espejo por el mismo motivo que el boton de daga: es un control fijo.
+        if (WorldButtonGate.Hidden)
+        {
+            if (root != null && root.activeSelf) root.SetActive(false);
+            return;
+        }
+
         if (root == null && !Build()) return;
 
         if (!root.activeSelf) root.SetActive(true);

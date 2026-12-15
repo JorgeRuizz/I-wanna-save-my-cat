@@ -43,6 +43,17 @@ public class InteractPromptButton : MonoBehaviour
 
     private void LateUpdate()
     {
+        // CON UNA VENTANA GRANDE ABIERTA, NO ESTA. Este botón vive en un
+        // Canvas por encima de todo y el menú vive en el de la escena, así
+        // que sin esta pregunta se dibuja sobre el Game Over (ver
+        // `WorldButtonGate`).
+        if (WorldButtonGate.Hidden)
+        {
+            if (root != null && root.activeSelf) root.SetActive(false);
+            pendingRun = null;
+            return;
+        }
+
         InteractPrompt.Pending pending;
         if (!InteractPrompt.TryTake(out pending))
         {
@@ -75,6 +86,14 @@ public class InteractPromptButton : MonoBehaviour
         Vector3 screen = cam.WorldToScreenPoint(pending.Owner.position);
         if (screen.z < 0f || screen.x < 0f || screen.x > Screen.width
             || screen.y < 0f || screen.y > Screen.height)
+        {
+            if (root.activeSelf) root.SetActive(false);
+            return false;
+        }
+
+        // Y TAMPOCO SOBRE UN TROZO DE ESPEJO SIN REPARAR: ahí abajo no hay
+        // juego que tocar hasta que se repare esa ventana.
+        if (WorldButtonGate.HiddenAt(new Vector2(screen.x, screen.y)))
         {
             if (root.activeSelf) root.SetActive(false);
             return false;

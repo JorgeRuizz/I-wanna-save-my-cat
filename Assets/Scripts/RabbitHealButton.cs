@@ -108,6 +108,14 @@ public class RabbitHealButton : MonoBehaviour
 
         Vector3 screen = cam.WorldToScreenPoint(rabbit.transform.position);
 
+        // Ni sobre una ventana grande ni sobre un trozo de espejo sin
+        // reparar (ver `WorldButtonGate`).
+        if (WorldButtonGate.HiddenAt(new Vector2(screen.x, screen.y)))
+        {
+            if (root.activeSelf) root.SetActive(false);
+            return;
+        }
+
         // Fuera de cámara o detrás de ella: no dejamos un botón separado de
         // la Coneja flotando en un borde.
         if (screen.z < 0f || screen.x < 0f || screen.x > Screen.width

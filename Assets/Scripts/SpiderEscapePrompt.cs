@@ -343,6 +343,15 @@ public class SpiderEscapePrompt : MonoBehaviour, IPointerClickHandler
 
         Vector2 viewport = cam.WorldToViewportPoint(follow.position);
 
+        // Ni sobre una ventana grande ni sobre un trozo de espejo sin
+        // reparar (ver `WorldButtonGate`). Se apaga el dibujo y no el objeto:
+        // la Araña sigue arrastrando igual, y al cerrarse la ventana el botón
+        // vuelve donde estaba.
+        bool tapado = WorldButtonGate.HiddenAt(new Vector2(
+            viewport.x * Screen.width, viewport.y * Screen.height));
+        if (rect.gameObject.activeSelf == tapado) rect.gameObject.SetActive(!tapado);
+        if (tapado) return;
+
         rect.anchoredPosition = new Vector2(
             (viewport.x - 0.5f) * canvasRect.rect.width,
             (viewport.y - 0.5f) * canvasRect.rect.height + LiftPixels);

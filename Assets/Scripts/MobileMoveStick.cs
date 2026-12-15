@@ -89,6 +89,35 @@ public class MobileMoveStick : MonoBehaviour, IPointerDownHandler, IDragHandler,
     /// botones para lo mismo.</summary>
     public static bool Active { get; private set; }
 
+    /// <summary>Mientras el tutorial está enseñando a caminar, el gato late.
+    ///
+    /// ====================== EL PEDIDO ======================
+    ///
+    /// "Hay que explicar en la versión móvil del tutorial (solo tutorial):
+    /// cómo moverse con la palanca del gato."
+    ///
+    /// ====================== POR QUE ADEMAS DEL CARTEL ======================
+    ///
+    /// El cartel de controles (ver `ControlsHint`) está en medio del techo y
+    /// la palanca está en la esquina de abajo a la izquierda: leer "arrastra
+    /// al gato del minimapa" y después tener que BUSCAR cuál gato es dos
+    /// lecciones, no una. Latiendo, la frase y el objeto se señalan solos.
+    ///
+    /// LO PRENDE `ControlsHint` Y LO APAGA EL PRIMER PASO. Quien enseña es el
+    /// cartel, que ya existe y ya es solo del tutorial; quien sabe que la
+    /// lección terminó es la palanca, que es la que ve salir al dedo de la
+    /// zona muerta. Nadie más tiene que acordarse de apagarlo.</summary>
+    public static bool Teaching { get; set; }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetSession()
+    {
+        // Los estáticos sobreviven a recargar la escena: sin esto, volver a
+        // entrar al techo encontraría la lección ya dada.
+        Active = false;
+        Teaching = false;
+    }
+
     private RectTransform zone;
     private RectTransform knob;
     private Image knobIcon;
@@ -326,6 +355,11 @@ public class MobileMoveStick : MonoBehaviour, IPointerDownHandler, IDragHandler,
 
         draggedOut = true;
 
+        // Y CON EL PRIMER PASO SE TERMINA LA CLASE. No hace falta que el
+        // jugador llegue a ningún lado: salir de la zona muerta ya es haber
+        // entendido que esto se arrastra.
+        Teaching = false;
+
         // SE MANDA LA DIRECCION, NO EL EMPUJON. Ver `MobileMoveInput.SetVector`:
         // la magnitud no haría caminar más lento y en cambio rompería el modo
         // por casillas, que compara cada eje contra 0.5.
@@ -344,6 +378,26 @@ public class MobileMoveStick : MonoBehaviour, IPointerDownHandler, IDragHandler,
         // El mismo pulso que el botón del libro cuando hay entradas nuevas:
         // la palanca heredó su función, así que también hereda su aviso.
         if (glow == null) return;
+
+        // LA CLASE MANDA SOBRE EL AVISO DE ENTRADAS NUEVAS, y late más
+        // fuerte: el jugador que todavía no sabe caminar tiene un problema
+        // más urgente que un libro con páginas sin leer.
+        if (Teaching)
+        {
+            float latido = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 4.4f);
+
+            glow.color = new Color(1f, 0.86f, 0.4f, Mathf.Lerp(0.3f, 0.95f, latido));
+
+            // Y el gato mismo crece y se achica: un objeto que respira pide
+            // que lo toquen, y un anillo alrededor de otro anillo no.
+            if (knob != null)
+                knob.localScale = Vector3.one * Mathf.Lerp(1f, 1.16f, latido);
+
+            return;
+        }
+
+        if (knob != null && knob.localScale != Vector3.one)
+            knob.localScale = Vector3.one;
 
         bool hasNews = CatCodex.TotalNewCount() > 0;
 
