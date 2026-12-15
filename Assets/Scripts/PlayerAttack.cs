@@ -138,6 +138,11 @@ public class PlayerAttack : MonoBehaviour
     private bool isHoldingAimClick;
     private bool nockedArrowHiddenAfterShot;
     private float chargeTimer;
+
+    /// <summary>Lo que valía `chargeTimer` el cuadro pasado. Solo lo usa el
+    /// sonido del arco, para saber si la carga está CRECIENDO (ver
+    /// `LateUpdate`).</summary>
+    private float lastChargeTimer;
     private float bowVisibleUntil;
     private float crossbowReloadTimer;
     private int chamberedShots = -1; // -1 = todavía sin inicializar (se llena solo la primera vez que se usa)
@@ -234,6 +239,28 @@ public class PlayerAttack : MonoBehaviour
         isHoldingAimClick = false;
         if (aimArc != null) aimArc.enabled = false;
         if (bowVisual != null) bowVisual.Hide();
+    }
+
+    /// <summary>El tirón del arco suena mientras la carga crece.
+    ///
+    /// ====================== POR QUE MIRA EL RELOJ Y NO EL BOOLEANO ======================
+    ///
+    /// `isCharging` dice que hay una carga empezada, no que esté avanzando.
+    /// Los portones del principio de `Update` se van sin cancelar nada
+    /// —colocar una barricada, por ejemplo—, así que la bandera se queda
+    /// prendida con el reloj congelado: el arco se oiría tensándose mientras
+    /// el jugador acomoda una trampa. Y al llegar al tope el reloj también se
+    /// detiene, que es exactamente cuando el tirón ya terminó de sonar.
+    ///
+    /// EN `LateUpdate` Y NO EN `Update` porque `Update` tiene media docena de
+    /// salidas tempranas: acá se mira el resultado, sin importar por cuál se
+    /// haya ido.</summary>
+    private void LateUpdate()
+    {
+        BowDrawSound.Follow(isCharging && chargeTimer > lastChargeTimer,
+            maxChargeTime);
+
+        lastChargeTimer = isCharging ? chargeTimer : 0f;
     }
 
     private void Update()

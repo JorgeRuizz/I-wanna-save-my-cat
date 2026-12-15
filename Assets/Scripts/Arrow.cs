@@ -1255,12 +1255,13 @@ public class Arrow : MonoBehaviour
         float roundMultiplier = GetRoundDamageMultiplier();
         int scaledDamage = Mathf.Max(1, Mathf.RoundToInt(damage * roundMultiplier));
 
-        // El impacto de una flecha usa el clip real del paquete de sonidos.
+        // El impacto de una flecha usa la grabación que le corresponda a lo
+        // que golpeó: carne o madera, lo decide `HitSound`.
         // Los slimes son la excepción: la flecha los atraviesa sin golpearlos.
         float impactStrength = health.MaxHealth > 0
             ? Mathf.Clamp01(0.45f + scaledDamage / (float)health.MaxHealth)
             : 1f;
-        if (!passesThrough) HitSound.PlayArrowHit(impactStrength);
+        if (!passesThrough) HitSound.PlayArrowHit(impactStrength, health.gameObject);
 
         // "Flechas Tridente" y la pérdida de fuerza por penetración (antes
         // exclusiva de la Perforante, ver Pierces) se combinan en un único

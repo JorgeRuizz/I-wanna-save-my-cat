@@ -1,8 +1,23 @@
 using UnityEngine;
 
 /// <summary>
-/// El golpe general se sintetiza por código; los impactos de flecha usan
-/// `Resources/arrow-hit.mp3`.
+/// El golpe general se sintetiza por código; los impactos de flecha usan sus
+/// grabaciones, una por material.
+///
+/// ====================== UNA FLECHA SUENA SEGUN DONDE PEGA ======================
+///
+/// Pedido: el impacto contra enemigos usa la grabación de flecha dando en el
+/// blanco, y el impacto contra cajas usa la de flecha contra madera.
+///
+/// Las dos salen de `Resources`, y las dos vienen recortadas de grabaciones
+/// más largas que están en `Assets/audio` — la del blanco traía TRES flechazos
+/// seguidos con el ruido de la sala entre uno y otro, y la de madera traía el
+/// vuelo de la flecha antes del golpe, que son casi dos décimas de retraso
+/// entre el impacto y su sonido.
+///
+/// QUIEN DECIDE EL MATERIAL VIVE ACA, en `SurfaceOf`, y no en quien dispara:
+/// el día que algo nuevo sea de madera se agrega en un solo renglón, y no hay
+/// forma de que dos lugares contesten distinto.
 ///
 /// ====================== POR QUÉ SINTETIZADO ======================
 ///
@@ -65,7 +80,8 @@ public static class HitSound
     private const int SampleRate = 44100;
 
     private static AudioClip clip;
-    private static AudioClip arrowHitClip;
+    private static AudioClip arrowFleshClip;
+    private static AudioClip arrowWoodClip;
     private static AudioSource source;
 
     /// <summary>Suena un golpe. `strength` de 0 a 1 ajusta el volumen, para que
@@ -83,20 +99,50 @@ public static class HitSound
         speaker.PlayOneShot(Clip(), Mathf.Clamp01(strength) * 0.7f);
     }
 
-    /// <summary>Sonido de impacto para una flecha que golpeó un blanco. Usa
-    /// el clip `Resources/arrow-hit` y comparte el altavoz del resto de golpes.</summary>
-    public static void PlayArrowHit(float strength = 1f)
+    /// <summary>Sonido de impacto para una flecha que golpeó algo. El clip
+    /// sale de qué está hecho `target`; comparte el altavoz del resto de los
+    /// golpes.</summary>
+    public static void PlayArrowHit(float strength, GameObject target)
     {
-        if (arrowHitClip == null)
-            arrowHitClip = Resources.Load<AudioClip>("arrow-hit");
-
-        if (arrowHitClip == null) return;
+        AudioClip hit = SurfaceOf(target) ? WoodClip() : FleshClip();
+        if (hit == null) return;
 
         AudioSource speaker = Speaker();
         if (speaker == null) return;
 
         speaker.pitch = Random.Range(0.96f, 1.04f);
-        speaker.PlayOneShot(arrowHitClip, Mathf.Clamp01(strength) * 0.7f);
+        speaker.PlayOneShot(hit, Mathf.Clamp01(strength) * 0.7f);
+    }
+
+    /// <summary>True si lo que recibió el flechazo es de madera.
+    ///
+    /// SE PREGUNTA POR COMPONENTE Y UNO POR UNO, en vez de mirar una clase
+    /// base: de `BreakableLootObjectBase` también cuelga `SpawnPointObjective`,
+    /// que es un portal de la Grieta y de madera no tiene nada. Una lista de
+    /// tres renglones dice la verdad; una clase base diría una casi-verdad.</summary>
+    private static bool SurfaceOf(GameObject target)
+    {
+        if (target == null) return false;
+
+        return target.GetComponent<BreakableCrate>() != null
+            || target.GetComponent<Bookshelf>() != null
+            || target.GetComponent<Barricade>() != null;
+    }
+
+    private static AudioClip FleshClip()
+    {
+        if (arrowFleshClip == null)
+            arrowFleshClip = Resources.Load<AudioClip>("arrow-hit-enemy");
+
+        return arrowFleshClip;
+    }
+
+    private static AudioClip WoodClip()
+    {
+        if (arrowWoodClip == null)
+            arrowWoodClip = Resources.Load<AudioClip>("arrow-hit-wood");
+
+        return arrowWoodClip;
     }
 
     private static AudioClip Clip()
