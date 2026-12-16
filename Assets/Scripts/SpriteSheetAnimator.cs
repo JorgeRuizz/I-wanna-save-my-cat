@@ -57,6 +57,9 @@ public class SpriteSheetAnimator : MonoBehaviour, IEnemyAnimator
     /// <summary>Duración del ciclo de caminata que está reproduciendo GoblinAI.</summary>
     public float CurrentCycleDuration => Mathf.Max(0.01f, frameDuration) * Mathf.Max(1, currentFrames != null ? currentFrames.Length : 1);
 
+    /// <summary>Duración del ciclo de caminata que está reproduciendo GoblinAI.</summary>
+    public float CurrentCycleDuration => Mathf.Max(0.01f, frameDuration) * Mathf.Max(1, currentFrames != null ? currentFrames.Length : 1);
+
     private void Awake()
     {
         if (spriteRenderer == null) spriteRenderer = GetComponent<SpriteRenderer>();

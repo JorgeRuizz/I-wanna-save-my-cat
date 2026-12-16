@@ -36,11 +36,19 @@ public abstract class PickupBase : MonoBehaviour
         return LootDropperBase.IsLootLandingBlocked(position);
     }
 
+    /// <summary>Restricción adicional para destinos de caída. Se comprueba
+    /// únicamente al buscar el aterrizaje, no en el origen visual.</summary>
+    protected virtual bool IsAdditionalScatterLandingBlocked(Vector2 position) => false;
+
     private Vector2 scatterFrom;
     private Vector2 scatterTo;
     private float scatterTimer;
     private bool isScattering;
     public bool IsScattering => isScattering;
+
+    /// <summary>Posición plana a la que aterriza (o la posición actual si ya
+    /// terminó el scatter), para coordinar pickups del mismo tipo.</summary>
+    protected Vector2 ScatterLandingPosition => isScattering ? scatterTo : (Vector2)transform.position;
 
     /// <summary>Posición proyectada en el suelo del pickup. Durante la
     /// dispersión omite el arco visual para que objetos que caen en huecos

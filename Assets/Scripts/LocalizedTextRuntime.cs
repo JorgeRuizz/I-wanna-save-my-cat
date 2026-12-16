@@ -330,7 +330,7 @@ public sealed class LocalizedTextRuntime : MonoBehaviour
     {
         while (current != null)
         {
-            if (current.name == "SelectorIdiomaInicial") return true;
+            if (current.name == "SelectorIdiomaInicial" || current.name == "PanelDeObjetivos") return true;
             current = current.parent;
         }
         return false;

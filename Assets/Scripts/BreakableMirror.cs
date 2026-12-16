@@ -76,6 +76,9 @@ public class BreakableMirror : MonoBehaviour
 
 
     private bool broken;
+    private const float MagicFrameInterval = 0.22f;
+    private float magicFrameTimer;
+    private bool alternateMagicFrame;
 
     /// <summary>Cada cuánto cambia el dibujo de la electricidad del marco.
     ///

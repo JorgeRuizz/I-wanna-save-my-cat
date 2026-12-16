@@ -57,6 +57,15 @@ public class EnemyStuckWatchdog : MonoBehaviour
         referencePosition = transform.position;
     }
 
+    /// <summary>Un rescate de otra causa ya movió y reinició al enemigo.
+    /// Olvida el período anterior para que el watchdog no resuelva de nuevo
+    /// el mismo atasco al regresar a su punto de aparición.</summary>
+    public void NotifyExternalRecovery()
+    {
+        referencePosition = transform.position;
+        stuckTimer = 0f;
+    }
+
     private void Update()
     {
         if (goblin == null || health == null || health.CurrentHealth <= 0) return;
