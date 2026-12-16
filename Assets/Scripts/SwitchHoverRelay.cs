@@ -26,7 +26,7 @@ public class SwitchHoverRelay : MonoBehaviour, IPointerEnterHandler, IPointerExi
 
     public void OnPointerExit(PointerEventData eventData)
     {
-        if (panel != null) panel.ShowSwitchHint(null);
+        if (panel != null) panel.HideSwitchHint(slotRoot);
     }
 
     /// <summary>Si el botón se va mientras el mouse está encima, el cartel se
@@ -34,6 +34,6 @@ public class SwitchHoverRelay : MonoBehaviour, IPointerEnterHandler, IPointerExi
     /// sola cuando el jugador desbloquea una habilidad.</summary>
     private void OnDisable()
     {
-        if (panel != null) panel.ShowSwitchHint(null);
+        if (panel != null) panel.HideSwitchHint(slotRoot);
     }
 }

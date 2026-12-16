@@ -100,6 +100,7 @@ public class SwitchableAbilityButtons : MonoBehaviour
     /// por boton seria cuatro objetos de interfaz esperando sin hacer
     /// nada.</summary>
     private AbilityBookTestTooltip hoverTip;
+    private GameObject hoveredSlot;
 
     /// <summary>Lo llama `SwitchHoverRelay` al entrar y salir de un botón.
     ///
@@ -110,6 +111,7 @@ public class SwitchableAbilityButtons : MonoBehaviour
     {
         if (over == null)
         {
+            hoveredSlot = null;
             if (hoverTip != null) hoverTip.Show(null);
             return;
         }
@@ -122,23 +124,26 @@ public class SwitchableAbilityButtons : MonoBehaviour
 
         if (slot == null || slot.entry == null) return;
 
-        // Bloqueado por el espejo roto no se puede apretar, así que prometer
-        // que el clic hará algo sería mentir.
-        if (MirrorShatterEffect.Active)
-        {
-            if (hoverTip != null) hoverTip.Show(null);
-            return;
-        }
-
         if (hoverTip == null)
         {
-            Transform canvas = transform.root;
-            hoverTip = AbilityBookTestTooltip.Create(canvas, slot.entry.Hint,
+            // El controlador de la tira vive fuera del Canvas. El cartel debe
+            // colgar del Canvas que realmente dibuja los botones.
+            Canvas canvas = slot.root.GetComponentInParent<Canvas>();
+            if (canvas == null) return;
+            hoverTip = AbilityBookTestTooltip.Create(canvas.rootCanvas.transform, slot.entry.Hint,
                 200f, 22f, "TooltipInterruptor");
         }
 
-        hoverTip.SetMessage(slot.entry.Hint);
+        hoveredSlot = over;
+        hoverTip.SetMessage(MirrorShatterEffect.Active
+            ? slot.entry.DisplayName + (GameLanguage.IsEnglish ? " · Locked" : " · Bloqueada")
+            : slot.entry.Hint);
         hoverTip.Show((RectTransform)slot.root.transform);
+    }
+
+    public void HideSwitchHint(GameObject over)
+    {
+        if (hoveredSlot == over) ShowSwitchHint(null);
     }
     private RectTransform stripRect;
     private RectTransform diceButtonRect;
@@ -172,6 +177,7 @@ public class SwitchableAbilityButtons : MonoBehaviour
     {
         ClearDiceHighlight();
         ClearAbilityHighlight();
+        if (hoverTip != null) Destroy(hoverTip.gameObject);
         if (instance == this) instance = null;
     }
 
@@ -514,6 +520,7 @@ public class SwitchableAbilityButtons : MonoBehaviour
         {
             if (MirrorShatterEffect.Active) return;
             if (entry.toggle != null) entry.toggle();
+            if (hoveredSlot == obj) ShowSwitchHint(obj);
         });
 
         GameObject iconObj = new GameObject("Icon", typeof(RectTransform));

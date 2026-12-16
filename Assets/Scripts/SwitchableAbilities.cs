@@ -32,6 +32,10 @@ public static class SwitchableAbilities
 
         /// <summary>Como se llama en el cartel. Ver `Hint`.</summary>
         public string label;
+        public string englishLabel;
+
+        public string DisplayName => GameLanguage.IsEnglish && !string.IsNullOrEmpty(englishLabel)
+            ? englishLabel : (string.IsNullOrEmpty(label) ? type.ToString() : label);
 
         /// <summary>Lo que va a pasar si lo aprietas AHORA.
         ///
@@ -48,10 +52,12 @@ public static class SwitchableAbilities
         {
             get
             {
-                string nombre = string.IsNullOrEmpty(label) ? type.ToString() : label;
                 bool prendida = isOn != null && isOn();
 
-                return (prendida ? "Apagar " : "Prender ") + nombre;
+                string action = GameLanguage.IsEnglish
+                    ? (prendida ? "Turn off " : "Turn on ")
+                    : (prendida ? "Apagar " : "Prender ");
+                return action + DisplayName;
             }
         }
     }
@@ -71,6 +77,7 @@ public static class SwitchableAbilities
             {
                 type = SpecialAbilityType.Sombra,
                 label = "tu Sombra",
+                englishLabel = "your Shadow",
                 unlocked = () => PlayerProgress.ShadowCloneUnlocked,
                 isOn = () => ShadowCloneAbility.IsSwitchedOn,
                 toggle = ShadowCloneAbility.ToggleCurrent,
@@ -79,6 +86,7 @@ public static class SwitchableAbilities
             {
                 type = SpecialAbilityType.EnergiaEstatica,
                 label = "el Lazo eléctrico",
+                englishLabel = "the Electric Tether",
                 unlocked = () => PlayerProgress.StaticPullUnlocked,
                 isOn = () => StaticPullAbility.Enabled,
                 toggle = StaticPullAbility.Toggle,
@@ -98,6 +106,7 @@ public static class SwitchableAbilities
             {
                 type = SpecialAbilityType.ImanDeLoot,
                 label = "el Imán de botín",
+                englishLabel = "the Loot Magnet",
                 unlocked = () => PlayerProgress.LootMagnetUnlocked,
                 isOn = () => PlayerProgress.LootMagnetEnabled,
                 toggle = LuckyDiceAbility.ToggleMagnet,
@@ -115,6 +124,7 @@ public static class SwitchableAbilities
             {
                 type = SpecialAbilityType.RenacerAutomatico,
                 label = "el Renacer automático",
+                englishLabel = "Auto Respawn",
                 unlocked = () => PlayerProgress.AutoRespawnUnlocked,
                 isOn = () => PlayerProgress.AutoRespawnEnabled,
                 toggle = () => PlayerProgress.AutoRespawnEnabled =
