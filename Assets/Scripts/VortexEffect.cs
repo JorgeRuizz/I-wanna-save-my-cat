@@ -1421,7 +1421,7 @@ public class VortexEffect : MonoBehaviour
                 duration = duration,
                 originalTrigger = hit.isTrigger,
                 originalColliderEnabled = hit.enabled,
-                originalInvulnerable = health.IsInvulnerable,
+                originalInvulnerable = health.LocalInvulnerability,
             };
 
             if (isPlayer)
@@ -1476,8 +1476,7 @@ public class VortexEffect : MonoBehaviour
         if (victim.energyCenter != null) victim.energyCenter.EndVortexSuction();
         if (victim.tr != null) victim.tr.localScale = victim.originalScale;
         if (victim.health != null)
-            victim.health.IsInvulnerable = victim.originalInvulnerable
-                || RespawnImmunity.IsActiveFor(victim.health);
+            victim.health.IsInvulnerable = victim.originalInvulnerable;
         if (restoreCollider && victim.collider != null)
         {
             victim.collider.enabled = victim.originalColliderEnabled;

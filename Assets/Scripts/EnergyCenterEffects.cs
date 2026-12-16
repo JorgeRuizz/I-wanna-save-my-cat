@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Collections;
 using UnityEngine;
 using UnityEngine.Tilemaps;
@@ -1687,7 +1687,7 @@ public class EnergyCenterEffects : MonoBehaviour, IKnockbackable
         // yoyo se lo sacaría.
         if (health != null)
         {
-            yoYoWasInvulnerable = health.IsInvulnerable;
+            yoYoWasInvulnerable = health.LocalInvulnerability;
             health.IsInvulnerable = true;
         }
         yoYoReturning = false;
@@ -2381,14 +2381,9 @@ public class EnergyCenterEffects : MonoBehaviour, IKnockbackable
     /// nivel de verdad.</summary>
     private void Start()
     {
-        // LA ESQUIVA SE AGREGA POR CODIGO, a diferencia de las otras defensas
-        // del Centro, que estan puestas a mano sobre el Centro de la escena.
-        // Puesta a mano, un Centro nuevo (otro nivel, otra escena, el Centro
-        // dormido que se despierta) nace sin ella y la compra no hace nada —
-        // que es exactamente lo que hoy le pasa al Campo de Ralentizacion, que
-        // se puede comprar y no esta en ningun lado. Asi no hay forma de
-        // olvidarsela.
+        // Estas defensas también deben existir en los Centros creados en juego.
         if (GetComponent<EnergyCenterDodge>() == null) gameObject.AddComponent<EnergyCenterDodge>();
+        if (GetComponent<EnergyCenterSlowField>() == null) gameObject.AddComponent<EnergyCenterSlowField>();
 
         // Las habilidades del Centro LUNAR, por el mismo motivo que la
         // Esquiva: agregadas por codigo, no hay Centro que nazca sin ellas.
@@ -2835,7 +2830,7 @@ public class EnergyCenterEffects : MonoBehaviour, IKnockbackable
 
     private bool TryStartHoleFall()
     {
-        if (holesTilemap == null) return false;
+        if (holesTilemap == null || RespawnImmunity.IsActiveFor(health)) return false;
 
         // ====================== LEVITANDO NO SE CAE, Y PUNTO ======================
         //
@@ -2936,6 +2931,12 @@ public class EnergyCenterEffects : MonoBehaviour, IKnockbackable
     /// que lo que se hunde es su posición de reposo y no un cuerpo parado.</summary>
     private void UpdateHoleFall()
     {
+        if (RespawnImmunity.IsActiveFor(health))
+        {
+            CancelHoleFall();
+            return;
+        }
+
         holeFallTimer += Time.deltaTime;
 
         float frac = Mathf.Clamp01(holeFallTimer / holeFallDuration);
@@ -2972,38 +2973,9 @@ public class EnergyCenterEffects : MonoBehaviour, IKnockbackable
 
         HoleFall.SpawnImpact(holeFallImpact, holeFallIntoLava);
 
-        // Y con esto muere el Centro — que es lo mismo que decir que muere el
-        // jugador, porque `EnergyCenterGuard` escucha esta muerte.
-        //
-        // ====================== ATRAVIESA LA INVULNERABILIDAD ======================
-        //
-        // El segundo argumento es `ignoreInvulnerability`, y acá hace falta.
-        // Caerse al pozo no es un golpe del que uno pueda estar inmune: es una
-        // regla, como la del Centro que se lleva al jugador o la del jefe que
-        // no se puede dejar vivo. El propio `Health.Kill` lo dice —"las
-        // muertes que SI son reglas tienen que pasar aunque el cuerpo esté
-        // invulnerable, pero se piden una por una y a la vista"— y ya hay ocho
-        // lugares que piden ese permiso. Este faltaba.
-        //
-        // LO QUE PASABA SIN ESTO, que es un bug reportado: con el Centro
-        // invulnerable en ese instante —la gracia de reaparecer, la apertura
-        // de partida, el escudo compartido del Lazo, el espejo— `Kill` volvía
-        // sin hacer nada y NADIE se enteraba. `isFallingIntoHole` se queda
-        // encendido (se apaga en un solo lugar, y a ese lugar se llega por la
-        // muerte que no pasó), `Update` entra todos los cuadros en la rama de
-        // la caída y hace `return`, `IsUnreachable` pasa a true y el cuerpo
-        // queda al 60% de tamaño encima de la lava. Se ve exactamente como lo
-        // reportaron: un Centro inmortal, quieto, como una bola naranja, al
-        // que los enemigos le pegan sin hacerle nada.
+        // La inmunidad de respawn se comprobó antes de avanzar la caída.
+        // Una caída válida termina aunque haya otra defensa temporal activa.
         if (health != null) health.Kill(HoleFallSourceName, true);
-
-        // ====================== Y SI AUN ASI NO MURIO ======================
-        //
-        // Red de seguridad, no camino esperado. Con la línea de arriba la
-        // muerte ya no se puede bloquear, pero el estado de caída sigue sin
-        // tener NINGUNA salida que no sea morirse: sin `health`, o si mañana
-        // alguien agrega otra condición a `Kill`, el Centro volvería a quedar
-        // colgado. Deshacer la caída es siempre mejor que quedarse adentro.
         if (health == null || health.CurrentHealth > 0) CancelHoleFall();
     }
 
@@ -4056,10 +4028,8 @@ public class EnergyCenterEffects : MonoBehaviour, IKnockbackable
             EndDeathPresentation();
             isDead = false;
 
-            // REAPARICION COMPLETADA: aca empiezan sus tres segundos, y solo si
-            // el que murio fue EL. Si el jugador murio y el Centro no, esta
-            // rama no corre siquiera — el Centro nunca estuvo muerto, asi que
-            // no hay nada que cobrar y el daño le sigue entrando normal.
+            // Si la muerte fue con el Lazo conectado, la gracia se comparte
+            // con la secuencia del jugador y se libera junto con el gato.
             RespawnImmunity.GrantIfDied(health);
 
             if (visual != null) visual.gameObject.SetActive(true);

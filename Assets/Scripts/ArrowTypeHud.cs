@@ -253,10 +253,10 @@ public class ArrowTypeHud : MonoBehaviour
         ArrowType[] order = PlayerAmmo.GetArrowOrder();
         entries = new Entry[order.Length];
         for (int i = 0; i < order.Length; i++)
-            entries[i] = new Entry { type = order[i], icon = IconForType(order[i], iconSize) };
+            entries[i] = new Entry { type = order[i], icon = ArrowSelectorIconFactory.Get(order[i]) };
     }
 
-    /// <summary>Icono único para el HUD y la ficha de flechas del códice.</summary>
+    /// <summary>Icono de la ficha de flechas del códice.</summary>
     public static Sprite IconForType(ArrowType type, int size)
     {
         Color color = ArrowTypeColors.Of(type);
@@ -272,6 +272,7 @@ public class ArrowTypeHud : MonoBehaviour
             case ArrowType.Vortice: return QuickShopIconFactory.Spiral(size, color, 3);
             case ArrowType.Luz: return QuickShopIconFactory.Star(size, color);
             case ArrowType.Telarana: return QuickShopIconFactory.Spiral(size, color, 4);
+            case ArrowType.Espejismo: return ArrowSelectorIconFactory.Get(type);
             default: return QuickShopIconFactory.ArrowUp(size, color);
         }
     }
@@ -430,7 +431,8 @@ public class ArrowTypeHud : MonoBehaviour
             // NORMALES: este booleano decide si la fila de "Normal" se muestra,
             // asi que al conseguir Luz como primera especial el jugador quedaba
             // sin forma de volver a sus flechas de siempre.
-            || PlayerProgress.LightArrowUnlocked || PlayerProgress.WebArrowUnlocked;
+            || PlayerProgress.LightArrowUnlocked || PlayerProgress.WebArrowUnlocked
+            || PlayerProgress.MirageArrowUnlocked;
 
         ArrowType equipped = playerAttack.EquippedType;
 
@@ -475,6 +477,7 @@ public class ArrowTypeHud : MonoBehaviour
             case ArrowType.Vortice: return PlayerProgress.VortexArrowUnlocked;
             case ArrowType.Luz: return PlayerProgress.LightArrowUnlocked;
             case ArrowType.Telarana: return PlayerProgress.WebArrowUnlocked;
+            case ArrowType.Espejismo: return PlayerProgress.MirageArrowUnlocked;
             default: return true;
         }
     }
@@ -493,6 +496,7 @@ public class ArrowTypeHud : MonoBehaviour
             case ArrowType.Vortice: return PlayerAmmo.VortexAmmo;
             case ArrowType.Luz: return PlayerAmmo.LightAmmo;
             case ArrowType.Telarana: return PlayerAmmo.WebAmmo;
+            case ArrowType.Espejismo: return PlayerAmmo.MirageAmmo;
             default: return PlayerAmmo.CurrentAmmo;
         }
     }

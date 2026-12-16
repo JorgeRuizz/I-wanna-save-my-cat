@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using UnityEngine;
 
 /// <summary>
@@ -724,7 +724,7 @@ public class RooftopTutorial : MonoBehaviour
             LevelObjectivesPanel.CompleteTutorialObjective((int)TutorialGoal.PushCenterIntoExit);
 
         yield return Say(CatName, CatPortrait(),
-            "Estos audífonos me enlazan contigo sin cables. Aunque no me veas, podrás oírme y te guiaré por la torre. También amortiguan el ruido de los enemigos; al bajar pondremos música tranquila para que te concentres.");
+            "Con el walkie-talkie de tu cinturón podremos hablar a distancia. Aunque no me veas, te guiaré por la torre. Al bajar pondremos música tranquila para que te concentres.");
         if (skipped) yield break;
         PlayerHeadphoneMusic.StartAfterTutorial();
 

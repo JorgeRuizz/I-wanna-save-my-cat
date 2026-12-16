@@ -53,6 +53,11 @@ internal static class ReviewEmojiArt
         asset.material.mainTexture = atlas;
         asset.spriteSheet = atlas;
 
+        // TMP 2.0.1 upgrades new assets on the first lookup. Initialize its legacy
+        // list before that upgrade, then populate the modern glyph tables.
+        asset.spriteInfoList = new System.Collections.Generic.List<TMP_Sprite>();
+        asset.UpdateLookupTables();
+
         for (int i = 0; i < Codepoints.Length; i++)
         {
             int x = (i % Columns) * Cell;

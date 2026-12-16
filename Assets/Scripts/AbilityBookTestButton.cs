@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
@@ -109,15 +109,15 @@ public class AbilityBookTestButton : MonoBehaviour
 
         StripInheritedBits(clone);
 
-        Transform iconTransform = clone.transform.GetChild(1);
-
-        icon = iconTransform.GetComponent<Image>();
+        icon = AbilitiesHudIconStyler.FindStyledIcon(clone.transform);
+        if (icon == null) icon = clone.transform.GetChild(1).GetComponent<Image>();
         if (icon == null)
         {
             Destroy(clone);
             return false;
         }
 
+        Transform iconTransform = icon.transform;
         icon.sprite = BookPageSpriteFactory.ClosedBook;
         icon.preserveAspect = true;
 

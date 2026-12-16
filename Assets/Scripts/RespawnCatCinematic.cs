@@ -1,38 +1,10 @@
-﻿using System.Collections;
+using System.Collections;
 using UnityEngine;
 using System;
 
-/// <summary>
-/// El gato brillante que te devuelve al piso cuando moriste: baja del cielo,
-/// te carga, te deja en un lugar tranquilo, te dice algo y se va para arriba
-/// echando chispas doradas.
-///
-/// SOLO AL MORIR, NUNCA AL BAJAR DE PISO, y eso no depende de acordarse de
-/// chequearlo: depende de DÓNDE está enganchado. Esto cuelga de
-/// `PlayerDeathHandler.HandleRetryConfirmed`, o sea del evento
-/// `Shop.OnRetryConfirmed`, que es literalmente "el jugador murió y eligió
-/// volver". Bajar un piso no pasa por ahí ni puede pasar: va por
-/// `LevelExitDoor` y `LevelExitTrigger`, que es otro camino entero. No hay
-/// ninguna bandera que alguien pueda olvidarse de apagar.
-///
-/// NO REIMPLEMENTA NADA DE LA REAPARICIÓN. Cuando esto arranca, revivir YA
-/// pasó: `HandleRetryConfirmed` ya devolvió la rotación, el color, la sombra,
-/// el collider y las veintitantas habilidades, y ya reanudó la ronda. Esto no
-/// toca nada de eso. Lo único que agrega son tres cosas que antes no existían:
-/// el traslado a un lugar seguro, la frase, y la inmunidad de cortesía.
-///
-/// EL CONTROL SE DEVUELVE EN EL MOMENTO EN QUE TE SUELTA, no cuando el gato
-/// termina de irse. El vuelo de salida, la frase y las chispas siguen corriendo
-/// solos mientras el jugador ya camina — son dos segundos de cine y después el
-/// juego es suyo otra vez. Un gato despidiéndose con el mando bloqueado sería
-/// exactamente el tipo de cinemática que la gente aprende a odiar.
-///
-/// LA GRACIA DE REAPARICIÓN NO SE IMPLEMENTA ACÁ. Esta cinemática solo dice
-/// CUÁNDO empieza —en el instante en que suelta al jugador— y la cuenta la
-/// lleva `RespawnImmunity`, que es la misma que usa el Centro de Energía. Que
-/// el gato tuviera su propia versión de los segundos era pedir que algún día
-/// duraran distinto para cada uno.
-/// </summary>
+/// <summary>Devuelve al jugador al piso en brazos del gato y controla su
+/// despedida. El control vuelve al aterrizar. En un respawn conectado al
+/// Lazo, el jugador y el Centro conservan la inmunidad hasta la salida.</summary>
 public class RespawnCatCinematic : MonoBehaviour
 {
     /// <summary>True mientras el jugador no tiene el control.</summary>
@@ -83,6 +55,7 @@ public class RespawnCatCinematic : MonoBehaviour
     /// que poder deshacer todo esto si la cinematica se corta por la mitad.</summary>
     private Vector2 landingPoint;
     private bool hasLanding;
+    private bool carryingPlayer;
     private CameraFollow focusedCamera;
     private Transform cameraAnchor;
     private bool rabbitRescueMode;
@@ -92,7 +65,6 @@ public class RespawnCatCinematic : MonoBehaviour
     private System.Action rabbitRescuePickedUp;
 
     private Transform catRoot;
-    private SpriteRenderer catSprite;
     private SpriteRenderer halo;
     private SpriteRenderer rays;
 
@@ -102,7 +74,7 @@ public class RespawnCatCinematic : MonoBehaviour
     public static void Play(Transform player, Rigidbody2D body, Health health, Collider2D collider,
         params Behaviour[] suspendWhileCarried)
     {
-        if (IsPlaying || player == null) return;
+        if (activeCinematic != null || player == null) return;
 
         // ====================== NUNCA MAS DE UN GATO ======================
         //
@@ -131,14 +103,20 @@ public class RespawnCatCinematic : MonoBehaviour
         show.playerCollider = collider;
         show.suspended = suspendWhileCarried;
 
+        RespawnImmunity.BeginCatSequence(health, show);
         show.StartCoroutine(show.Run());
     }
 
-    /// <summary>Una nueva muerte tiene prioridad sobre la frase opcional del
-    /// gato; evita que quede superpuesta al menú Game Over.</summary>
-    public static void DismissCurrentPhrase()
+    /// <summary>Una muerte de guion cierra la secuencia previa antes de
+    /// registrar el siguiente intento.</summary>
+    public static void StopForDeath()
     {
-        if (activeCinematic != null) activeCinematic.DismissPhrase();
+        RespawnCatCinematic sequence = activeCinematic;
+        if (sequence == null) return;
+
+        sequence.StopAllCoroutines();
+        sequence.FinishPlayerSequence(false);
+        Destroy(sequence.gameObject);
     }
 
     /// <summary>Usa el mismo Gato, halo y rayos de la reaparición para
@@ -162,7 +140,7 @@ public class RespawnCatCinematic : MonoBehaviour
         RespawnCatCinematic[] leftovers = FindObjectsOfType<RespawnCatCinematic>();
         for (int i = 0; i < leftovers.Length; i++)
         {
-            if (leftovers[i] != null) Destroy(leftovers[i].gameObject);
+            if (leftovers[i] != null && leftovers[i].rabbitRescueMode) Destroy(leftovers[i].gameObject);
         }
 
         GameObject obj = new GameObject("RescateDeConeja");
@@ -177,6 +155,10 @@ public class RespawnCatCinematic : MonoBehaviour
 
     private IEnumerator RunRabbitRescue()
     {
+        // El rescate puede esperar a que el gato termine con el jugador.
+        // La coneja conserva sus callbacks aun si cambia la escena.
+        while (activeCinematic != null) yield return null;
+
         GameplayTimeScale.RequestMultiplier(this, 0.35f);
 
         Camera cam = Camera.main;
@@ -194,7 +176,7 @@ public class RespawnCatCinematic : MonoBehaviour
             float t = Mathf.Clamp01(elapsed / descend);
             float eased = 1f - Mathf.Pow(1f - t, 3f);
             catRoot.position = Vector3.Lerp(start, touch, eased);
-            Spin();
+            UpdateGlow();
             yield return null;
         }
 
@@ -210,13 +192,12 @@ public class RespawnCatCinematic : MonoBehaviour
             {
                 if (GameplayTimeScale.EffectiveMultiplier > 0f)
                     phraseTime += Time.unscaledDeltaTime;
-                Spin();
+                UpdateGlow();
                 yield return null;
             }
             DismissPhrase();
         }
 
-        if (catSprite != null) catSprite.sprite = CatSpriteFactory.PlayerCatBack;
         elapsed = 0f;
         const float exit = 0.8f;
         while (elapsed < exit)
@@ -229,7 +210,7 @@ public class RespawnCatCinematic : MonoBehaviour
                 if (UnityEngine.Random.value < 0.7f)
                     ArrowFx.Burst(catRoot.position, 1, GoldSpark, 0.09f, 0.5f, 0.25f);
             }
-            Spin();
+            UpdateGlow();
             yield return null;
         }
 
@@ -263,6 +244,7 @@ public class RespawnCatCinematic : MonoBehaviour
     {
         IsPlaying = true;
         SetSuspended(true);
+        RespawnImmunity.ShieldWhileReturning(playerHealth);
 
         // UN CUADRO DE ESPERA ANTES DE MIRAR DONDE ESTA EL JUGADOR, y no es
         // decorativo. `Shop.OnRetryConfirmed` tiene VARIOS suscriptores, y uno
@@ -281,7 +263,7 @@ public class RespawnCatCinematic : MonoBehaviour
 
         if (player == null)
         {
-            IsPlaying = false;
+            Destroy(gameObject);
             yield break;
         }
 
@@ -335,15 +317,6 @@ public class RespawnCatCinematic : MonoBehaviour
         // que la cinematica lo depositara, que es el otro sintoma del reporte.
         PlacePlayer(new Vector2(landing.x, skyY - CarryOffset));
 
-        // ====================== PROTEGIDO YA, EN EL AIRE ======================
-        //
-        // El cuerpo del jugador esta puesto en el mundo desde esta linea, con
-        // su collider, bajando por una trayectoria que puede cruzar cualquier
-        // cosa — una Grieta, por ejemplo, que lo electrocutaba antes de que
-        // tocara el piso. El escudo del viaje tapa justo ese hueco y NO gasta
-        // los tres segundos: esos siguen arrancando al aterrizar.
-        RespawnImmunity.ShieldWhileReturning(playerHealth);
-
         // --- UN SOLO VIAJE: baja hasta que el jugador quede EXACTAMENTE en
         // "landing". El gato frena una altura de carga mas arriba, que es justo
         // lo que el jugador cuelga por debajo suyo. ---
@@ -360,83 +333,34 @@ public class RespawnCatCinematic : MonoBehaviour
 
         ArrowFx.Burst(landing, 16, GoldSpark, 0.11f, 0.5f, 0.8f);
 
-        // LOS TRES SEGUNDOS ARRANCAN EXACTAMENTE ACA: el gato acaba de soltarlo
-        // y el control acaba de volver. Antes estaba en brazos del gato, donde
-        // no lo podia tocar nadie, asi que empezar a contar durante el descenso
-        // habria regalado la mitad de la gracia a una cinematica.
-        //
-        // La cuenta no vive aca (ver `RespawnImmunity`): el Centro usa la misma
-        // y con dos copias terminarian durando distinto. Esta llamada ademas
-        // SUELTA el escudo del viaje (ver `ShieldWhileReturning`).
         RespawnImmunity.GrantIfDied(playerHealth);
+        bool synchronized = RespawnImmunity.CatLanded(playerHealth, this, out bool canSpeak);
 
-        // --- la frase, con el jugador ya libre ---
-        //
-        // UNA SOLA FRASE, Y A VECES ES OTRA. Una de cada cinco veces el gato
-        // comenta CÓMO moriste en vez de darte ánimo (ver
-        // `RespawnCatSpecialPhrases`); las otras cuatro dice lo de siempre.
-        //
-        // Se elige acá con un `if` y no sumando una segunda burbuja a
-        // propósito: lo que convierte a un acompañante en un sistema de
-        // diálogos es que hable de más, no que hable distinto.
-        // ====================== Y CASI SIEMPRE SE CALLA ======================
-        //
-        // Antes hablaba en TODAS las muertes. Con lo seguido que se cae, eso
-        // convertía el ánimo en un trámite: el jugador aprendía a cerrar el
-        // cartel sin leerlo, y la frase que de verdad importaba pasaba junto
-        // a las otras cuarenta.
-        //
-        // Ahora habla una de cada diez veces. Es la misma idea que ya hace
-        // `MirrorShadePhrases` con sus pausas largas: lo que hace especial a
-        // una frase no es cuál es, es cuánto hacía que no decía nada.
-        //
-        // El comentario especial (cómo moriste) sigue teniendo su propio
-        // sorteo adentro de esas diez.
         string phrase = null;
-
-        if (UnityEngine.Random.value < SpeakChance
+        if (canSpeak && UnityEngine.Random.value < SpeakChance
             && !RespawnCatSpecialPhrases.TryPick(out phrase))
         {
             phrase = RespawnCatPhrases.Next();
         }
 
-        // ====================== OJO: ACA NO VA UN `yield break` ======================
-        //
-        // Lo puse, y rompio el gato. Salir de la corrutina cuando no hay
-        // frase se salta TODO lo que viene abajo: la salida hacia arriba y
-        // el `Destroy` del final. El resultado era un gato congelado en el
-        // sitio donde te revivio, que no se iba nunca; a la muerte siguiente
-        // aparecia otro, y se iban juntando por el mapa.
-        //
-        // Y pasaba nueve de cada diez muertes, porque justamente nueve de
-        // cada diez no hay frase.
-        //
-        // La frase es OPCIONAL; el resto de la cinematica no. Por eso se
-        // saltea solo este bloque y la corrutina sigue.
         if (!string.IsNullOrEmpty(phrase))
+            phraseBubble = OverlaySpeechBubble.Show(catRoot, phrase, OverlaySpeechBubble.Gold, 1.5f);
+
+        // La protección compartida cubre como mínimo la gracia normal y
+        // también la salida del gato después de cualquier frase más larga.
+        float wait = synchronized ? Mathf.Max(0f, RespawnImmunity.Seconds - ExitSeconds) : 0f;
+        if (phraseBubble != null) wait = Mathf.Max(wait, RespawnCatPhrases.ReadSecondsFor(phrase));
+
+        float takeoffAt = Time.time + wait;
+        while (Time.time < takeoffAt)
         {
-        // ====================== POR ENCIMA DEL CRISTAL ROTO ======================
-        //
-        // El globo del MUNDO lo dibuja la cámara, así que el efecto del
-        // espejo roto lo agarraba igual que a todo lo demás: el gato te daba
-        // ánimo con el texto borroso y corrido detrás del vidrio. Y el
-        // momento en que te están reviviendo es justamente cuando esa frase
-        // importa.
-        //
-        // Se perdió algo con el cambio y conviene saberlo: el globo del mundo
-        // se escalaba con el zoom junto al gato y pertenecía a la escena de
-        // una forma que este no. Pero un globo que pertenece a la escena y no
-        // se puede leer vale menos que uno de interfaz que sí.
-        phraseBubble = OverlaySpeechBubble.Show(
-            catRoot, phrase, OverlaySpeechBubble.Gold, 1.5f);
-
-        yield return new WaitForSeconds(RespawnCatPhrases.ReadSecondsFor(phrase));
-
-        DismissPhrase();
+            UpdateGlow();
+            yield return null;
         }
 
-        // --- y se va para arriba ---
+        DismissPhrase();
         yield return ExitUpwards();
+        RespawnImmunity.EndCatSequence(playerHealth, this);
 
         Destroy(gameObject);
     }
@@ -458,11 +382,13 @@ public class RespawnCatCinematic : MonoBehaviour
 
         GameObject body = new GameObject("Cuerpo");
         body.transform.SetParent(catRoot, false);
-        body.transform.localScale = Vector3.one * 1.5f;
+        const float catScale = 1.5f;
+        body.transform.localScale = Vector3.one * catScale;
 
-        catSprite = body.AddComponent<SpriteRenderer>();
-        catSprite.sprite = CatSpriteFactory.PlayerCat;
-        catSprite.sortingOrder = 60;
+        SpriteRenderer renderer = body.AddComponent<SpriteRenderer>();
+        renderer.sprite = CatSpriteFactory.PlayerCat;
+        renderer.sortingOrder = 60;
+        CatElectricWings.Attach(catRoot, renderer, catScale);
     }
 
     private SpriteRenderer Glow(string name, Sprite sprite, float scale, float alpha, int order)
@@ -494,7 +420,7 @@ public class RespawnCatCinematic : MonoBehaviour
 
             if (carrying) PlacePlayer(new Vector2(at.x, at.y - CarryOffset));
 
-            Spin();
+            UpdateGlow();
             yield return null;
         }
 
@@ -573,8 +499,6 @@ public class RespawnCatCinematic : MonoBehaviour
 
     private IEnumerator ExitUpwards()
     {
-        // De espaldas: se va hacia arriba, o sea alejándose de la cámara.
-        if (catSprite != null) catSprite.sprite = CatSpriteFactory.PlayerCatBack;
 
         float elapsed = 0f;
         float speed = 4f;
@@ -593,15 +517,15 @@ public class RespawnCatCinematic : MonoBehaviour
                 ArrowFx.Burst(catRoot.position, 1, GoldSpark, 0.09f, 0.5f, 0.25f);
             }
 
-            Spin();
+            UpdateGlow();
             yield return null;
         }
     }
 
-    /// <summary>Una de cada diez muertes. Ver el comentario de arriba.</summary>
+    /// <summary>Probabilidad de hablar después de un respawn conectado.</summary>
     private const float SpeakChance = 0.1f;
 
-    private void Spin()
+    private void UpdateGlow()
     {
         if (rays != null)
         {
@@ -636,6 +560,7 @@ public class RespawnCatCinematic : MonoBehaviour
 
     private void SetSuspended(bool carried)
     {
+        carryingPlayer = carried;
         if (suspended != null)
         {
             for (int i = 0; i < suspended.Length; i++)
@@ -666,8 +591,6 @@ public class RespawnCatCinematic : MonoBehaviour
         ReleaseCamera();
         DismissPhrase();
         GameplayTimeScale.Release(this);
-        if (activeCinematic == this) activeCinematic = null;
-
         if (rabbitRescueMode)
         {
             CompleteRabbitRescuePickup();
@@ -675,15 +598,24 @@ public class RespawnCatCinematic : MonoBehaviour
             return;
         }
 
-        if (!IsPlaying) return;
+        FinishPlayerSequence(true);
+    }
 
-        // Y si se corto en pleno descenso, el jugador esta en el cielo. Antes
-        // de devolverle el control hay que bajarlo a donde iba, o reaparece
-        // flotando arriba del mapa.
-        if (hasLanding) PlacePlayer(landingPoint);
+    private void FinishPlayerSequence(bool restorePlayer)
+    {
+        if (activeCinematic != this) return;
 
-        SetSuspended(false);
+        activeCinematic = null;
         IsPlaying = false;
+        ReleaseCamera();
+        DismissPhrase();
+        RespawnImmunity.EndCatSequence(playerHealth, this);
+
+        if (!restorePlayer || !carryingPlayer) return;
+
+        if (hasLanding) PlacePlayer(landingPoint);
+        SetSuspended(false);
+        RespawnImmunity.GrantIfDied(playerHealth);
     }
 
     private void ReleaseCamera()

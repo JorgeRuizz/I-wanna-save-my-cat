@@ -46,21 +46,21 @@ public class EnergyCenterSlowField : MonoBehaviour
     private readonly List<GoblinAI> toRelease = new List<GoblinAI>();
 
     private GameObject auraVisual;
+    private EnergyCenterEffects center;
 
     private void Start()
     {
+        center = GetComponent<EnergyCenterEffects>();
         if (auraColor.a > 0f) BuildAuraVisual();
     }
 
     private void Update()
     {
-        // El piso esta limpio: no hay a quien pegarle (ver `PeacefulMode`).
-        if (PeacefulMode.Active) return;
+        bool active = !PeacefulMode.Active && center != null && center.IsAlive
+            && !center.IsBookReadingAbsorbed && Upgrades != null && Upgrades.SlowField;
+        if (auraVisual != null) auraVisual.SetActive(active);
 
-        bool unlocked = Upgrades != null && Upgrades.SlowField;
-        if (auraVisual != null) auraVisual.SetActive(unlocked);
-
-        if (!unlocked)
+        if (!active)
         {
             ReleaseAll();
             return;
@@ -97,9 +97,7 @@ public class EnergyCenterSlowField : MonoBehaviour
 
     private void OnDisable()
     {
-        // Si PlayerDeathHandler apaga este componente (al morir el jugador
-        // o el Centro, ver ese script), nadie se queda ralentizado para
-        // siempre por accidente.
+        if (auraVisual != null) auraVisual.SetActive(false);
         ReleaseAll();
     }
 
@@ -117,6 +115,14 @@ public class EnergyCenterSlowField : MonoBehaviour
 
     private void BuildAuraVisual()
     {
+        Transform existing = transform.Find("SlowFieldAura");
+        if (existing != null)
+        {
+            auraVisual = existing.gameObject;
+            auraVisual.SetActive(false);
+            return;
+        }
+
         auraVisual = new GameObject("SlowFieldAura");
         auraVisual.transform.SetParent(transform, false);
         auraVisual.transform.localPosition = Vector3.zero;

@@ -40,9 +40,8 @@ using UnityEngine.Tilemaps;
 /// pase de casualidad mientras pelea al lado.
 ///
 /// RESCATADO — el gato no camina: FLOTA. Se acuesta con las patas dobladas
-/// (ver `CatSpriteFactory.GetFloatingSprite`) y gira como una MONEDA sobre su
-/// eje vertical, mostrando la cara y el lomo (ver `UpdateCoinSpin`), cambiando
-/// de sentido cada tanto. Va y viene a toda velocidad entre puntos cerca del
+/// (ver `CatSpriteFactory.GetFloatingSprite`) y vuela de frente con alas
+/// eléctricas. Va y viene a toda velocidad entre puntos cerca del
 /// jugador, y cada tanto frena en seco y se queda brincando en el lugar (ver
 /// `UpdateIdleHop`). Todo está regulado para leerse como FESTEJO: lo que tiene
 /// que transmitir es un bicho que acaba de salir de una jaula, así que el
@@ -101,10 +100,6 @@ public class TrappedCat : MonoBehaviour
     [SerializeField] private float floatHeight = 0.55f;
     [SerializeField] private float bobAmplitude = 0.2f;
     [SerializeField] private float bobSpeed = 6.5f;
-    [Tooltip("Grados por segundo del giro de moneda. 360 es una vuelta completa, o sea cara-canto-lomo-canto-cara: a 950 son dos vueltas y media por segundo. Muy rápido a propósito (el gato está festejando), pero no más: pasado eso las dos caras se licúan y el giro deja de leerse.")]
-    [SerializeField] private Vector2 spinSpeedRange = new Vector2(450f, 950f);
-    [Tooltip("Cada cuánto cambia el SENTIDO del giro (segundos, Min y Max).")]
-    [SerializeField] private Vector2 spinFlipInterval = new Vector2(0.35f, 1.3f);
 
     [Header("Mudanzas alrededor del jugador")]
     [Tooltip("TECHO de cuánto puede tardar en elegir otro punto. Casi nunca se usa, porque en cuanto LLEGA al punto ya sale para el siguiente (ver UpdateHoverMovement); esto es el seguro para cuando no puede llegar.")]
@@ -184,17 +179,6 @@ public class TrappedCat : MonoBehaviour
     /// clavarlo al milímetro es lo que haría que frenara al final de cada
     /// trayecto, y el gato tiene que leerse como que nunca pierde el impulso.</summary>
     private const float ArrivalRadius = 0.16f;
-
-    /// <summary>Qué tan angosto llega a verse el gato en el canto del giro.
-    /// No es cero a propósito: una moneda de verdad desaparece de perfil,
-    /// pero un dibujo de 24 píxeles achicado a nada titila, y en pantalla eso
-    /// se lee como un error de dibujo y no como un giro.</summary>
-    private const float MinSpinWidth = 0.12f;
-
-    /// <summary>Cuánto se estira a lo alto en el canto del giro. Es el
-    /// "squash and stretch" de toda la vida: sin esto el gato se ve achatarse
-    /// y nada más, con esto se ve DAR LA VUELTA.</summary>
-    private const float SpinStretch = 0.12f;
 
     /// <summary>Gravedad de los brincos en el lugar — no la del mundo, porque
     /// el gato no tiene física: brinca a mano (ver `UpdateIdleHop`).</summary>
@@ -291,7 +275,6 @@ public class TrappedCat : MonoBehaviour
     private SpriteRenderer haloRenderer;
     private SpriteRenderer raysRenderer;
     private Transform catTransform;
-    private Transform spinTransform;
     private Transform shadowTransform;
     private SpriteRenderer shadowRenderer;
     private BoxCollider2D cageCollider;
@@ -335,22 +318,13 @@ public class TrappedCat : MonoBehaviour
 
     private Sprite[] cagedFrames;
     private Sprite floatingSprite;
-    private Sprite floatingBackSprite;
     private int frameIndex;
     private float frameTimer;
 
     private Vector2 hoverTarget;
     private float relocateTimer;
-    private float spinSpeed;
-    private float spinFlipTimer;
     private float bobPhase;
     private float sparkTimer;
-
-    /// <summary>Ángulo del giro de moneda, en grados. No es la rotación en Z
-    /// de ningún transform: es el ángulo IMAGINARIO alrededor del eje
-    /// vertical, del que después se saca el ancho del sprite.</summary>
-    private float spinAngle;
-    private bool showingBackFace;
 
     /// <summary>True mientras está parado en un lugar en vez de ir de un
     /// punto al otro. Es lo que prende los brincos.</summary>
@@ -427,8 +401,8 @@ public class TrappedCat : MonoBehaviour
         }
     }
 
-    /// <summary>El tirón del disparo: el gato se para en seco, se da vuelta de
-    /// un golpe y se queda ahí el rato que dura el rayo. Un gato que sigue
+    /// <summary>El tirón del disparo: el gato se para en seco
+    /// y se queda ahí el rato que dura el rayo. Un gato que sigue
     /// paseando mientras electrocuta una nube no se lee como que la está
     /// atacando — se lee como que el rayo le pasa por al lado.</summary>
     public void BraceForThunder(float seconds)
@@ -437,10 +411,6 @@ public class TrappedCat : MonoBehaviour
         hoverTarget = transform.position;
         relocateTimer = Mathf.Max(relocateTimer, seconds);
         hopDelayTimer = 0f;
-
-        // Un golpe de giro al disparar, como el retroceso de un arma.
-        spinSpeed = Mathf.Sign(spinSpeed == 0f ? 1f : spinSpeed) * spinSpeedRange.y * 1.6f;
-        spinFlipTimer = Mathf.Max(spinFlipTimer, seconds);
 
         for (int i = 0; i < 6; i++) SpawnOneSpark();
     }
@@ -504,7 +474,6 @@ public class TrappedCat : MonoBehaviour
         palette = CatSpriteFactory.RandomPalette();
         cagedFrames = CatSpriteFactory.GetSittingFrames(palette);
         floatingSprite = CatSpriteFactory.GetFloatingSprite(palette);
-        floatingBackSprite = CatSpriteFactory.GetFloatingBackSprite(palette);
 
         BuildCat();
         BuildCage();
@@ -582,17 +551,6 @@ public class TrappedCat : MonoBehaviour
         return obj != null ? obj.GetComponent<Tilemap>() : null;
     }
 
-    /// <summary>El gato son DOS transforms encastrados, no uno:
-    ///
-    /// - "Gato" (`catTransform`) es el que SUBE Y BAJA. De él cuelgan el halo
-    ///   y los rayos de sol, así la luz lo acompaña en la flotada.
-    /// - "Cuerpo" (`spinTransform`) es el que GIRA, y solo tiene el dibujo.
-    ///
-    /// Están partidos porque el giro de moneda se hace achicando el ancho con
-    /// la escala, y la escala de un transform arrastra a todos sus hijos: con
-    /// el sprite colgado directo de "Gato", el halo y los rayos se achatarían
-    /// junto con el gato y la luz de alrededor latiría como un acordeón.
-    /// Partido en dos, el gato da vueltas y su luz se queda redonda.</summary>
     private void BuildCat()
     {
         GameObject catObj = new GameObject("Gato");
@@ -602,7 +560,6 @@ public class TrappedCat : MonoBehaviour
 
         GameObject bodyObj = new GameObject("Cuerpo");
         bodyObj.transform.SetParent(catObj.transform, false);
-        spinTransform = bodyObj.transform;
 
         catRenderer = bodyObj.AddComponent<SpriteRenderer>();
         catRenderer.sprite = cagedFrames[0];
@@ -699,14 +656,10 @@ public class TrappedCat : MonoBehaviour
     /// alrededor.</summary>
     private void BuildGlow()
     {
-        raysRenderer = CreateGlowChild("RayosDeSol", GlowSpriteFactory.Rays, raysScale, 0.55f, -2, catTransform);
-        haloRenderer = CreateGlowChild("Halo", GlowSpriteFactory.Halo, haloScale, 0.75f, -1, catTransform);
+        raysRenderer = CreateGlowChild("RayosDeSol", GlowSpriteFactory.Rays, raysScale, 0.55f, -3, catTransform);
+        haloRenderer = CreateGlowChild("Halo", GlowSpriteFactory.Halo, haloScale, 0.75f, -2, catTransform);
 
-        // Este sí va colgado del que GIRA: es la silueta del gato encendida,
-        // así que tiene que achicarse y estirarse con él. Si se quedara
-        // quieto mientras el gato gira, asomaría por los costados en el canto
-        // del giro y se vería como un gato de más detrás del gato.
-        bodyGlowRenderer = CreateGlowChild("BrilloDelCuerpo", floatingSprite, 1f, 0f, 1, spinTransform);
+        bodyGlowRenderer = CreateGlowChild("BrilloDelCuerpo", floatingSprite, 1f, 0f, 1, catRenderer.transform);
         bodyGlowRenderer.color = new Color(1f, 1f, 1f, 0f);
     }
 
@@ -781,15 +734,14 @@ public class TrappedCat : MonoBehaviour
         WorldHealthBar bar = GetComponentInChildren<WorldHealthBar>();
         if (bar != null) bar.gameObject.SetActive(false);
 
-        spinAngle = 0f;
-        showingBackFace = false;
-        if (catRenderer != null) catRenderer.sprite = floatingSprite;
+        if (catRenderer != null)
+        {
+            catRenderer.sprite = floatingSprite;
+            BuildGlow();
+            UpdateDepthSorting();
+            CatElectricWings.Attach(catTransform, catRenderer);
+        }
 
-        BuildGlow();
-        UpdateDepthSorting();
-
-        spinSpeed = Random.Range(spinSpeedRange.x, spinSpeedRange.y) * (Random.value < 0.5f ? -1f : 1f);
-        spinFlipTimer = Random.Range(spinFlipInterval.x, spinFlipInterval.y);
         hoverTarget = transform.position;
         relocateTimer = 0f;
         currentSparkInterval = sparkInterval;
@@ -1073,22 +1025,8 @@ public class TrappedCat : MonoBehaviour
             return;
         }
 
-        UpdateSpin();
         UpdateHoverMovement();
         EmitSparks();
-    }
-
-    /// <summary>El giro sobre sí mismo, con cambios de sentido al azar. Que
-    /// invierta el sentido cada tanto es lo que lo hace leer como un gato
-    /// jugando y no como un objeto girando en loop.</summary>
-    private void UpdateSpin()
-    {
-        spinFlipTimer -= Time.deltaTime;
-        if (spinFlipTimer <= 0f)
-        {
-            spinFlipTimer = Random.Range(spinFlipInterval.x, spinFlipInterval.y);
-            spinSpeed = Random.Range(spinSpeedRange.x, spinSpeedRange.y) * (spinSpeed > 0f ? -1f : 1f);
-        }
     }
 
     private void UpdateHoverMovement()
@@ -1217,7 +1155,7 @@ public class TrappedCat : MonoBehaviour
         hoverTarget = position;
     }
 
-    /// <summary>La altura y el giro del sprite. El gato es un HIJO de la raíz,
+    /// <summary>La altura del sprite. El gato es un HIJO de la raíz,
     /// así que esto mueve solo al gato mientras la sombra se queda abajo en la
     /// raíz — que es justo lo que vende la ilusión de que flota: la distancia
     /// entre el bicho y su sombra.</summary>
@@ -1238,7 +1176,6 @@ public class TrappedCat : MonoBehaviour
 
         catTransform.localPosition = new Vector3(0f, height, 0f);
 
-        UpdateCoinSpin();
 
         // La sombra se achica y se aclara cuanto más alto está, como una
         // sombra de verdad. El brinco también cuenta: cuando pega un salto
@@ -1254,56 +1191,6 @@ public class TrappedCat : MonoBehaviour
         }
     }
 
-    /// <summary>El giro de MONEDA — el gato dando vueltas sobre su eje
-    /// vertical, mostrando la cara y el lomo.
-    ///
-    /// No es una rotación de verdad: en 2D no hay eje vertical para girar, y
-    /// girar en Z (que es lo único que un sprite puede hacer solo) se ve como
-    /// una calcomanía dando vueltas sobre la mesa, no como un bicho dándose
-    /// vuelta. Así que se finge con dos cosas que juntas sí leen volumen:
-    ///
-    /// 1. EL ANCHO. Un objeto plano girando sobre su eje vertical se ve del
-    ///    ancho del coseno del ángulo: entero de frente, nada de perfil. Eso
-    ///    es la escala en X, y es lo que hace casi todo el trabajo.
-    /// 2. LA CARA. Pasando los 90 grados, una moneda muestra el OTRO lado. Si
-    ///    el dibujo no cambiara, el ojo lee "se achata y se desachata" en
-    ///    lugar de "da la vuelta" — y por eso existe
-    ///    `CatSpriteFactory.GetFloatingBackSprite`.
-    ///
-    /// Y encima un estirón a lo alto en el canto (`SpinStretch`), que es el
-    /// squash and stretch clásico: compensa el área que se pierde a lo ancho
-    /// y evita que el gato parezca desinflarse.</summary>
-    private void UpdateCoinSpin()
-    {
-        if (spinTransform == null) return;
-
-        spinAngle = Mathf.Repeat(spinAngle + spinSpeed * Time.deltaTime, 360f);
-
-        float cos = Mathf.Cos(spinAngle * Mathf.Deg2Rad);
-        float width = Mathf.Max(MinSpinWidth, Mathf.Abs(cos));
-
-        spinTransform.localScale = new Vector3(width, 1f + (1f - Mathf.Abs(cos)) * SpinStretch, 1f);
-
-        bool back = cos < 0f;
-        if (back == showingBackFace) return;
-
-        showingBackFace = back;
-        SetFace(back ? floatingBackSprite : floatingSprite);
-    }
-
-    /// <summary>Cambia la cara visible. El brillo del cuerpo se cambia junto
-    /// porque es la MISMA silueta encendida: si se quedara con la cara de
-    /// adelante mientras el gato muestra el lomo, en la despedida (cuando el
-    /// brillo sube a alfa lleno) se vería la cara de un gato encima del lomo
-    /// del otro.</summary>
-    private void SetFace(Sprite face)
-    {
-        if (face == null) return;
-
-        if (catRenderer != null) catRenderer.sprite = face;
-        if (bodyGlowRenderer != null) bodyGlowRenderer.sprite = face;
-    }
-
     private void UpdateGlowVisual()
     {
         if (haloRenderer != null)
@@ -1312,11 +1199,7 @@ public class TrappedCat : MonoBehaviour
             haloRenderer.transform.localScale = new Vector3(haloScale * pulse, haloScale * pulse, 1f);
         }
 
-        // Los rayos sí giran en Z, parejo y a su propio ritmo. Antes giraban
-        // descontando la velocidad del gato, porque el gato también giraba en
-        // Z y había que despegar una cosa de la otra; ahora el gato gira como
-        // moneda (no rota nada) y los rayos quedan libres de girar solos,
-        // que es como se lee luz saliendo de atrás.
+        // Los rayos del halo giran detrás del gato.
         if (raysRenderer != null)
         {
             raysRenderer.transform.localRotation = Quaternion.Euler(0f, 0f,
@@ -1369,7 +1252,7 @@ public class TrappedCat : MonoBehaviour
     }
 
     /// <summary>Carga de energía: el cuerpo entero se va poniendo blanco y el
-    /// halo crece, el gato gira cada vez más rápido. Es el aviso visual de que
+    /// halo crece y las chispas se aceleran. Es el aviso visual de que
     /// algo grande está por pasar.</summary>
     private void UpdateCharging()
     {
@@ -1388,10 +1271,6 @@ public class TrappedCat : MonoBehaviour
             haloRenderer.transform.localScale = new Vector3(grown, grown, 1f);
             haloRenderer.color = new Color(glowColor.r, glowColor.g, glowColor.b, Mathf.Lerp(0.75f, 1f, t));
         }
-
-        // Se va embalando hasta el doble de su tope normal: el giro cada vez
-        // más rápido es el aviso de que algo grande está por pasar.
-        spinSpeed = Mathf.Sign(spinSpeed == 0f ? 1f : spinSpeed) * Mathf.Lerp(spinSpeedRange.y, 2200f, t);
 
         // Chispas cada vez más seguidas a medida que carga.
         currentSparkInterval = Vector2.Lerp(sparkInterval, new Vector2(0.015f, 0.04f), t);
@@ -1440,7 +1319,6 @@ public class TrappedCat : MonoBehaviour
         currentSparkInterval = new Vector2(0.04f, 0.1f);
         EmitSparks();
 
-        UpdateSpin();
         UpdateHoverMovement();
 
         if (phaseTimer <= 0f)
@@ -1460,12 +1338,6 @@ public class TrappedCat : MonoBehaviour
         transform.position += Vector3.up * ascendSpeed * Time.deltaTime;
 
         if (shadowRenderer != null) shadowRenderer.enabled = false;
-
-        // Girando como un trompo mientras se va. Pasa por `UpdateCoinSpin`
-        // igual que el resto del show, así no hay dos formas distintas de
-        // hacer girar al mismo gato.
-        spinSpeed = 1500f;
-        UpdateCoinSpin();
 
         currentSparkInterval = new Vector2(0.02f, 0.045f);
         EmitSparks();
@@ -1508,8 +1380,8 @@ public class TrappedCat : MonoBehaviour
         catRenderer.sortingOrder = order;
 
         if (shadowRenderer != null) shadowRenderer.sortingOrder = order - 1;
-        if (raysRenderer != null) raysRenderer.sortingOrder = order - 2;
-        if (haloRenderer != null) haloRenderer.sortingOrder = order - 1;
+        if (raysRenderer != null) raysRenderer.sortingOrder = order - 3;
+        if (haloRenderer != null) haloRenderer.sortingOrder = order - 2;
         if (bodyGlowRenderer != null) bodyGlowRenderer.sortingOrder = order + 1;
     }
 

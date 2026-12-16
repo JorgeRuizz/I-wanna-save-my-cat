@@ -1,37 +1,21 @@
 using UnityEngine;
 
-/// <summary>
-/// Punto central que sabe, para cada una de las 16 habilidades especiales,
-/// si tiene una mejora propia comprable en la Tienda
-/// (`PlayerProgress.XUpgradePurchases`) y permite subirle el nivel
-/// directamente sin pasar por `Shop` ni cobrar monedas — usado cuando un
-/// cofre/caja "repite" una habilidad que ya tenés (ver
-/// `LootDropperBase.DropAbility`/`AbilityPickup.Collect`), respetando el
-/// mismo tope de 5 niveles que usa la Tienda.
-///
-/// Dash, el Imán de Loot y Flechas Tridente son las únicas sin mejora propia
-/// definida — `HasUpgrade` devuelve false para las tres, así que nunca se
-/// "repiten" como mejora (si salen de nuevo estando ya desbloqueadas, el
-/// cofre/caja simplemente no las ofrece — tiene sentido para el Imán, que es
-/// un desbloqueo de una sola vez, sin niveles que subir; Flechas Tridente
-/// queda igual por ahora, se le puede sumar una mejora propia después).
-/// </summary>
+/// <summary>Niveles que comparten la tienda y las habilidades recogidas en el loot.</summary>
 public static class AbilityUpgradeRegistry
 {
     public const int MaxLevel = 5;
 
     public static bool HasUpgrade(SpecialAbilityType type)
     {
-        return type != SpecialAbilityType.Dash && type != SpecialAbilityType.ImanDeLoot
-            && type != SpecialAbilityType.FlechasTridente
-            && type != SpecialAbilityType.CentroDagaAutomatica && type != SpecialAbilityType.CentroVampiroGuardia
-            && type != SpecialAbilityType.Desvio && type != SpecialAbilityType.Cetro
-            && type != SpecialAbilityType.CentroBarreraDeEspinas && type != SpecialAbilityType.CentroGolpeCongelante
-            && type != SpecialAbilityType.CentroContragolpeElectrico && type != SpecialAbilityType.CentroCampoDeRalentizacion
-            && type != SpecialAbilityType.CentroEclipseLunar;
+        return ReadLevel(type).HasValue;
     }
 
     public static int GetLevel(SpecialAbilityType type)
+    {
+        return ReadLevel(type) ?? 0;
+    }
+
+    private static int? ReadLevel(SpecialAbilityType type)
     {
         switch (type)
         {
@@ -58,7 +42,7 @@ public static class AbilityUpgradeRegistry
             case SpecialAbilityType.GolpeCongelante: return PlayerProgress.FreezeOnHitUpgradePurchases;
             case SpecialAbilityType.Sombra: return PlayerProgress.ShadowCloneUpgradePurchases;
             case SpecialAbilityType.EnergiaEstatica: return PlayerProgress.StaticPullUpgradePurchases;
-            default: return 0;
+            default: return null;
         }
     }
 
@@ -123,6 +107,6 @@ public static class AbilityUpgradeRegistry
     /// la "repita" como mejora en vez de excluirla del sorteo.</summary>
     public static bool CanStillUpgrade(SpecialAbilityType type)
     {
-        return HasUpgrade(type) && GetLevel(type) < MaxLevel;
+        return HasUpgrade(type) && LuckyCatBuff.OwnedUpgradeLevel(type) < MaxLevel;
     }
 }

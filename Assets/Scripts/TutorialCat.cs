@@ -20,10 +20,8 @@ using UnityEngine;
 /// lado al otro obliga a perseguirlo con la vista en vez de escucharlo, y en un
 /// juego donde lo que se mueve suele ser una amenaza, encima distrae.
 ///
-/// Ahora mantiene una posición fija RESPECTO DEL JUGADOR: lo sigue, pero no se
-/// va a ningún lado. Lo único que se mueve es él sobre su propio eje — el giro
-/// de moneda que muestra sus dos caras y una flotación chica. Eso alcanza para
-/// que se lea vivo sin que haya que mirarlo.
+/// Mantiene su posición al lado del jugador y flota de frente, con un
+/// balanceo suave y alas eléctricas.
 /// </summary>
 public class TutorialCat : MonoBehaviour
 {
@@ -35,12 +33,6 @@ public class TutorialCat : MonoBehaviour
     [Tooltip("Cuánto se mueve sobre su propio sitio, en unidades de mundo. Chico a propósito: es un balanceo, no un paseo.")]
     [SerializeField] private float idleSway = 0.1f;
     [SerializeField] private float idleSwaySpeed = 1.3f;
-
-    [Header("Giro de moneda — el mismo que el gato rescatado, más lento")]
-    [SerializeField] private Vector2 spinSpeedRange = new Vector2(150f, 260f);
-    [SerializeField] private Vector2 spinFlipInterval = new Vector2(2.5f, 5f);
-    [Tooltip("Ancho mínimo al que se achica el sprite en el canto del giro. En 0 desaparecería del todo un instante.")]
-    [SerializeField] private float minSpinWidth = 0.14f;
 
     [Header("Flotación")]
     [SerializeField] private float hoverHeight = 0.18f;
@@ -54,13 +46,6 @@ public class TutorialCat : MonoBehaviour
     [SerializeField] private Color shadowColor = new Color(0f, 0f, 0f, 0.42f);
 
     private Transform player;
-    private SpriteRenderer spriteRenderer;
-
-    private float spinAngle;
-    private float spinSpeed;
-    private float spinFlipTimer;
-    private bool showingBack;
-
     private float hoverPhase;
 
     private Transform shadow;
@@ -73,14 +58,11 @@ public class TutorialCat : MonoBehaviour
         TutorialCat cat = obj.AddComponent<TutorialCat>();
         cat.player = player;
 
-        cat.spriteRenderer = obj.AddComponent<SpriteRenderer>();
-        cat.spriteRenderer.sprite = CatSpriteFactory.PlayerCat;
+        SpriteRenderer renderer = obj.AddComponent<SpriteRenderer>();
+        renderer.sprite = CatSpriteFactory.PlayerCat;
+        renderer.sortingOrder = 6;
+        CatElectricWings.Attach(obj.transform, renderer);
 
-        // Por encima del jugador: está volando, no caminando a su lado.
-        cat.spriteRenderer.sortingOrder = 6;
-
-        cat.spinSpeed = Random.Range(cat.spinSpeedRange.x, cat.spinSpeedRange.y);
-        cat.spinFlipTimer = Random.Range(cat.spinFlipInterval.x, cat.spinFlipInterval.y);
         cat.hoverPhase = Random.Range(0f, Mathf.PI * 2f);
         cat.BuildShadow();
 
@@ -97,7 +79,6 @@ public class TutorialCat : MonoBehaviour
         }
 
         UpdateMovement();
-        UpdateSpin();
         UpdateShadow();
     }
 
@@ -108,11 +89,8 @@ public class TutorialCat : MonoBehaviour
     /// altura está. La sombra, abajo y separada, es la única pista de altura que
     /// un juego visto desde arriba puede dar.
     ///
-    /// NO ES HIJA DEL GATO, y eso es lo importante. El gato se achata en X para
-    /// el giro de moneda y sube y baja con la flotación; una sombra que heredara
-    /// las dos cosas giraría con él y lo acompañaría arriba y abajo — o sea que
-    /// estaría pegada al cuerpo y dejaría de contar altura, que es su único
-    /// trabajo. Queda suelta y se la coloca a mano, horizontal y quieta.</summary>
+    /// La sombra tiene su propia posición para quedar por debajo del gato
+    /// mientras el cuerpo y las alas flotan.</summary>
     private void BuildShadow()
     {
         GameObject obj = new GameObject("SombraDelGato");
@@ -191,32 +169,4 @@ public class TutorialCat : MonoBehaviour
         transform.position = Vector2.Lerp(transform.position, anchor + sway, followLerpSpeed * Time.deltaTime);
     }
 
-    /// <summary>El giro de moneda: achica el ancho con la escala y cambia a la
-    /// cara de atrás cuando pasa de perfil.
-    ///
-    /// Es el mismo truco que el gato rescatado y por el mismo motivo: un giro en
-    /// Z se ve como una calcomanía dando vueltas, mientras que achicar el ancho
-    /// y mostrar el lomo se lee como volumen.</summary>
-    private void UpdateSpin()
-    {
-        spinFlipTimer -= Time.deltaTime;
-        if (spinFlipTimer <= 0f)
-        {
-            spinFlipTimer = Random.Range(spinFlipInterval.x, spinFlipInterval.y);
-            spinSpeed = Random.Range(spinSpeedRange.x, spinSpeedRange.y) * (spinSpeed > 0f ? -1f : 1f);
-        }
-
-        spinAngle = Mathf.Repeat(spinAngle + spinSpeed * Time.deltaTime, 360f);
-
-        float cos = Mathf.Cos(spinAngle * Mathf.Deg2Rad);
-        float width = Mathf.Max(minSpinWidth, Mathf.Abs(cos));
-
-        transform.localScale = new Vector3(width, 1f, 1f);
-
-        bool back = cos < 0f;
-        if (back == showingBack) return;
-
-        showingBack = back;
-        spriteRenderer.sprite = back ? CatSpriteFactory.PlayerCatBack : CatSpriteFactory.PlayerCat;
-    }
 }

@@ -620,6 +620,8 @@ public class TopHud : MonoBehaviour
             case ArrowType.Viento: return PlayerAmmo.WindAmmo;
             case ArrowType.Vortice: return PlayerAmmo.VortexAmmo;
             case ArrowType.Luz: return PlayerAmmo.LightAmmo;
+            case ArrowType.Telarana: return PlayerAmmo.WebAmmo;
+            case ArrowType.Espejismo: return PlayerAmmo.MirageAmmo;
             default: return PlayerAmmo.CurrentAmmo;
         }
     }

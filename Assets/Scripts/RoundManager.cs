@@ -47,6 +47,7 @@ public class RoundManager : MonoBehaviour
     private Sprite bellIconSprite;
     private RectTransform bellButtonRect;
     private Outline bellButtonOutline;
+    private CanvasGroup bellGroup;
     private const float BellPulseSpeed = 3.4f;
     private const float BellPulseAmount = 0.1f;
     private float preparationTimeRemaining;
@@ -833,9 +834,9 @@ public class RoundManager : MonoBehaviour
         // pausa y también mientras hay un libro de contenido abierto.
         bool hidden = FullScreenPanels.AnyOpen || FullScreenPanels.ContentWindowOpen;
 
-        panelGroup.alpha = hidden ? 0f : 1f;
-        panelGroup.interactable = !hidden;
-        panelGroup.blocksRaycasts = !hidden;
+        bellGroup.alpha = hidden ? 0f : 1f;
+        bellGroup.interactable = !hidden;
+        bellGroup.blocksRaycasts = !hidden;
 
         if (hidden || bellButtonRect == null) return;
 

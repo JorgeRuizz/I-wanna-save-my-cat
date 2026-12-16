@@ -524,7 +524,7 @@ public class Chest : LootDropperBase
             // dejó pasar porque todavía puede subir de nivel (ver
             // AbilityUpgradeRegistry.CanStillUpgrade), así que acá se avisa
             // como mejora en vez de como si fuera nueva.
-            bool isUpgradeRepeat = AbilityPickup.IsUnlocked(ability.Value);
+            bool isUpgradeRepeat = AbilityPickup.IsOwned(ability.Value);
             lines.Add(isUpgradeRepeat ? $"Mejora de {AbilityPickup.GetLabel(ability.Value)}" : $"+{AbilityPickup.GetLabel(ability.Value)}");
         }
 

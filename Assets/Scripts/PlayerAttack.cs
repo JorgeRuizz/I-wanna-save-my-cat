@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
@@ -158,6 +158,7 @@ public class PlayerAttack : MonoBehaviour
     private int vortexAmmo;
     private int lightAmmo;
     private int webAmmo;
+    private int mirageAmmo;
     private Gradient arcFillGradient;
 
     public ArrowType EquippedType { get; private set; } = ArrowType.Normal;
@@ -190,6 +191,7 @@ public class PlayerAttack : MonoBehaviour
         vortexAmmo = PlayerAmmo.VortexAmmo;
         lightAmmo = PlayerAmmo.LightAmmo;
         webAmmo = PlayerAmmo.WebAmmo;
+        mirageAmmo = PlayerAmmo.MirageAmmo;
 
         // Si nunca desbloqueaste ese tipo (o lo tenías equipado y perdiste el
         // desbloqueo por un "Empezar de Nuevo"), volvé a Normal por las dudas.
@@ -782,13 +784,13 @@ public class PlayerAttack : MonoBehaviour
             int i = 0;
             foreach (float offset in GetAngleOffsets(count, tripleShotSpreadAngleDegrees))
             {
-                SpawnArrow(spawnPosition, RotateDir(direction, offset), speed, damage, range, type, i == centerIndex);
+                SpawnArrow(spawnPosition, RotateDir(direction, offset), speed, damage, range, type, i == centerIndex, charge: chargeT);
                 i++;
             }
         }
         else
         {
-            SpawnArrow(spawnPosition, direction, speed, damage, range, type);
+            SpawnArrow(spawnPosition, direction, speed, damage, range, type, charge: chargeT);
         }
 
         FireShadowVolley(direction, speed, damage, range, type);
@@ -868,7 +870,8 @@ public class PlayerAttack : MonoBehaviour
         return tripleShotBaseArrowCount + tripleShotArrowCountBonusPerLevel * PlayerProgress.TripleShotUpgradePurchases;
     }
 
-    private void SpawnArrow(Vector3 spawnPosition, Vector2 direction, float speed, int damage, float range, ArrowType type, bool collectible = true, bool shadow = false)
+    private void SpawnArrow(Vector3 spawnPosition, Vector2 direction, float speed, int damage, float range,
+        ArrowType type, bool collectible = true, bool shadow = false, float charge = 0f)
     {
         Arrow arrow = Instantiate(arrowPrefab, spawnPosition, Quaternion.identity);
         arrow.SetCollectible(collectible);
@@ -876,6 +879,11 @@ public class PlayerAttack : MonoBehaviour
         // Este método crea únicamente flechas del jugador y la copia aliada
         // (cuando `shadow` es true); las sombras enemigas no pasan por aquí.
         arrow.Launch(direction, speed, damage, ownCollider, range, this, type, allowMirrorBreak: true);
+
+        // La copia de la Sombra y el abanico siguen disparando, pero el
+        // señuelo corresponde únicamente a la flecha principal pagada.
+        if (type == ArrowType.Espejismo && collectible && !shadow)
+            arrow.EnableMirageDecoy(charge);
     }
 
     private static Vector2 RotateDir(Vector2 dir, float angleDeg)
@@ -996,6 +1004,7 @@ public class PlayerAttack : MonoBehaviour
             case ArrowType.Vortice: return PlayerProgress.VortexArrowUnlocked;
             case ArrowType.Luz: return PlayerProgress.LightArrowUnlocked;
             case ArrowType.Telarana: return PlayerProgress.WebArrowUnlocked;
+            case ArrowType.Espejismo: return PlayerProgress.MirageArrowUnlocked;
             default: return true;
         }
     }
@@ -1033,6 +1042,7 @@ public class PlayerAttack : MonoBehaviour
             case ArrowType.Vortice: return vortexAmmo;
             case ArrowType.Luz: return lightAmmo;
             case ArrowType.Telarana: return webAmmo;
+            case ArrowType.Espejismo: return mirageAmmo;
             default: return currentAmmo;
         }
     }
@@ -1051,6 +1061,7 @@ public class PlayerAttack : MonoBehaviour
             case ArrowType.Vortice: vortexAmmo = Mathf.Max(0, vortexAmmo - 1); break;
             case ArrowType.Luz: lightAmmo = Mathf.Max(0, lightAmmo - 1); break;
             case ArrowType.Telarana: webAmmo = Mathf.Max(0, webAmmo - 1); break;
+            case ArrowType.Espejismo: mirageAmmo = Mathf.Max(0, mirageAmmo - 1); break;
             default: currentAmmo = Mathf.Max(0, currentAmmo - 1); break;
         }
 
@@ -1124,6 +1135,7 @@ public class PlayerAttack : MonoBehaviour
             case ArrowType.Vortice: return vortexAmmo;
             case ArrowType.Luz: return lightAmmo;
             case ArrowType.Telarana: return webAmmo;
+            case ArrowType.Espejismo: return mirageAmmo;
             default: return currentAmmo;
         }
     }
@@ -1150,6 +1162,7 @@ public class PlayerAttack : MonoBehaviour
             case ArrowType.Vortice: vortexAmmo = Mathf.Min(maxAmmo, vortexAmmo + amount); break;
             case ArrowType.Luz: lightAmmo = Mathf.Min(maxAmmo, lightAmmo + amount); break;
             case ArrowType.Telarana: webAmmo = Mathf.Min(maxAmmo, webAmmo + amount); break;
+            case ArrowType.Espejismo: mirageAmmo = Mathf.Min(maxAmmo, mirageAmmo + amount); break;
             default: AddAmmo(amount); return;
         }
 
@@ -1202,6 +1215,7 @@ public class PlayerAttack : MonoBehaviour
         PlayerAmmo.VortexAmmo = vortexAmmo;
         PlayerAmmo.LightAmmo = lightAmmo;
         PlayerAmmo.WebAmmo = webAmmo;
+        PlayerAmmo.MirageAmmo = mirageAmmo;
 
         UpdateSharedAmmoBar();
 
@@ -1237,6 +1251,7 @@ public class PlayerAttack : MonoBehaviour
             // mostraba la municion NORMAL. Mismo arreglo para las dos nuevas.
             case ArrowType.Luz: ammoBar.SetUncapped(lightAmmo); break;
             case ArrowType.Telarana: ammoBar.SetUncapped(webAmmo); break;
+            case ArrowType.Espejismo: ammoBar.SetUncapped(mirageAmmo); break;
             default: ammoBar.SetValue(currentAmmo, maxAmmo); break;
         }
     }

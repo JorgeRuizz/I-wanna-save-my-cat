@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 
 [RequireComponent(typeof(Rigidbody2D))]
 [RequireComponent(typeof(Animator))]
@@ -337,17 +337,28 @@ public class PlayerController : MonoBehaviour, IKnockbackable
     /// Sombra usa el mismo ciclo, pero consulta la dirección opuesta.</summary>
     public Sprite GetVisualSpriteForFacing(Vector2 direction)
     {
-        bool moving = IsMoving;
-        Sprite[] frames;
-        if (Mathf.Abs(direction.y) >= Mathf.Abs(direction.x))
-            frames = direction.y > 0f
-                ? (moving ? walkUpFrames : idleUpFrames)
-                : (moving ? walkDownFrames : idleDownFrames);
-        else
-            frames = moving ? walkSideFrames : idleSideFrames;
-
+        Sprite[] frames = DirectionalVisualFrames(direction, IsMoving);
         if (frames == null || frames.Length == 0) return spriteRenderer != null ? spriteRenderer.sprite : null;
         return frames[Mathf.Clamp(displayedFrameIndex, 0, frames.Length - 1)];
+    }
+
+    internal Sprite GetVisualSpriteForFacing(Vector2 direction, bool moving, float elapsed)
+    {
+        Sprite[] frames = DirectionalVisualFrames(direction, moving);
+        if (frames == null || frames.Length == 0) return spriteRenderer != null ? spriteRenderer.sprite : null;
+        float frameDuration = moving ? walkFrameDuration : idleFrameDuration;
+        int index = Mathf.FloorToInt(elapsed / Mathf.Max(0.01f, frameDuration)) % frames.Length;
+        return frames[index];
+    }
+
+    private Sprite[] DirectionalVisualFrames(Vector2 direction, bool moving)
+    {
+        if (Mathf.Abs(direction.y) < Mathf.Abs(direction.x))
+            return moving ? walkSideFrames : idleSideFrames;
+
+        return direction.y > 0f
+            ? (moving ? walkUpFrames : idleUpFrames)
+            : (moving ? walkDownFrames : idleDownFrames);
     }
 
     /// <summary>Un impacto fuerte permite atravesar el fuego que ya se está
@@ -591,8 +602,8 @@ public class PlayerController : MonoBehaviour, IKnockbackable
         attackUpFrames = SliceHorizontalSheet(attackUpSheet, nameof(attackUpSheet));
         idleUpFrames = SliceHorizontalSheet(idleUpSheet, nameof(idleUpSheet));
         idleSideFrames = SliceHorizontalSheet(idleSideSheet, nameof(idleSideSheet));
-        if (GetComponent<PlayerHeadphonesVisual>() == null)
-            gameObject.AddComponent<PlayerHeadphonesVisual>();
+        if (GetComponent<PlayerBeltRadioVisual>() == null)
+            gameObject.AddComponent<PlayerBeltRadioVisual>();
         if (TutorialProgress.Done)
             PlayerHeadphoneMusic.StartAfterTutorial();
         ApplyHudPortrait();

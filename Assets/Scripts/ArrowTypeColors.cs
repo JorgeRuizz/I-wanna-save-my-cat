@@ -36,6 +36,7 @@ public static class ArrowTypeColors
             case ArrowType.Vortice: return new Color(0.65f, 0.4f, 0.9f);
             case ArrowType.Luz: return new Color(1f, 0.93f, 0.55f);
             case ArrowType.Telarana: return new Color(0.92f, 0.93f, 0.84f);
+            case ArrowType.Espejismo: return new Color(0.94f, 0.55f, 0.73f);
 
             default: return new Color(0.85f, 0.85f, 0.9f);
         }

@@ -50,11 +50,11 @@ public class SwitchableAbilityButtons : MonoBehaviour
     /// <summary>Cuánto se separa la tira del borde del retrato.</summary>
     private const float MarginFromPortrait = 6f;
 
-    private static readonly Color OnBackground = new Color(0.16f, 0.2f, 0.26f, 0.95f);
-    private static readonly Color OffBackground = new Color(0.1f, 0.11f, 0.13f, 0.75f);
+    private static readonly Color OnBackground = Color.white;
+    private static readonly Color OffBackground = new Color(0.68f, 0.71f, 0.82f);
     private static readonly Color StripBackground = new Color(0.05f, 0.05f, 0.08f, 0.55f);
     private static readonly Color OnIcon = Color.white;
-    private static readonly Color OffIcon = new Color(0.45f, 0.47f, 0.5f, 0.65f);
+    private static readonly Color OffIcon = new Color(0.72f, 0.75f, 0.82f, 0.8f);
     private static readonly Color DiceHighlightColor = new Color(1f, 0.75f, 0.22f, 1f);
     private static readonly Color StaticPullSparkColor = new Color(0.48f, 0.88f, 1f, 1f);
 
@@ -363,6 +363,7 @@ public class SwitchableAbilityButtons : MonoBehaviour
         layout.preferredHeight = ButtonSize;
 
         Image background = obj.AddComponent<Image>();
+        background.sprite = AbilityHudArt.Plate;
         background.color = OnBackground;
 
         Button button = obj.AddComponent<Button>();
@@ -388,7 +389,7 @@ public class SwitchableAbilityButtons : MonoBehaviour
         iconRect.sizeDelta = new Vector2(ButtonSize * 0.66f, ButtonSize * 0.66f);
 
         Image icon = iconObj.AddComponent<Image>();
-        icon.sprite = AbilityIconRegistry.Get(SpecialAbilityType.DadosDeLaSuerte, 24);
+        icon.sprite = AbilityHudArt.Get(SpecialAbilityType.DadosDeLaSuerte, 24);
         icon.preserveAspect = true;
         icon.color = OnIcon;
         icon.raycastTarget = false;
@@ -414,6 +415,7 @@ public class SwitchableAbilityButtons : MonoBehaviour
         layout.preferredHeight = ButtonSize;
 
         rabbitCodexButtonBackground = obj.AddComponent<Image>();
+        rabbitCodexButtonBackground.sprite = AbilityHudArt.Plate;
         rabbitCodexButtonBackground.color = OnBackground;
 
         rabbitCodexButton = obj.AddComponent<Button>();
@@ -507,6 +509,7 @@ public class SwitchableAbilityButtons : MonoBehaviour
         layout.preferredHeight = ButtonSize;
 
         Image background = obj.AddComponent<Image>();
+        background.sprite = AbilityHudArt.Plate;
         background.color = OffBackground;
 
         Button button = obj.AddComponent<Button>();
@@ -533,7 +536,7 @@ public class SwitchableAbilityButtons : MonoBehaviour
         iconRect.sizeDelta = new Vector2(ButtonSize * 0.66f, ButtonSize * 0.66f);
 
         Image icon = iconObj.AddComponent<Image>();
-        icon.sprite = AbilityIconRegistry.Get(entry.type, 24);
+        icon.sprite = AbilityHudArt.Get(entry.type, 24);
         icon.preserveAspect = true;
         icon.raycastTarget = false;
 

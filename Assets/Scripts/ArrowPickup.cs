@@ -80,11 +80,9 @@ public class ArrowPickup : PickupBase
 
     protected override bool IsAdditionalScatterLandingBlocked(Vector2 position)
     {
-        if (!TryGetScatterCell(position, out Vector3Int candidateCell))
-            return IsNearAnotherArrow(position);
+        if (!GridRails.Ready) return IsNearAnotherArrow(position);
 
-        // Los destinos se fijan durante Start, en secuencia. Las flechas que
-        // ya calcularon su caída reservan su celda para el resto del lote.
+        Vector2 candidateCenter = GridRails.CellCenter(position);
         for (int i = ActivePickups.Count - 1; i >= 0; i--)
         {
             ArrowPickup other = ActivePickups[i];
@@ -93,16 +91,12 @@ public class ArrowPickup : PickupBase
                 ActivePickups.RemoveAt(i);
                 continue;
             }
-
-            if (other == this || !TryGetScatterCell(other.ScatterLandingPosition, out Vector3Int otherCell))
-                continue;
-
-            if (candidateCell == otherCell) return true;
+            if (other == this) continue;
+            if ((candidateCenter - GridRails.CellCenter(other.ScatterLandingPosition)).sqrMagnitude < 0.0001f)
+                return true;
         }
-
         return false;
     }
-
     private bool IsNearAnotherArrow(Vector2 position)
     {
         const float minimumSeparation = 0.18f;
@@ -240,6 +234,7 @@ public class ArrowPickup : PickupBase
             case ArrowType.Vortice: return "Flecha de Vórtice";
             case ArrowType.Luz: return "Flecha de Luz";
             case ArrowType.Telarana: return "Flecha de Telaraña";
+            case ArrowType.Espejismo: return "Flecha de Espejismo";
             default: return "Flecha";
         }
     }
@@ -258,6 +253,7 @@ public class ArrowPickup : PickupBase
             case ArrowType.Vortice: return PlayerProgress.VortexArrowUnlocked;
             case ArrowType.Luz: return PlayerProgress.LightArrowUnlocked;
             case ArrowType.Telarana: return PlayerProgress.WebArrowUnlocked;
+            case ArrowType.Espejismo: return PlayerProgress.MirageArrowUnlocked;
             default: return true;
         }
     }
@@ -276,6 +272,7 @@ public class ArrowPickup : PickupBase
             case ArrowType.Vortice: PlayerProgress.VortexArrowUnlocked = true; break;
             case ArrowType.Luz: PlayerProgress.LightArrowUnlocked = true; break;
             case ArrowType.Telarana: PlayerProgress.WebArrowUnlocked = true; break;
+            case ArrowType.Espejismo: PlayerProgress.MirageArrowUnlocked = true; break;
         }
     }
 }

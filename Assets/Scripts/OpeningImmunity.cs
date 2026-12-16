@@ -107,7 +107,7 @@ public class OpeningImmunity : MonoBehaviour
 
         OpeningImmunity shield = health.gameObject.AddComponent<OpeningImmunity>();
 
-        shield.hadImmunity = health.IsInvulnerable;
+        shield.hadImmunity = health.LocalInvulnerability;
         shield.holding = true;
 
         health.IsInvulnerable = true;
@@ -177,9 +177,7 @@ public class OpeningImmunity : MonoBehaviour
 
         if (health == null) return;
 
-        // LO QUE HABIA, mas lo que haya empezado mientras tanto. Nunca un
-        // `false` pelado: ver el comentario de la clase.
-        health.IsInvulnerable = hadImmunity || RespawnImmunity.IsActiveFor(health);
+        health.IsInvulnerable = hadImmunity;
     }
 
     /// <summary>Red de seguridad: reiniciar, Game Over o cambiar de escena no

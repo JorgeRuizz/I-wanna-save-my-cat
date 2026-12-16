@@ -1,38 +1,9 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
-/// <summary>
-/// Repinta el ícono (el segundo hijo "Image" de cada fila, el único con
-/// sprite propio — el primero es solo el fondo cuadrado sin sprite) de la
-/// tira de habilidades desbloqueadas del HUD de juego ("Auto Dagger Hud
-/// Row", "Boomerang Hud Row", etc., todas hijas DIRECTAS de "Canvas") para
-/// que usen el mismo dibujo que ya se ve en la fila equivalente de la Tienda
-/// grande — vía `AbilityIconRegistry`, compartido con
-/// `Shop.GetAbilityShopRows`. Solo se toca el ícono: el fondo, cualquier
-/// botón/overlay de cooldown y el tamaño/posición de cada fila se dejan tal
-/// cual estaban — esto NO reconstruye nada, a diferencia de `ShopPanelUI`.
-///
-/// Se busca con `Transform.Find` (hijo directo de Canvas, no recursivo) a
-/// propósito: existe una copia vieja/huérfana de esta misma jerarquía
-/// adentro de "ShopPanel" > "Abilities Hud" que ningún script referencia (se
-/// comprobó greppeando todos los campos *HudRow) — una búsqueda recursiva
-/// correría el riesgo de encontrar esa copia en vez de la fila real.
-///
-/// También las REUBICA: las 19 filas vienen ancladas en la escena a la
-/// esquina inferior-DERECHA (anchor/pivot 1,0 — todo el `m_AnchoredPosition.x`
-/// entre 0 y -820, armado a mano así desde siempre), que es EXACTAMENTE
-/// donde `QuickShopBar` (agregado por código esta sesión) también se ancla
-/// (0.5,0 centrado abajo) — las dos tiras quedaban superpuestas, y como
-/// `QuickShopBar` se arma más tarde en `Shop.Start()` (hijo más nuevo de
-/// Canvas, se dibuja encima) esta tira de habilidades quedaba tapada por
-/// debajo. Se las sube entera a la esquina superior-DERECHA (único rincón
-/// libre: `TopHud`/`ArrowTypeHud` ya ocupan la superior-izquierda y
-/// `LevelTimerDisplay` solo ocupa los primeros ~180px de la superior-derecha,
-/// ver `topMarginY`) sin tocar el espaciado horizontal entre íconos — solo
-/// se pisan los componentes Y de anchor/pivot/posición, el X de cada fila
-/// queda exactamente como lo dejó el diseño original.
-/// </summary>
+/// <summary>Estiliza y distribuye las filas de habilidades especiales arriba
+/// a la derecha. Cada fila conserva sus controles y su indicador de recarga.</summary>
 public class AbilitiesHudIconStyler : MonoBehaviour
 {
     [SerializeField] private string canvasName = "Canvas";
@@ -296,10 +267,13 @@ public class AbilitiesHudIconStyler : MonoBehaviour
 
             if (entry.permanent) AddPermanentBadge(iconTransform, size);
 
-            Sprite icon = AbilityIconRegistry.Get(entry.type, size);
+            Sprite icon = AbilityHudArt.Get(entry.type, size);
             if (icon == null) continue;
 
+            StyleBackground(rowTransform);
+            iconTransform.name = StyledIconName;
             iconImage.sprite = icon;
+            iconImage.preserveAspect = true;
             iconImage.color = Color.white;
 
             // Hueso Rebotante se dispara automáticamente al encontrar un
@@ -309,6 +283,49 @@ public class AbilitiesHudIconStyler : MonoBehaviour
             if (!passiveAutomaticAbility)
                 AddClickGlow(rowTransform, iconTransform, size);
         }
+    }
+
+    private const string StyledIconName = "AbilityHudGlyph";
+
+    internal static Image FindStyledIcon(Transform row)
+    {
+        Transform glyph = row.Find(StyledIconName);
+        return glyph != null ? glyph.GetComponent<Image>() : null;
+    }
+
+    private static void StyleBackground(Transform row)
+    {
+        Image background = row.GetChild(0).GetComponent<Image>();
+        if (background == null) return;
+
+        // El relleno conserva su Image y su geometría para las recargas.
+        if (background.type == Image.Type.Filled)
+        {
+            RectTransform source = background.rectTransform;
+            GameObject frame = new GameObject("AbilityHudFrame", typeof(RectTransform), typeof(Image));
+            RectTransform rect = (RectTransform)frame.transform;
+            rect.SetParent(row, false);
+            rect.SetAsFirstSibling();
+            rect.anchorMin = source.anchorMin;
+            rect.anchorMax = source.anchorMax;
+            rect.pivot = source.pivot;
+            rect.anchoredPosition3D = source.anchoredPosition3D;
+            rect.sizeDelta = source.sizeDelta;
+            rect.localScale = source.localScale;
+            rect.localRotation = source.localRotation;
+            Image plate = frame.GetComponent<Image>();
+            plate.sprite = AbilityHudArt.Plate;
+            plate.raycastTarget = false;
+
+            background.sprite = AbilityHudArt.Charge;
+        }
+        else
+        {
+            background.sprite = AbilityHudArt.Plate;
+        }
+
+        background.preserveAspect = false;
+        background.color = Color.white;
     }
 
     /// <summary>A las habilidades que se activan con clic les pone un
@@ -359,7 +376,7 @@ public class AbilitiesHudIconStyler : MonoBehaviour
         glowImg.raycastTarget = false;
 
         // Detrás del ícono pero delante del fondo de la fila.
-        glowObj.transform.SetSiblingIndex(1);
+        glowObj.transform.SetSiblingIndex(iconTransform.GetSiblingIndex());
 
         glows.Add(new Glow
         {

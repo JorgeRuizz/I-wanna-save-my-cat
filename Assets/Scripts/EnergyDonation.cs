@@ -336,7 +336,9 @@ public static class EnergyDonation
             || type == SpecialAbilityType.CentroBarreraDeEspinas
             || type == SpecialAbilityType.CentroGolpeCongelante
             || type == SpecialAbilityType.CentroContragolpeElectrico
-            || type == SpecialAbilityType.CentroCampoDeRalentizacion;
+            || type == SpecialAbilityType.CentroCampoDeRalentizacion
+            || type == SpecialAbilityType.CentroEsquiva
+            || type == SpecialAbilityType.CentroEclipseLunar;
     }
 
     private static int Scale(int value, float keep)

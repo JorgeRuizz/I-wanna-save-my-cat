@@ -16,7 +16,8 @@ public class Targetable : MonoBehaviour
 
     private void OnEnable()
     {
-        active.Add(this);
+        // El señuelo sólo es visible para los enemigos que lo investigan.
+        if (GetComponent<MirageArrowDecoy>() == null) active.Add(this);
     }
 
     private void OnDisable()

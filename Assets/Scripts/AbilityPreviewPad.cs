@@ -258,10 +258,11 @@ public class AbilityPreviewPad : MonoBehaviour
         return null;
     }
 
-    /// <summary>El dibujo de la habilidad: el segundo hijo con sprite propio,
-    /// la misma convención que usa `AbilitiesHudIconStyler`.</summary>
     private static Image SourceIcon(Transform row)
     {
+        Image styledIcon = AbilitiesHudIconStyler.FindStyledIcon(row);
+        if (styledIcon != null) return styledIcon;
+
         Image[] images = row.GetComponentsInChildren<Image>(true);
 
         for (int i = 0; i < images.Length; i++)

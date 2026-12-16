@@ -92,7 +92,7 @@ public static class LootValue
     /// ya tiene. Ver el comentario de la clase.</summary>
     public static int OfAbility(SpecialAbilityType type)
     {
-        if (!AbilityPickup.IsUnlocked(type)) return NewAbilityValue;
+        if (!AbilityPickup.IsOwned(type)) return NewAbilityValue;
 
         // Ya la tiene: lo que recogerla haría es mejorarla. Si no se puede
         // mejorar más, no haría nada.
@@ -127,7 +127,7 @@ public static class LootValue
             // SE DICE SI ES MEJORA, porque es lo que el jugador necesita saber
             // para decidir: arriesgar una habilidad que no tiene no es lo mismo
             // que arriesgar un nivel de una que ya domina.
-            return AbilityPickup.IsUnlocked(ability.Type)
+            return AbilityPickup.IsOwned(ability.Type)
                 ? label + " (mejora)"
                 : label;
         }
@@ -137,6 +137,7 @@ public static class LootValue
         if (arrows != null)
         {
             if (arrows.Type == ArrowType.Luz) return "Flechas de Luz";
+            if (arrows.Type == ArrowType.Espejismo) return "Flechas de Espejismo";
             if (arrows.Type == ArrowType.Normal) return "Flechas";
 
             return "Flechas " + arrows.Type;

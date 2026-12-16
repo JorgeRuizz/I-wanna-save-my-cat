@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Tilemaps;
 
@@ -277,6 +277,9 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
     private HitFeedback hitFeedback;
 
     private Targetable currentTarget;
+    private Targetable mirageTarget;
+    private float nextMirageSearchTime;
+    private bool pursuingMirage;
     private Targetable playerTarget;
 
     /// <summary>Ver `GridCrowding` — en modo cuadricula cada perseguidor
@@ -2688,6 +2691,26 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
         return 1f;
     }
 
+    private Targetable GetMirageTarget()
+    {
+        if (isConvertedAlly || !MirageArrowDecoy.AnyActive)
+        {
+            mirageTarget = null;
+            nextMirageSearchTime = 0f;
+            return null;
+        }
+
+        if (Time.time >= nextMirageSearchTime)
+        {
+            nextMirageSearchTime = Time.time + 0.18f;
+            mirageTarget = GetComponent<LastStandBossIdentity>() == null
+                ? MirageArrowDecoy.FindTarget(transform.position)
+                : null;
+        }
+
+        return mirageTarget != null && mirageTarget.isActiveAndEnabled ? mirageTarget : null;
+    }
+
     private void Update()
     {
         if (isDead) return;
@@ -2775,6 +2798,19 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
         attackTimer -= Time.deltaTime;
         pathRecalcTimer -= Time.deltaTime;
 
+        Targetable distraction = GetMirageTarget();
+        bool hasDistraction = distraction != null;
+        if (hasDistraction != pursuingMirage || (hasDistraction && currentTarget != distraction))
+        {
+            pursuingMirage = hasDistraction;
+            currentTarget = distraction;
+            path = null;
+            lastPathFindFailed = false;
+            pathRecalcTimer = 0f;
+            ClearAttackBlocker();
+            ResetEnergyCenterPatience();
+        }
+
         // Mientras está plantado rompiendo una barrera (ya llegó y le pega),
         // NO se recalcula por "camino consumido" (el path corto hasta la
         // barrera ya se gastó) — solo se reevalúa cada Path Recalc Interval.
@@ -2810,7 +2846,12 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
         // cercano). currentTarget SIEMPRE es el objetivo de verdad — nunca se
         // pisa con una barrera; romper una barrera es un desvío aparte
         // (attackBarricade), así que apenas la rompe sigue con este objetivo. ---
-        if (isConvertedAlly)
+        if (hasDistraction)
+        {
+            // Reutiliza la persecución y el ataque normales mientras dura el engaño.
+            currentTarget = distraction;
+        }
+        else if (isConvertedAlly)
         {
             if (selfDefenseTimer > 0f) selfDefenseTimer -= Time.deltaTime;
 
@@ -4701,6 +4742,7 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
             DropSpecialArrow(ArrowType.Perforante, PlayerProgress.PiercingArrowUnlocked, specialArrowDropChance, vortexLootBurst);
             DropSpecialArrow(ArrowType.Viento, PlayerProgress.WindArrowUnlocked, specialArrowDropChance, vortexLootBurst);
             DropSpecialArrow(ArrowType.Telarana, PlayerProgress.WebArrowUnlocked, specialArrowDropChance, vortexLootBurst);
+            DropSpecialArrow(ArrowType.Espejismo, PlayerProgress.MirageArrowUnlocked, specialArrowDropChance, vortexLootBurst);
             DropSpecialArrow(ArrowType.Vortice, PlayerProgress.VortexArrowUnlocked, vortexDropChance, vortexLootBurst);
 
             TryDropDeathTrap();

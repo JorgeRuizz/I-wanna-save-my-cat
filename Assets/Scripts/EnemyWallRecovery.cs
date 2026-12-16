@@ -164,8 +164,7 @@ public sealed class EnemyWallRecovery : MonoBehaviour
         if (body != null) body.simulated = true;
         goblin.RescueToSpawn();
 
-        SpiderAI spider = GetComponent<SpiderAI>();
-        if (spider != null) spider.ResetAfterWallRecovery();
+
 
         for (int i = 0; i < colliders.Length; i++)
         {

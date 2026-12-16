@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Tilemaps;
 
@@ -11,33 +11,76 @@ using UnityEngine.Tilemaps;
 /// </summary>
 public abstract class LootDropperBase : MonoBehaviour
 {
-    private static readonly ArrowType[] SpecialTypes = { ArrowType.Fuego, ArrowType.Veneno, ArrowType.Explosiva, ArrowType.Rayo, ArrowType.Hielo, ArrowType.Perforante, ArrowType.Viento, ArrowType.Vortice, ArrowType.Luz, ArrowType.Telarana };
+    private struct WeightedArrow
+    {
+        public readonly ArrowType Type;
+        public readonly float Weight;
 
-    // Antes se elegía uniforme entre las 8 (1/8 cada una) — ahora la
-    // Explosiva y sobre todo el Vórtice (las dos más fuertes) pesan menos,
-    // así un cofre/caja sigue garantizando una especial, pero es menos
-    // probable que te toque justo una de esas dos.
-    // El Vortice y la Luz pesan poco: las dos pueden cambiar una pelea entera.
-    // La Luz sube ligeramente de 0.3 a 0.35 para reducir su demora sin volverla
-    // común. Los demás pesos no cambian. Ambos arrays van en el MISMO orden y
-    // tienen que tener el mismo largo.
-    private static readonly float[] SpecialTypeWeights = { 1f, 1f, 0.5f, 1f, 1f, 1f, 1f, 0.3f, 0.35f };
-    private static readonly SpecialAbilityType[] AbilityTypes = { SpecialAbilityType.DagaAutomatica, SpecialAbilityType.Boomerang, SpecialAbilityType.LluviaDeMeteoros, SpecialAbilityType.MeteorosDirigidos, SpecialAbilityType.HachaVoladora, SpecialAbilityType.DagasArrojadizas, SpecialAbilityType.DisparoTriple, SpecialAbilityType.CrossbowAutomatico, SpecialAbilityType.VentiscaHelada, SpecialAbilityType.Dash, SpecialAbilityType.HuesoRebotante, SpecialAbilityType.RafagaDeHuesos, SpecialAbilityType.TormentaElectrica, SpecialAbilityType.AuraDeEspinas, SpecialAbilityType.OrbeOrbital, SpecialAbilityType.VampiroAcompanante, SpecialAbilityType.ImanDeLoot, SpecialAbilityType.TrampasAlMorir, SpecialAbilityType.FlechasTridente, SpecialAbilityType.GolpeCongelante, SpecialAbilityType.Sombra, SpecialAbilityType.Cobra, SpecialAbilityType.Desvio, SpecialAbilityType.Cetro, SpecialAbilityType.VaritaDeCuracion, SpecialAbilityType.EnergiaEstatica,
-        SpecialAbilityType.CentroDagaAutomatica, SpecialAbilityType.CentroVampiroGuardia, SpecialAbilityType.CentroBarreraDeEspinas,
-        SpecialAbilityType.CentroGolpeCongelante, SpecialAbilityType.CentroContragolpeElectrico,
+        public WeightedArrow(ArrowType type, float weight)
+        {
+            Type = type;
+            Weight = weight;
+        }
+    }
+
+    // Cada tipo lleva su peso para que las flechas nuevas entren al sorteo.
+    private static readonly WeightedArrow[] SpecialArrows =
+    {
+        new WeightedArrow(ArrowType.Fuego, 1f),
+        new WeightedArrow(ArrowType.Veneno, 1f),
+        new WeightedArrow(ArrowType.Explosiva, 0.5f),
+        new WeightedArrow(ArrowType.Rayo, 1f),
+        new WeightedArrow(ArrowType.Hielo, 1f),
+        new WeightedArrow(ArrowType.Perforante, 1f),
+        new WeightedArrow(ArrowType.Viento, 1f),
+        new WeightedArrow(ArrowType.Vortice, 0.3f),
+        new WeightedArrow(ArrowType.Luz, 0.35f),
+        new WeightedArrow(ArrowType.Telarana, 0.65f),
+        new WeightedArrow(ArrowType.Espejismo, 0.65f)
+    };
+
+    // Los dados vienen de fábrica. CentroYoYo se conserva como alias del Lazo
+    // para los guardados viejos y no ocupa una entrada en el sorteo.
+    private static readonly SpecialAbilityType[] AbilityTypes =
+    {
+        SpecialAbilityType.DagaAutomatica,
+        SpecialAbilityType.Boomerang,
+        SpecialAbilityType.LluviaDeMeteoros,
+        SpecialAbilityType.MeteorosDirigidos,
+        SpecialAbilityType.HachaVoladora,
+        SpecialAbilityType.DagasArrojadizas,
+        SpecialAbilityType.DisparoTriple,
+        SpecialAbilityType.CrossbowAutomatico,
+        SpecialAbilityType.VentiscaHelada,
+        SpecialAbilityType.Dash,
+        SpecialAbilityType.HuesoRebotante,
+        SpecialAbilityType.RafagaDeHuesos,
+        SpecialAbilityType.TormentaElectrica,
+        SpecialAbilityType.AuraDeEspinas,
+        SpecialAbilityType.OrbeOrbital,
+        SpecialAbilityType.VampiroAcompanante,
+        SpecialAbilityType.ImanDeLoot,
+        SpecialAbilityType.TrampasAlMorir,
+        SpecialAbilityType.FlechasTridente,
+        SpecialAbilityType.GolpeCongelante,
+        SpecialAbilityType.Sombra,
+        SpecialAbilityType.Cobra,
+        SpecialAbilityType.Desvio,
+        SpecialAbilityType.Cetro,
+        SpecialAbilityType.VaritaDeCuracion,
+        SpecialAbilityType.EnergiaEstatica,
+        SpecialAbilityType.CentroDagaAutomatica,
+        SpecialAbilityType.CentroVampiroGuardia,
+        SpecialAbilityType.CentroBarreraDeEspinas,
+        SpecialAbilityType.CentroGolpeCongelante,
+        SpecialAbilityType.CentroContragolpeElectrico,
         SpecialAbilityType.CentroCampoDeRalentizacion,
-
-        // EL LATIGO. Va al final por el mismo motivo que los demas: el orden
-        // de esta lista no significa nada (se sortea), pero agregar al final
-        // deja el diff legible. Sin estar ACA, la habilidad existe, compila,
-        // tiene fila en la tienda y no se puede conseguir de ninguna forma.
         SpecialAbilityType.Latigo,
         SpecialAbilityType.Escudo,
-
-        // EL RENACER AUTOMATICO (L3-05), al final por el mismo motivo que el
-        // Latigo: el orden no significa nada y agregar al final deja el diff
-        // legible.
-        SpecialAbilityType.RenacerAutomatico };
+        SpecialAbilityType.RenacerAutomatico,
+        SpecialAbilityType.CentroEsquiva,
+        SpecialAbilityType.CentroEclipseLunar,
+    };
 
     /// <summary>Una COPIA de la lista canónica de habilidades que el juego
     /// reparte por cofres, cajas y estantes.
@@ -71,7 +114,7 @@ public abstract class LootDropperBase : MonoBehaviour
     [Header("Recompensa - una flecha especial al azar")]
     [SerializeField] [Range(0f, 1f)] protected float specialArrowChance = 0.7f;
 
-    [Header("Recompensa - una habilidad especial al azar (nunca repite una que ya tengas)")]
+    [Header("Recompensa - una habilidad especial al azar, nueva o mejorable")]
     [SerializeField] protected AbilityPickup abilityPickupPrefab;
     [SerializeField] [Range(0f, 1f)] protected float abilityDropChance = 0.21f;
 
@@ -563,17 +606,17 @@ public abstract class LootDropperBase : MonoBehaviour
     private static ArrowType PickWeightedSpecialType()
     {
         float total = 0f;
-        foreach (float w in SpecialTypeWeights) total += w;
+        foreach (WeightedArrow arrow in SpecialArrows) total += arrow.Weight;
 
         float roll = Random.value * total;
         float cumulative = 0f;
-        for (int i = 0; i < SpecialTypes.Length; i++)
+        foreach (WeightedArrow arrow in SpecialArrows)
         {
-            cumulative += SpecialTypeWeights[i];
-            if (roll <= cumulative) return SpecialTypes[i];
+            cumulative += arrow.Weight;
+            if (roll <= cumulative) return arrow.Type;
         }
 
-        return SpecialTypes[SpecialTypes.Length - 1];
+        return SpecialArrows[SpecialArrows.Length - 1].Type;
     }
 
     protected SpecialAbilityType? DropAbility()
@@ -584,36 +627,47 @@ public abstract class LootDropperBase : MonoBehaviour
         return DropAbilityGuaranteed();
     }
 
-    /// <summary>Igual que DropAbility pero sin la tirada de "chance de
-    /// soltar algo" — siempre intenta soltar una, salvo que ya no quede
-    /// ninguna habilidad disponible para dar (ver el sorteo de "available"
-    /// de abajo). Usado por el Estante de Libros, que garantiza al menos una
-    /// habilidad al romperse.</summary>
+    /// <summary>Intenta repartir una habilidad elegible sin una tirada
+    /// previa de probabilidad de drop.</summary>
     protected SpecialAbilityType? DropAbilityGuaranteed()
     {
         if (abilityPickupPrefab == null) return null;
 
-        // Puede salir una habilidad que ya tengas — en ese caso no la
-        // "repite" sin sentido: la mejora directamente (ver
-        // AbilityPickup.Collect), así que solo entran al sorteo las que
-        // todavía pueden subir de nivel. Las que no tienen mejora propia
-        // (Dash, por ahora) o ya llegaron al tope quedan afuera si ya las
-        // tenés, igual que antes de esta feature.
-        List<SpecialAbilityType> available = new List<SpecialAbilityType>();
-        foreach (SpecialAbilityType type in AbilityTypes)
-        {
-            bool locked = !AbilityPickup.IsUnlocked(type);
-            bool repeatableAsUpgrade = !locked && AbilityUpgradeRegistry.CanStillUpgrade(type);
-            if (locked || repeatableAsUpgrade) available.Add(type);
-        }
+        SpecialAbilityType? chosen = PickAbilityDrop();
+        if (!chosen.HasValue) return null;
 
-        if (available.Count == 0) return null;
-
-        SpecialAbilityType chosen = available[Random.Range(0, available.Count)];
         AbilityPickup pickup = Instantiate(abilityPickupPrefab, GetLootSpawnPosition(), Quaternion.identity);
         ApplyAbilityScatterDirection(pickup);
-        pickup.Setup(chosen);
+        pickup.Setup(chosen.Value);
         return chosen;
+    }
+
+    /// <summary>Da prioridad a las habilidades pendientes de descubrir.</summary>
+    private static SpecialAbilityType? PickAbilityDrop()
+    {
+        List<SpecialAbilityType> discoveries = new List<SpecialAbilityType>();
+        List<SpecialAbilityType> upgrades = new List<SpecialAbilityType>();
+
+        foreach (SpecialAbilityType type in AbilityTypes)
+        {
+            if (!AbilityPickup.IsOwned(type)) discoveries.Add(type);
+            else if (AbilityUpgradeRegistry.CanStillUpgrade(type)) upgrades.Add(type);
+        }
+
+        int count = discoveries.Count + upgrades.Count;
+        if (count == 0) return null;
+
+        int index = Random.Range(0, count);
+        if (index < discoveries.Count) return discoveries[index];
+
+        // Si salió una mejora, normalmente se abre otra oportunidad de
+        // descubrir. Con pocas habilidades aprendidas, la tirada inicial ya
+        // favorece las nuevas y conserva esa ventaja.
+        const float discoveryRerollChance = 0.75f;
+        if (discoveries.Count > 0 && Random.value < discoveryRerollChance)
+            return discoveries[Random.Range(0, discoveries.Count)];
+
+        return upgrades[index - discoveries.Count];
     }
 
     /// <summary>Suelta UNA habilidad decidida de antemano, sin sorteo.
@@ -647,6 +701,7 @@ public abstract class LootDropperBase : MonoBehaviour
             case ArrowType.Explosiva: return "flecha explosiva";
             case ArrowType.Vortice: return "flecha de vórtice";
             case ArrowType.Telarana: return "flecha de telaraña";
+            case ArrowType.Espejismo: return "flecha de espejismo";
             default: return "flecha";
         }
     }

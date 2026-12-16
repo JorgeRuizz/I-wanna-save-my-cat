@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using UnityEngine;
 
 [RequireComponent(typeof(Health))]
@@ -241,13 +241,8 @@ public class PlayerDeathHandler : MonoBehaviour
 
     private void HandleDied()
     {
-        // ====================== LA MUERTE SE REGISTRA ANTES DE COMPARTIR ======================
-        //
-        // `ShieldCompanion` valida que quien murió ya esté marcado. Registrar
-        // primero evita que el Centro quede sin protección por el orden de
-        // estas dos llamadas. Ambas ocurren en el mismo callback, antes de
-        // cerrar ventanas, cortar maldiciones o iniciar la cinemática.
-        RespawnImmunity.MarkDied(health);
+        // Captura la conexión antes de que la muerte cierre ventanas o suelte el Lazo.
+        RespawnCatCinematic.StopForDeath();
         LassoDeathShield.PlayerDied(health);
 
         // ====================== Y LA TENSION SUBE ======================
@@ -266,7 +261,6 @@ public class PlayerDeathHandler : MonoBehaviour
 
         showMirrorFractureRestartAdvice = MirrorShatterEffect.RegisterPlayerDeath();
         catOffersHelp = MirrorShatterEffect.RegisterDeathAskingCat();
-        RespawnCatCinematic.DismissCurrentPhrase();
         OverlaySpeechBubble.SuppressForGameOver();
         AbilityUnlockBanner.SuppressForGameOver();
 

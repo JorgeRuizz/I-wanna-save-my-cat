@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 using UnityEngine.Events;
 
 [System.Serializable] public class HealthChangedEvent : UnityEvent<int, int> { }
@@ -37,10 +37,19 @@ public class Health : MonoBehaviour
     public bool LastHitWasCrit { get; private set; }
     public bool LastDamageShouldPlaySound { get; private set; } = true;
 
-    /// <summary>Mientras esté en true, TakeDamage no hace nada — pensado para
-    /// ventanas cortas de invencibilidad (ej. el Dash), no para algo que se
-    /// deje prendido mucho tiempo.</summary>
-    public bool IsInvulnerable { get; set; }
+    private bool invulnerable;
+    internal RespawnImmunity RespawnProtection { get; set; }
+
+    // Los dueños que guardan y restauran el valor local deben dejar fuera el
+    // escudo de reaparición, que tiene su propio ciclo de vida.
+    internal bool LocalInvulnerability => invulnerable;
+
+    /// <summary>Combina la protección local y la protección de reaparición.</summary>
+    public bool IsInvulnerable
+    {
+        get => invulnerable || RespawnImmunity.IsActiveFor(this);
+        set => invulnerable = value;
+    }
 
     public HealthChangedEvent OnHealthChanged = new HealthChangedEvent();
     public DamagedEvent OnDamaged = new DamagedEvent();
@@ -95,7 +104,7 @@ public class Health : MonoBehaviour
         // número flotante, el sonido y la fuerza del empujón salen de ese
         // valor, así que anotar el daño sin rebajar dibujaría un "-12" y
         // bajaría 8 de vida.
-        if (ShieldAbility.Dodges(this, sourcePosition)) return;
+        if (ShieldAbility.Dodges(this, sourcePosition)) return false;
 
         amount = ShieldAbility.Reduce(this, amount);
 

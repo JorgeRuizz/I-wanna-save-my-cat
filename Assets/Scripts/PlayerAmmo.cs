@@ -18,6 +18,7 @@ public static class PlayerAmmo
     public static int VortexAmmo;
     public static int LightAmmo;
     public static int WebAmmo;
+    public static int MirageAmmo;
 
     public static ArrowType EquippedType = ArrowType.Normal;
 
@@ -32,7 +33,7 @@ public static class PlayerAmmo
         ArrowType.Normal, ArrowType.Fuego, ArrowType.Veneno,
         ArrowType.Explosiva, ArrowType.Rayo, ArrowType.Hielo,
         ArrowType.Perforante, ArrowType.Viento, ArrowType.Vortice,
-        ArrowType.Luz, ArrowType.Telarana,
+        ArrowType.Luz, ArrowType.Telarana, ArrowType.Espejismo,
     };
 
     public static ArrowType[] GetArrowOrder()
@@ -120,6 +121,7 @@ public static class PlayerAmmo
             case ArrowType.Vortice: return VortexAmmo;
             case ArrowType.Luz: return LightAmmo;
             case ArrowType.Telarana: return WebAmmo;
+            case ArrowType.Espejismo: return MirageAmmo;
             default: return Math.Max(0, CurrentAmmo);
         }
     }
@@ -137,6 +139,7 @@ public static class PlayerAmmo
         VortexAmmo = 0;
         LightAmmo = 0;
         WebAmmo = 0;
+        MirageAmmo = 0;
         EquippedType = ArrowType.Normal;
         ResetArrowOrder();
     }

@@ -137,7 +137,12 @@ public sealed class ProjectReviewsMenu : MonoBehaviour
         {
             Debug.LogWarning("No se pudo crear la fuente de comentarios. " + e.Message);
         }
-        emojiAsset = ReviewEmojiArt.Create();
+        try { emojiAsset = ReviewEmojiArt.Create(); }
+        catch (Exception e)
+        {
+            Debug.LogWarning("No se pudieron cargar los emojis de reseñas. " + e.Message);
+            emojiAsset = null;
+        }
         overlay = NewRect("Reseñas", canvas.transform).gameObject;
         Stretch((RectTransform)overlay.transform, 0, 0, 0, 0);
         Image dim = overlay.AddComponent<Image>();

@@ -404,8 +404,7 @@ public class SpiderHarpoonWeb : MonoBehaviour
                     // acercandose en vez de frenarse en seco. Es el mismo
                     // recurso que usa el rebote de las monedas.
                     Vector2 from = spider.position;
-                    Vector2 to = Vector2.MoveTowards(from, rift.position,
-                        sprint * Time.deltaTime);
+                    Vector2 to = next;
 
                     if (!GridRails.IsInsideMap(to))
                     {

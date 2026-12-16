@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 
 [RequireComponent(typeof(Rigidbody2D))]
 [RequireComponent(typeof(Collider2D))]
@@ -225,6 +225,8 @@ public class Arrow : MonoBehaviour
     private SpriteRenderer spriteRenderer;
     private PlayerAttack owner;
     private int damage;
+    private float mirageDuration;
+    private float mirageRadius;
     private bool hasHit;
     private bool isLanded;
     private bool isCollectible = true;
@@ -250,7 +252,7 @@ public class Arrow : MonoBehaviour
     /// VORTICE POR CADA enemigo que atravesaba, y el encargo pide que haya
     /// uno solo a la vez. Se detiene en el primero, que ademas es lo que
     /// hace que apuntar con ella sea una decision.</summary>
-    private bool Pierces => arrowType != ArrowType.Vortice
+    private bool Pierces => arrowType != ArrowType.Vortice && arrowType != ArrowType.Espejismo
         && (arrowType == ArrowType.Perforante || arrowType == ArrowType.Luz
             || PlayerProgress.TridentUnlocked);
 
@@ -564,6 +566,7 @@ public class Arrow : MonoBehaviour
             // puede deshacer y no quiere gastarla por error.
             case ArrowType.Luz: color = lightColor; return true;
             case ArrowType.Telarana: color = webParticleColor; return true;
+            case ArrowType.Espejismo: color = ArrowTypeColors.Of(arrowType); return true;
             default: color = Color.white; return false;
         }
     }
@@ -686,6 +689,7 @@ public class Arrow : MonoBehaviour
         if (hasHit) return;
 
         hasHit = true;
+        TryPlaceMirage(restPosition, travelDirection);
         isLanded = false;
 
         transform.position = new Vector3(restPosition.x, restPosition.y, transform.position.z);
@@ -848,8 +852,33 @@ public class Arrow : MonoBehaviour
         }
     }
 
+    internal void EnableMirageDecoy(float charge)
+    {
+        mirageDuration = Mathf.Lerp(2.2f, 3.2f, Mathf.Clamp01(charge));
+        int power = Mathf.Clamp(PlayerProgress.DamagePurchases, 0, 20);
+        mirageRadius = 3.2f + 0.05f * power;
+    }
+
+    private bool TryPlaceMirage(Vector2 position, Vector2 direction)
+    {
+        if (arrowType != ArrowType.Espejismo || mirageDuration <= 0f || webbed) return false;
+
+        float duration = mirageDuration;
+        mirageDuration = 0f;
+        MirageArrowDecoy.Spawn(position, direction, mirageRadius, duration);
+        return true;
+    }
+
     private void Land()
     {
+        if (TryPlaceMirage(transform.position, transform.right))
+        {
+            hasHit = true;
+            isCollectible = false;
+            Destroy(gameObject);
+            return;
+        }
+
         // La de Luz no se queda clavada para recogerla: termina reventando en
         // luz. Va antes del `isCollectible` de abajo justamente por eso — no es
         // una flecha que se recupera, es una que se gasta en el estallido.
@@ -1345,6 +1374,18 @@ public class Arrow : MonoBehaviour
                 // El cupo se gasta ACA y en ningún otro lado: donde hubo
                 // estallido. Ver `MaxLightConversions`.
                 lightConversions++;
+                break;
+            }
+
+            case ArrowType.Espejismo:
+            {
+                int mirageDamage = Mathf.Max(1, Mathf.RoundToInt(scaledDamage * 0.35f * extraMultiplier));
+                int hitDamage = CritSystem.Roll(mirageDamage, out bool isCrit, critBonus);
+                health.TakeDamage(hitDamage, transform.position, "Flecha de Espejismo",
+                    isCrit: isCrit, playHitSound: false);
+                FreezeOnHitSystem.TryApply(health);
+                ArrowFx.Burst(hitPosition, 12, ArrowTypeColors.Of(arrowType), 0.13f, 0.35f, 0.38f);
+                if (!passesThrough) TryPlaceMirage(hitPosition, transform.right);
                 break;
             }
 

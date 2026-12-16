@@ -122,6 +122,8 @@ public static class GameLanguage
         translated = ReplaceIgnoreCase(translated, "centro de energía", "energy core");
         translated = ReplaceIgnoreCase(translated, "flechas de luz", "light arrows");
         translated = ReplaceIgnoreCase(translated, "flecha de luz", "light arrow");
+        translated = ReplaceIgnoreCase(translated, "flechas de espejismo", "mirage arrows");
+        translated = ReplaceIgnoreCase(translated, "flecha de espejismo", "mirage arrow");
         translated = ReplaceIgnoreCase(translated, "flechas", "arrows");
         translated = ReplaceIgnoreCase(translated, "Ganar desbloquea la clave de siete cifras del candado ", "Win to unlock the seven-digit code for the ");
         translated = ReplaceIgnoreCase(translated, " de energía guardada en tus mejoras.", " energy stored in your upgrades.");
@@ -602,7 +604,10 @@ public static class GameLanguage
             "El orden no cambió.", "The order did not change.", "Orden actualizado.", "Order updated.",
             "Veneno", "Poison", "Bomba", "Bomb", "Rayo", "Lightning",
             "Hielo", "Ice", "Perforante", "Piercing", "Viento", "Wind", "Vórtice", "Vortex",
-            "Telaraña", "Web",
+            "Telaraña", "Web", "Espejismo", "Mirage",
+            "Flecha de Espejismo", "Mirage Arrow", "Flechas de Espejismo", "Mirage Arrows",
+            "Espejismo crea un doble que atrae a los enemigos cercanos durante unos segundos.",
+                "Mirage creates a double that draws in nearby enemies for a few seconds.",
             "Libros encontrados", "Books found", "Minijuegos vencidos", "Mini-games beaten",
             "Portales destruidos", "Portals destroyed", "Llaves en su candado", "Keys in their locks",
             "Gatitos por rescatar", "Kittens to rescue", "OBJETIVOS · OCULTAR", "OBJECTIVES · HIDE",
@@ -702,8 +707,8 @@ public static class GameLanguage
                 "Not enough for a single gift. It beats, and that already counts.");
 
         Add(map,
-            "Estos audífonos me enlazan contigo sin cables. Aunque no me veas, podrás oírme y te guiaré por la torre. También amortiguan el ruido de los enemigos; al bajar pondremos música tranquila para que te concentres.",
-            "These headphones link us wirelessly. Even when you cannot see me, you can hear me and I will guide you through the tower. They also muffle the enemies; once you go down, we will put on some relaxing music to help you focus.");
+            "Con el walkie-talkie de tu cinturón podremos hablar a distancia. Aunque no me veas, te guiaré por la torre. Al bajar pondremos música tranquila para que te concentres.",
+            "We can stay in touch with the walkie-talkie on your belt. Even when you can't see me, I'll guide you through the tower. Once you head down, we'll put on some relaxing music to help you focus.");
         return map;
     }
 

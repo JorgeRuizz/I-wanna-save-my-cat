@@ -17,6 +17,12 @@ public static class ArrowOrderCodexUI
         statusText = CatCodexWindow.Line(parent, "", 10,
             FontStyle.Normal, CatCodexWindow.GoldOnPage);
 
+        if (ArrowTypeHud.IsUnlockedType(ArrowType.Espejismo))
+        {
+            CatCodexWindow.Line(parent, "Espejismo crea un doble que atrae a los enemigos cercanos durante unos segundos.", 10,
+                FontStyle.Normal, AbilityBookWindow.InkSoft);
+        }
+
         GameObject gridObject = new GameObject("OrdenFlechas", typeof(RectTransform));
         gridObject.transform.SetParent(parent, false);
 
@@ -128,6 +134,7 @@ public static class ArrowOrderCodexUI
             case ArrowType.Vortice: return "Vórtice";
             case ArrowType.Luz: return "Luz";
             case ArrowType.Telarana: return "Telaraña";
+            case ArrowType.Espejismo: return "Espejismo";
             default: return "Normal";
         }
     }

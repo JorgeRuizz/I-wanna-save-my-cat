@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System;
 using System.IO;
 using UnityEngine;
@@ -499,10 +499,10 @@ public static class SaveSlots
         DeathEnergyBurst.ResetForNewLife();
         TutorialProgress.Import(data.tutorialDone, data.allyGoblinRescued);
 
+        // Un guardado anterior puede carecer de estos campos.
+        PlayerProgress.MirageArrowUnlocked = false;
         data.playerProgress.Restore(typeof(PlayerProgress));
-        // Los slots anteriores al orden personalizable no contienen
-        // ArrowOrderIds. Limpiarlo antes de restaurar evita heredar el orden
-        // de otra ranura usada antes en esta misma sesión.
+        PlayerAmmo.MirageAmmo = 0;
         PlayerAmmo.ResetArrowOrder();
         data.playerAmmo.Restore(typeof(PlayerAmmo));
         RestoreCenterUpgrades(data);

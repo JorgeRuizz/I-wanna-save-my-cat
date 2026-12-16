@@ -1,4 +1,4 @@
-﻿public static class PlayerProgress
+public static class PlayerProgress
 {
     /// <summary>Si el Iman de Loot esta PRENDIDO ahora mismo. Separado de
     /// `LootMagnetUnlocked` a proposito: uno es "lo tengo" y el otro es "lo
@@ -158,6 +158,7 @@
     public static bool VortexArrowUnlocked;
     public static bool LightArrowUnlocked;
     public static bool WebArrowUnlocked;
+    public static bool MirageArrowUnlocked;
 
     public static bool AutoDaggerUnlocked;
     public static bool BoomerangUnlocked;
@@ -323,6 +324,7 @@
         VortexArrowUnlocked = false;
         LightArrowUnlocked = false;
         WebArrowUnlocked = false;
+        MirageArrowUnlocked = false;
 
         AutoDaggerUnlocked = false;
         BoomerangUnlocked = false;

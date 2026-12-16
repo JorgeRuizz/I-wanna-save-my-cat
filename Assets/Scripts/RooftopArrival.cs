@@ -238,6 +238,7 @@ public static class RooftopArrival
         // El del jugador es el que está preso abajo.
         renderer.sprite = CatSpriteFactory.PlayerCat;
         renderer.sortingOrder = 5;
+        CatElectricWings.Attach(obj.transform, renderer);
 
         return obj;
     }

@@ -115,6 +115,19 @@ public class LuckyCatBuff : MonoBehaviour
         instance.levelSnapshot[type] = Mathf.Min(AbilityUpgradeRegistry.MaxLevel, level + amount);
     }
 
+    internal static void PreservePermanentUnlock(SpecialAbilityType type)
+    {
+        if (Active && instance.unlockSnapshot.ContainsKey(type))
+            instance.unlockSnapshot[type] = true;
+    }
+
+    internal static int OwnedUpgradeLevel(SpecialAbilityType type)
+    {
+        if (Active && instance.levelSnapshot.TryGetValue(type, out int level)) return level;
+
+        return AbilityUpgradeRegistry.GetLevel(type);
+    }
+
     private float remaining;
     private float statTimer;
     private float abilityTimer;

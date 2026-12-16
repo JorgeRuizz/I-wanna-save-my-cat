@@ -144,6 +144,7 @@ public class AbilityPickup : PickupBase
 
             // Sin campo en el Inspector, como la Cobra y el Desvio: la
             // habilidad se agrego entera por codigo.
+            case SpecialAbilityType.CentroEsquiva: sprite = AbilityIconRegistry.Get(SpecialAbilityType.CentroEsquiva, 24); break;
             case SpecialAbilityType.CentroEclipseLunar: sprite = AbilityIconRegistry.Get(SpecialAbilityType.CentroEclipseLunar, 24); break;
             case SpecialAbilityType.CentroYoYo: sprite = AbilityIconRegistry.Get(SpecialAbilityType.CentroYoYo, 24); break;
         }
@@ -264,9 +265,10 @@ public class AbilityPickup : PickupBase
 
     protected override void Collect()
     {
-        if (!IsUnlocked(abilityType))
+        if (!IsOwned(abilityType))
         {
             SetUnlocked(abilityType);
+            LuckyCatBuff.PreservePermanentUnlock(abilityType);
 
             // La primera habilidad nueva es el momento de decir que lo
             // aprendido baja con el jugador y no se queda en este piso.
@@ -275,13 +277,11 @@ public class AbilityPickup : PickupBase
             return;
         }
 
-        // Ya la tenías: en vez de no hacer nada (como antes), la mejora
-        // directo — gratis, sin pasar por la Tienda — de un salto más
-        // grande que comprarla a mano (ver Ability Upgrade Registry). Si
-        // esta habilidad no tiene mejora propia (Dash, por ahora), esto es
-        // un no-op — pero LootDropperBase.DropAbility ya evita que se
-        // ofrezca de nuevo en ese caso, así que no debería pasar.
-        int newLevel = AbilityUpgradeRegistry.AddLevels(abilityType, repeatUpgradeLevels);
+        // Una mejora cuenta sobre el nivel propio aun si el gato presta otro.
+        if (!AbilityUpgradeRegistry.CanStillUpgrade(abilityType)) return;
+
+        AbilityUpgradeRegistry.AddLevels(abilityType, repeatUpgradeLevels);
+        int newLevel = LuckyCatBuff.OwnedUpgradeLevel(abilityType);
         if (newLevel >= 0 && unlockBanner != null)
         {
             unlockBanner.Show($"¡Mejora de {GetLabel(abilityType)}! (Nivel {newLevel})");
@@ -326,6 +326,7 @@ public class AbilityPickup : PickupBase
             case SpecialAbilityType.CentroGolpeCongelante: return "Golpe Congelante Propio";
             case SpecialAbilityType.CentroContragolpeElectrico: return "Contragolpe Eléctrico";
             case SpecialAbilityType.CentroCampoDeRalentizacion: return "Campo de Ralentización";
+            case SpecialAbilityType.CentroEsquiva: return "Esquiva del Centro";
             case SpecialAbilityType.CentroEclipseLunar: return "Eclipse Lunar";
             // Quedo como alias del Lazo Electrico tras la fusion: el enum se
             // conserva porque hay guardados que lo nombran.
@@ -387,6 +388,7 @@ public class AbilityPickup : PickupBase
             case SpecialAbilityType.CentroGolpeCongelante: return EnergyCenterProgress.FreezeBurstUnlocked;
             case SpecialAbilityType.CentroContragolpeElectrico: return EnergyCenterProgress.ElectricBurstUnlocked;
             case SpecialAbilityType.CentroCampoDeRalentizacion: return EnergyCenterProgress.SlowFieldUnlocked;
+            case SpecialAbilityType.CentroEsquiva: return EnergyCenterProgress.DodgeUnlocked;
             case SpecialAbilityType.CentroEclipseLunar: return EnergyCenterProgress.EclipseUnlocked;
             case SpecialAbilityType.CentroYoYo: return PlayerProgress.StaticPullUnlocked;
             default: return true;
@@ -440,6 +442,7 @@ public class AbilityPickup : PickupBase
             case SpecialAbilityType.CentroGolpeCongelante: EnergyCenterProgress.FreezeBurstUnlocked = value; break;
             case SpecialAbilityType.CentroContragolpeElectrico: EnergyCenterProgress.ElectricBurstUnlocked = value; break;
             case SpecialAbilityType.CentroCampoDeRalentizacion: EnergyCenterProgress.SlowFieldUnlocked = value; break;
+            case SpecialAbilityType.CentroEsquiva: EnergyCenterProgress.DodgeUnlocked = value; break;
             case SpecialAbilityType.CentroEclipseLunar: EnergyCenterProgress.EclipseUnlocked = value; break;
             case SpecialAbilityType.CentroYoYo: PlayerProgress.StaticPullUnlocked = value; break;
         }

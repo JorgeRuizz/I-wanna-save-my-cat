@@ -2,6 +2,8 @@ using UnityEngine;
 
 public class EnergyCenterGuard : MonoBehaviour
 {
+    internal const string PlayerDeathCause = "El Centro de Energia";
+
     [SerializeField] private Health playerHealth;
     [SerializeField] private string energyCenterTag = "EnergyCenter";
 
@@ -72,6 +74,6 @@ public class EnergyCenterGuard : MonoBehaviour
 
         // ES UNA REGLA, NO UN GOLPE: murio el Centro, se acabo la partida. Pasa
         // aunque el jugador acabe de reaparecer y este invulnerable.
-        playerHealth.Kill("El Centro de Energia", true);
+        playerHealth.Kill(PlayerDeathCause, true);
     }
 }
