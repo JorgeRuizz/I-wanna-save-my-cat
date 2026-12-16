@@ -723,6 +723,11 @@ public class RooftopTutorial : MonoBehaviour
         if (centerPushedIntoExitHole)
             LevelObjectivesPanel.CompleteTutorialObjective((int)TutorialGoal.PushCenterIntoExit);
 
+        yield return Say(CatName, CatPortrait(),
+            "Estos audífonos me enlazan contigo sin cables. Aunque no me veas, podrás oírme y te guiaré por la torre. También amortiguan el ruido de los enemigos; al bajar pondremos música tranquila para que te concentres.");
+        if (skipped) yield break;
+        PlayerHeadphoneMusic.StartAfterTutorial();
+
         yield return StartCoroutine(WaitForPlayerAtHole(fallPoint));
         if (skipped) yield break;
 
@@ -1116,6 +1121,7 @@ public class RooftopTutorial : MonoBehaviour
     /// un nivel de verdad.</summary>
     private void Finish()
     {
+        PlayerHeadphoneMusic.StartAfterTutorial();
         LevelObjectivesPanel.ClearTutorialObjectives();
         ArrowTypeHud.ClearTypeHighlight();
         SwitchableAbilityButtons.ClearAbilityButtonHighlight();

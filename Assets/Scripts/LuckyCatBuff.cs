@@ -130,10 +130,8 @@ public class LuckyCatBuff : MonoBehaviour
     /// termino —`Restore` devuelve las stats y recien despues apaga la
     /// musica— asi que lo que se oye es una cola sobre la partida normal y no
     /// puede durar. El pulso del efecto son los rerolls de stats, cada 3 a 6
-    /// segundos (`statRerollInterval`): dos segundos entran holgados ahi
-    /// adentro y se oyen como una despedida, mientras medio segundo se oiria
-    /// igual que el corte seco que el jugador reporto.</summary>
-    private const float FreeCatSongFadeSeconds = 2f;
+    /// segundos (`statRerollInterval`); el cambio de musica dura menos de un segundo.</summary>
+    private const float FreeCatSongFadeSeconds = 0.9f;
 
     /// <summary>Y lo que tarda cuando el mago MUERE.
     ///
@@ -160,6 +158,7 @@ public class LuckyCatBuff : MonoBehaviour
     private const float FreeCatSongDeathFadeSeconds = 1.2f;
 
     private AudioSource freeCatSongSource;
+    private bool freeCatSongManagedByHeadphones;
     private bool freeCatSongStartedForBuff;
     private bool freeCatSongPausedByGameplay;
 
@@ -365,6 +364,13 @@ public class LuckyCatBuff : MonoBehaviour
             return;
         }
 
+        if (PlayerHeadphoneMusic.TryBeginTrappedCatSong(freeCatSongClip))
+        {
+            freeCatSongManagedByHeadphones = true;
+            freeCatSongStartedForBuff = true;
+            return;
+        }
+
         if (freeCatSongSource == null)
         {
             GameObject musicObject = new GameObject("TrappedCatUpgradeMusic");
@@ -392,6 +398,11 @@ public class LuckyCatBuff : MonoBehaviour
 
     private void UpdateFreeCatSongPauseState()
     {
+        if (freeCatSongManagedByHeadphones)
+        {
+            PlayerHeadphoneMusic.SetTrappedCatSongPaused(IsGameplayPaused());
+            return;
+        }
         if (!freeCatSongStartedForBuff || freeCatSongSource == null) return;
 
         if (IsGameplayPaused())
@@ -431,6 +442,15 @@ public class LuckyCatBuff : MonoBehaviour
     private void StopFreeCatSong(float fadeSeconds = 0f)
     {
         if (!freeCatSongStartedForBuff) return;
+
+        if (freeCatSongManagedByHeadphones)
+        {
+            PlayerHeadphoneMusic.EndTrappedCatSong(fadeSeconds);
+            freeCatSongManagedByHeadphones = false;
+            freeCatSongStartedForBuff = false;
+            freeCatSongPausedByGameplay = false;
+            return;
+        }
 
         if (freeCatSongSource != null)
         {

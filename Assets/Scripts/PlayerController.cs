@@ -591,6 +591,10 @@ public class PlayerController : MonoBehaviour, IKnockbackable
         attackUpFrames = SliceHorizontalSheet(attackUpSheet, nameof(attackUpSheet));
         idleUpFrames = SliceHorizontalSheet(idleUpSheet, nameof(idleUpSheet));
         idleSideFrames = SliceHorizontalSheet(idleSideSheet, nameof(idleSideSheet));
+        if (GetComponent<PlayerHeadphonesVisual>() == null)
+            gameObject.AddComponent<PlayerHeadphonesVisual>();
+        if (TutorialProgress.Done)
+            PlayerHeadphoneMusic.StartAfterTutorial();
         ApplyHudPortrait();
 
         // El jugador es un cuerpo parado en el piso como cualquier otro: misma

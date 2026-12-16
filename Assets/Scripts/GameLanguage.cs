@@ -690,6 +690,9 @@ public static class GameLanguage
             "No alcanzó para ningún don. Late, y eso ya es algo.",
                 "Not enough for a single gift. It beats, and that already counts.");
 
+        Add(map,
+            "Estos audífonos me enlazan contigo sin cables. Aunque no me veas, podrás oírme y te guiaré por la torre. También amortiguan el ruido de los enemigos; al bajar pondremos música tranquila para que te concentres.",
+            "These headphones link us wirelessly. Even when you cannot see me, you can hear me and I will guide you through the tower. They also muffle the enemies; once you go down, we will put on some relaxing music to help you focus.");
         return map;
     }
 
