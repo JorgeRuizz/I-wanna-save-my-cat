@@ -72,6 +72,10 @@ public class EscapeCloser : MonoBehaviour
     /// <summary>Cierra lo de más arriba. Devuelve true si cerró algo.</summary>
     private static bool TryClose()
     {
+        ProjectReviewsMenu reviews = FindObjectOfType<ProjectReviewsMenu>();
+        if (reviews != null && reviews.CloseIfOpen()) return true;
+        if (ProjectReviewsMenu.BlocksEscape) return true;
+
         // La ficha de créditos vive por encima del menú pausado; ESC debe
         // cerrarla primero y dejar el menú de juego abierto debajo.
         ProjectCreditsMenu credits = FindObjectOfType<ProjectCreditsMenu>();

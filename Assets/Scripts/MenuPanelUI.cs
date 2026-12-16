@@ -151,6 +151,7 @@ public class MenuPanelUI : MonoBehaviour
         StyleTitle(menuPanelObj);
         StyleButtons(menuPanelObj);
         ReflowBottomButtonStack(menuPanelObj);
+        ProjectReviewsMenu.AttachMenuButton(menuPanelObj);
         StyleStats(menuPanelObj);
 
         StyleBuyRespawnButton(menuPanelObj);

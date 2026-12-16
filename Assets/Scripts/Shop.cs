@@ -374,6 +374,7 @@ public class Shop : MonoBehaviour
         if (GetComponent<ShopPanelUI>() == null) gameObject.AddComponent<ShopPanelUI>();
         if (GetComponent<MenuPanelUI>() == null) gameObject.AddComponent<MenuPanelUI>();
         if (GetComponent<ProjectCreditsMenu>() == null) gameObject.AddComponent<ProjectCreditsMenu>();
+        if (GetComponent<ProjectReviewsMenu>() == null) gameObject.AddComponent<ProjectReviewsMenu>();
         if (GetComponent<AbilitiesHudIconStyler>() == null) gameObject.AddComponent<AbilitiesHudIconStyler>();
         if (GetComponent<Minimap>() == null) gameObject.AddComponent<Minimap>();
         if (GetComponent<FullscreenToggle>() == null) gameObject.AddComponent<FullscreenToggle>();
@@ -603,7 +604,7 @@ public class Shop : MonoBehaviour
             if (statusTimer <= 0f) SetStatus("");
         }
 
-        if (!ProjectCreditsMenu.AnyOpen && !SaveSlotPanel.IsNamingRun
+        if (!ProjectReviewsMenu.BlocksEscape && !ProjectCreditsMenu.AnyOpen && !SaveSlotPanel.IsNamingRun
             && Input.GetKeyDown(KeyCode.Escape) && AnyPanelOpen)
         {
             Continue();
