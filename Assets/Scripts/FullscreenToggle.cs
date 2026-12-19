@@ -219,10 +219,14 @@ public class FullscreenToggle : MonoBehaviour
         // Mismo recorte de dos rectángulos redondeados que usa el cronómetro de
         // al lado (ver `LevelTimerDisplay.Build`): el de afuera hace de borde y
         // el de adentro, metido unos píxeles, de relleno.
+        // La misma placa que el container de habilidades, el dado y la
+        // coneja (ver `AbilityHudArt` y el comentario de
+        // `LevelTimerDisplay`): este boton vive pegado al Timer y los dos
+        // tienen que leerse como la misma familia.
         Image border = panel.AddComponent<Image>();
-        border.sprite = UIPanelFactory.RoundedWhite();
-        border.type = Image.Type.Sliced;
-        border.color = borderColor;
+        border.sprite = AbilityHudArt.Plate;
+        border.type = Image.Type.Simple;
+        border.color = AbilityHudArt.PlateOn;
 
         Button button = panel.AddComponent<Button>();
         button.targetGraphic = border;
@@ -237,11 +241,13 @@ public class FullscreenToggle : MonoBehaviour
         fillRect.offsetMin = new Vector2(borderThickness, borderThickness);
         fillRect.offsetMax = new Vector2(-borderThickness, -borderThickness);
 
+        // Apagado por el mismo motivo que en el Timer: la placa ya trae su
+        // fondo, y uno encima le taparia el borde.
         Image fillImage = fill.AddComponent<Image>();
-        fillImage.sprite = UIPanelFactory.RoundedWhite();
-        fillImage.type = Image.Type.Sliced;
+        fillImage.sprite = AbilityHudArt.Plate;
         fillImage.color = backgroundColor;
         fillImage.raycastTarget = false;
+        fillImage.enabled = false;
 
         GameObject icon = new GameObject("Icono", typeof(RectTransform));
         icon.transform.SetParent(panel.transform, false);

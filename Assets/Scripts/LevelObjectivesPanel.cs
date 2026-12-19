@@ -119,6 +119,48 @@ public class LevelObjectivesPanel : MonoBehaviour
     /// crear y destruir cinco objetos a ese ritmo es basura por cuadro.</summary>
     private GameObject rulesRoot;
     private readonly List<Image> rules = new List<Image>();
+
+    // ====================== LOS ICONOS DE PROGRESO ======================
+    //
+    // Pedido: "en lugar de mostrar unicamente un contador (ej. 0/3), mostrar
+    // desde el inicio 3 iconos miniatura que representen visualmente el
+    // objeto que el jugador debe conseguir (...) los que todavia no se hayan
+    // conseguido en escala de grises oscuros".
+    //
+    // El contador de texto se va y queda el dibujo: tres libros apagados que
+    // se van encendiendo dicen lo mismo que "0/3", "1/3", "2/3" sin que haya
+    // que leer nada.
+    //
+    // ====================== DONDE SE PONE CADA UNO ======================
+    //
+    // En el borde derecho del renglon al que pertenece, y la altura de ese
+    // renglon se la pregunta al compositor del texto — exactamente igual que
+    // las rayas del cuaderno (ver `LayRules`). Calcularla a mano seria una
+    // segunda definicion de "donde empieza cada renglon", y la primera ya
+    // existe.
+    //
+    // Para saber QUE renglon es cada fila se cuentan los caracteres VISIBLES
+    // que se van escribiendo: el compositor numera por caracter dibujado, y
+    // las etiquetas de color del texto enriquecido no se dibujan. Contar el
+    // largo del `StringBuilder` daria otro numero.
+
+    /// <summary>Lado de cada icono y el aire entre ellos.</summary>
+    private const float PipSize = 12f;
+    private const float PipGap = 2f;
+    private const float PipInset = 2f;
+
+    private struct PipRow
+    {
+        public ObjectiveIcon Kind;
+        public int Have;
+        public int Total;
+        public int VisibleStart;
+    }
+
+    private readonly List<PipRow> pipRows = new List<PipRow>();
+    private readonly List<Image> pips = new List<Image>();
+    private GameObject pipsRoot;
+    private int visibleChars;
     private Text title;
     private Text body;
     private Button toggleButton;
@@ -402,6 +444,8 @@ public class LevelObjectivesPanel : MonoBehaviour
         if (!expanded || body == null) return;
 
         builder.Length = 0;
+        pipRows.Clear();
+        visibleChars = 0;
 
         if (hasTutorialObjectives)
         {
@@ -414,13 +458,17 @@ public class LevelObjectivesPanel : MonoBehaviour
 
             body.text = builder.ToString();
             LayRules();
+        LayPips();
             return;
         }
 
-        Line("Libros encontrados", booksFound, AbilityBookProgress.GamesPerFloor);
-        Line("Minijuegos vencidos", gamesWon, AbilityBookProgress.GamesPerFloor);
-        Line("Portales destruidos", riftsTotal - riftsLeft, riftsTotal);
-        Line("Llaves en su candado", keys, riftsTotal);
+        Line("Libros encontrados", booksFound, AbilityBookProgress.GamesPerFloor,
+            ObjectiveIcon.Book);
+        Line("Minijuegos vencidos", gamesWon, AbilityBookProgress.GamesPerFloor,
+            ObjectiveIcon.MiniGame);
+        Line("Portales destruidos", riftsTotal - riftsLeft, riftsTotal,
+            ObjectiveIcon.Rift);
+        Line("Llaves en su candado", keys, riftsTotal, ObjectiveIcon.Key);
 
         // LOS GATITOS SON UN OBJETIVO MAS, y no estaba en la lista pedida:
         // se piden "otros objetivos si identifico alguno". Rescatarlos es
@@ -431,6 +479,7 @@ public class LevelObjectivesPanel : MonoBehaviour
 
         body.text = builder.ToString();
         LayRules();
+        LayPips();
     }
 
     /// <summary>Pone una raya debajo de cada renglon escrito.
@@ -534,6 +583,109 @@ public class LevelObjectivesPanel : MonoBehaviour
         if (!rule.gameObject.activeSelf) rule.gameObject.SetActive(true);
     }
 
+    /// <summary>Pone los iconos de cada fila al borde derecho de su renglon.
+    ///
+    /// Misma receta que `LayRules`: se le pregunta al compositor donde quedo
+    /// cada renglon en vez de repartirlos a mano. La diferencia es que las
+    /// rayas van una por renglon dibujado y los iconos van por FILA LOGICA
+    /// —una fila que se parte en dos renglones sigue teniendo sus tres
+    /// iconos, y van en el primero— asi que hay que encontrar el renglon al
+    /// que pertenece cada fila.</summary>
+    private void LayPips()
+    {
+        if (pipsRoot == null || body == null) return;
+
+        RectTransform bodyRect = body.rectTransform;
+        RectTransform pipsRect = (RectTransform)pipsRoot.transform;
+
+        pipsRect.anchorMin = bodyRect.anchorMin;
+        pipsRect.anchorMax = bodyRect.anchorMax;
+        pipsRect.pivot = bodyRect.pivot;
+        pipsRect.offsetMin = bodyRect.offsetMin;
+        pipsRect.offsetMax = bodyRect.offsetMax;
+        pipsRect.sizeDelta = bodyRect.sizeDelta;
+        pipsRect.anchoredPosition = bodyRect.anchoredPosition;
+
+        bool show = expanded && body.gameObject.activeSelf;
+        if (pipsRoot.activeSelf != show) pipsRoot.SetActive(show);
+
+        int puestos = 0;
+
+        if (show)
+        {
+            TextGenerator generator = body.cachedTextGenerator;
+            float scale = 1f / Mathf.Max(0.0001f, body.pixelsPerUnit);
+            int lines = generator.lineCount;
+
+            for (int fila = 0; fila < pipRows.Count && lines > 0; fila++)
+            {
+                PipRow row = pipRows[fila];
+
+                // El renglon al que pertenece la fila: el ultimo que empieza
+                // en un caracter anterior o igual al primero suyo.
+                int renglon = 0;
+                for (int i = 0; i < lines; i++)
+                {
+                    if (generator.lines[i].startCharIdx > row.VisibleStart) break;
+                    renglon = i;
+                }
+
+                UILineInfo line = generator.lines[renglon];
+                float middle = (line.topY - line.height * 0.5f) * scale;
+
+                for (int i = 0; i < row.Total; i++)
+                {
+                    Image pip = PipAt(puestos++);
+
+                    // El primero del grupo es el de mas a la derecha: asi la
+                    // fila de iconos queda alineada con el borde pase lo que
+                    // pase con el total.
+                    pip.rectTransform.anchoredPosition = new Vector2(
+                        -(PipInset + i * (PipSize + PipGap)), middle);
+
+                    pip.sprite = i < row.Have
+                        ? ObjectiveIconFactory.Lit(row.Kind)
+                        : ObjectiveIconFactory.Dimmed(row.Kind);
+
+                    if (!pip.gameObject.activeSelf) pip.gameObject.SetActive(true);
+                }
+            }
+        }
+
+        for (int i = puestos; i < pips.Count; i++)
+        {
+            if (pips[i] != null && pips[i].gameObject.activeSelf)
+                pips[i].gameObject.SetActive(false);
+        }
+    }
+
+    private Image PipAt(int index)
+    {
+        while (pips.Count <= index)
+        {
+            GameObject obj = new GameObject("Icono", typeof(RectTransform));
+            obj.transform.SetParent(pipsRoot.transform, false);
+
+            RectTransform pipRect = (RectTransform)obj.transform;
+
+            // Colgado del borde de ARRIBA y de la DERECHA, por el mismo
+            // motivo que las rayas: el compositor cuenta desde el pivote del
+            // texto, que esta arriba.
+            pipRect.anchorMin = new Vector2(1f, 1f);
+            pipRect.anchorMax = new Vector2(1f, 1f);
+            pipRect.pivot = new Vector2(1f, 0.5f);
+            pipRect.sizeDelta = new Vector2(PipSize, PipSize);
+
+            Image image = obj.AddComponent<Image>();
+            image.raycastTarget = false;
+            image.preserveAspect = true;
+
+            pips.Add(image);
+        }
+
+        return pips[index];
+    }
+
     private Image RuleAt(int index)
     {
         while (rules.Count <= index)
@@ -569,9 +721,24 @@ public class LevelObjectivesPanel : MonoBehaviour
         return rules[index];
     }
 
-    private void Line(string label, int have, int total)
+    /// <summary>Una fila con progreso: la etiqueta y, al borde derecho,
+    /// un icono por cada unidad que haga falta conseguir.
+    ///
+    /// El contador de texto ya no se escribe. Lo dice el dibujo.</summary>
+    private void Line(string label, int have, int total, ObjectiveIcon kind)
     {
-        LineRaw(label, have + "/" + total, total > 0 && have >= total);
+        if (total > 0)
+        {
+            pipRows.Add(new PipRow
+            {
+                Kind = kind,
+                Have = Mathf.Clamp(have, 0, total),
+                Total = total,
+                VisibleStart = visibleChars,
+            });
+        }
+
+        LineRaw(label, string.Empty, total > 0 && have >= total);
     }
 
     private void LineRaw(string label, string value, bool done)
@@ -602,10 +769,18 @@ public class LevelObjectivesPanel : MonoBehaviour
         // diccionario tiene: "Derrota al primer enemigo", "Libros
         // encontrados". El `<color>` y el contador se pegan después, cuando
         // ya no hay nada que buscar.
+        string texto = GameLanguage.Translate(label);
+
         builder.Append("<color=").Append(color).Append(">")
-            .Append(mark).Append(' ').Append(GameLanguage.Translate(label));
+            .Append(mark).Append(' ').Append(texto);
         if (!string.IsNullOrEmpty(value)) builder.Append("   ").Append(value);
         builder.Append("</color>\n");
+
+        // Lo que el compositor va a numerar: la marca, el espacio, la
+        // etiqueta, el valor si lo hay, y el salto de linea. Las etiquetas de
+        // color no cuentan porque no se dibujan.
+        visibleChars += 2 + texto.Length + 1
+            + (string.IsNullOrEmpty(value) ? 0 : 3 + value.Length);
     }
 
     /// <summary>Los dos colores de fila, en el hexadecimal que pide la
@@ -794,6 +969,13 @@ public class LevelObjectivesPanel : MonoBehaviour
         // Si los objetivos del tutorial se inicializaron antes de que el Canvas
         // estuviera disponible, conserva el estado desplegado al construirlo.
         body.gameObject.SetActive(expanded);
+
+        // Los iconos van DESPUES del texto, al reves que las rayas: tienen
+        // que quedar encima, no debajo. Viven al borde derecho de cada
+        // renglon, donde no hay letras, pero si algun dia una etiqueta larga
+        // llegara hasta alla, es el icono el que tiene que ganar.
+        pipsRoot = new GameObject("Iconos", typeof(RectTransform));
+        pipsRoot.transform.SetParent(root.transform, false);
 
         Resize();
         root.transform.SetAsFirstSibling();

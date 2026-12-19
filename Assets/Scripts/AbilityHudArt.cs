@@ -11,6 +11,43 @@ internal static class AbilityHudArt
         new Dictionary<SpecialAbilityType, Sprite>();
 
     internal static Sprite Plate => plate ?? (plate = Render("AbilityHudPlate", PlateArt));
+
+    // ====================== EL ESTILO NUEVO DEL HUD, EN UN SOLO LADO ======================
+    //
+    // Pedido: "homologar el Timer y el boton de pantalla completa con el
+    // estilo visual de los elementos ya actualizados: container de
+    // habilidades con interruptores, HUD del dado, HUD de la coneja".
+    //
+    // Esos tres comparten esta placa y estos colores, pero los colores
+    // estaban escritos adentro de `SwitchableAbilityButtons`, o sea adentro
+    // de uno de los tres. Homologar desde afuera habria sido copiarlos — y
+    // dos copias del mismo tono es como se desincronizan los estilos. Viven
+    // aca, al lado de la placa que tiñen.
+
+    /// <summary>La placa encendida: el dibujo tal cual, sin teñir.</summary>
+    internal static readonly Color PlateOn = Color.white;
+
+    /// <summary>Y apagada: el mismo dibujo, apenas azulado y mas oscuro.</summary>
+    internal static readonly Color PlateOff = new Color(0.68f, 0.71f, 0.82f);
+
+    /// <summary>El fondo de la tira que las agrupa.</summary>
+    internal static readonly Color StripBackground = new Color(0.05f, 0.05f, 0.08f, 0.55f);
+
+    /// <summary>Lo que va encima de la placa.</summary>
+    internal static readonly Color PlateIcon = Color.white;
+
+    /// <summary>La misma placa, pero en nueve cortes para lo que no es
+    /// cuadrado.
+    ///
+    /// EXISTE APARTE Y NO REEMPLAZA A `Plate` a proposito: los botones de
+    /// habilidades la usan a su tamaño natural, donde cortarla o no da el
+    /// mismo resultado, y no hay motivo para tocar lo que ya funciona. El
+    /// Timer en cambio es un ovalo ancho: estirada entera, el borde dibujado
+    /// se deformaria y dejaria de ser pixel art.</summary>
+    internal static Sprite PlateStretched => plateStretched
+        ?? (plateStretched = RenderSliced("AbilityHudPlateWide", PlateArt, 4f));
+
+    private static Sprite plateStretched;
     internal static Sprite Charge => charge ?? (charge = Render("AbilityHudCharge", ChargeArt));
 
     internal static Sprite Get(SpecialAbilityType type, int fallbackSize)
@@ -33,6 +70,17 @@ internal static class AbilityHudArt
         }
 
         return icon;
+    }
+
+    /// <summary>Igual que `Render`, con bordes para los nueve cortes.</summary>
+    private static Sprite RenderSliced(string name, string[] art, float border)
+    {
+        Sprite plain = Render(name, art);
+        Texture2D texture = plain.texture;
+
+        return Sprite.Create(texture, new Rect(0f, 0f, texture.width, texture.height),
+            new Vector2(0.5f, 0.5f), texture.width, 0, SpriteMeshType.FullRect,
+            new Vector4(border, border, border, border));
     }
 
     private static Sprite Render(string name, string[] art)

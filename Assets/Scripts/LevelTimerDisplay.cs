@@ -66,10 +66,22 @@ public class LevelTimerDisplay : MonoBehaviour
         panelRect.pivot = new Vector2(1f, 1f);
         panelRect.anchoredPosition = anchoredPosition;
 
+        // ====================== LA PLACA DEL HUD NUEVO ======================
+        //
+        // Pedido: que el Timer deje de parecer heredado de la interfaz
+        // anterior y se lea como parte del mismo conjunto que el container
+        // de habilidades, el HUD del dado y el de la coneja.
+        //
+        // Los tres usan `AbilityHudArt.Plate`, asi que el Timer usa la misma
+        // —en su version de nueve cortes, porque es ancho (ver
+        // `AbilityHudArt.PlateStretched`)—. El rectangulo redondeado de
+        // `UIPanelFactory` que tenia era el lenguaje viejo, y el relleno
+        // oscuro de adentro deja de hacer falta: la placa ya trae el suyo
+        // dibujado.
         Image border = panel.AddComponent<Image>();
-        border.sprite = UIPanelFactory.RoundedWhite();
+        border.sprite = AbilityHudArt.PlateStretched;
         border.type = Image.Type.Sliced;
-        border.color = borderColor;
+        border.color = AbilityHudArt.PlateOn;
         border.raycastTarget = false;
 
         // El panel se mide a partir de lo que tiene adentro, no al revés: con
@@ -109,10 +121,13 @@ public class LevelTimerDisplay : MonoBehaviour
         rect.offsetMin = new Vector2(borderThickness, borderThickness);
         rect.offsetMax = new Vector2(-borderThickness, -borderThickness);
 
+        // El relleno queda apagado: la placa de arriba ya trae su fondo
+        // dibujado, y pintarle otro encima taparia el borde.
         Image image = fill.AddComponent<Image>();
-        image.sprite = UIPanelFactory.RoundedWhite();
+        image.sprite = AbilityHudArt.PlateStretched;
         image.type = Image.Type.Sliced;
         image.color = backgroundColor;
+        image.enabled = false;
         image.raycastTarget = false;
 
         fill.AddComponent<LayoutElement>().ignoreLayout = true;

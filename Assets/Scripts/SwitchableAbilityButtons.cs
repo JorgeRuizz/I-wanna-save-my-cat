@@ -50,10 +50,14 @@ public class SwitchableAbilityButtons : MonoBehaviour
     /// <summary>Cuánto se separa la tira del borde del retrato.</summary>
     private const float MarginFromPortrait = 6f;
 
-    private static readonly Color OnBackground = Color.white;
-    private static readonly Color OffBackground = new Color(0.68f, 0.71f, 0.82f);
-    private static readonly Color StripBackground = new Color(0.05f, 0.05f, 0.08f, 0.55f);
-    private static readonly Color OnIcon = Color.white;
+    // Los mismos tonos de siempre, ahora leidos de donde vive la placa que
+    // tiñen (ver `AbilityHudArt`): el Timer y el boton de pantalla completa
+    // se homologaron con estos, y dos copias del mismo tono es como se
+    // desincronizan los estilos.
+    private static readonly Color OnBackground = AbilityHudArt.PlateOn;
+    private static readonly Color OffBackground = AbilityHudArt.PlateOff;
+    private static readonly Color StripBackground = AbilityHudArt.StripBackground;
+    private static readonly Color OnIcon = AbilityHudArt.PlateIcon;
     private static readonly Color OffIcon = new Color(0.72f, 0.75f, 0.82f, 0.8f);
     private static readonly Color DiceHighlightColor = new Color(1f, 0.75f, 0.22f, 1f);
     private static readonly Color StaticPullSparkColor = new Color(0.48f, 0.88f, 1f, 1f);
@@ -101,6 +105,7 @@ public class SwitchableAbilityButtons : MonoBehaviour
     /// nada.</summary>
     private AbilityBookTestTooltip hoverTip;
     private GameObject hoveredSlot;
+    private Button radioButton;
 
     /// <summary>Lo llama `SwitchHoverRelay` al entrar y salir de un botón.
     ///
@@ -122,23 +127,24 @@ public class SwitchableAbilityButtons : MonoBehaviour
             if (slots[i] != null && slots[i].root == over) { slot = slots[i]; break; }
         }
 
-        if (slot == null || slot.entry == null) return;
+        bool isRadio = radioButton != null && over == radioButton.gameObject;
+        if (!isRadio && (slot == null || slot.entry == null)) return;
 
         if (hoverTip == null)
         {
             // El controlador de la tira vive fuera del Canvas. El cartel debe
             // colgar del Canvas que realmente dibuja los botones.
-            Canvas canvas = slot.root.GetComponentInParent<Canvas>();
+            Canvas canvas = over.GetComponentInParent<Canvas>();
             if (canvas == null) return;
-            hoverTip = AbilityBookTestTooltip.Create(canvas.rootCanvas.transform, slot.entry.Hint,
+            hoverTip = AbilityBookTestTooltip.Create(canvas.rootCanvas.transform, "",
                 200f, 22f, "TooltipInterruptor");
         }
 
         hoveredSlot = over;
-        hoverTip.SetMessage(MirrorShatterEffect.Active
+        hoverTip.SetMessage(isRadio ? "Walkie-talkie" : MirrorShatterEffect.Active
             ? slot.entry.DisplayName + (GameLanguage.IsEnglish ? " · Locked" : " · Bloqueada")
             : slot.entry.Hint);
-        hoverTip.Show((RectTransform)slot.root.transform);
+        hoverTip.Show((RectTransform)over.transform);
     }
 
     public void HideSwitchHint(GameObject over)
@@ -316,6 +322,7 @@ public class SwitchableAbilityButtons : MonoBehaviour
 
         BuildDiceButton();
         BuildRabbitCodexButton();
+        BuildRadioButton();
 
         return slots.Count > 0;
     }
@@ -437,6 +444,39 @@ public class SwitchableAbilityButtons : MonoBehaviour
         rabbitCodexButtonIcon.color = OnIcon;
         rabbitCodexButtonIcon.raycastTarget = false;
         obj.SetActive(PlayerProgress.RabbitGuideUnlocked);
+    }
+
+    private void BuildRadioButton()
+    {
+        GameObject obj = new GameObject("WalkieTalkieHudButton", typeof(RectTransform), typeof(Image), typeof(Button));
+        RectTransform rect = (RectTransform)obj.transform;
+        rect.SetParent(stripRect, false);
+        LayoutElement layout = obj.AddComponent<LayoutElement>();
+        layout.preferredWidth = layout.preferredHeight = ButtonSize;
+
+        Image frame = obj.GetComponent<Image>();
+        frame.sprite = AbilityHudArt.Plate;
+        frame.color = new Color32(224, 210, 254, 255);
+        radioButton = obj.GetComponent<Button>();
+        radioButton.targetGraphic = frame;
+        radioButton.onClick.AddListener(() =>
+        {
+            HideSwitchHint(obj);
+            WalkieTalkiePanel.Toggle(rect);
+        });
+
+        GameObject icon = new GameObject("Icon", typeof(RectTransform), typeof(Image));
+        RectTransform iconRect = (RectTransform)icon.transform;
+        iconRect.SetParent(rect, false);
+        iconRect.sizeDelta = Vector2.one * (ButtonSize * 0.8f);
+        Image art = icon.GetComponent<Image>();
+        art.sprite = PlayerBeltRadioVisual.HudIcon;
+        art.preserveAspect = true;
+        art.raycastTarget = false;
+
+        SwitchHoverRelay relay = obj.AddComponent<SwitchHoverRelay>();
+        relay.panel = this;
+        relay.slotRoot = obj;
     }
 
     private static void OpenRabbitCodexFromHud()
@@ -611,6 +651,8 @@ public class SwitchableAbilityButtons : MonoBehaviour
         // La tira se recoloca sola si cambia la resolución y su ancho crece
         // con los botones desbloqueados gracias al HorizontalLayoutGroup.
         PlaceStrip();
+
+        if (radioButton != null) radioButton.interactable = WalkieTalkiePanel.CanOpen;
 
         if (diceButton != null)
         {
