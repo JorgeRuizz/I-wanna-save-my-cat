@@ -1,51 +1,78 @@
-using System.Collections;
-using System.Collections.Generic;
+using System;
 using UnityEngine;
 
-/// <summary>
-/// Música del comunicador. Después de la explicación del tutorial elige una
-/// pista al azar de Resources/HeadphoneMusic/calm-01..05. Al rescatar un gato,
-/// reutiliza FreeCatSong.mp3 como la segunda canción y la cruza con la anterior
-/// en menos de un segundo. LuckyCatBuff devuelve la música relajante al terminar
-/// su duración. Si los cinco MP3 aún no están, este sistema no reproduce nada y
-/// LuckyCatBuff conserva su ruta de audio existente.
-/// </summary>
+/// <summary>Radio del cinturón y prioridad musical del gato rescatado.
+///
+/// ====================== LA MUSICA NO SE PAUSA CON EL JUEGO ======================
+///
+/// Pedido: "una vez iniciada la música del Walkie-Talkie, debe continuar
+/// reproduciéndose sin interrupciones, incluso cuando el juego entre en
+/// estado de pausa (...) únicamente puede detenerse, pausarse o cambiar de
+/// volumen mediante los controles de audio de la propia interfaz del
+/// Walkie-Talkie".
+///
+/// Antes este componente miraba el reloj del juego: tenía un `gameplayPaused`
+/// que salía de `Time.timeScale` y de `GameplayTimeScale`, y con eso llamaba
+/// a `AudioSource.Pause()`. O sea que la música se cortaba con TODO lo que
+/// detiene el gameplay — el menú, la Tienda, un diálogo del Gato, un
+/// minijuego del libro, la ruleta, el tutorial— que en este juego es
+/// constante. Y encima el `Update` se iba temprano mientras durara la pausa,
+/// así que un fundido a medio camino se quedaba congelado ahí.
+///
+/// Ahora no hay reloj del juego en este archivo. Lo único que decide si el
+/// transporte suena es lo que el jugador tocó en el aparato:
+///
+///   - `RadioPaused`, que es su botón de play/pausa, y
+///   - `radioHeldForCat`, que es la canción del gato rescatado teniendo
+///     prioridad — una decisión musical, no una pausa del juego.
+///
+/// LOS FUNDIDOS YA ANDABAN EN TIEMPO SIN ESCALAR (`Time.unscaledDeltaTime`),
+/// así que al sacar la salida temprana del `Update` siguen corriendo con el
+/// mundo detenido, que es lo que hace que abrir un menú a mitad de un cruce
+/// entre pistas no deje el cruce colgado.
+///
+/// EL VOLUMEN ES UNA CONSTANTE y el aparato no tiene control de volumen ni
+/// de silencio: sus botones son pista anterior, play/pausa, pista siguiente
+/// y elegir pista de la lista (ver `WalkieTalkiePanel`).</summary>
 public sealed class PlayerHeadphoneMusic : MonoBehaviour
 {
     private const float CrossfadeSeconds = 0.9f;
     private const float MusicVolume = 0.28f;
-    private static readonly string[] TrackPaths =
-    {
-        "HeadphoneMusic/calm-01", "HeadphoneMusic/calm-02",
-        "HeadphoneMusic/calm-03", "HeadphoneMusic/calm-04",
-        "HeadphoneMusic/calm-05"
-    };
+    private const string TrackResourcePath = "HeadphoneMusic/FromOpus";
 
     private static PlayerHeadphoneMusic instance;
+    private AudioClip[] tracks = Array.Empty<AudioClip>();
+    private AudioSource radio;
+    private AudioSource cat;
+    private int trackIndex = -1;
+    private int bookmarkSamples;
+    private bool radioPlaying;
+    private bool catPlaying;
+    private bool radioHeldForCat;
+    private bool autoStartPending;
+    private float catFadeSeconds = CrossfadeSeconds;
 
-    private readonly List<AudioClip> relaxingTracks = new List<AudioClip>(5);
-    private readonly AudioSource[] sources = new AudioSource[2];
-    private int activeSource = -1;
-    private int transitionVersion;
-    private Coroutine transition;
-    private AudioClip playlistClip;
-    private float playlistTime;
-    private bool playlistStarted;
-    private bool catSongActive;
-    private bool gameplayPaused;
+    internal int TrackCount => tracks.Length;
+    internal int TrackIndex => trackIndex;
+    internal bool RadioPaused { get; private set; }
+    internal bool CatSongActive { get; private set; }
+    internal AudioClip CurrentTrack => trackIndex >= 0 ? tracks[trackIndex] : null;
+    internal float TrackPosition => radio.clip == null ? 0f
+        : (CatSongActive ? bookmarkSamples : radio.timeSamples) / (float)radio.clip.frequency;
 
     public static void StartAfterTutorial()
     {
         PlayerHeadphoneMusic music = GetOrCreate();
-        if (music != null) music.BeginPlaylistIfAvailable();
+        if (music.trackIndex >= 0 || music.TrackCount == 0) return;
+        if (music.CatSongActive) music.autoStartPending = true;
+        else music.StartTrack(0);
     }
 
-    /// <summary>True si el manager ya está reproduciendo la lista de audífonos
-    /// y pudo hacerse cargo del tema de rescate. En caso contrario, la mejora
-    /// del gato mantiene su AudioSource y su comportamiento previos.</summary>
     public static bool TryBeginTrappedCatSong(AudioClip clip)
     {
-        return instance != null && instance.BeginTrappedCatSong(clip);
+        if (clip == null) return false;
+        GetOrCreate().BeginTrappedCatSong(clip);
+        return true;
     }
 
     public static void EndTrappedCatSong(float fadeSeconds)
@@ -53,20 +80,10 @@ public sealed class PlayerHeadphoneMusic : MonoBehaviour
         if (instance != null) instance.ReturnFromTrappedCatSong(fadeSeconds);
     }
 
-    public static void SetTrappedCatSongPaused(bool paused)
+    internal static PlayerHeadphoneMusic GetOrCreate()
     {
-        if (instance != null) instance.SetGameplayPaused(paused);
-    }
-
-    private static PlayerHeadphoneMusic GetOrCreate()
-    {
-        if (instance != null) return instance;
-
-        instance = FindObjectOfType<PlayerHeadphoneMusic>();
-        if (instance != null) return instance;
-
-        GameObject host = new GameObject("HeadphoneMusicManager");
-        instance = host.AddComponent<PlayerHeadphoneMusic>();
+        if (instance == null)
+            instance = new GameObject("WalkieTalkieMusic").AddComponent<PlayerHeadphoneMusic>();
         return instance;
     }
 
@@ -80,215 +97,162 @@ public sealed class PlayerHeadphoneMusic : MonoBehaviour
 
         instance = this;
         DontDestroyOnLoad(gameObject);
-        LoadRelaxingTracks();
-        CreateSources();
+        tracks = Resources.LoadAll<AudioClip>(TrackResourcePath);
+        Array.Sort(tracks, (left, right) => StringComparer.OrdinalIgnoreCase.Compare(left.name, right.name));
+        radio = CreateSource(false);
+        cat = CreateSource(true);
     }
 
-    private void Update()
+    internal string TrackFileNameAt(int index) => tracks[index].name + ".opus";
+
+    internal string TrackNameAt(int index)
     {
-        bool shouldPause = Time.timeScale <= 0f
-            || GameplayTimeScale.EffectiveMultiplier <= 0.0001f;
-        if (shouldPause != gameplayPaused) SetGameplayPaused(shouldPause);
-        if (gameplayPaused || !playlistStarted || catSongActive ||
-            transition != null || activeSource < 0 || relaxingTracks.Count < 2)
+        return tracks[index].name.Replace('_', ' ');
+    }
+
+    internal void SelectTrack(int index)
+    {
+        if (CatSongActive || index < 0 || index >= tracks.Length) return;
+        RadioPaused = false;
+        StartTrack(index);
+    }
+
+    internal void StepTrack(int direction)
+    {
+        if (CatSongActive || TrackCount == 0) return;
+        int next = trackIndex < 0 ? direction < 0 ? TrackCount - 1 : 0
+            : (trackIndex + direction + TrackCount) % TrackCount;
+        StartTrack(next);
+    }
+
+    internal void ToggleRadioPause()
+    {
+        if (CatSongActive || TrackCount == 0) return;
+        if (CurrentTrack == null)
+        {
+            StartTrack(0);
             return;
+        }
 
-        AudioSource current = sources[activeSource];
-        if (current.clip != playlistClip || current.clip == null) return;
-        if (current.isPlaying && current.clip.length - current.time > CrossfadeSeconds)
-            return;
-
-        int previous = relaxingTracks.IndexOf(playlistClip);
-        int offset = Random.Range(1, relaxingTracks.Count);
-        playlistClip = relaxingTracks[(previous + offset) % relaxingTracks.Count];
-        playlistTime = 0f;
-        CrossfadeTo(playlistClip, 0f, CrossfadeSeconds);
+        RadioPaused = !RadioPaused;
+        SyncTransport();
     }
 
-    private void BeginPlaylistIfAvailable()
+    private void StartTrack(int index)
     {
-        if (playlistStarted || relaxingTracks.Count == 0) return;
-
-        playlistClip = relaxingTracks[Random.Range(0, relaxingTracks.Count)];
-        playlistTime = 0f;
-        playlistStarted = true;
-        CrossfadeTo(playlistClip, playlistTime, CrossfadeSeconds);
+        trackIndex = index;
+        radio.Stop();
+        radio.clip = CurrentTrack;
+        radio.volume = 0f;
+        radio.Play();
+        radioPlaying = true;
+        SyncTransport();
     }
 
-    private bool BeginTrappedCatSong(AudioClip clip)
+    private void BeginTrappedCatSong(AudioClip clip)
     {
-        if (clip == null || !playlistStarted) return false;
-        if (catSongActive) return true;
+        if (CatSongActive) return;
 
-        if (activeSource >= 0 && sources[activeSource].clip == playlistClip)
-            playlistTime = sources[activeSource].time;
+        bookmarkSamples = radio.clip != null ? radio.timeSamples : 0;
+        radioHeldForCat = false;
+        CatSongActive = true;
+        catFadeSeconds = CrossfadeSeconds;
+        cat.Stop();
+        cat.clip = clip;
+        cat.volume = 0f;
+        cat.Play();
+        catPlaying = true;
+        if (radio.volume <= 0f || RadioPaused) HoldRadioAtBookmark();
+        SyncTransport();
+    }
 
-        catSongActive = true;
-        CrossfadeTo(clip, 0f, CrossfadeSeconds);
-        return true;
+    private void HoldRadioAtBookmark()
+    {
+        if (radioHeldForCat) return;
+
+        radioHeldForCat = true;
+        SyncSource(radio, false, ref radioPlaying);
+        if (radio.clip != null)
+            radio.timeSamples = Mathf.Clamp(bookmarkSamples, 0, Mathf.Max(0, radio.clip.samples - 1));
     }
 
     private void ReturnFromTrappedCatSong(float requestedFade)
     {
-        if (!catSongActive) return;
-        catSongActive = false;
+        if (!CatSongActive) return;
 
-        // El corte inmediato se conserva para muerte/reintento. Cuando el
-        // efecto termina normalmente se devuelve la canción de audífonos.
-        if (requestedFade <= 0f)
+        HoldRadioAtBookmark();
+        CatSongActive = false;
+        radioHeldForCat = false;
+        if (requestedFade <= 0f || cat.volume <= 0f) StopCatSource();
+        else catFadeSeconds = Mathf.Min(CrossfadeSeconds, requestedFade);
+
+        if (autoStartPending)
         {
-            StopSources();
-            playlistStarted = false;
-            return;
+            autoStartPending = false;
+            if (CurrentTrack == null && TrackCount > 0) StartTrack(0);
         }
-
-        if (playlistClip == null)
-        {
-            StopSources();
-            playlistStarted = false;
-            return;
-        }
-
-        CrossfadeTo(playlistClip, playlistTime,
-            Mathf.Min(CrossfadeSeconds, requestedFade));
+        SyncTransport();
     }
 
-    private void LoadRelaxingTracks()
+    private void Update()
     {
-        relaxingTracks.Clear();
-        for (int i = 0; i < TrackPaths.Length; i++)
+        // EN TIEMPO SIN ESCALAR Y SIN PREGUNTAR POR LA PAUSA. Con el mundo
+        // detenido los fundidos siguen corriendo y la pista sigue avanzando:
+        // es lo que hace que abrir un menú no se oiga.
+        float step = Time.unscaledDeltaTime * MusicVolume;
+        float radioTarget = CatSongActive || RadioPaused ? 0f : MusicVolume;
+        radio.volume = Mathf.MoveTowards(radio.volume, radioTarget, step / CrossfadeSeconds);
+        if (CatSongActive && radio.volume <= 0f) HoldRadioAtBookmark();
+
+        if (cat.clip != null)
         {
-            AudioClip clip = Resources.Load<AudioClip>(TrackPaths[i]);
-            if (clip != null) relaxingTracks.Add(clip);
+            cat.volume = Mathf.MoveTowards(cat.volume, CatSongActive ? MusicVolume : 0f,
+                step / catFadeSeconds);
+            if (!CatSongActive && cat.volume <= 0f) StopCatSource();
         }
+
+        if (!CatSongActive && !RadioPaused && CurrentTrack != null &&
+            radio.clip.loadState != AudioDataLoadState.Loading && !radio.isPlaying)
+            StepTrack(1);
     }
 
-    private void CreateSources()
+    private void StopCatSource()
     {
-        for (int i = 0; i < sources.Length; i++)
-        {
-            AudioSource source = gameObject.AddComponent<AudioSource>();
-            source.playOnAwake = false;
-            source.loop = true;
-            source.spatialBlend = 0f;
-            source.ignoreListenerPause = false;
-            source.volume = 0f;
-            sources[i] = source;
-        }
+        cat.Stop();
+        cat.clip = null;
+        cat.volume = 0f;
+        catPlaying = false;
     }
 
-    private void CrossfadeTo(AudioClip clip, float startTime, float seconds)
+    /// <summary>Pone a sonar o detiene cada fuente según lo que el jugador
+    /// pidió, y nada más.
+    ///
+    /// Las dos condiciones que quedan son suyas: `RadioPaused` es su botón de
+    /// pausa, y `radioHeldForCat` es la radio cediéndole el turno a la
+    /// canción del gato rescatado. El estado del juego no entra acá — ver el
+    /// comentario de la clase.</summary>
+    private void SyncTransport()
     {
-        if (clip == null || sources[0] == null || sources[1] == null) return;
-
-        if (transition != null)
-        {
-            StopCoroutine(transition);
-            transition = null;
-            KeepLouderSource();
-        }
-
-        int oldIndex = activeSource;
-        int nextIndex = oldIndex < 0 ? 0 : 1 - oldIndex;
-        AudioSource next = sources[nextIndex];
-        next.Stop();
-        next.clip = clip;
-        next.loop = clip != playlistClip;
-        next.volume = 0f;
-        next.time = clip.length > 0f ? Mathf.Clamp(startTime, 0f, clip.length - 0.01f) : 0f;
-        next.Play();
-        if (gameplayPaused) next.Pause();
-
-        int version = ++transitionVersion;
-        if (seconds <= 0.01f)
-        {
-            if (oldIndex >= 0)
-            {
-                sources[oldIndex].Stop();
-                sources[oldIndex].volume = 0f;
-            }
-            next.volume = MusicVolume;
-            activeSource = nextIndex;
-            return;
-        }
-
-        float oldVolume = oldIndex >= 0 ? sources[oldIndex].volume : 0f;
-        transition = StartCoroutine(CrossfadeRoutine(oldIndex, nextIndex,
-            oldVolume, seconds, version));
+        SyncSource(radio, !RadioPaused && !radioHeldForCat, ref radioPlaying);
+        SyncSource(cat, true, ref catPlaying);
     }
 
-    private IEnumerator CrossfadeRoutine(int oldIndex, int nextIndex,
-        float oldVolume, float seconds, int version)
+    private static void SyncSource(AudioSource source, bool play, ref bool running)
     {
-        float elapsed = 0f;
-        while (elapsed < seconds)
-        {
-            if (version != transitionVersion) yield break;
-            if (gameplayPaused) { yield return null; continue; }
-
-            elapsed += Time.unscaledDeltaTime;
-            float t = Mathf.Clamp01(elapsed / seconds);
-            sources[nextIndex].volume = Mathf.Lerp(0f, MusicVolume, t);
-            if (oldIndex >= 0)
-                sources[oldIndex].volume = Mathf.Lerp(oldVolume, 0f, t);
-            yield return null;
-        }
-
-        sources[nextIndex].volume = MusicVolume;
-        if (oldIndex >= 0)
-        {
-            sources[oldIndex].Stop();
-            sources[oldIndex].volume = 0f;
-        }
-
-        activeSource = nextIndex;
-        transition = null;
+        if (source.clip == null || running == play) return;
+        running = play;
+        if (play) source.UnPause();
+        else source.Pause();
     }
 
-    private void KeepLouderSource()
+    private AudioSource CreateSource(bool loop)
     {
-        int winner = sources[0].volume >= sources[1].volume ? 0 : 1;
-        int loser = 1 - winner;
-        sources[loser].Stop();
-        sources[loser].volume = 0f;
-        activeSource = winner;
-    }
-
-    private void SetGameplayPaused(bool paused)
-    {
-        if (gameplayPaused == paused) return;
-        gameplayPaused = paused;
-        for (int i = 0; i < sources.Length; i++)
-        {
-            if (sources[i] == null) continue;
-            if (paused)
-            {
-                if (sources[i].isPlaying) sources[i].Pause();
-            }
-            else if (sources[i].clip != null)
-            {
-                sources[i].UnPause();
-            }
-        }
-    }
-
-    private void StopSources()
-    {
-        transitionVersion++;
-        if (transition != null)
-        {
-            StopCoroutine(transition);
-            transition = null;
-        }
-
-        for (int i = 0; i < sources.Length; i++)
-        {
-            if (sources[i] == null) continue;
-            sources[i].Stop();
-            sources[i].clip = null;
-            sources[i].volume = 0f;
-        }
-        activeSource = -1;
+        AudioSource source = gameObject.AddComponent<AudioSource>();
+        source.playOnAwake = false;
+        source.loop = loop;
+        source.spatialBlend = 0f;
+        source.volume = 0f;
+        return source;
     }
 
     private void OnDestroy()

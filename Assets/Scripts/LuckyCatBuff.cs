@@ -411,11 +411,17 @@ public class LuckyCatBuff : MonoBehaviour
 
     private void UpdateFreeCatSongPauseState()
     {
-        if (freeCatSongManagedByHeadphones)
-        {
-            PlayerHeadphoneMusic.SetTrappedCatSongPaused(IsGameplayPaused());
-            return;
-        }
+        // ====================== LA DEL WALKIE NO SE PAUSA ======================
+        //
+        // Cuando la canción del gato la está tocando el walkie-talkie, el
+        // estado del gameplay no la toca: solo la tocan los controles del
+        // propio aparato (ver `PlayerHeadphoneMusic`). Acá se le mandaba la
+        // pausa del juego, que es exactamente lo que se vino a sacar.
+        //
+        // La otra rama —la fuente propia de este componente, cuando el
+        // walkie no se hizo cargo— sigue igual que siempre: es otro sistema
+        // de audio y no estaba en el pedido.
+        if (freeCatSongManagedByHeadphones) return;
         if (!freeCatSongStartedForBuff || freeCatSongSource == null) return;
 
         if (IsGameplayPaused())
