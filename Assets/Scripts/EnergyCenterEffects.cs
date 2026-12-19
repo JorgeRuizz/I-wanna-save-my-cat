@@ -1645,6 +1645,10 @@ public class EnergyCenterEffects : MonoBehaviour, IKnockbackable
             }
         }
 
+        // La cuerda electrocuta a lo que cruza, y se mira en el mismo sitio
+        // donde se dibuja: lo que se ve es lo que pega.
+        ShockAlongRope();
+
         UpdateYoYoBolt();
     }
 
@@ -1658,6 +1662,9 @@ public class EnergyCenterEffects : MonoBehaviour, IKnockbackable
     /// la separación, cinco losas son cinco losas siempre.</summary>
     private void LaunchYoYo(Transform playerTransform, Vector2 away)
     {
+        // Cada tiron cobra una vez por enemigo (ver `ShockAlongRope`).
+        ropeShocked.Clear();
+
         if (playerTransform == null) return;
         if (Time.time < nextYoYoLaunchAt) return;
 
@@ -1920,6 +1927,88 @@ public class EnergyCenterEffects : MonoBehaviour, IKnockbackable
         return yoYoPlayerController != null
             ? yoYoPlayerController.RootAnchor
             : yoYoPlayer.position;
+    }
+
+
+    // ====================== Y EL LAZO TAMBIEN ELECTROCUTA ======================
+    //
+    // Pedido: "cuando se activa el yoyo el que hace el daño es el golpe con
+    // el centro, pero si el centro no golpeo al enemigo y el lazo si
+    // coincidio —o sea que el enemigo estuvo entre centro y player y el lazo
+    // lo atraveso con su electricidad— quiero que le haga el efecto de
+    // choque (...) solo en ataques yoyo, caminata normal del player no".
+
+    private readonly RaycastHit2D[] ropeBuffer = new RaycastHit2D[32];
+
+    /// <summary>A quienes ya electrocuto la cuerda EN ESTE TIRON. Se vacia
+    /// al lanzar, asi que cada ataque cobra una vez por enemigo — si no, un
+    /// enemigo parado sobre la cuerda recibiria un chispazo por cuadro.</summary>
+    private readonly HashSet<GoblinAI> ropeShocked = new HashSet<GoblinAI>();
+
+    /// <summary>Electrocuta a los que la cuerda atraviesa.
+    ///
+    /// ====================== POR QUE UN TRAZO Y NO UN CIRCULO ======================
+    ///
+    /// Porque la cuerda ES un segmento: va del mago al Centro, y lo que se
+    /// pide es lo que quedo EN EL MEDIO. `Physics2D.LinecastAll` devuelve
+    /// exactamente lo que cruza esa linea, que es la misma que se dibuja
+    /// (ver `UpdateYoYoBolt`): lo que el jugador ve pasar por encima del
+    /// enemigo es lo que le pega.
+    ///
+    /// ====================== SOLO AL QUE EL CENTRO NO GOLPEO ======================
+    ///
+    /// Es la condicion del pedido, y se contesta con lo que ya existe: el
+    /// Centro anota en `rollImpactCooldowns` a quien acaba de golpear. Quien
+    /// este ahi ya recibio su chispazo por el choque y no cobra dos veces.
+    ///
+    /// ====================== Y SOLO CON EL YOYO ======================
+    ///
+    /// Caminando con el Lazo puesto la cuerda tambien cruza enemigos, y eso
+    /// no es un ataque: es el Centro siguiendo al mago. Esto se llama
+    /// unicamente desde el tiron.</summary>
+    private void ShockAlongRope()
+    {
+        // LA GUARDA VA ACA ADENTRO Y NO EN QUIEN LLAMA, y no es un detalle:
+        // `UpdateYoYo` corre TAMBIEN con el lazo en reposo —la cuerda se
+        // dibuja mientras el Centro este enlazado, no solo durante el
+        // tiron—, asi que puesta afuera es una linea que alguien puede mover
+        // sin darse cuenta y de golpe caminar electrocuta.
+        if (!yoYoActive || yoYoPlayer == null) return;
+
+        Vector2 from = yoYoPlayer.position;
+        Vector2 to = transform.position;
+        if ((to - from).sqrMagnitude < 0.0001f) return;
+
+        int count = Physics2D.LinecastNonAlloc(from, to, ropeBuffer);
+
+        for (int i = 0; i < count; i++)
+        {
+            Collider2D hit = ropeBuffer[i].collider;
+            ropeBuffer[i] = default(RaycastHit2D);
+            if (hit == null || hit.transform.root == transform.root) continue;
+
+            GoblinAI enemy = hit.GetComponent<GoblinAI>();
+            if (enemy == null) enemy = hit.GetComponentInParent<GoblinAI>();
+            if (enemy == null || !enemy.isActiveAndEnabled
+                || enemy.IsConvertedAlly || enemy.IsBeingTamed) continue;
+
+            if (ropeShocked.Contains(enemy)) continue;
+
+            // Al que el Centro acaba de golpear no se le cobra de nuevo: ya
+            // se electrocuto con el choque.
+            if (rollImpactCooldowns.TryGetValue(enemy, out float nextAllowed)
+                && Time.time < nextAllowed) continue;
+
+            Health enemyHealth = enemy.GetComponent<Health>();
+            if (enemyHealth == null || enemyHealth.CurrentHealth <= 0) continue;
+
+            ropeShocked.Add(enemy);
+
+            // EL CHISPAZO Y NADA MAS. El golpe es del Centro; la cuerda no
+            // empuja ni resta vida por su cuenta — lo que se pidio es "ese
+            // mismo choque", que es lo que hace `OnYoYoHit`.
+            EnergyCenterShock.OnYoYoHit(enemyHealth, hit.transform.position, Kind);
+        }
     }
 
     private void UpdateYoYoBolt()
