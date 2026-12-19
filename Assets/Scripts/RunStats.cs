@@ -101,6 +101,17 @@ public static class RunStats
         LastDeathCauseName = causeName;
         RoundsSurvivedAtDeath = roundsSurvived;
 
+        // ====================== Y LA CUENTA DE TODA LA PARTIDA ======================
+        //
+        // Aca y no en quien llama: esta funcion es por donde pasa toda
+        // muerte del mago (es lo que congela el resumen de game over), asi
+        // que una muerte que se cuente de otro modo tambien queda contada.
+        //
+        // Vive en `PlayerProgress` porque tiene que sobrevivir al propio
+        // reinicio de `RunStats` y entrar al guardado (ver
+        // `PlayerProgress.Deaths`).
+        PlayerProgress.Deaths++;
+
         LastDeathWasEnergyCenter = pendingEnergyCenterDeath;
         LastDeathEnergyCenterSprite = pendingEnergyCenterSprite;
 

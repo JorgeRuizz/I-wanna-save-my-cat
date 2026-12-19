@@ -148,6 +148,22 @@ public static class PlayerProgress
     /// misma semántica de persistencia que `FurthestClearedRound`.</summary>
     public static int EnemiesKilled;
 
+    /// <summary>Cuantas veces murio el jugador en TODA la partida.
+    ///
+    /// ====================== POR QUE ACA Y NO EN `RunStats` ======================
+    ///
+    /// Misma razon que `EnemiesKilled`, justo arriba: `RunStats` son los
+    /// numeros del intento y se borran al morir, que es exactamente lo
+    /// contrario de lo que este contador tiene que hacer. Y este sitio ADEMAS
+    /// se guarda solo: `SaveData` vuelca los estaticos de `PlayerProgress`
+    /// por reflexion (ver `StaticFieldDump`), asi que un campo nuevo aca
+    /// entra al archivo sin tocar el guardado.
+    ///
+    /// Pedido: "un contador de muertes que vaya sumando por partida y que se
+    /// guarde en save (...) en un futuro serviran para sacar rates y
+    /// rankings".</summary>
+    public static int Deaths;
+
     public static bool FireArrowUnlocked;
     public static bool PoisonArrowUnlocked;
     public static bool ExplosiveArrowUnlocked;
@@ -313,6 +329,7 @@ public static class PlayerProgress
         FurthestClearedRound = 0;
         PurchasedCheckpointRound = 1;
         EnemiesKilled = 0;
+        Deaths = 0;
 
         FireArrowUnlocked = false;
         PoisonArrowUnlocked = false;

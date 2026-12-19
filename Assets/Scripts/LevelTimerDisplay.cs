@@ -42,6 +42,7 @@ public class LevelTimerDisplay : MonoBehaviour
     [SerializeField] private float colonBlinkInterval = 0.5f;
 
     private Text label;
+    private Text deathLabel;
 
     private void Awake()
     {
@@ -105,6 +106,54 @@ public class LevelTimerDisplay : MonoBehaviour
         BuildFill(panel.transform);
         BuildIcon(panel.transform);
         BuildLabel(panel.transform);
+
+        // ====================== Y LAS MUERTES, EN LA MISMA PLACA ======================
+        //
+        // Pedido: "a un lado del contador del tiempo (...) con su sprite de
+        // calavera homologado al estilo y fusionado con el hud del timer".
+        //
+        // Fusionado de verdad: son dos hijos mas del MISMO grupo horizontal,
+        // no una placa pegada al lado. El `ContentSizeFitter` que ya estaba
+        // ensancha el recuadro solo, asi que no hay ningun ancho que
+        // recalcular — y el dia que el contador pase de dos cifras, se
+        // ensancha otra vez.
+        BuildDeathIcon(panel.transform);
+        BuildDeathLabel(panel.transform);
+    }
+
+    private void BuildDeathIcon(Transform parent)
+    {
+        GameObject obj = CreateUIObject("Calavera", parent);
+
+        LayoutElement layout = obj.AddComponent<LayoutElement>();
+        layout.preferredWidth = iconSize;
+        layout.preferredHeight = iconSize;
+
+        Image image = obj.AddComponent<Image>();
+        image.sprite = QuickShopIconFactory.Skull(iconSize, iconColor);
+        image.raycastTarget = false;
+    }
+
+    private void BuildDeathLabel(Transform parent)
+    {
+        GameObject obj = CreateUIObject("Muertes", parent);
+
+        deathLabel = obj.AddComponent<Text>();
+        deathLabel.font = UiFont.Pixel;
+        deathLabel.fontSize = fontSize;
+        deathLabel.fontStyle = FontStyle.Bold;
+        deathLabel.color = textColor;
+        deathLabel.alignment = TextAnchor.MiddleRight;
+        deathLabel.horizontalOverflow = HorizontalWrapMode.Overflow;
+        deathLabel.raycastTarget = false;
+        deathLabel.text = "0";
+
+        LayoutElement layout = obj.AddComponent<LayoutElement>();
+        layout.preferredHeight = fontSize + 4f;
+
+        // Dos cifras de ancho minimo: asi pasar de 9 a 10 no corre el reloj
+        // de lugar.
+        layout.minWidth = fontSize * 1.3f;
     }
 
     /// <summary>El relleno oscuro. Va estirado DENTRO del borde y excluido
@@ -189,6 +238,14 @@ public class LevelTimerDisplay : MonoBehaviour
         // sacara, el texto se acortaría y los dígitos saltarían de lugar en
         // cada parpadeo.
         string colon = showColon ? ":" : " ";
+
+        if (deathLabel != null)
+        {
+            // Se escribe solo cuando cambia: el reloj se reescribe cada
+            // cuadro porque cambia cada cuadro, y las muertes no.
+            string muertes = PlayerProgress.Deaths.ToString();
+            if (deathLabel.text != muertes) deathLabel.text = muertes;
+        }
 
         label.text = hours > 0
             ? $"{hours}{colon}{minutes:00}{colon}{seconds:00}"

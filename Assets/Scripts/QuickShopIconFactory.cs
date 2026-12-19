@@ -331,6 +331,41 @@ public static class QuickShopIconFactory
         });
     }
 
+    /// <summary>La calavera del contador de muertes.
+    ///
+    /// Se dibuja con la misma receta que el reloj de al lado —una figura
+    /// recortada sobre el circulo— para que los dos se lean como el mismo
+    /// juego de iconos: craneo redondo, dos cuencas y la mandibula marcada
+    /// por una muesca abajo.</summary>
+    public static Sprite Skull(int size, Color color)
+    {
+        return Render(size, color, (x, y) =>
+        {
+            Vector2 p = new Vector2(x, y);
+
+            // El craneo, un poco mas alto que ancho, y la mandibula pegada
+            // abajo: dos piezas en vez de un circulo, que leido en doce
+            // pixeles seria una moneda.
+            bool crown = (x * x) / 0.86f + ((y - 0.16f) * (y - 0.16f)) / 1.0f <= 1f;
+            bool jaw = Mathf.Abs(x) <= 0.42f && y >= -0.95f && y <= -0.4f;
+            if (!crown && !jaw) return false;
+
+            // Las dos cuencas.
+            if (InsideCircle(x, y, -0.33f, 0.22f, 0.26f)) return false;
+            if (InsideCircle(x, y, 0.33f, 0.22f, 0.26f)) return false;
+
+            // La nariz, un triangulito justo debajo y en medio.
+            if (Mathf.Abs(x) <= 0.1f - (y + 0.3f) * 0.18f
+                && y >= -0.32f && y <= -0.06f) return false;
+
+            // Y la linea de los dientes.
+            if (jaw && Mathf.Abs(Mathf.Repeat(x * 7.5f, 1f) - 0.5f) < 0.12f
+                && y <= -0.5f) return false;
+
+            return true;
+        });
+    }
+
     public static Sprite Star(int size, Color color)
     {
         return Render(size, color, (x, y) =>
