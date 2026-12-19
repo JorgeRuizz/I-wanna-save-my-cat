@@ -92,6 +92,23 @@ public static class BannerStack
         return OffsetForLane(occupants.Count - 1);
     }
 
+    /// <summary>Si ahora mismo hay algún cartel ocupando la franja de
+    /// arriba.
+    ///
+    /// Lo pregunta lo que VIVE ahí de forma permanente y tiene que hacerse a
+    /// un lado — hoy, la miniatura de la radio (ver `WalkieTalkieMini`). Los
+    /// carteles se acomodan entre ellos pidiendo carril; algo que está
+    /// siempre no quiere un carril, quiere desaparecer mientras dure el
+    /// aviso.</summary>
+    public static bool AnyLive
+    {
+        get
+        {
+            Compact();
+            return occupants.Count > 0;
+        }
+    }
+
     /// <summary>Suelta el carril. Los de abajo suben solos.</summary>
     public static void Release(Object owner)
     {

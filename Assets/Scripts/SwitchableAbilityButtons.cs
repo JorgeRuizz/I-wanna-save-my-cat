@@ -448,6 +448,11 @@ public class SwitchableAbilityButtons : MonoBehaviour
 
     private void BuildRadioButton()
     {
+        // La miniatura del reproductor vive arriba al centro, y se arma aca
+        // para que aparezca y desaparezca con el resto del HUD de la radio:
+        // un solo dueño en vez de dos (ver `WalkieTalkieMini`).
+        WalkieTalkieMini.Ensure();
+
         GameObject obj = new GameObject("WalkieTalkieHudButton", typeof(RectTransform), typeof(Image), typeof(Button));
         RectTransform rect = (RectTransform)obj.transform;
         rect.SetParent(stripRect, false);

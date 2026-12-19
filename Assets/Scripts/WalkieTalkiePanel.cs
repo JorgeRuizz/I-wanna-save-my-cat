@@ -59,6 +59,11 @@ internal sealed class WalkieTalkiePanel : MonoBehaviour
     private string displayedTitle;
     private float refreshAt;
 
+    /// <summary>Si el aparato grande esta abierto ahora mismo. Lo pregunta
+    /// la miniatura para esconderse: las dos son la misma radio, y las dos
+    /// a la vez serian dos.</summary>
+    internal static bool IsOpen => instance != null;
+
     internal static bool CanOpen => !LevelIntroSequence.BlocksGameplay
         && ScreenBannerFactory.IsLivePlay && PlayerInputLock.Allows
         && !FullScreenPanels.AnyOpen && !FullScreenPanels.ContentWindowOpen
