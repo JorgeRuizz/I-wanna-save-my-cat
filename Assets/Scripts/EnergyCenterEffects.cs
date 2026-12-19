@@ -2193,42 +2193,34 @@ public class EnergyCenterEffects : MonoBehaviour, IKnockbackable
             Vector2 step = knockbackDirection * stepDistance;
             Vector3 candidatePosition = restPosition + (Vector3)step;
 
-            // El YoYo puede pasar por encima del resto del escenario, pero no
-            // debe colocar su ancla dentro de una celda de hueco. Si el paso
-            // apunta a una, tensa la cuerda y vuelve por el pathfinder en vez
-            // de quedar girando desde el fondo del pozo.
-            if (yoYoActive && RollsOnTheFloor && IsHoleAt(candidatePosition))
-            {
-                yoYoReturning = true;
-                yoYoRopeTaut = true;
-                yoYoPathRefresh = 0f;
-                yoYoReturnStallTimer += Time.deltaTime;
-                if (yoYoReturnStallTimer >= 0.85f)
-                {
-                    RescueFromHoleAfterImpulse();
-                    FinishYoYo();
-                    return;
-                }
-
-                break;
-            }
-
-            if (yoYoActive && RollsOnTheFloor
-                && HoleSupport.LostSupport(candidatePosition, collisionRadius, HoleProbe))
-            {
-                yoYoReturning = true;
-                yoYoRopeTaut = true;
-                yoYoPathRefresh = 0f;
-                yoYoReturnStallTimer += Time.deltaTime;
-                if (yoYoReturnStallTimer >= 0.85f)
-                {
-                    RescueFromHoleAfterImpulse();
-                    FinishYoYo();
-                    return;
-                }
-
-                break;
-            }
+            // ====================== EL YOYO PASA POR ENCIMA DE LOS HUECOS ======================
+            //
+            // Reporte: "use yoyo y cuando el centro estaba regresandose al
+            // player un hueco lo detuvo: como si fuera una pared pero
+            // bugueado, porque el centro se quedo girando en el borde del
+            // hueco en vez de detenerse o seguir avanzando".
+            //
+            // Aca estaba, y no era un bug raro: eran dos guardas que cortaban
+            // el paso —con `break`— cuando el destino caia sobre una celda de
+            // hueco o perdia apoyo. El Centro se quedaba al borde, pedia
+            // camino otra vez, el camino volvia a pasar por el pozo, y vuelta
+            // a empezar. Eso es el giro en el borde: no se detenia ni
+            // avanzaba porque estaba haciendo las dos cosas cada cuadro.
+            //
+            // La regla pedida es la que tiene sentido: durante el ataque y la
+            // vuelta, el yoyo NO PUEDE CAER pero SI PUEDE PASAR por encima.
+            // Un hueco es un hueco, no una pared.
+            //
+            // Y no hace falta nada que lo sostenga mientras cruza: caerse ya
+            // esta prohibido mientras dure el ataque (ver `TryStartHoleFall`,
+            // que corta en seco con `yoYoActive`), y si el ataque termina con
+            // el Centro sobre el pozo, `FinishYoYo` lo devuelve a la ultima
+            // loseta firme (ver `RescueFromHoleAfterImpulse`). O sea que
+            // cruzar no tiene consecuencia: la unica que tenia era esta.
+            //
+            // Vuelve a ser vulnerable cuando el yoyo volvio y el ataque
+            // termino, que es cuando `yoYoActive` se apaga — y nunca, si
+            // tiene Levitacion comprada.
 
             // ====================== LA CUERDA NO SE ESTIRA ======================
             //

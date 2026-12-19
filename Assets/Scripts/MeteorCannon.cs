@@ -53,7 +53,18 @@ public class MeteorCannon : DeployableTrap
     /// munición viene cada una. Públicos porque `Shop` los lee para armar las
     /// filas: el precio y la munición tienen que decirse en un solo lugar o el
     /// cartel de la tienda y lo que te dan terminan distintos.</summary>
-    public const int FullCost = 100;
+    // ====================== LAS BALAS, A LA MITAD ======================
+    //
+    // Pedido: "bajarle precio a las balas del cañon a la mitad: tanto en
+    // individual como en paquete".
+    //
+    // El cañon cargado es el PAQUETE: cuesta lo que el vacio mas sus veinte
+    // tiros. Esos tiros valian 50 (100 menos 50) y ahora valen 25, asi que
+    // el cargado baja a 75. El cañon en si no cambia de precio: lo que baja
+    // son las balas.
+    //
+    // El individual es `ReloadCostPerUnit`, mas abajo, y baja igual.
+    public const int FullCost = 75;
     public const int EmptyCost = 50;
     public const int FullAmmo = 20;
 
@@ -68,7 +79,13 @@ public class MeteorCannon : DeployableTrap
 
     public override int BaseAmmoCapacity => 20;
     public override int OverflowAmmoCapacity => 20;
-    public override int ReloadCostPerUnit => 2;
+    /// <summary>Lo que cuesta cada tiro al recargar. A la mitad, como el
+    /// paquete.
+    ///
+    /// De aca salen LOS DOS precios de la recarga: el de un tiro y el del
+    /// lote entero, que es este por la cantidad que entre (ver
+    /// `DeployableTrap.ReloadBatch`). Por eso bajarlo baja los dos.</summary>
+    public override int ReloadCostPerUnit => 1;
 
     /// <summary>Las mejoras de ESTE cañón, y de ningún otro.
     ///
