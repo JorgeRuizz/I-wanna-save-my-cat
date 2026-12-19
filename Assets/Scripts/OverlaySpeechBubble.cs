@@ -29,18 +29,58 @@ using System.Collections.Generic;
 /// escalaba con el zoom junto a su dueño y pertenecía a la escena de una
 /// forma que este no. Pero un globo que pertenece a la escena y no se puede
 /// leer vale menos que uno de interfaz que sí.
+///
+/// ====================== Y POR DEBAJO DEL HUD ======================
+///
+/// Pedido: "estas ventanas forman parte del HUD, pero deben renderizarse en
+/// un nivel inferior al HUD interactuable por el jugador (...) la Tienda, el
+/// sprite de la torre, el minimapa, botones y controles siempre van encima".
+///
+/// Estaba en un Canvas en Overlay, y un Canvas en Overlay se compone DESPUES
+/// de todo lo demás: no hay número de orden que lo pueda poner debajo del
+/// HUD, porque el HUD vive en el Canvas del juego, que es Screen Space -
+/// Camera. Así que el globo se muda al Canvas del juego y se cuelga como
+/// PRIMER HIJO: en uGUI el orden de dibujo es el orden de la jerarquía, así
+/// que el primero queda debajo de todos sus hermanos, y los que nazcan
+/// después —que se agregan al final— también le quedan encima.
+///
+/// ESTO TIENE UN COSTO Y HAY QUE DECIRLO: el Canvas del juego sí pasa por el
+/// post-proceso del espejo roto, que es justamente de lo que el globo se
+/// había ido. Con el cristal partido, la frase del reflejo se va a ver igual
+/// de partida que el minimapa y que la torre. Se eligió así porque es lo que
+/// se pidió, y porque el tablero de emergencia del espejo —el que dice qué
+/// hacer— sigue por encima de todo (ver `TopmostCanvas.Order.RepairHud`).
+///
+/// Los tres que hablan pasan por acá y por ningún otro lado —la Coneja
+/// (`EasterRabbit`), la Araña (`SpiderPhrases`) y las Sombras
+/// (`MirrorShade`)— así que la regla es una sola para los tres.
 /// </summary>
+[DefaultExecutionOrder(100)]
 public class OverlaySpeechBubble : MonoBehaviour
 {
     private const float FadeSeconds = 0.3f;
     private const float DefaultHeight = 1.2f;
-    private const int LineCharacterLimit = 44;
-    private const float MaxWindowWidth = 420f;
-    private const float HorizontalPadding = 18f;
-    private const float VerticalPadding = 14f;
-    private const float MinimumHeight = 44f;
+    // ====================== LA VENTANA SE AJUSTA AL TEXTO ======================
+    //
+    // Reporte: "es muy grande la ventana para tan poquito dialogo (...)
+    // eliminar espacios vacios y margenes excesivos".
+    //
+    // El marco adelgazó de 20 puntos por lado a 11 (ver
+    // `MedievalMenuArt.BuildSpeechFrame`), y estos números lo acompañan: el
+    // relleno de texto se mide desde el borde del rectángulo, así que tiene
+    // que empezar justo adentro del marco y ni un punto más.
+    //
+    // CON 18 EL TEXTO SE METIA ADENTRO DEL MARCO VIEJO, que llegaba hasta 20.
+    // Ahora el marco termina en 11 y el relleno es 14: tres puntos de aire
+    // entre el adorno y la primera letra, que es lo que hace falta.
+    private const int LineCharacterLimit = 30;
+    private const float MaxWindowWidth = 300f;
+    private const float HorizontalPadding = 14f;
+    private const float VerticalPadding = 8f;
+    private const float MinimumHeight = 30f;
     private const float EdgeInset = 10f;
-    private const float SpeakerEdgeAllowance = 24f;
+    private const float RevealDistanceInCells = 1f;
+    private const float HideDistanceInCells = 1.4f;
     private static readonly List<OverlaySpeechBubble> activeBubbles =
         new List<OverlaySpeechBubble>();
     private static bool suppressedForGameOver;
@@ -49,6 +89,7 @@ public class OverlaySpeechBubble : MonoBehaviour
     public static readonly Color Gold = new Color(1f, 0.86f, 0.35f);
 
     private RectTransform rect;
+    private Canvas canvas;
     private RectTransform canvasRect;
     private Transform follow;
     private CanvasGroup group;
@@ -57,7 +98,9 @@ public class OverlaySpeechBubble : MonoBehaviour
     private string fittedText;
     private float fittedWidth;
     private float fittedPixelScale;
-    private bool hasPosition;
+    private Vector3 speakerPosition;
+    private float cellSize;
+    private bool speakerNearView;
 
     private float fadeRemaining = -1f;
     private float lingerRemaining;
@@ -84,6 +127,21 @@ public class OverlaySpeechBubble : MonoBehaviour
         lingerRemaining = Mathf.Max(0f, seconds);
     }
 
+    /// <summary>El Canvas del juego, que es donde vive el HUD.
+    ///
+    /// Se busca por nombre igual que en el resto del proyecto (ver
+    /// `UiFind` y `TopmostCanvas`). Si no apareciera —una escena sin HUD—
+    /// el globo cae en su Canvas de siempre antes que no salir: un
+    /// personaje hablando sin globo es peor que un globo mal apilado.</summary>
+    private static Canvas GameCanvas()
+    {
+        GameObject found = GameObject.Find("Canvas");
+        Canvas game = found != null ? found.GetComponent<Canvas>() : null;
+
+        return game != null ? game
+            : TopmostCanvas.Get("CanvasDialogoEncima", TopmostCanvas.Order.Speech, false);
+    }
+
     public static OverlaySpeechBubble Show(Transform follow, string phrase, Color ink)
     {
         return Show(follow, phrase, ink, DefaultHeight);
@@ -100,16 +158,22 @@ public class OverlaySpeechBubble : MonoBehaviour
         // NO INTERACTIVO: es un cartel, no un botón. Pidiéndole raycaster se
         // comería los clics de los pedazos del cristal, que están justo
         // debajo en la escala de órdenes.
-        Canvas canvas = TopmostCanvas.Get("CanvasDialogoEncima",
-            TopmostCanvas.Order.Speech, false);
+        Canvas canvas = GameCanvas();
         if (canvas == null) return null;
 
         GameObject obj = new GameObject("GloboEncima", typeof(RectTransform), typeof(Image), typeof(CanvasGroup));
         obj.transform.SetParent(canvas.transform, false);
 
+        // DEBAJO DE TODO EL HUD. Ver el comentario de la clase: en uGUI el
+        // orden de dibujo es el orden de la jerarquía.
+        obj.transform.SetAsFirstSibling();
+
         OverlaySpeechBubble bubble = obj.AddComponent<OverlaySpeechBubble>();
         activeBubbles.Add(bubble);
         bubble.follow = follow;
+        bubble.speakerPosition = follow.position;
+        bubble.cellSize = GridRails.CellWorldSize;
+        bubble.canvas = canvas;
         bubble.canvasRect = (RectTransform)canvas.transform;
         bubble.group = obj.GetComponent<CanvasGroup>();
         bubble.group.blocksRaycasts = false;
@@ -135,7 +199,7 @@ public class OverlaySpeechBubble : MonoBehaviour
 
         bubble.label = labelObject.AddComponent<Text>();
         bubble.label.font = UiFont.Pixel;
-        bubble.label.fontSize = 16;
+        bubble.label.fontSize = 14;
         bubble.label.lineSpacing = 1.12f;
         bubble.label.alignment = TextAnchor.MiddleCenter;
         bubble.label.color = ink;
@@ -249,8 +313,10 @@ public class OverlaySpeechBubble : MonoBehaviour
 
     private bool LayoutOnScreen()
     {
+        if (follow != null) speakerPosition = follow.position;
+
         Camera camera = Camera.main;
-        if (camera == null) return false;
+        if (camera == null || !TryGetSpeakerAnchor(camera, out Vector3 speakerAnchor)) return false;
 
         Rect view = camera.pixelRect;
         Rect safe = Screen.safeArea;
@@ -263,27 +329,12 @@ public class OverlaySpeechBubble : MonoBehaviour
         float scale = Mathf.Min(1f, size.y / rect.sizeDelta.y);
         rect.localScale = Vector3.one * scale;
         Vector2 half = rect.sizeDelta * (0.5f * scale);
-        Vector2 wanted = rect.anchoredPosition;
-        if (follow != null)
-        {
-            Vector3 worldPosition = follow.position;
-            Vector3 speaker = camera.WorldToScreenPoint(worldPosition);
-            Rect nearView = Rect.MinMaxRect(
-                view.xMin - SpeakerEdgeAllowance, view.yMin - SpeakerEdgeAllowance,
-                view.xMax + SpeakerEdgeAllowance, view.yMax + SpeakerEdgeAllowance);
-            hasPosition = speaker.z > 0f && nearView.Contains(speaker);
-            if (!hasPosition) return false;
-
-            // Un globo alto crece hacia arriba. Junto al techo de la
-            // vista se acomoda debajo del hablante y conserva su centro.
-            float extra = Mathf.Max(0f, half.y - MinimumHeight * 0.5f);
-            Vector3 offset = Vector3.up * height;
-            wanted = ToCanvas(camera.WorldToScreenPoint(worldPosition + offset)) + Vector2.up * extra;
-            if (wanted.y + half.y > max.y)
-                wanted = ToCanvas(camera.WorldToScreenPoint(worldPosition - offset)) - Vector2.up * extra;
-        }
-
-        if (!hasPosition) return false;
+        // Junto al borde superior, el globo se acomoda debajo del hablante.
+        float extra = Mathf.Max(0f, half.y - MinimumHeight * 0.5f);
+        Vector3 offset = Vector3.up * height;
+        Vector2 wanted = ToCanvas(camera.WorldToScreenPoint(speakerAnchor + offset)) + Vector2.up * extra;
+        if (wanted.y + half.y > max.y)
+            wanted = ToCanvas(camera.WorldToScreenPoint(speakerAnchor - offset)) - Vector2.up * extra;
 
         rect.anchoredPosition = new Vector2(
             Mathf.Clamp(wanted.x, min.x + half.x, max.x - half.x),
@@ -291,9 +342,46 @@ public class OverlaySpeechBubble : MonoBehaviour
         return true;
     }
 
+    private bool TryGetSpeakerAnchor(Camera camera, out Vector3 anchor)
+    {
+        anchor = speakerPosition;
+        Vector3 screen = camera.WorldToScreenPoint(speakerPosition);
+        if (screen.z < camera.nearClipPlane || screen.z > camera.farClipPlane)
+        {
+            speakerNearView = false;
+            return false;
+        }
+
+        Rect view = camera.pixelRect;
+        if (view.Contains(screen))
+        {
+            speakerNearView = true;
+            return true;
+        }
+
+        // Usa el punto más cercano de la vista para que el globo acompañe
+        // al personaje por la orilla y se despegue de ella al entrar.
+        Vector3 edge = new Vector3(Mathf.Clamp(screen.x, view.xMin, view.xMax),
+            Mathf.Clamp(screen.y, view.yMin, view.yMax), screen.z);
+        anchor = camera.ScreenToWorldPoint(edge);
+
+        // Dos distancias evitan alternar entre visible y oculto al rozar el límite.
+        float range = cellSize * (speakerNearView ? HideDistanceInCells : RevealDistanceInCells);
+        speakerNearView = (anchor - speakerPosition).sqrMagnitude <= range * range;
+        return speakerNearView;
+    }
+
     private Vector2 ToCanvas(Vector2 point)
     {
-        RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, point, null, out Vector2 local);
+        // LA CAMARA DEL CANVAS, no `null`. `null` solo vale en Overlay, y
+        // este Canvas es Screen Space - Camera: pasando `null` el globo
+        // aparecía corrido respecto de quien habla.
+        Camera uiCamera = canvas != null
+            && canvas.renderMode != RenderMode.ScreenSpaceOverlay
+            ? canvas.worldCamera
+            : null;
+
+        RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, point, uiCamera, out Vector2 local);
         return local - canvasRect.rect.center;
     }
 
