@@ -150,6 +150,7 @@ public class LevelIntroSequence : MonoBehaviour
             // entrada no debe reproducir una presentación (respawn/recarga),
             // no dejarla oculta por un estado previo del HUD.
             LevelObjectivesPanel.ShowAfterLevelIntro();
+            ShowRunOptions();
             enabled = false;
             return;
         }
@@ -164,6 +165,7 @@ public class LevelIntroSequence : MonoBehaviour
         if (cameraFollow == null || player == null)
         {
             LevelObjectivesPanel.ShowAfterLevelIntro();
+            ShowRunOptions();
             enabled = false;
             return;
         }
@@ -200,6 +202,7 @@ public class LevelIntroSequence : MonoBehaviour
         if (rifts.Count == 0 && door == null)
         {
             LevelObjectivesPanel.ShowAfterLevelIntro();
+            ShowRunOptions();
             enabled = false;
             return;
         }
@@ -248,6 +251,11 @@ public class LevelIntroSequence : MonoBehaviour
     /// Lo mira `EnergyCenterGuard` para no terminar la partida durante estos
     /// segundos. Ver el comentario de alla.</summary>
     public static bool IsPlaying { get; private set; }
+
+    internal static bool BlocksGameplay => InputModePrompt.IsOpen
+        || GameLanguagePrompt.IsOpen || SaveSlotPanel.BlocksRunStart()
+        || (!TutorialLevel.IsActive && (LevelIntroState.IsPending || IsPlaying
+            || !GameDifficulty.HasChosen || !GridMovementMode.HasChosen));
 
     /// <summary>Si la corrutina se corta de golpe —el objeto se destruye, una
     /// recarga de escena— su `finally` NO corre: Unity simplemente suelta el
@@ -407,6 +415,11 @@ public class LevelIntroSequence : MonoBehaviour
         // corrutina, donde un `return` suelto no compila (CS1622). Y de paso
         // queda mas claro asi: las dos lineas de adentro son "lo que hay que
         // hacer cuando NO hubo cartel de dificultad".
+        ShowRunOptions();
+    }
+
+    private static void ShowRunOptions()
+    {
         if (!DifficultyPrompt.ShowIfNeeded())
         {
             DifficultyApplier.ApplyToWorld();

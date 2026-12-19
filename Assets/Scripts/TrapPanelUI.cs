@@ -35,7 +35,15 @@ public class TrapPanelUI : MonoBehaviour
 
     private static TrapPanelUI instance;
 
-    private readonly ShopRowListBuilder.Style style = new ShopRowListBuilder.Style();
+    private readonly ShopRowListBuilder.Style style = new ShopRowListBuilder.Style
+    {
+        medieval = true,
+        rowHeight = 42f,
+        iconDisplaySize = 26,
+        headerColor = MedievalMenuArt.Magic,
+        lockedBorderColor = MedievalMenuArt.Muted,
+        textColor = MedievalMenuArt.Text
+    };
 
     private GameObject panelRoot;
     private Transform contentTransform;
@@ -79,14 +87,14 @@ public class TrapPanelUI : MonoBehaviour
     {
         if (instance != null) return instance;
 
-        GameObject canvasObj = GameObject.Find("Canvas");
-        if (canvasObj == null) return null;
+        Canvas canvas = TrapModalArt.GetCanvas();
+        if (canvas == null) return null;
 
         // Vive colgado del Canvas y no de la trampa: la trampa está en el
         // mundo, esto es UI de pantalla. Colgarlo de la trampa lo haría
         // desaparecer al mudarla o destruirla, con el panel abierto.
-        instance = canvasObj.AddComponent<TrapPanelUI>();
-        instance.Build(canvasObj.transform);
+        instance = canvas.gameObject.AddComponent<TrapPanelUI>();
+        instance.Build(canvas.transform);
 
         return instance;
     }
@@ -103,17 +111,14 @@ public class TrapPanelUI : MonoBehaviour
         panelRect.anchoredPosition = Vector2.zero;
         panelRect.sizeDelta = new Vector2(style.rowWidth + 60f, ViewHeight + 118f);
 
-        Image background = panelRoot.AddComponent<Image>();
-        background.sprite = UIPanelFactory.RoundedWhite();
-        background.type = Image.Type.Sliced;
-        background.color = style.panelBackgroundColor;
+        TrapModalArt.Decorate(panelRect, CannonSpriteFactory.Cannon, MedievalMenuArt.Magic, 32f);
 
-        titleText = BuildLabel("Title", -4f, 34f, 20, FontStyle.Bold, style.headerColor);
+        titleText = BuildLabel("Title", -15f, 34f, 20, FontStyle.Bold, style.headerColor);
 
         // LA LÍNEA DE ESTADO VA ARRIBA DE LAS FILAS, no abajo. Es lo que el
         // jugador vino a leer: cuántos meteoritos quedan. Debajo de una lista
         // con scroll quedaría fuera de la vista justo cuando hay muchas filas.
-        statusText = BuildLabel("Status", -36f, 22f, 15, FontStyle.Normal, Color.white);
+        statusText = BuildLabel("Status", -60f, 22f, 15, FontStyle.Normal, MedievalMenuArt.Text);
 
         GameObject scrollView = ShopRowListBuilder.BuildScrollView(panelRoot.transform, style, ViewHeight, out Transform content);
         RectTransform scrollRect = scrollView.GetComponent<RectTransform>();
@@ -161,13 +166,11 @@ public class TrapPanelUI : MonoBehaviour
         rect.anchorMin = new Vector2(1f, 1f);
         rect.anchorMax = new Vector2(1f, 1f);
         rect.pivot = new Vector2(1f, 1f);
-        rect.anchoredPosition = new Vector2(-4f, -4f);
-        rect.sizeDelta = new Vector2(26f, 26f);
+        rect.anchoredPosition = new Vector2(-13f, -14f);
+        rect.sizeDelta = new Vector2(36f, 36f);
 
         Image bg = closeObj.AddComponent<Image>();
-        bg.sprite = UIPanelFactory.RoundedWhite();
-        bg.type = Image.Type.Sliced;
-        bg.color = new Color(0.75f, 0.2f, 0.2f, 0.9f);
+        MedievalMenuArt.Style(bg, MedievalMenuArt.Button, MedievalMenuArt.Danger);
 
         Button button = closeObj.AddComponent<Button>();
         button.targetGraphic = bg;

@@ -33,6 +33,6 @@ public static class AbilityAutoFire
 {
     public static bool Paused
     {
-        get { return LevelIntroSequence.IsPlaying || PeacefulMode.Active; }
+        get { return LevelIntroSequence.BlocksGameplay || PeacefulMode.Active; }
     }
 }

@@ -148,7 +148,8 @@ public class ScepterAbility : MonoBehaviour
 
         AbilityUnlockBanner.Alert("¡MEJOR VÁYANSE!",
             convinced > 0
-                ? "El cetro los convence: " + convinced + " dan media vuelta"
+                ? (GameLanguage.IsEnglish ? $"The scepter persuaded {convinced} to turn back"
+                    : $"El cetro los convence: {convinced} dan media vuelta")
                 : "Nadie cerca a quien convencer");
     }
 

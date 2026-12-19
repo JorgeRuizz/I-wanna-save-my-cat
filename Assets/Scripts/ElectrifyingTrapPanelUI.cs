@@ -70,7 +70,7 @@ public class ElectrifyingTrapPanelUI : MonoBehaviour
 
     private static ElectrifyingTrapPanelUI Create()
     {
-        GameObject canvas = GameObject.Find("Canvas");
+        Canvas canvas = TrapModalArt.GetCanvas();
         if (canvas == null) return null;
         GameObject host = new GameObject("PanelTrampaElectrificante", typeof(RectTransform));
         host.transform.SetParent(canvas.transform, false);
@@ -109,10 +109,7 @@ public class ElectrifyingTrapPanelUI : MonoBehaviour
         panelRect.pivot = new Vector2(0.5f, 0.5f);
         panelRect.sizeDelta = new Vector2(PanelWidth, PanelHeight);
 
-        Image background = root.AddComponent<Image>();
-        background.sprite = UIPanelFactory.RoundedWhite();
-        background.type = Image.Type.Sliced;
-        background.color = new Color(0.055f, 0.06f, 0.1f, 0.97f);
+        TrapModalArt.Decorate(panelRect, ElectrifyingTrapSpriteFactory.Device, MedievalMenuArt.Gold, 33f);
 
         // ====================== UNA FILA DEBAJO DE LA OTRA ======================
         //
@@ -136,7 +133,7 @@ public class ElectrifyingTrapPanelUI : MonoBehaviour
         y = Row(root.transform, y, 34f, (fila, alto) =>
             BuildText(root.transform, "Título", new Vector2(0f, fila),
                 new Vector2(320f, alto), "TRAMPA ELECTRIFICANTE", 19,
-                new Color(1f, 0.82f, 0.32f), FontStyle.Bold, out _));
+                MedievalMenuArt.Gold, FontStyle.Bold, out _));
 
         y = Row(root.transform, y, 46f, (fila, alto) =>
             BuildText(root.transform, "Estado", new Vector2(0f, fila),
@@ -175,13 +172,13 @@ public class ElectrifyingTrapPanelUI : MonoBehaviour
         {
             BuildButton(controlsRoot.transform, "Depositar 1",
                 new Vector2(-102f, fila), new Vector2(84f, alto),
-                "1", () => SelectDeposit(1), new Color(0.2f, 0.34f, 0.36f));
+                "1", () => SelectDeposit(1), MedievalMenuArt.Neutral);
             BuildButton(controlsRoot.transform, "Depositar 10",
                 new Vector2(-10f, fila), new Vector2(84f, alto),
-                "10", () => SelectDeposit(10), new Color(0.2f, 0.34f, 0.36f));
+                "10", () => SelectDeposit(10), MedievalMenuArt.Neutral);
             BuildButton(controlsRoot.transform, "Depositar todo",
                 new Vector2(92f, fila), new Vector2(104f, alto),
-                "TODO", () => SelectDeposit(int.MaxValue), new Color(0.2f, 0.34f, 0.36f));
+                "TODO", () => SelectDeposit(int.MaxValue), MedievalMenuArt.Neutral);
         });
 
         // La cuenta y el botón que la cobra, uno al lado del otro: leer
@@ -194,7 +191,7 @@ public class ElectrifyingTrapPanelUI : MonoBehaviour
 
             Button confirm = BuildButton(controlsRoot.transform, "Confirmar depósito",
                 new Vector2(78f, fila), new Vector2(196f, alto),
-                "CONFIRMAR DEPÓSITO", ConfirmDeposit, new Color(0.28f, 0.48f, 0.3f));
+                "CONFIRMAR DEPÓSITO", ConfirmDeposit, MedievalMenuArt.Success);
             confirmDepositButton = confirm;
             confirmDepositLabel = confirm.GetComponentInChildren<Text>();
         });
@@ -208,15 +205,15 @@ public class ElectrifyingTrapPanelUI : MonoBehaviour
                     if (owner != null && owner.TryGetStatus(out ElectrifyingTrapRecord record))
                         owner.SetPoweredFromPanel(!record.powered);
                     RefreshContents();
-                }, new Color(0.28f, 0.42f, 0.58f)));
+                }, MedievalMenuArt.Primary));
 
         y = Row(controlsRoot.transform, y, 32f, (fila, alto) =>
             BuildButton(controlsRoot.transform, "Libro informativo", new Vector2(0f, fila),
                 new Vector2(280f, alto), "ABRIR LIBRO INFORMATIVO",
-                OpenInformationalBook, new Color(0.38f, 0.28f, 0.48f)));
+                OpenInformationalBook, MedievalMenuArt.Magic));
 
         BuildButton(root.transform, "Cerrar", new Vector2(190f, -18f), new Vector2(34f, 32f),
-            "X", Hide, new Color(0.62f, 0.18f, 0.2f));
+            "X", Hide, MedievalMenuArt.Danger);
         root.SetActive(false);
     }
 
@@ -371,9 +368,7 @@ public class ElectrifyingTrapPanelUI : MonoBehaviour
         rect.sizeDelta = size;
 
         Image image = obj.AddComponent<Image>();
-        image.sprite = UIPanelFactory.RoundedWhite();
-        image.type = Image.Type.Sliced;
-        image.color = color;
+        MedievalMenuArt.Style(image, MedievalMenuArt.Button, color);
         Button button = obj.AddComponent<Button>();
         button.targetGraphic = image;
         button.onClick.AddListener(action);

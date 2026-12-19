@@ -362,6 +362,7 @@ public class EnergyCenterShop : MonoBehaviour
 
     public void Open()
     {
+        if (LevelIntroSequence.BlocksGameplay || FullScreenPanels.TrapOpen) return;
         if (centerEffects != null && centerEffects.IsBookReadingAbsorbed) return;
 
         isOpen = true;

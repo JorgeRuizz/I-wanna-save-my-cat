@@ -124,7 +124,7 @@ public class RainstormAttack : MonoBehaviour, IRiftAttack
         IsRunning = true;
 
         overlay = RainOverlay.Ensure();
-        if (overlay != null) overlay.StartRain();
+        if (overlay != null) overlay.StartRain(this);
     }
 
     private static Tilemap FindTilemap(string objectName)
@@ -168,7 +168,7 @@ public class RainstormAttack : MonoBehaviour, IRiftAttack
 
         if (rainRemaining <= 0f)
         {
-            if (overlay != null) overlay.StopRain();
+            if (overlay != null) overlay.StopRain(this);
             stage = Stage.Freezing;
         }
     }
@@ -297,7 +297,7 @@ public class RainstormAttack : MonoBehaviour, IRiftAttack
 
     private void OnDestroy()
     {
-        if (overlay != null) overlay.StopRain();
+        if (overlay != null) overlay.StopRain(this);
     }
 }
 

@@ -470,14 +470,17 @@ public class Chest : LootDropperBase
     /// <summary>Precio de la próxima compra. Si hay un número puesto a mano en
     /// "Manual Purchase Costs" para esta compra en particular, se usa ese —
     /// si no, se calcula solo con Cost x Repurchase Price Multiplier^compras.</summary>
+    private const int MaxPurchaseCost = 50;
+
     private int GetCurrentCost()
     {
         if (manualPurchaseCosts != null && purchasesCount < manualPurchaseCosts.Length)
         {
-            return manualPurchaseCosts[purchasesCount];
+            return Mathf.Clamp(manualPurchaseCosts[purchasesCount], 0, MaxPurchaseCost);
         }
 
-        return Mathf.RoundToInt(cost * Mathf.Pow(repurchasePriceMultiplier, purchasesCount));
+        float price = cost * Mathf.Pow(repurchasePriceMultiplier, purchasesCount);
+        return Mathf.RoundToInt(Mathf.Clamp(price, 0f, MaxPurchaseCost));
     }
 
     /// <summary>Tamanio del dibujo del boton, y cuanto se corre del cofre.

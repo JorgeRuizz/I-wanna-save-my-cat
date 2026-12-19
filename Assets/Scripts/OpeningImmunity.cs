@@ -121,9 +121,7 @@ public class OpeningImmunity : MonoBehaviour
     /// alguien tenga que acordarse de apagar.</summary>
     private static bool StillOpening()
     {
-        return SaveSlotPanel.BlocksRunStart()
-            || LevelIntroSequence.IsPlaying
-            || !GameDifficulty.HasChosen;
+        return LevelIntroSequence.BlocksGameplay;
     }
 
     private void Update()

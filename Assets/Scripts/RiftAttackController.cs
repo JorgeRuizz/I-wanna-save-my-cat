@@ -18,14 +18,14 @@ public class RiftAttackController : MonoBehaviour
 {
     private enum RiftAttackType
     {
-        Nieve, Fuego, Meteoritos, Avalancha, Lluvia, Rayos, Tornados, Escarabajos
+        Nieve, Fuego, Meteoritos, Avalancha, Lluvia, Rayos, Tornados, Escarabajos, Serpientes
     }
 
     private static readonly RiftAttackType[] ClassicAttacks =
     {
         RiftAttackType.Nieve, RiftAttackType.Fuego, RiftAttackType.Meteoritos,
         RiftAttackType.Avalancha, RiftAttackType.Lluvia, RiftAttackType.Rayos,
-        RiftAttackType.Tornados,
+        RiftAttackType.Tornados, RiftAttackType.Serpientes,
     };
     private static readonly List<RiftAttackController> Controllers = new List<RiftAttackController>();
     private static readonly Dictionary<string, float> TensionByRift = new Dictionary<string, float>();
@@ -522,6 +522,9 @@ public class RiftAttackController : MonoBehaviour
             case RiftAttackType.Lluvia: attack = RainstormAttack.Launch(origin, tension01); break;
             case RiftAttackType.Rayos: attack = RiftBoltAttack.Launch(origin, tension01); break;
             case RiftAttackType.Tornados: attack = RiftTornadoAttack.Launch(origin, tension01); break;
+            case RiftAttackType.Serpientes:
+                attack = RiftSnakeRainAttack.Launch(GetComponent<SpawnPointObjective>(), tension01);
+                break;
             case RiftAttackType.Escarabajos:
                 SpawnPointObjective source = explicitSource != null
                     ? explicitSource : GetComponent<SpawnPointObjective>();

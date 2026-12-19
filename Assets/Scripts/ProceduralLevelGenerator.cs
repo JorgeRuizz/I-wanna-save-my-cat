@@ -2103,37 +2103,47 @@ public class ProceduralLevelGenerator : MonoBehaviour
         }
     }
 
-    /// <summary>Qué tile de piso le toca a esta celda — al azar entre las
-    /// 12 variantes del panel de piso (ver `EnsureTiles`). Al principio
-    /// probé repetir ese panel como un mosaico de 4x3 en la misma posición
-    /// siempre (para que el dibujo de círculos quedara "continuo"), pero en
-    /// la práctica eso se nota MÁS como patrón repetido (la misma rueda de
-    /// círculos calcada por todo el mapa) que una variación al azar — así
-    /// que ahora es random por celda. Sin panel cargado (override puesto a
-    /// mano, o no se pudo cargar), se queda con el tile plano de siempre.</summary>
-    /// <summary>El piso "limpio" (índice 12) domina — las variantes con
-    /// manchas/grietas y el panel de círculos aparecen poco, como
-    /// variación ocasional, no parejo. Antes los 9 tiles del centro salían
-    /// con la misma probabilidad y se veía "sucio" (demasiadas manchas
-    /// juntas) — el usuario pidió justo lo contrario.</summary>
+    /// <summary>Comparte las losetas que usa el piso de la mazmorra.
+    /// La semilla visual del minijuego no consume el azar del gameplay ni el del laberinto.</summary>
+    internal Tile GetMiniGameFloorTile(int seed, int x, int y)
+    {
+        if (floorCleanTile == null) return floorTileOverride;
+
+        uint hash;
+        unchecked
+        {
+            hash = (uint)seed ^ ((uint)x * 73856093u) ^ ((uint)y * 19349663u);
+            hash = (hash ^ (hash >> 16)) * 0x7feb352du;
+            hash = (hash ^ (hash >> 15)) * 0x846ca68bu;
+            hash ^= hash >> 16;
+        }
+
+        Tile[] variants = FloorVariants((hash & 0xffffu) / 65536f);
+        if (variants == null) return floorCleanTile;
+
+        Tile chosen = variants[(int)((hash >> 16) % (uint)variants.Length)];
+        return chosen != null ? chosen : floorCleanTile;
+    }
+
     private TileBase GetFloorTileFor(int x, int y)
     {
         if (floorCleanTile == null) return floorTile;
 
-        float roll = Random.value;
+        Tile chosen = PickRandomTile(FloorVariants(Random.value));
+        return chosen != null ? chosen : floorCleanTile;
+    }
 
+    /// <summary>El piso limpio predomina. Las variantes del mismo tileset
+    /// añaden marcas, grietas y acentos con distintos pesos.</summary>
+    private Tile[] FloorVariants(float roll)
+    {
         if (roll < 0.05f && floorAccentTiles != null && floorAccentTiles.Length > 0)
-        {
-            Tile accent = PickRandomTile(floorAccentTiles);
-            if (accent != null) return accent;
-        }
-        else if (roll < 0.17f && floorDirtyTiles != null && floorDirtyTiles.Length > 0)
-        {
-            Tile dirty = PickRandomTile(floorDirtyTiles);
-            if (dirty != null) return dirty;
-        }
+            return floorAccentTiles;
 
-        return floorCleanTile;
+        if (roll < 0.17f && floorDirtyTiles != null && floorDirtyTiles.Length > 0)
+            return floorDirtyTiles;
+
+        return null;
     }
 
     /// <summary>Repasa TODAS las celdas de pared ya generadas y les asigna

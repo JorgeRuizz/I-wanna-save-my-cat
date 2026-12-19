@@ -1448,6 +1448,16 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
         ApplyAssaultBuff();
     }
 
+    internal void ConfigureRainSnake()
+    {
+        transform.localScale *= 0.5f;
+        health.SetMaxHealth(Mathf.Max(1, Mathf.RoundToInt(health.MaxHealth * 0.25f)));
+        minAttackDamage = Mathf.Max(1, Mathf.RoundToInt(minAttackDamage * 0.5f));
+        maxAttackDamage = Mathf.Max(minAttackDamage, Mathf.RoundToInt(maxAttackDamage * 0.5f));
+        poisonDuration *= 0.5f;
+        SetLootChanceMultiplier(0.15f);
+    }
+
     public void ApplyStatOverride(EnemyStatOverride stats)
     {
         if (stats == null) return;

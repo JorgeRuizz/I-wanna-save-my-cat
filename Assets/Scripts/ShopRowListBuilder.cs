@@ -19,6 +19,7 @@ public static class ShopRowListBuilder
 {
     public class Style
     {
+        public bool medieval;
         public Color panelBackgroundColor = new Color(0.05f, 0.05f, 0.08f, 0.94f);
         public Color rowBackgroundColor = new Color(0.12f, 0.12f, 0.17f, 0.95f);
         public Color lockedBorderColor = new Color(1f, 1f, 1f, 0.15f);
@@ -80,6 +81,8 @@ public static class ShopRowListBuilder
         public Image background;
         public Image accent;
         public Image coinIcon;
+        public Image icon;
+        public Text label;
         public Text costText;
         public Image[] pips;
     }
@@ -107,16 +110,15 @@ public static class ShopRowListBuilder
         rootRect.anchoredPosition = Vector2.zero;
 
         Image bg = root.AddComponent<Image>();
-        bg.sprite = UIPanelFactory.RoundedWhite();
-        bg.type = Image.Type.Sliced;
-        bg.color = style.panelBackgroundColor;
+        Paint(bg, style.medieval ? MedievalMenuArt.Panel : null,
+            style.medieval ? Color.white : style.panelBackgroundColor);
 
         GameObject viewportObj = CreateUIObject("Viewport", root.transform);
         RectTransform viewportRect = viewportObj.GetComponent<RectTransform>();
         viewportRect.anchorMin = Vector2.zero;
         viewportRect.anchorMax = Vector2.one;
         viewportRect.offsetMin = new Vector2(8f, 8f);
-        viewportRect.offsetMax = new Vector2(-8f, -8f);
+        viewportRect.offsetMax = new Vector2(style.medieval ? -24f : -8f, -8f);
         Image viewportImg = viewportObj.AddComponent<Image>();
         viewportImg.color = new Color(0f, 0f, 0f, 0.01f);
         Mask mask = viewportObj.AddComponent<Mask>();
@@ -128,6 +130,7 @@ public static class ShopRowListBuilder
         contentRect.anchorMax = new Vector2(1f, 1f);
         contentRect.pivot = new Vector2(0.5f, 1f);
         contentRect.anchoredPosition = Vector2.zero;
+        contentRect.sizeDelta = Vector2.zero;
 
         VerticalLayoutGroup layout = contentObj.AddComponent<VerticalLayoutGroup>();
         layout.spacing = style.rowSpacing;
@@ -135,7 +138,7 @@ public static class ShopRowListBuilder
         layout.childAlignment = TextAnchor.UpperCenter;
         layout.childControlWidth = true;
         layout.childControlHeight = true;
-        layout.childForceExpandWidth = false;
+        layout.childForceExpandWidth = style.medieval;
         layout.childForceExpandHeight = false;
 
         ContentSizeFitter fitter = contentObj.AddComponent<ContentSizeFitter>();
@@ -148,10 +151,49 @@ public static class ShopRowListBuilder
         scrollRect.horizontal = false;
         scrollRect.vertical = true;
         scrollRect.movementType = ScrollRect.MovementType.Clamped;
-        scrollRect.scrollSensitivity = 26f;
+        scrollRect.scrollSensitivity = style.medieval ? 42f : 26f;
+        if (style.medieval)
+        {
+            scrollRect.verticalScrollbar = BuildScrollbar(root.transform);
+            scrollRect.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
+        }
 
         content = contentObj.transform;
         return root;
+    }
+
+    private static Scrollbar BuildScrollbar(Transform parent)
+    {
+        GameObject track = CreateUIObject("ScrollTrack", parent);
+        RectTransform trackRect = (RectTransform)track.transform;
+        trackRect.anchorMin = new Vector2(1f, 0f);
+        trackRect.anchorMax = Vector2.one;
+        trackRect.pivot = new Vector2(1f, 0.5f);
+        trackRect.offsetMin = new Vector2(-20f, 10f);
+        trackRect.offsetMax = new Vector2(-8f, -10f);
+        Image trackImage = track.AddComponent<Image>();
+        MedievalMenuArt.Style(trackImage, MedievalMenuArt.Slot, Color.white);
+
+        GameObject area = CreateUIObject("SlidingArea", track.transform);
+        RectTransform areaRect = (RectTransform)area.transform;
+        areaRect.anchorMin = Vector2.zero;
+        areaRect.anchorMax = Vector2.one;
+        areaRect.offsetMin = new Vector2(2f, 3f);
+        areaRect.offsetMax = new Vector2(-2f, -3f);
+
+        GameObject grip = CreateUIObject("ScrollGrip", area.transform);
+        RectTransform gripRect = (RectTransform)grip.transform;
+        gripRect.offsetMin = Vector2.zero;
+        gripRect.offsetMax = Vector2.zero;
+        Image gripImage = grip.AddComponent<Image>();
+        gripImage.color = MedievalMenuArt.Gold;
+        gripImage.raycastTarget = false;
+
+        Scrollbar scrollbar = track.AddComponent<Scrollbar>();
+        scrollbar.direction = Scrollbar.Direction.BottomToTop;
+        scrollbar.targetGraphic = gripImage;
+        scrollbar.handleRect = gripRect;
+        return scrollbar;
     }
 
     /// <summary>Hay que llamar esto UNA VEZ después de agregar todas las
@@ -180,13 +222,12 @@ public static class ShopRowListBuilder
     {
         GameObject obj = CreateUIObject("SectionHeader", parent);
         LayoutElement layoutEl = obj.AddComponent<LayoutElement>();
-        layoutEl.preferredWidth = style.rowWidth;
-        layoutEl.preferredHeight = 26f;
+        layoutEl.preferredWidth = style.medieval ? -1f : style.rowWidth;
+        layoutEl.preferredHeight = style.medieval ? 34f : 26f;
 
         Image bg = obj.AddComponent<Image>();
-        bg.sprite = UIPanelFactory.RoundedWhite();
-        bg.type = Image.Type.Sliced;
-        bg.color = new Color(style.headerColor.r, style.headerColor.g, style.headerColor.b, 0.16f);
+        Paint(bg, style.medieval ? MedievalMenuArt.Header : null,
+            style.medieval ? Color.white : new Color(style.headerColor.r, style.headerColor.g, style.headerColor.b, 0.16f));
         bg.raycastTarget = false;
 
         GameObject accentObj = CreateUIObject("Accent", obj.transform);
@@ -198,13 +239,14 @@ public static class ShopRowListBuilder
         accentRect.sizeDelta = new Vector2(4f, 0f);
         Image accentImg = accentObj.AddComponent<Image>();
         accentImg.color = style.headerColor;
+        accentImg.enabled = !style.medieval;
         accentImg.raycastTarget = false;
 
         GameObject textObj = CreateUIObject("Text", obj.transform);
         RectTransform textRect = textObj.GetComponent<RectTransform>();
         textRect.anchorMin = Vector2.zero;
         textRect.anchorMax = Vector2.one;
-        textRect.offsetMin = new Vector2(12f, 0f);
+        textRect.offsetMin = new Vector2(style.medieval ? 16f : 12f, 0f);
         textRect.offsetMax = Vector2.zero;
         Text text = textObj.AddComponent<Text>();
         text.font = UiFont.Pixel;
@@ -248,14 +290,12 @@ public static class ShopRowListBuilder
     {
         GameObject rowObj = CreateUIObject($"Row_{data.label}", parent);
         LayoutElement rowLayout = rowObj.AddComponent<LayoutElement>();
-        rowLayout.preferredWidth = style.rowWidth;
+        rowLayout.preferredWidth = style.medieval ? -1f : style.rowWidth;
         rowLayout.preferredHeight = style.rowHeight;
         rowLayout.flexibleWidth = 0f;
 
         Image border = rowObj.AddComponent<Image>();
-        border.sprite = UIPanelFactory.RoundedWhite();
-        border.type = Image.Type.Sliced;
-        border.color = style.lockedBorderColor;
+        Paint(border, style.medieval ? MedievalMenuArt.Button : null, style.lockedBorderColor);
 
         Button button = rowObj.AddComponent<Button>();
         button.targetGraphic = border;
@@ -265,17 +305,19 @@ public static class ShopRowListBuilder
         button.transition = Selectable.Transition.None;
         button.onClick.AddListener(() => data.buy?.Invoke());
 
-        GameObject bgObj = CreateUIObject("Background", rowObj.transform);
-        RectTransform bgRect = bgObj.GetComponent<RectTransform>();
-        bgRect.anchorMin = Vector2.zero;
-        bgRect.anchorMax = Vector2.one;
-        bgRect.offsetMin = new Vector2(2f, 2f);
-        bgRect.offsetMax = new Vector2(-2f, -2f);
-        Image bgImg = bgObj.AddComponent<Image>();
-        bgImg.sprite = UIPanelFactory.RoundedWhite();
-        bgImg.type = Image.Type.Sliced;
-        bgImg.color = style.rowBackgroundColor;
-        bgImg.raycastTarget = false;
+        Image bgImg = null;
+        if (!style.medieval)
+        {
+            GameObject bgObj = CreateUIObject("Background", rowObj.transform);
+            RectTransform bgRect = (RectTransform)bgObj.transform;
+            bgRect.anchorMin = Vector2.zero;
+            bgRect.anchorMax = Vector2.one;
+            bgRect.offsetMin = new Vector2(2f, 2f);
+            bgRect.offsetMax = new Vector2(-2f, -2f);
+            bgImg = bgObj.AddComponent<Image>();
+            Paint(bgImg, null, style.rowBackgroundColor);
+            bgImg.raycastTarget = false;
+        }
 
         // Tira de acento pegada al borde izquierdo — invisible (alpha 0)
         // mientras no alcance, dorada al alcanzar, celeste al estar al tope.
@@ -291,6 +333,13 @@ public static class ShopRowListBuilder
         accentImg.color = style.accentLockedColor;
         accentImg.raycastTarget = false;
 
+        if (style.medieval)
+        {
+            int plate = style.iconDisplaySize + 8;
+            BuildBadge(rowObj.transform, "IconPlate", 0f, style.iconLeftInset - 4f,
+                new Vector2(plate, plate), AbilityHudArt.Plate);
+        }
+
         GameObject iconObj = CreateUIObject("Icon", rowObj.transform);
         RectTransform iconRect = iconObj.GetComponent<RectTransform>();
         iconRect.anchorMin = new Vector2(0f, 0.5f);
@@ -300,6 +349,7 @@ public static class ShopRowListBuilder
         iconRect.sizeDelta = new Vector2(style.iconDisplaySize, style.iconDisplaySize);
         Image iconImg = iconObj.AddComponent<Image>();
         iconImg.sprite = data.icon;
+        if (style.medieval) iconImg.preserveAspect = true;
         iconImg.raycastTarget = false;
 
         // Todo lo de la derecha se mide desde el borde derecho hacia
@@ -307,16 +357,26 @@ public static class ShopRowListBuilder
         // que sobre en el medio.
         float coinRight = style.costRightInset;
         float costRight = coinRight + style.coinIconSize + 4f;
-        float pipsWidth = data.maxLevel > 1 ? data.maxLevel * 6f : 0f;
+        float pipStep = style.medieval ? 9f : 6f;
+        float pipsWidth = data.maxLevel > 1 ? data.maxLevel * pipStep : 0f;
         float pipsRight = costRight + style.costWidth + 12f;
-        float labelRightReserve = (data.maxLevel > 1 ? pipsRight + pipsWidth : costRight + style.costWidth) + 10f;
+        float labelLeft = style.iconLeftInset + style.iconDisplaySize + (style.medieval ? 14f : 8f);
+        float labelRightReserve = (data.maxLevel > 1 && !style.medieval
+            ? pipsRight + pipsWidth : costRight + style.costWidth) + 10f;
+
+        if (style.medieval)
+        {
+            BuildBadge(rowObj.transform, "PricePlate", 1f, -9f,
+                new Vector2(costRight + style.costWidth - 2f, 34f), MedievalMenuArt.Slot);
+        }
 
         GameObject labelObj = CreateUIObject("Label", rowObj.transform);
         RectTransform labelRect = labelObj.GetComponent<RectTransform>();
         labelRect.anchorMin = new Vector2(0f, 0f);
         labelRect.anchorMax = new Vector2(1f, 1f);
-        labelRect.offsetMin = new Vector2(style.iconLeftInset + style.iconDisplaySize + 8f, 0f);
-        labelRect.offsetMax = new Vector2(-labelRightReserve, 0f);
+        bool pipsBelowLabel = style.medieval && data.maxLevel > 1;
+        labelRect.offsetMin = new Vector2(labelLeft, pipsBelowLabel ? 18f : 0f);
+        labelRect.offsetMax = new Vector2(-labelRightReserve, pipsBelowLabel ? -3f : 0f);
         Text labelText = labelObj.AddComponent<Text>();
         labelText.font = UiFont.Pixel;
         labelText.fontSize = style.labelFontSize;
@@ -354,10 +414,10 @@ public static class ShopRowListBuilder
         {
             GameObject pipsObj = CreateUIObject("Pips", rowObj.transform);
             RectTransform pipsRect = pipsObj.GetComponent<RectTransform>();
-            pipsRect.anchorMin = new Vector2(1f, 0.5f);
-            pipsRect.anchorMax = new Vector2(1f, 0.5f);
-            pipsRect.pivot = new Vector2(1f, 0.5f);
-            pipsRect.anchoredPosition = new Vector2(-pipsRight, 0f);
+            pipsRect.anchorMin = pipsBelowLabel ? Vector2.zero : new Vector2(1f, 0.5f);
+            pipsRect.anchorMax = pipsRect.anchorMin;
+            pipsRect.pivot = pipsBelowLabel ? new Vector2(0f, 0.5f) : new Vector2(1f, 0.5f);
+            pipsRect.anchoredPosition = pipsBelowLabel ? new Vector2(labelLeft, 11f) : new Vector2(-pipsRight, 0f);
             pipsRect.sizeDelta = new Vector2(pipsWidth, 10f);
 
             pips = new Image[data.maxLevel];
@@ -368,8 +428,8 @@ public static class ShopRowListBuilder
                 pipRect.anchorMin = new Vector2(0f, 0.5f);
                 pipRect.anchorMax = new Vector2(0f, 0.5f);
                 pipRect.pivot = new Vector2(0f, 0.5f);
-                pipRect.anchoredPosition = new Vector2(i * 6f, 0f);
-                pipRect.sizeDelta = new Vector2(4f, 10f);
+                pipRect.anchoredPosition = new Vector2(i * pipStep, 0f);
+                pipRect.sizeDelta = style.medieval ? new Vector2(7f, 5f) : new Vector2(4f, 10f);
                 Image pipImg = pipObj.AddComponent<Image>();
                 pipImg.color = style.pipEmptyColor;
                 pipImg.raycastTarget = false;
@@ -393,8 +453,14 @@ public static class ShopRowListBuilder
         // Alineado a la derecha + Overflow: un texto más largo que la
         // casilla ("Comprado") se desborda hacia la IZQUIERDA, donde hay
         // lugar de sobra, en vez de recortarse.
-        costText.horizontalOverflow = HorizontalWrapMode.Overflow;
+        costText.horizontalOverflow = style.medieval ? HorizontalWrapMode.Wrap : HorizontalWrapMode.Overflow;
         costText.verticalOverflow = VerticalWrapMode.Truncate;
+        if (style.medieval)
+        {
+            costText.resizeTextForBestFit = true;
+            costText.resizeTextMinSize = 11;
+            costText.resizeTextMaxSize = style.costFontSize;
+        }
 
         // Moneda pegada a la derecha del número, para que se lea como un
         // precio y no como un número suelto. Se apaga al llegar al tope
@@ -408,6 +474,7 @@ public static class ShopRowListBuilder
         coinRect.sizeDelta = new Vector2(style.coinIconSize, style.coinIconSize);
         Image coinImg = coinObj.AddComponent<Image>();
         coinImg.sprite = CoinSprite();
+        coinImg.preserveAspect = true;
         coinImg.raycastTarget = false;
 
         return new RowRefs
@@ -418,6 +485,8 @@ public static class ShopRowListBuilder
             background = bgImg,
             accent = accentImg,
             coinIcon = coinImg,
+            icon = iconImg,
+            label = labelText,
             costText = costText,
             pips = pips,
         };
@@ -467,6 +536,11 @@ public static class ShopRowListBuilder
         // Sin monedita cuando está bloqueada: no hay precio que pagar todavía,
         // y dejar el ícono sugiere que es cuestión de juntar energía.
         if (refs.coinIcon != null) refs.coinIcon.enabled = !maxed && !locked;
+        if (style.medieval)
+        {
+            refs.icon.color = locked ? new Color(0.68f, 0.68f, 0.77f) : Color.white;
+            refs.label.color = locked ? MedievalMenuArt.Muted : style.textColor;
+        }
 
         refs.border.color = maxed ? style.maxedBorderColor : (affordable ? style.affordableBorderColor : style.lockedBorderColor);
 
@@ -508,6 +582,34 @@ public static class ShopRowListBuilder
         }
 
         return visibilityChanged;
+    }
+
+    private static void BuildBadge(Transform parent, string name, float edge, float x, Vector2 size, Sprite sprite)
+    {
+        GameObject badge = CreateUIObject(name, parent);
+        RectTransform rect = (RectTransform)badge.transform;
+        rect.anchorMin = new Vector2(edge, 0.5f);
+        rect.anchorMax = rect.anchorMin;
+        rect.pivot = rect.anchorMin;
+        rect.anchoredPosition = new Vector2(x, 0f);
+        rect.sizeDelta = size;
+        Image image = badge.AddComponent<Image>();
+        if (sprite == AbilityHudArt.Plate) image.sprite = sprite;
+        else MedievalMenuArt.Style(image, sprite, Color.white);
+        image.raycastTarget = false;
+    }
+
+    private static void Paint(Image image, Sprite medievalSprite, Color color)
+    {
+        if (medievalSprite != null)
+        {
+            MedievalMenuArt.Style(image, medievalSprite, color);
+            return;
+        }
+
+        image.sprite = UIPanelFactory.RoundedWhite();
+        image.type = Image.Type.Sliced;
+        image.color = color;
     }
 
     private static GameObject CreateUIObject(string name, Transform parent)

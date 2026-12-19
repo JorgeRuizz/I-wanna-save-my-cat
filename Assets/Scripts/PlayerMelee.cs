@@ -305,7 +305,7 @@ public class PlayerMelee : MonoBehaviour
         // —eso es el agarre— y lo único que recupera es el brazo.
         bool harpooned = SpiderHarpoonWeb.DraggingPlayer;
 
-        if ((PlayerInputLock.IsLocked && !harpooned)
+        if (LevelIntroSequence.BlocksGameplay || (PlayerInputLock.IsLocked && !harpooned)
             || CatDialogue.BlocksGameplay || DialogueBox.IsOpen || Time.timeScale <= 0f)
         {
             if (rangeArc != null) rangeArc.enabled = false;
@@ -715,7 +715,14 @@ public class PlayerMelee : MonoBehaviour
             if (health == null) continue;
 
             int damage = RollDamage(shadow, out bool isCrit);
-            health.TakeDamage(damage, damageOrigin, SourceName, isCrit: isCrit);
+            bool hasDaggerImpact = HitSound.HasDaggerImpact(health.gameObject);
+            bool damaged = health.TryTakeDamage(damage, damageOrigin, SourceName,
+                isCrit: isCrit, playHitSound: !hasDaggerImpact);
+            if (damaged && hasDaggerImpact)
+            {
+                float strength = Mathf.Clamp01(0.45f + health.LastDamageAmount / (float)Mathf.Max(1, health.MaxHealth));
+                HitSound.PlayDaggerHit(strength, health.gameObject);
+            }
             FreezeOnHitSystem.TryApply(health);
         }
     }

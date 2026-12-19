@@ -284,8 +284,8 @@ public class PlayerDeathHandler : MonoBehaviour
         // no tiene por qué borrar lo de adentro.
         BookMiniGameRuntime.CloseForPlayerDeath();
 
-        // El panel de la trampa es una interfaz no pausada; cerrarlo al morir
-        // también libera el bloqueo de entrada que tomó para sus controles.
+        // Cierra los paneles y entrega sus bloqueos de pausa y entrada.
+        TrapPanelUI.Hide();
         ElectrifyingTrapPanelUI.CloseForPlayerDeath();
         InsecticidePanelUI.CloseForPlayerDeath();
 

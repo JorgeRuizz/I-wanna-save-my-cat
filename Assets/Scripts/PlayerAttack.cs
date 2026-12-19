@@ -340,7 +340,7 @@ public class PlayerAttack : MonoBehaviour
         // APUNTA. No existe una pantalla en la que el tiempo este en cero y
         // igual haya que poder disparar, y preguntarlo asi hace que la proxima
         // pantalla que alguien agregue ya venga arreglada.
-        if (PlayerInputLock.IsLocked || CatDialogue.BlocksGameplay || DialogueBox.IsOpen || Time.timeScale <= 0f)
+        if (LevelIntroSequence.BlocksGameplay || PlayerInputLock.IsLocked || CatDialogue.BlocksGameplay || DialogueBox.IsOpen || Time.timeScale <= 0f)
         {
             isHoldingAimClick = false;
             if (aimArc != null) aimArc.enabled = false;

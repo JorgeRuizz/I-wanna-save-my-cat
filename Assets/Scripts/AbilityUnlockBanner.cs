@@ -497,8 +497,8 @@ public class AbilityUnlockBanner : MonoBehaviour
         // aparecer. Ver `BannerStack.Manages`.
         BannerStack.Slide(this, banner.Rect, basePosition);
 
-        banner.Headline.text = message;
-        banner.Subtitle.text = detail ?? "";
+        banner.Headline.text = GameLanguage.Translate(message);
+        banner.Subtitle.text = GameLanguage.Translate(detail ?? "");
         banner.Subtitle.gameObject.SetActive(!string.IsNullOrEmpty(detail));
 
         // Último hijo del Canvas = se dibuja por encima de todo lo demás. Hace

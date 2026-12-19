@@ -2,35 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
-/// <summary>
-/// Reemplazo visual del panel grande de la Tienda — a pedido del usuario:
-/// "pulir visualmente los botones del panel grande... hay que buscar un
-/// mejor acomodo porque después meteremos más centros/habilidades y ya
-/// queda bien poquito espacio". La grilla vieja (3 columnas apretadas, sin
-/// lugar para crecer) se reemplaza por una lista con scroll
-/// (`ShopRowListBuilder`), separada en tres secciones: Mejoras Generales
-/// (`Shop.GetGeneralShopRows`), Habilidades Especiales
-/// (`Shop.GetAbilityShopRows`) y Centro de Energía
-/// (`EnergyCenterShop.GetRows`, integrada acá también a pedido del usuario,
-/// además del popup propio que ya tiene `EnergyCenterShopUI`) — entra
-/// cualquier cantidad nueva sin quedarse sin espacio nunca más.
-///
-/// Se arma 100% por código en `Awake()`, colgado del "ShopPanel" que ya
-/// existe en la escena (mismo panel que `Shop.OpenShop()` ya
-/// activa/desactiva, así que no hace falta tocar esa lógica). Para
-/// esconder lo viejo NO se apunta a una lista de nombres puntuales (eso
-/// dejaba cosas sueltas sin tapar si algún nombre no coincidía exacto) —
-/// se apaga CUALQUIER hijo directo de "ShopPanel" salvo los 2 que hay que
-/// conservar (`keepNames`: el título y el texto de feedback).
-///
-/// "Abilities Hud" (las filas con pips viejas de cada habilidad) NO entra
-/// en `keepNames` — se pensó que `Shop.abilitiesHud` ya la apagaba sola al
-/// abrir la tienda, pero ese campo quedó sin asignar en la escena (mismo
-/// problema que `EnergyCenterShop.panel`), así que seguía viéndose detrás
-/// del panel nuevo. Este componente la apaga/prende él mismo cada frame,
-/// en sync con si ShopPanel está abierto — sigue viéndose normal durante
-/// el juego (es el HUD de habilidades desbloqueadas), solo se esconde
-/// mientras este panel está encima.</summary>
+/// <summary>Panel grande de la tienda con las filas de mejoras y habilidades.</summary>
 public class ShopPanelUI : MonoBehaviour
 {
     [SerializeField] private Shop shop;
@@ -38,18 +10,45 @@ public class ShopPanelUI : MonoBehaviour
     [SerializeField] private string shopPanelName = "ShopPanel";
     [SerializeField] private string abilitiesHudName = "Abilities Hud";
 
-    [Header("Posición/tamaño — anclado arriba, debajo del título viejo (TiendaText), no centrado a ciegas en todo el panel")]
-    [SerializeField] private Vector2 anchoredPosition = new Vector2(0f, -78f);
-    [SerializeField] private float viewHeight = 460f;
+    [SerializeField] private float viewHeight = 532f;
 
-    [Header("Todo lo que sea hijo DIRECTO de ShopPanel y NO esté en esta lista se apaga — así se quita el menú viejo entero sin depender de nombres puntuales de filas")]
-    [SerializeField]
-    private string[] keepNames =
+    [SerializeField] private string[] keepNames = { "TiendaText", "ShopStatusText" };
+
+    private const float PanelInset = 16f;
+    private const float HeaderHeight = 48f;
+    private const float StatusHeight = 28f;
+    private readonly ShopRowListBuilder.Style style = new ShopRowListBuilder.Style
     {
-        "TiendaText", "ShopStatusText",
+        medieval = true,
+        rowWidth = 520f,
+        rowHeight = 56f,
+        rowSpacing = 6f,
+        iconDisplaySize = 36,
+        iconLeftInset = 16f,
+        coinIconSize = 16f,
+        costWidth = 76f,
+        costRightInset = 16f,
+        labelFontSize = 18,
+        costFontSize = 16,
+        headerFontSize = 17,
+        panelBackgroundColor = new Color(0.14f, 0.14f, 0.19f),
+        lockedBorderColor = new Color(0.76f, 0.77f, 0.86f),
+        affordableBorderColor = new Color(0.96f, 0.89f, 0.71f),
+        maxedBorderColor = new Color(0.75f, 0.91f, 1f),
+        textColor = MedievalMenuArt.Text,
+        headerColor = MedievalMenuArt.Gold,
+        accentAffordableColor = MedievalMenuArt.Gold,
+        accentMaxedColor = new Color(0.58f, 0.80f, 0.94f),
+        costLockedColor = MedievalMenuArt.Muted,
+        costAffordableColor = MedievalMenuArt.Gold,
+        costMaxedColor = new Color(0.67f, 0.86f, 0.95f),
+        pipFilledColor = MedievalMenuArt.Gold,
+        pipEmptyColor = new Color(0.35f, 0.31f, 0.39f)
     };
 
-    private readonly ShopRowListBuilder.Style style = new ShopRowListBuilder.Style();
+    private RectTransform panelRect;
+    private RectTransform windowRect;
+    private Vector2 lastPanelSize;
 
     private GameObject shopPanelObj;
     private GameObject uiRoot;
@@ -118,7 +117,9 @@ public class ShopPanelUI : MonoBehaviour
         if (shopPanelObj == null) return;
 
         HideOldContent();
-        DimOldPanelBackground();
+        panelRect = (RectTransform)shopPanelObj.transform;
+        Image overlay = shopPanelObj.GetComponent<Image>();
+        if (overlay != null) overlay.color = new Color(0.04f, 0.03f, 0.06f, 0.78f);
         BuildUI();
         RefreshAll();
     }
@@ -135,23 +136,6 @@ public class ShopPanelUI : MonoBehaviour
 
         return null;
     }
-
-    /// <summary>EL TITULO NO SE DIBUJA ACA. Lo trae la escena ("TiendaText"), y
-    /// `keepNames` lo conserva vivo a proposito cuando este panel apaga todo lo
-    /// demas del panel viejo (ver `HideOldContent`).
-    ///
-    /// Hubo un momento en que este archivo dibujaba ADEMAS uno propio, y el
-    /// resultado era el titulo dos veces, uno dorado encima del blanco de la
-    /// escena. El error de fondo fue arreglar dos veces el mismo problema: el
-    /// problema original era que la lista de items arrancaba pegada al borde de
-    /// arriba y le pasaba por encima al titulo de la escena, y para eso alcanza
-    /// y sobra con dejarle el hueco de `TitleHeight` — que es justo lo que hace
-    /// `BuildUI`. Dibujar otro titulo encima no arreglaba nada que el hueco no
-    /// arreglara ya.
-    ///
-    /// O sea que `TitleHeight` no es el alto de un titulo que este archivo
-    /// dibuja: es el hueco que le deja al de la escena.</summary>
-    private const float TitleHeight = 34f;
 
     // ===================================================== la nota lateral
 
@@ -193,11 +177,11 @@ public class ShopPanelUI : MonoBehaviour
         rect.anchorMin = new Vector2(1f, 1f);
         rect.anchorMax = new Vector2(1f, 1f);
         rect.pivot = new Vector2(0f, 1f);
-        rect.anchoredPosition = new Vector2(24f, -TitleHeight);
+        rect.anchoredPosition = new Vector2(16f, -PanelInset);
         rect.sizeDelta = new Vector2(300f, 260f);
 
         Image background = obj.AddComponent<Image>();
-        background.color = new Color(0.05f, 0.05f, 0.09f, 0.9f);
+        MedievalMenuArt.Style(background, MedievalMenuArt.Panel, Color.white);
         background.raycastTarget = false;
 
         GameObject textObj = instance.CreateUIObject("Texto", obj.transform);
@@ -211,7 +195,7 @@ public class ShopPanelUI : MonoBehaviour
         Text text = textObj.AddComponent<Text>();
         text.font = UiFont.Pixel;
         text.fontSize = 15;
-        text.color = new Color(0.92f, 0.93f, 0.97f);
+        text.color = MedievalMenuArt.Text;
         text.alignment = TextAnchor.UpperLeft;
         text.horizontalOverflow = HorizontalWrapMode.Wrap;
         text.verticalOverflow = VerticalWrapMode.Overflow;
@@ -243,41 +227,27 @@ public class ShopPanelUI : MonoBehaviour
         }
     }
 
-    /// <summary>"ShopPanel" siempre tuvo su propio `Image` de fondo
-    /// (blanco, {r:1,g:1,b:1,a:1}) — antes quedaba tapado por todos los
-    /// botones viejos que llenaban la pantalla, así que nunca se notaba.
-    /// Con esos botones ocultos (`HideOldContent`) pasó a ser lo único que
-    /// se ve detrás del panel nuevo, bien blanco. Se retiñe acá a un
-    /// oscuro semitransparente — un dimmer normal de pausa, no un color
-    /// random — en vez de tocar el Sprite/Image en la escena a mano.</summary>
-    private void DimOldPanelBackground()
-    {
-        Image panelBg = shopPanelObj.GetComponent<Image>();
-        if (panelBg != null) panelBg.color = new Color(0.03f, 0.03f, 0.06f, 0.82f);
-    }
-
     private void BuildUI()
     {
         uiRoot = CreateUIObject("ShopPanelUIRoot", shopPanelObj.transform);
-        RectTransform rootRect = uiRoot.GetComponent<RectTransform>();
-        rootRect.anchorMin = new Vector2(0.5f, 1f);
-        rootRect.anchorMax = new Vector2(0.5f, 1f);
-        rootRect.pivot = new Vector2(0.5f, 1f);
-        rootRect.anchoredPosition = anchoredPosition;
-        rootRect.sizeDelta = new Vector2(style.rowWidth + 36f, viewHeight);
+        windowRect = (RectTransform)uiRoot.transform;
+        windowRect.anchorMin = new Vector2(0.5f, 0.5f);
+        windowRect.anchorMax = windowRect.anchorMin;
+        windowRect.pivot = windowRect.anchorMin;
 
-        GameObject scrollView = ShopRowListBuilder.BuildScrollView(uiRoot.transform, style, viewHeight - TitleHeight, out Transform content);
-        RectTransform scrollRect = scrollView.GetComponent<RectTransform>();
-        scrollRect.anchorMin = new Vector2(0.5f, 1f);
-        scrollRect.anchorMax = new Vector2(0.5f, 1f);
-        scrollRect.pivot = new Vector2(0.5f, 1f);
+        Image frame = uiRoot.AddComponent<Image>();
+        MedievalMenuArt.Style(frame, MedievalMenuArt.Panel, Color.white);
+        frame.raycastTarget = false;
 
-        // La lista arranca DEBAJO del titulo de la escena. Antes arrancaba en el
-        // borde de arriba del panel y le pasaba por encima al "Tienda de
-        // Habilidades" que la escena ya traia: el titulo estaba ahi, pero tapado
-        // por la primera fila de items, asi que la tienda se abria sin decir que
-        // era. Este hueco es todo lo que hacia falta.
-        scrollRect.anchoredPosition = new Vector2(0f, -TitleHeight);
+        BuildHeading();
+        BuildStatus();
+
+        GameObject scrollView = ShopRowListBuilder.BuildScrollView(uiRoot.transform, style, viewHeight, out Transform content);
+        RectTransform scrollRect = (RectTransform)scrollView.transform;
+        scrollRect.anchorMin = Vector2.zero;
+        scrollRect.anchorMax = Vector2.one;
+        scrollRect.offsetMin = new Vector2(PanelInset, PanelInset + StatusHeight);
+        scrollRect.offsetMax = new Vector2(-PanelInset, -PanelInset - HeaderHeight - 8f);
 
         // Se anota a qué sección pertenece cada objeto para poder mostrar
         // SOLO la del Centro de Energía cuando la tienda se abre desde el
@@ -322,27 +292,97 @@ public class ShopPanelUI : MonoBehaviour
         BuildCloseButton();
 
         contentTransform = content;
+        ResizeToPanel();
         ShopRowListBuilder.ForceRebuildLayout(content);
     }
 
-    /// <summary>Botón propio de cerrar — el "Tienda (1)" viejo (la flecha
-    /// de volver) quedó tapado por este panel nuevo, así que en vez de
-    /// depender de su posición exacta se arma uno nuevo acá mismo, arriba
-    /// a la derecha de la lista.</summary>
+    private void BuildHeading()
+    {
+        GameObject header = CreateUIObject("ShopHeading", uiRoot.transform);
+        RectTransform rect = (RectTransform)header.transform;
+        rect.anchorMin = new Vector2(0f, 1f);
+        rect.anchorMax = Vector2.one;
+        rect.pivot = new Vector2(0.5f, 1f);
+        rect.anchoredPosition = new Vector2(0f, -PanelInset);
+        rect.sizeDelta = new Vector2(-PanelInset * 2f, HeaderHeight);
+        Image background = header.AddComponent<Image>();
+        MedievalMenuArt.Style(background, MedievalMenuArt.Header, Color.white);
+        background.raycastTarget = false;
+
+        Transform original = shopPanelObj.transform.Find("TiendaText");
+        Text title = original != null ? original.GetComponent<Text>() : null;
+        if (title == null)
+        {
+            title = CreateUIObject("TiendaText", header.transform).AddComponent<Text>();
+        }
+
+        title.transform.SetParent(header.transform, false);
+        title.rectTransform.anchorMin = Vector2.zero;
+        title.rectTransform.anchorMax = Vector2.one;
+        title.rectTransform.offsetMin = new Vector2(16f, 1f);
+        title.rectTransform.offsetMax = new Vector2(-52f, -1f);
+        title.font = UiFont.Pixel;
+        title.fontSize = 23;
+        title.fontStyle = FontStyle.Bold;
+        title.resizeTextForBestFit = true;
+        title.resizeTextMinSize = 13;
+        title.resizeTextMaxSize = 23;
+        title.alignment = TextAnchor.MiddleCenter;
+        title.color = MedievalMenuArt.Text;
+        title.text = "TIENDA DE HABILIDADES";
+        title.raycastTarget = false;
+    }
+
+    private void BuildStatus()
+    {
+        Transform original = shopPanelObj.transform.Find("ShopStatusText");
+        if (original == null) return;
+        Text text = original.GetComponent<Text>();
+        if (text == null) return;
+
+        RectTransform rect = text.rectTransform;
+        rect.SetParent(uiRoot.transform, false);
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = new Vector2(1f, 0f);
+        rect.pivot = new Vector2(0.5f, 0f);
+        rect.anchoredPosition = new Vector2(0f, PanelInset);
+        rect.sizeDelta = new Vector2(-PanelInset * 2f, StatusHeight);
+        text.font = UiFont.Pixel;
+        text.fontSize = 16;
+        text.color = MedievalMenuArt.Text;
+        text.alignment = TextAnchor.MiddleCenter;
+        text.raycastTarget = false;
+    }
+
+    private void ResizeToPanel()
+    {
+        Vector2 available = panelRect.rect.size;
+        if (available == lastPanelSize && windowRect.sizeDelta.x > 0f) return;
+
+        const float minimumWindowLayoutWidth = 410f;
+        const float minimumWindowLayoutHeight = 280f;
+        lastPanelSize = available;
+        float width = Mathf.Max(1f, available.x - 2f * PanelInset);
+        float height = Mathf.Max(1f, available.y - 2f * PanelInset);
+        float scale = Mathf.Min(1f, Mathf.Min(width / minimumWindowLayoutWidth, height / minimumWindowLayoutHeight));
+        windowRect.localScale = new Vector3(scale, scale, 1f);
+        windowRect.sizeDelta = new Vector2(
+            Mathf.Min(style.rowWidth + 56f, width / scale),
+            Mathf.Min(viewHeight, height / scale));
+    }
+
     private void BuildCloseButton()
     {
         GameObject closeObj = CreateUIObject("CloseButton", uiRoot.transform);
-        RectTransform closeRect = closeObj.GetComponent<RectTransform>();
-        closeRect.anchorMin = new Vector2(1f, 1f);
-        closeRect.anchorMax = new Vector2(1f, 1f);
-        closeRect.pivot = new Vector2(1f, 1f);
-        closeRect.anchoredPosition = new Vector2(0f, 0f);
-        closeRect.sizeDelta = new Vector2(30f, 30f);
+        RectTransform closeRect = (RectTransform)closeObj.transform;
+        closeRect.anchorMin = Vector2.one;
+        closeRect.anchorMax = Vector2.one;
+        closeRect.pivot = Vector2.one;
+        closeRect.anchoredPosition = new Vector2(-PanelInset - 8f, -PanelInset - 7f);
+        closeRect.sizeDelta = new Vector2(36f, 34f);
 
         Image bg = closeObj.AddComponent<Image>();
-        bg.sprite = UIPanelFactory.RoundedWhite();
-        bg.type = Image.Type.Sliced;
-        bg.color = new Color(0.75f, 0.2f, 0.2f, 0.9f);
+        MedievalMenuArt.Style(bg, MedievalMenuArt.Button, MedievalMenuArt.Danger);
 
         Button button = closeObj.AddComponent<Button>();
         button.targetGraphic = bg;
@@ -370,7 +410,7 @@ public class ShopPanelUI : MonoBehaviour
         iconRect.offsetMin = new Vector2(6f, 6f);
         iconRect.offsetMax = new Vector2(-6f, -6f);
         Image iconImg = iconObj.AddComponent<Image>();
-        iconImg.sprite = QuickShopIconFactory.Close(24, Color.white);
+        iconImg.sprite = QuickShopIconFactory.Close(12, MedievalMenuArt.Text);
         iconImg.preserveAspect = true;
         iconImg.raycastTarget = false;
     }
@@ -440,6 +480,7 @@ public class ShopPanelUI : MonoBehaviour
 
         if (!isOpen) return;
 
+        ResizeToPanel();
         RefreshAll();
     }
 

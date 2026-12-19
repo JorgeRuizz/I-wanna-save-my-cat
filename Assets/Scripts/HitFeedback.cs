@@ -182,7 +182,7 @@ public class HitFeedback : MonoBehaviour
             ? Mathf.Clamp01(0.45f + amount / (float)health.MaxHealth)
             : 1f;
 
-        if (health.LastDamageShouldPlaySound) HitSound.Play(strength);
+        if (health.LastDamageShouldPlaySound) HitSound.Play(strength, gameObject);
 
         if (damageNumberPrefab != null)
         {

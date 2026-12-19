@@ -787,7 +787,9 @@ public class ShadowCloneAbility : MonoBehaviour
         }
         else
         {
-            AbilityUnlockBanner.Alert("SOMBRA APAGADA", "Pulsa " + toggleKey + " otra vez para encenderla");
+            AbilityUnlockBanner.Alert("SOMBRA APAGADA", GameLanguage.IsEnglish
+                ? $"Press {toggleKey} again to turn it on"
+                : $"Pulsa {toggleKey} otra vez para encenderla");
         }
     }
 

@@ -85,6 +85,8 @@ public static class TopmostCanvas
         /// rotos y de los controles que podrían quedar debajo.</summary>
         public const int EggRoulette = 5200;
 
+        public const int TrapSetup = 5175;
+
         /// <summary>La ventana del bug de la pared.
         ///
         /// POR ENCIMA DEL CRISTAL ROTO porque su chiste entero depende de

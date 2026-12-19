@@ -33,12 +33,14 @@ using System.Collections.Generic;
 public class OverlaySpeechBubble : MonoBehaviour
 {
     private const float FadeSeconds = 0.3f;
-
-    /// <summary>Cuánto por encima del dueño cuelga, en unidades de mundo, si
-    /// nadie pide otra cosa.</summary>
     private const float DefaultHeight = 1.2f;
-
-    private static readonly Color Backdrop = new Color(0.04f, 0.04f, 0.07f, 0.90f);
+    private const int LineCharacterLimit = 44;
+    private const float MaxWindowWidth = 420f;
+    private const float HorizontalPadding = 18f;
+    private const float VerticalPadding = 14f;
+    private const float MinimumHeight = 44f;
+    private const float EdgeInset = 10f;
+    private const float SpeakerEdgeAllowance = 24f;
     private static readonly List<OverlaySpeechBubble> activeBubbles =
         new List<OverlaySpeechBubble>();
     private static bool suppressedForGameOver;
@@ -47,11 +49,15 @@ public class OverlaySpeechBubble : MonoBehaviour
     public static readonly Color Gold = new Color(1f, 0.86f, 0.35f);
 
     private RectTransform rect;
+    private RectTransform canvasRect;
     private Transform follow;
-    private Image backdrop;
+    private CanvasGroup group;
     private Text label;
-    private Color ink;
     private float height = DefaultHeight;
+    private string fittedText;
+    private float fittedWidth;
+    private float fittedPixelScale;
+    private bool hasPosition;
 
     private float fadeRemaining = -1f;
     private float lingerRemaining;
@@ -98,28 +104,25 @@ public class OverlaySpeechBubble : MonoBehaviour
             TopmostCanvas.Order.Speech, false);
         if (canvas == null) return null;
 
-        GameObject obj = new GameObject("GloboEncima", typeof(RectTransform), typeof(Image));
+        GameObject obj = new GameObject("GloboEncima", typeof(RectTransform), typeof(Image), typeof(CanvasGroup));
         obj.transform.SetParent(canvas.transform, false);
 
         OverlaySpeechBubble bubble = obj.AddComponent<OverlaySpeechBubble>();
         activeBubbles.Add(bubble);
         bubble.follow = follow;
-        bubble.ink = ink;
+        bubble.canvasRect = (RectTransform)canvas.transform;
+        bubble.group = obj.GetComponent<CanvasGroup>();
+        bubble.group.blocksRaycasts = false;
+        bubble.group.interactable = false;
         bubble.height = height;
 
         bubble.rect = (RectTransform)obj.transform;
         bubble.rect.anchorMin = new Vector2(0.5f, 0.5f);
         bubble.rect.anchorMax = new Vector2(0.5f, 0.5f);
         bubble.rect.pivot = new Vector2(0.5f, 0.5f);
-        bubble.rect.sizeDelta = new Vector2(10f, 26f);
-
-        bubble.backdrop = obj.GetComponent<Image>();
-        bubble.backdrop.color = Backdrop;
-        bubble.backdrop.raycastTarget = false;
-
-        Outline border = obj.AddComponent<Outline>();
-        border.effectColor = new Color(ink.r, ink.g, ink.b, 0.5f);
-        border.effectDistance = new Vector2(1f, -1f);
+        Image frame = obj.GetComponent<Image>();
+        MedievalMenuArt.Style(frame, MedievalMenuArt.Speech, Color.Lerp(Color.white, ink, 0.8f));
+        frame.raycastTarget = false;
 
         GameObject labelObject = new GameObject("Texto", typeof(RectTransform));
         labelObject.transform.SetParent(obj.transform, false);
@@ -127,23 +130,25 @@ public class OverlaySpeechBubble : MonoBehaviour
         RectTransform labelRect = (RectTransform)labelObject.transform;
         labelRect.anchorMin = Vector2.zero;
         labelRect.anchorMax = Vector2.one;
-        labelRect.offsetMin = new Vector2(8f, 3f);
-        labelRect.offsetMax = new Vector2(-8f, -3f);
+        labelRect.offsetMin = new Vector2(HorizontalPadding, VerticalPadding);
+        labelRect.offsetMax = -labelRect.offsetMin;
 
         bubble.label = labelObject.AddComponent<Text>();
         bubble.label.font = UiFont.Pixel;
-        bubble.label.fontSize = 13;
+        bubble.label.fontSize = 16;
+        bubble.label.lineSpacing = 1.12f;
         bubble.label.alignment = TextAnchor.MiddleCenter;
         bubble.label.color = ink;
         bubble.label.raycastTarget = false;
-        bubble.label.horizontalOverflow = HorizontalWrapMode.Overflow;
+        bubble.label.horizontalOverflow = HorizontalWrapMode.Wrap;
+        bubble.label.verticalOverflow = VerticalWrapMode.Overflow;
         bubble.label.text = phrase;
 
         Outline textOutline = labelObject.AddComponent<Outline>();
         textOutline.effectColor = new Color(0.03f, 0.02f, 0.05f, 0.95f);
         textOutline.effectDistance = new Vector2(1f, -1f);
 
-        bubble.FitToText();
+        bubble.group.alpha = bubble.LayoutOnScreen() ? 1f : 0f;
 
         return bubble;
     }
@@ -215,16 +220,81 @@ public class OverlaySpeechBubble : MonoBehaviour
         activeBubbles.Remove(this);
     }
 
-    /// <summary>El recuadro se estira a lo que mide el texto.
-    ///
-    /// `preferredWidth` ya está disponible en el mismo cuadro —a diferencia
-    /// del `TextMesh` del globo del mundo, que hay que medir un cuadro
-    /// después— así que acá no hace falta esperar nada.</summary>
-    private void FitToText()
+    private void FitToText(float availableWidth)
     {
-        if (label == null || rect == null) return;
+        float maxWidth = Mathf.Min(availableWidth, MaxWindowWidth);
+        float pixelScale = label.pixelsPerUnit;
+        if (label.text == fittedText && Mathf.Approximately(maxWidth, fittedWidth)
+            && Mathf.Approximately(pixelScale, fittedPixelScale)) return;
 
-        rect.sizeDelta = new Vector2(label.preferredWidth + 18f, 26f);
+        fittedText = label.text;
+        fittedWidth = maxWidth;
+        fittedPixelScale = pixelScale;
+
+        // El límite orienta el corte; la fuente hace el ajuste por palabras y ancho real.
+        int longestLine = 0;
+        int lineLength = 0;
+        foreach (char letter in fittedText)
+        {
+            lineLength = letter == '\n' ? 0 : lineLength + 1;
+            longestLine = Mathf.Max(longestLine, lineLength);
+        }
+        float lineFraction = Mathf.Min(1f, LineCharacterLimit / (float)Mathf.Max(1, longestLine));
+        float contentWidth = Mathf.Ceil(label.preferredWidth * lineFraction);
+        float width = Mathf.Min(maxWidth, Mathf.Max(68f, contentWidth + HorizontalPadding * 2f));
+        rect.sizeDelta = new Vector2(width, MinimumHeight);
+        rect.sizeDelta = new Vector2(width,
+            Mathf.Max(MinimumHeight, Mathf.Ceil(label.preferredHeight) + VerticalPadding * 2f));
+    }
+
+    private bool LayoutOnScreen()
+    {
+        Camera camera = Camera.main;
+        if (camera == null) return false;
+
+        Rect view = camera.pixelRect;
+        Rect safe = Screen.safeArea;
+        Vector2 min = ToCanvas(Vector2.Max(view.min, safe.min)) + Vector2.one * EdgeInset;
+        Vector2 max = ToCanvas(Vector2.Min(view.max, safe.max)) - Vector2.one * EdgeInset;
+        Vector2 size = max - min;
+        if (size.x <= HorizontalPadding * 2f || size.y <= 0f) return false;
+
+        FitToText(size.x);
+        float scale = Mathf.Min(1f, size.y / rect.sizeDelta.y);
+        rect.localScale = Vector3.one * scale;
+        Vector2 half = rect.sizeDelta * (0.5f * scale);
+        Vector2 wanted = rect.anchoredPosition;
+        if (follow != null)
+        {
+            Vector3 worldPosition = follow.position;
+            Vector3 speaker = camera.WorldToScreenPoint(worldPosition);
+            Rect nearView = Rect.MinMaxRect(
+                view.xMin - SpeakerEdgeAllowance, view.yMin - SpeakerEdgeAllowance,
+                view.xMax + SpeakerEdgeAllowance, view.yMax + SpeakerEdgeAllowance);
+            hasPosition = speaker.z > 0f && nearView.Contains(speaker);
+            if (!hasPosition) return false;
+
+            // Un globo alto crece hacia arriba. Junto al techo de la
+            // vista se acomoda debajo del hablante y conserva su centro.
+            float extra = Mathf.Max(0f, half.y - MinimumHeight * 0.5f);
+            Vector3 offset = Vector3.up * height;
+            wanted = ToCanvas(camera.WorldToScreenPoint(worldPosition + offset)) + Vector2.up * extra;
+            if (wanted.y + half.y > max.y)
+                wanted = ToCanvas(camera.WorldToScreenPoint(worldPosition - offset)) - Vector2.up * extra;
+        }
+
+        if (!hasPosition) return false;
+
+        rect.anchoredPosition = new Vector2(
+            Mathf.Clamp(wanted.x, min.x + half.x, max.x - half.x),
+            Mathf.Clamp(wanted.y, min.y + half.y, max.y - half.y));
+        return true;
+    }
+
+    private Vector2 ToCanvas(Vector2 point)
+    {
+        RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, point, null, out Vector2 local);
+        return local - canvasRect.rect.center;
     }
 
     private void LateUpdate()
@@ -246,25 +316,18 @@ public class OverlaySpeechBubble : MonoBehaviour
             if (lingerRemaining > 0f) lingerRemaining -= Time.unscaledDeltaTime;
             else if (fadeRemaining < 0f) Dismiss();
         }
-        else
+        float alpha = 1f;
+        if (fadeRemaining >= 0f)
         {
-            TopmostCanvas.PlaceAtWorld(rect, GetComponentInParent<Canvas>(),
-                follow.position + Vector3.up * height);
+            fadeRemaining -= Time.unscaledDeltaTime;
+            alpha = Mathf.Clamp01(fadeRemaining / FadeSeconds);
+            if (fadeRemaining <= 0f)
+            {
+                Destroy(gameObject);
+                return;
+            }
         }
 
-        if (fadeRemaining < 0f) return;
-
-        // Sin escala de tiempo: el jugador puede estar en pausa con el
-        // tablero de emergencia, y un globo que no termina de irse se queda
-        // para siempre.
-        fadeRemaining -= Time.unscaledDeltaTime;
-
-        float alpha = Mathf.Clamp01(fadeRemaining / FadeSeconds);
-
-        if (label != null) label.color = new Color(ink.r, ink.g, ink.b, alpha);
-        if (backdrop != null)
-            backdrop.color = new Color(Backdrop.r, Backdrop.g, Backdrop.b, Backdrop.a * alpha);
-
-        if (fadeRemaining <= 0f) Destroy(gameObject);
+        group.alpha = LayoutOnScreen() ? alpha : 0f;
     }
 }

@@ -38,7 +38,7 @@ public class InsecticidePanelUI : MonoBehaviour
 
     private static InsecticidePanelUI Create()
     {
-        GameObject canvas = GameObject.Find("Canvas");
+        Canvas canvas = TrapModalArt.GetCanvas();
         if (canvas == null) return null;
         GameObject host = new GameObject("PanelInsecticida", typeof(RectTransform));
         host.transform.SetParent(canvas.transform, false);
@@ -56,18 +56,15 @@ public class InsecticidePanelUI : MonoBehaviour
         rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
         rect.pivot = new Vector2(0.5f, 0.5f);
         rect.sizeDelta = new Vector2(410f, 320f);
-        Image bg = root.AddComponent<Image>();
-        bg.sprite = UIPanelFactory.RoundedWhite();
-        bg.type = Image.Type.Sliced;
-        bg.color = new Color(0.055f, 0.07f, 0.11f, 0.97f);
+        TrapModalArt.Decorate(rect, InsecticideSpriteFactory.Device, MedievalMenuArt.Primary, 42f);
         BuildText(root.transform, "Título", new Vector2(0f, -25f), new Vector2(360f, 34f),
-            "INSECTICIDA AZUL", 20, new Color(0.55f, 0.86f, 1f), FontStyle.Bold, out _);
+            "INSECTICIDA AZUL", 20, MedievalMenuArt.Primary, FontStyle.Bold, out _);
         BuildText(root.transform, "Estado", new Vector2(0f, -65f), new Vector2(360f, 68f),
             "", 15, Color.white, FontStyle.Normal, out status);
         BuildText(root.transform, "Saldo", new Vector2(0f, -137f), new Vector2(360f, 24f),
             "", 14, new Color(0.8f, 0.9f, 1f), FontStyle.Normal, out wallet);
         BuildText(root.transform, "Carga de veneno", new Vector2(0f, -166f), new Vector2(360f, 24f),
-            "", 14, new Color(0.55f, 0.86f, 1f), FontStyle.Bold, out chargeLabel);
+            "", 14, MedievalMenuArt.Primary, FontStyle.Bold, out chargeLabel);
         chargeFill = BuildChargeBar(root.transform);
         buyButton = BuildButton(root.transform, "Comprar expansión", new Vector2(0f, -246f),
             new Vector2(310f, 44f), "AMPLIAR · 10 MONEDAS", BuyExpansion);
@@ -86,7 +83,7 @@ public class InsecticidePanelUI : MonoBehaviour
         Image background = container.GetComponent<Image>();
         background.sprite = UIPanelFactory.RoundedWhite();
         background.type = Image.Type.Sliced;
-        background.color = new Color(0.025f, 0.035f, 0.06f, 1f);
+        MedievalMenuArt.Style(background, MedievalMenuArt.Slot, MedievalMenuArt.Magic);
 
         GameObject fillObject = new GameObject("Relleno", typeof(RectTransform), typeof(Image));
         fillObject.transform.SetParent(container.transform, false);
@@ -137,9 +134,8 @@ public class InsecticidePanelUI : MonoBehaviour
         rect.anchoredPosition = pos;
         rect.sizeDelta = size;
         Image image = obj.GetComponent<Image>();
-        image.sprite = UIPanelFactory.RoundedWhite();
-        image.type = Image.Type.Sliced;
-        image.color = new Color(0.18f, 0.38f, 0.53f, 1f);
+        MedievalMenuArt.Style(image, MedievalMenuArt.Button,
+            name == "Cerrar" ? MedievalMenuArt.Danger : MedievalMenuArt.Primary);
         Button button = obj.GetComponent<Button>();
         button.targetGraphic = image;
         button.onClick.AddListener(action);

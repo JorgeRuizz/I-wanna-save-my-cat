@@ -715,7 +715,7 @@ public class PlayerController : MonoBehaviour, IKnockbackable
         // despues, el libro seria una forma de escaparle a la maldicion.
         bool fromEscortPad = false;
 
-        if (PlayerInputLock.IsLocked)
+        if (LevelIntroSequence.BlocksGameplay || PlayerInputLock.IsLocked)
         {
             moveInput = BookEscortInput.Current;
             fromEscortPad = moveInput.sqrMagnitude > 0.01f;
@@ -827,11 +827,14 @@ public class PlayerController : MonoBehaviour, IKnockbackable
     /// una celda que puede estar lejos o del otro lado de una pared. Sin tirarlo,
     /// al recuperar el control el jugador se iria caminando solo hasta la celda
     /// donde estaba antes.</summary>
+    private bool railUsedMeltSlide;
+
     private void ClearRailStep()
     {
         railHasTarget = false;
         railDir = Vector2Int.zero;
         railElapsed = 0f;
+        railUsedMeltSlide = false;
     }
 
     /// <summary>Apagar y volver a prender este componente (morir y reintentar,
@@ -1225,10 +1228,18 @@ public class PlayerController : MonoBehaviour, IKnockbackable
         //
         // Sin esto la nieve de las Grietas simplemente no existiria en modo
         // cuadricula, y es un ataque entero del juego.
-        if (wanted == Vector2Int.zero && railDir != Vector2Int.zero
-            && SnowField.GetSlip(pos) > 0f)
+        if (wanted != Vector2Int.zero)
         {
-            wanted = railDir;
+            railUsedMeltSlide = false;
+        }
+        else if (railDir != Vector2Int.zero)
+        {
+            float slip = SnowField.GetSlip(pos);
+            if (slip >= 1f || (slip > 0f && !railUsedMeltSlide))
+            {
+                wanted = railDir;
+                if (slip < 1f) railUsedMeltSlide = true;
+            }
         }
 
         if (wanted != Vector2Int.zero && TryStartRailStep(pos, wanted))

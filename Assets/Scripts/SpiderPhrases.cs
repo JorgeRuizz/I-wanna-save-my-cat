@@ -47,25 +47,8 @@ using UnityEngine;
 [DisallowMultipleComponent]
 public sealed class SpiderPhrases : MonoBehaviour
 {
-    /// <summary>Lo mínimo entre frase y frase: EL MISMO RELOJ DEL ARPON.
-    ///
-    /// ====================== POR QUE ESE Y NO OTRO ======================
-    ///
-    /// La araña ataca de tres formas y cada una tiene su reloj: tela cada
-    /// 3.2 segundos, bomba cada 9, arpón cada 14. El arpón es el más lento, o
-    /// sea el compás de la pelea: una vuelta completa de todo lo que sabe
-    /// hacer. Hablar una vez por vuelta es lo que hace que cada frase caiga
-    /// en un momento distinto de la pelea.
-    ///
-    /// Medido en `Tools/sim_arania_habla.py` sobre un minuto de combate:
-    ///
-    ///     sin freno   30 frases, el globo no se apaga nunca
-    ///     a 6.5s       8 frases, globo el 66% del minuto
-    ///     a 14s        4 frases, globo el 34% del minuto
-    ///
-    /// Cuatro por minuto se escuchan; ocho se vuelven el fondo de pantalla, y
-    /// una burla que está siempre deja de ser una burla.</summary>
-    private const float PhraseCooldown = SpiderAI.HarpoonCooldown;
+    // Reloj de diálogo independiente de las velocidades de ataque.
+    private const float PhraseCooldown = 28f;
 
     /// <summary>El violeta de las Grietas, igual que el reflejo. El color
     /// dice de qué lado habla antes de que se lea una palabra — y lo que la
@@ -170,33 +153,25 @@ public sealed class SpiderPhrases : MonoBehaviour
 
     public void CombatAttack()
     {
-        Speak(Select(CombatEs, CombatEn, ref lastCombat));
+        Speak(CombatEs, CombatEn, ref lastCombat);
     }
 
     public void HarpoonAttack()
     {
-        Speak(Select(HarpoonEs, HarpoonEn, ref lastHarpoon));
+        Speak(HarpoonEs, HarpoonEn, ref lastHarpoon);
     }
 
     public void BeginFlee()
     {
-        Speak(Select(FleeEs, FleeEn, ref lastFlee));
+        Speak(FleeEs, FleeEn, ref lastFlee);
     }
 
-    /// <summary>La última, y la única que no pide permiso: se salta la espera
-    /// entre frases Y el turno. Una despedida que llega seis segundos tarde ya
-    /// no es una despedida, y no hay una próxima vez donde decirla.
-    ///
-    /// Y es la única que SOBREVIVE a su dueña. Un enemigo muerto se borra un
-    /// segundo después (`GoblinAI`), y en un segundo no se lee una frase de
-    /// sesenta caracteres: el globo se queda quieto donde cayó hasta
-    /// terminarla (ver `OverlaySpeechBubble.Linger`).</summary>
+    /// <summary>Si le toca hablar al morir, la despedida se queda donde cayó.</summary>
     public void Died()
     {
-        if (deathSpoken || IsConvertedAlly()) return;
+        if (deathSpoken || !CanSpeak()) return;
         deathSpoken = true;
 
-        if (currentBubble != null) currentBubble.Dismiss();
         Show(Select(DeathEs, DeathEn, ref lastDeath));
 
         if (currentBubble == null) return;
@@ -221,16 +196,13 @@ public sealed class SpiderPhrases : MonoBehaviour
         return lines[index];
     }
 
-    private void Speak(string phrase)
+    private void Speak(string[] spanish, string[] english, ref int lastIndex)
     {
-        if (IsConvertedAlly() || Time.time < nextPhraseAt
-            || string.IsNullOrEmpty(phrase)) return;
-
-        if (!MirrorShadePhrases.TurnIsFree(this, TurnPriority)) return;
-
-        nextPhraseAt = Time.time + PhraseCooldown;
-        Show(phrase);
+        if (!CanSpeak() || !MirrorShadePhrases.TurnIsFree(this, TurnPriority)) return;
+        Show(Select(spanish, english, ref lastIndex));
     }
+
+    private bool CanSpeak() => Time.time >= nextPhraseAt && !IsConvertedAlly();
 
     private bool IsConvertedAlly()
     {
@@ -246,6 +218,9 @@ public sealed class SpiderPhrases : MonoBehaviour
         // Un poco más bajo que el globo del gato: la araña es ancha y chata,
         // y a la altura de siempre el globo le quedaba despegado.
         currentBubble = OverlaySpeechBubble.Show(transform, phrase, Ink, 1.05f);
+        if (currentBubble == null) return;
+
+        nextPhraseAt = Time.time + PhraseCooldown;
         phraseRemaining = Mathf.Clamp(phrase.Length / 14f, 3f, 6f);
 
         MirrorShadePhrases.TakeTurn(this, phraseRemaining, TurnPriority, SilenceBubble);

@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Events;
@@ -286,7 +287,7 @@ public class RoundManager : MonoBehaviour
         StartRound(CurrentRound, allowAssault: true);
     }
 
-    private void Start()
+    private IEnumerator Start()
     {
         // EN EL TECHO NO HAY RONDAS. El nivel 0 maneja sus propios enemigos a
         // mano, de a uno y en el momento que el guion del tutorial decide (ver
@@ -296,18 +297,20 @@ public class RoundManager : MonoBehaviour
         if (TutorialLevel.IsActive)
         {
             enabled = false;
-            return;
+            yield break;
         }
 
         if (waveManager == null)
         {
             Debug.LogError("RoundManager: falta asignar Wave Manager.", this);
-            return;
+            yield break;
         }
 
         if (screenBanner == null) screenBanner = FindObjectOfType<AbilityUnlockBanner>();
         playerHealth = FindObjectOfType<PlayerDeathHandler>()?.GetComponent<Health>();
         BuildPreparationPanel();
+
+        while (LevelIntroSequence.BlocksGameplay) yield return null;
 
         // Arranca el cronómetro del nivel (Item 22, ranking por tiempo) —
         // no hace nada si ya estaba corriendo (un reintento después de morir

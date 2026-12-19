@@ -168,7 +168,8 @@ public class GrateLever : MonoBehaviour
         if (grate.NeedsRepair && !Currency.TrySpend(grate.RaiseCost))
         {
             AbilityUnlockBanner.Alert("NO TE ALCANZA",
-                $"Reparar la reja cuesta {grate.RaiseCost} monedas");
+                GameLanguage.IsEnglish ? $"Repairing the grate costs {grate.RaiseCost} coins"
+                    : $"Reparar la reja cuesta {grate.RaiseCost} monedas");
             return;
         }
 

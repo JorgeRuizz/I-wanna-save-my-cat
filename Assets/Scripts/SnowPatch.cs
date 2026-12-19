@@ -93,9 +93,7 @@ public static class SnowField
 /// <summary>
 /// Un parche de nieve posado en una celda del piso, dejado por una bola que
 /// cayó (ver `Snowball`). Pasa por tres estados —bien sólida, derritiéndose,
-/// semi-líquida— y los TRES resbalan: el cambio de estado es para que se vea
-/// que la tormenta se está yendo, no para que el piso deje de ser traicionero
-/// de a poco.
+/// semi-líquida—. El agarre se recupera por etapas conforme se derrite.
 ///
 /// Cuánto dura lo decide la TORMENTA, no el parche (ver
 /// `SnowstormAttack.MeltSeconds`): la Grieta sortea un número al invocar las
@@ -107,9 +105,8 @@ public static class SnowField
 /// </summary>
 public class SnowPatch : MonoBehaviour
 {
-    /// <summary>Cuánto resbala cada estado. Los tres resbalan fuerte a
-    /// propósito; el charco apenas menos, porque ya casi no queda nieve.</summary>
-    private static readonly float[] StateSlip = { 1f, 0.9f, 0.72f };
+    // Hielo sólido, hielo en deshielo y charco.
+    private static readonly float[] StateSlip = { 1f, 0.45f, 0f };
 
     private SpriteRenderer spriteRenderer;
     private Vector2 cellPosition;

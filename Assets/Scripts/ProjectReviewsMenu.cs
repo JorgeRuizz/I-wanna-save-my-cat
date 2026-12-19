@@ -28,17 +28,17 @@ public sealed class ProjectReviewsMenu : MonoBehaviour
     private const string CommentsUrl = "https://jorgeruizz.itch.io/i-wanna-save-my-cat#comments";
     private static ProjectReviewsMenu instance;
     private static int closedFrame = -1;
-    private static readonly Color Gold = new Color(1f, 0.8f, 0.3f);
-    private static readonly Color Purple = new Color(0.38f, 0.12f, 0.62f);
-    private static readonly Color Paper = new Color(0.96f, 0.92f, 1f);
+    private static readonly Color Ink = new Color32(55, 36, 78, 255);
+    private static readonly Color Paper = new Color32(237, 222, 193, 255);
 
     private Review[] reviews = new Review[0];
     private GameObject overlay;
     private RectTransform panel;
+    private RectTransform pageFrame;
     private RectTransform content;
     private ScrollRect scroll;
     private Text title, author, pageNumber;
-    private Button previous, next, source;
+    private Button previous, next, source, all;
     private TextMeshProUGUI bodyText;
     private ReviewLinkHandler linkHandler;
     private TMP_FontAsset fontAsset;
@@ -80,14 +80,13 @@ public sealed class ProjectReviewsMenu : MonoBehaviour
         rect.sizeDelta = original.sizeDelta;
         rect.anchoredPosition = center + Vector2.right * ((halfWidth + gap) * 0.5f);
         Image image = root.GetComponent<Image>();
-        image.sprite = UIPanelFactory.RoundedWhite();
-        image.type = Image.Type.Sliced;
-        image.color = new Color(0.42f, 0.24f, 0.57f);
+        MedievalMenuArt.Style(image, MedievalMenuArt.Button, MedievalMenuArt.Magic);
         Button button = root.GetComponent<Button>();
         button.targetGraphic = image;
         button.onClick.AddListener(OpenFromMenu);
-        Text label = MakeLabel("Etiqueta", rect, GameLanguage.IsEnglish ? "REVIEWS" : "RESEÑAS", 15, Color.white,
-            TextAnchor.MiddleCenter);
+        Text label = MakeLabel("Etiqueta", rect, L("RESEÑAS", "REVIEWS"), 17,
+            MedievalMenuArt.Text, TextAnchor.MiddleCenter);
+        label.fontStyle = FontStyle.Bold;
         Stretch(label.rectTransform, 4f, 1f, 4f, 1f);
         root.AddComponent<ReviewMenuLabel>().Initialize(label);
     }
@@ -151,32 +150,35 @@ public sealed class ProjectReviewsMenu : MonoBehaviour
         panel = NewRect("Panel", overlay.transform);
         panel.anchorMin = panel.anchorMax = panel.pivot = new Vector2(0.5f, 0.5f);
         panel.anchoredPosition = Vector2.zero;
-        Image border = panel.gameObject.AddComponent<Image>();
-        border.sprite = UIPanelFactory.RoundedWhite();
-        border.type = Image.Type.Sliced;
-        border.color = Gold;
+        MedievalMenuArt.Style(panel.gameObject.AddComponent<Image>(), MedievalMenuArt.Panel, Color.white);
 
         RectTransform inside = NewRect("Interior", panel);
-        Stretch(inside, 3, 3, 3, 3);
-        Image background = inside.gameObject.AddComponent<Image>();
-        background.sprite = UIPanelFactory.RoundedWhite();
-        background.type = Image.Type.Sliced;
-        background.color = new Color(0.07f, 0.055f, 0.12f, 1f);
+        Stretch(inside, 8, 8, 8, 8);
+        RectTransform header = NewRect("Franja de título", inside);
+        AnchorTop(header, 10, 8, 10, 48);
+        Image headerImage = header.gameObject.AddComponent<Image>();
+        MedievalMenuArt.Style(headerImage, MedievalMenuArt.Header, Color.white);
+        headerImage.raycastTarget = false;
 
-        title = MakeLabel("Título", inside, "", 25, Gold, TextAnchor.MiddleLeft);
-        AnchorTop(title.rectTransform, 20, 14, 70, 36);
-        Button close = MakeButton(inside, "X", () => CloseIfOpen());
+        title = MakeLabel("Título", inside, "", 25, MedievalMenuArt.Gold, TextAnchor.MiddleLeft);
+        title.resizeTextForBestFit = true;
+        title.resizeTextMinSize = 13;
+        title.resizeTextMaxSize = 25;
+        AnchorTop(title.rectTransform, 24, 14, 67, 36);
+        Button close = MakeButton(inside, "X", MedievalMenuArt.Danger, () => CloseIfOpen());
         RectTransform closeRect = (RectTransform)close.transform;
         closeRect.anchorMin = closeRect.anchorMax = new Vector2(1, 1);
         closeRect.pivot = new Vector2(1, 1);
-        closeRect.anchoredPosition = new Vector2(-14, -12);
+        closeRect.anchoredPosition = new Vector2(-17, -14);
         closeRect.sizeDelta = new Vector2(38, 36);
 
-        author = MakeLabel("Autor", inside, "", 17, Gold, TextAnchor.MiddleLeft);
-        AnchorTop(author.rectTransform, 20, 51, 20, 28);
+        author = MakeLabel("Autor", inside, "", 17, MedievalMenuArt.Muted, TextAnchor.MiddleLeft);
+        AnchorTop(author.rectTransform, 24, 56, 24, 28);
 
-        RectTransform viewport = NewRect("Página", inside);
-        Stretch(viewport, 20, 62, 20, 84);
+        pageFrame = NewRect("Marco de lectura", inside);
+        MedievalMenuArt.Style(pageFrame.gameObject.AddComponent<Image>(), MedievalMenuArt.Slot, MedievalMenuArt.Neutral);
+        RectTransform viewport = NewRect("Página", pageFrame);
+        Stretch(viewport, 9, 9, 9, 9);
         Image paper = viewport.gameObject.AddComponent<Image>();
         paper.color = Paper;
         viewport.gameObject.AddComponent<RectMask2D>();
@@ -197,7 +199,7 @@ public sealed class ProjectReviewsMenu : MonoBehaviour
         if (fontAsset != null) bodyText.font = fontAsset;
         bodyText.spriteAsset = emojiAsset;
         bodyText.fontSize = 21;
-        bodyText.color = Purple;
+        bodyText.color = Ink;
         bodyText.alignment = TextAlignmentOptions.TopLeft;
         bodyText.margin = new Vector4(16, 14, 16, 14);
         bodyText.enableWordWrapping = true;
@@ -207,24 +209,11 @@ public sealed class ProjectReviewsMenu : MonoBehaviour
         linkHandler.Initialize(bodyText, links);
         scroll.content = content;
 
-        previous = MakeButton(inside, "‹", () => ChangePage(-1));
-        next = MakeButton(inside, "›", () => ChangePage(1));
-        source = MakeButton(inside, "", OpenSource);
-        Button all = MakeButton(inside, "itch.io", () => OpenUrl(CommentsUrl));
-        AnchorBottom((RectTransform)previous.transform, 20, 14, 42, 34);
-        AnchorBottom((RectTransform)next.transform, 68, 14, 42, 34);
-        pageNumber = MakeLabel("Página actual", inside, "", 16, Color.white, TextAnchor.MiddleLeft);
-        AnchorBottom(pageNumber.rectTransform, 120, 14, 85, 34);
-        RectTransform srcRect = (RectTransform)source.transform;
-        srcRect.anchorMin = srcRect.anchorMax = new Vector2(1, 0);
-        srcRect.pivot = new Vector2(1, 0);
-        srcRect.anchoredPosition = new Vector2(-100, 14);
-        srcRect.sizeDelta = new Vector2(132, 34);
-        RectTransform allRect = (RectTransform)all.transform;
-        allRect.anchorMin = allRect.anchorMax = new Vector2(1, 0);
-        allRect.pivot = new Vector2(1, 0);
-        allRect.anchoredPosition = new Vector2(-20, 14);
-        allRect.sizeDelta = new Vector2(72, 34);
+        previous = MakeButton(inside, "‹", MedievalMenuArt.Neutral, () => ChangePage(-1));
+        next = MakeButton(inside, "›", MedievalMenuArt.Neutral, () => ChangePage(1));
+        source = MakeButton(inside, "", MedievalMenuArt.Primary, OpenSource);
+        all = MakeButton(inside, "itch.io", MedievalMenuArt.Neutral, () => OpenUrl(CommentsUrl));
+        pageNumber = MakeLabel("Página actual", inside, "", 16, MedievalMenuArt.Muted, TextAnchor.MiddleLeft);
         overlay.SetActive(false);
     }
 
@@ -245,8 +234,13 @@ public sealed class ProjectReviewsMenu : MonoBehaviour
         Canvas.ForceUpdateCanvases();
         RectTransform canvas = panel.parent as RectTransform;
         if (canvas == null) return;
-        panel.sizeDelta = new Vector2(Mathf.Max(200, Mathf.Min(800, canvas.rect.width - 24)),
-            Mathf.Max(180, Mathf.Min(540, canvas.rect.height - 24)));
+        Vector2 available = canvas.rect.size - Vector2.one * 24f;
+        Vector2 size = new Vector2(Mathf.Clamp(available.x, 300f, 800f),
+            Mathf.Clamp(available.y, 320f, 540f));
+        panel.sizeDelta = size;
+        float scale = Mathf.Clamp01(Mathf.Min(available.x / size.x, available.y / size.y));
+        panel.localScale = Vector3.one * scale;
+        LayoutFooter(size.x);
 
         title.text = L("COMENTARIOS", "COMMUNITY COMMENTS");
         SetButtonText(source, L("Ver comentario", "View comment"));
@@ -277,6 +271,25 @@ public sealed class ProjectReviewsMenu : MonoBehaviour
         content.sizeDelta = new Vector2(0, Mathf.Max(32f, height + 8f));
         bodyText.ForceMeshUpdate();
         scroll.verticalNormalizedPosition = 1f;
+    }
+
+    private void LayoutFooter(float width)
+    {
+        bool compact = width < 450f;
+        float pagingBottom = compact ? 52f : 10f;
+        Stretch(pageFrame, 14, pagingBottom + 45f, 14, 88);
+        AnchorBottom((RectTransform)previous.transform, 14, pagingBottom, 42, 36);
+        AnchorBottom((RectTransform)next.transform, 62, pagingBottom, 42, 36);
+        AnchorBottom(pageNumber.rectTransform, 114, pagingBottom, 72, 36);
+        AnchorBottomRight((RectTransform)source.transform, 90, Mathf.Min(132f, width - 120f));
+        AnchorBottomRight((RectTransform)all.transform, 14, 68);
+    }
+
+    private static void AnchorBottomRight(RectTransform rect, float right, float width)
+    {
+        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(1f, 0f);
+        rect.anchoredPosition = new Vector2(-right, 10f);
+        rect.sizeDelta = new Vector2(width, 36f);
     }
 
     private void ChangePage(int delta)
@@ -407,18 +420,20 @@ public sealed class ProjectReviewsMenu : MonoBehaviour
         return label;
     }
 
-    private static Button MakeButton(RectTransform parent, string value, UnityEngine.Events.UnityAction action)
+    private static Button MakeButton(RectTransform parent, string value, Color tint,
+        UnityEngine.Events.UnityAction action)
     {
         RectTransform rect = NewRect("Botón " + value, parent);
         Image image = rect.gameObject.AddComponent<Image>();
-        image.sprite = UIPanelFactory.RoundedWhite();
-        image.type = Image.Type.Sliced;
-        image.color = new Color(0.31f, 0.2f, 0.47f);
+        MedievalMenuArt.Style(image, MedievalMenuArt.Button, tint);
         Button button = rect.gameObject.AddComponent<Button>();
         button.targetGraphic = image;
         button.onClick.AddListener(action);
-        Text label = MakeLabel("Texto", rect, value, 15, Color.white, TextAnchor.MiddleCenter);
-        Stretch(label.rectTransform, 3, 1, 3, 1);
+        Text label = MakeLabel("Texto", rect, value, 15, MedievalMenuArt.Text, TextAnchor.MiddleCenter);
+        label.resizeTextForBestFit = true;
+        label.resizeTextMinSize = 11;
+        label.resizeTextMaxSize = 15;
+        Stretch(label.rectTransform, 5f, 3f, 5f, 3f);
         return button;
     }
 

@@ -64,15 +64,16 @@ public static class FullScreenPanels
         }
     }
 
+    public static bool TrapOpen => TrapPanelUI.IsOpen
+        || ElectrifyingTrapPanelUI.IsOpen || InsecticidePanelUI.IsOpen;
+
     public static bool AnyOpen
     {
         get
         {
             if (MenuOpen) return true;
 
-            if (TrapPanelUI.IsOpen
-                || ElectrifyingTrapPanelUI.IsOpen
-                || InsecticidePanelUI.IsOpen) return true;
+            if (TrapOpen) return true;
 
             if (shop == null) shop = Object.FindObjectOfType<Shop>();
             if (shop != null && shop.AnyPanelOpen) return true;

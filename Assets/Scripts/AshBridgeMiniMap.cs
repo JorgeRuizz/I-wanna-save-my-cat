@@ -47,7 +47,8 @@ public class AshBridgeMiniMap : MonoBehaviour
     private Dictionary<Vector2Int, int> distanceFromStart;
     private Dictionary<Vector2Int, int> distanceToGoal;
 
-    private Tilemap lavaMap;
+    private ProceduralLevelGenerator levelArt;
+    internal AshBridgeLavaEffects Lava { get; private set; }
     private Tilemap platformMap;
     private Tilemap crackMap;
     private int[,] mazeConnections;
@@ -88,19 +89,10 @@ public class AshBridgeMiniMap : MonoBehaviour
 
     private void Build()
     {
-        lavaMap = NewTilemap("CenizaLava", 0);
+        levelArt = FindObjectOfType<ProceduralLevelGenerator>();
+        Lava = new AshBridgeLavaEffects(this, NewTilemap("CenizaLava", 0), NewTilemap("CenizaBrasa", 1));
         platformMap = NewTilemap("CenizaPuente", 2);
         crackMap = NewTilemap("CenizaGrietas", 3);
-
-        for (int y = 0; y < BoardHeight; y++)
-        {
-            for (int x = 0; x < BoardWidth; x++)
-            {
-                Vector3Int cell = new Vector3Int(x, y, 0);
-                int variant = Variant(x, y);
-                lavaMap.SetTile(cell, AbilityBookTileFactory.Lava(variant));
-            }
-        }
 
         System.Random random = new System.Random(Seed);
         BuildMaze(random);
@@ -112,8 +104,26 @@ public class AshBridgeMiniMap : MonoBehaviour
         foreach (Vector2Int cell in platformCells)
         {
             Vector3Int at = new Vector3Int(cell.x, cell.y, 0);
-            platformMap.SetTile(at, AbilityBookTileFactory.Floor(Variant(cell.x, cell.y), false));
+            PlacePlatformTile(at);
         }
+    }
+
+    private void PlacePlatformTile(Vector3Int at)
+    {
+        Tile tile = levelArt != null ? levelArt.GetMiniGameFloorTile(Seed, at.x, at.y) : null;
+        platformMap.SetTile(at, tile ?? AbilityBookTileFactory.Floor(Variant(at.x, at.y), false));
+        platformMap.SetTileFlags(at, TileFlags.None);
+    }
+
+    internal bool IsEruptionLanding(Vector2 point)
+    {
+        Vector2Int cell = CellAt(point);
+        return platform.Contains(cell) && !broken.Contains(cell) && !protectedCells.Contains(cell);
+    }
+
+    internal bool IsLavaCell(Vector2 point)
+    {
+        return Bounds.Contains(point) && !IsSupported(point);
     }
 
     private void BuildMaze(System.Random random)
@@ -565,9 +575,9 @@ public class AshBridgeMiniMap : MonoBehaviour
         foreach (Vector2Int cell in broken)
         {
             Vector3Int at = new Vector3Int(cell.x, cell.y, 0);
+            PlacePlatformTile(at);
             platformMap.SetTransformMatrix(at, Matrix4x4.identity);
             platformMap.SetColor(at, Color.white);
-            platformMap.SetTile(at, AbilityBookTileFactory.Floor(Variant(cell.x, cell.y), false));
         }
 
         ages.Clear();

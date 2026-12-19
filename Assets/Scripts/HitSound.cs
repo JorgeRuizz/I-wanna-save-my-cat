@@ -81,16 +81,22 @@ public static class HitSound
     private const float ClickLevel = 0.55f;
     private const float BodyLevel = 0.75f;
 
+    private const float HitVolume = 0.7f;
+    private const float EnemyHitVolume = 0.24f;
+    private const float EnemyArrowVolume = 0.15f;
+    private const int EnemyLayer = 9;
+
     private const int SampleRate = 44100;
 
     private static AudioClip clip;
     private static AudioClip arrowFleshClip;
     private static AudioClip arrowWoodClip;
+    private static AudioClip daggerFleshClip;
     private static AudioSource source;
 
     /// <summary>Suena un golpe. `strength` de 0 a 1 ajusta el volumen, para que
     /// un golpe fuerte se oiga más fuerte sin tener que sintetizar otro clip.</summary>
-    public static void Play(float strength = 1f)
+    public static void Play(float strength = 1f, GameObject target = null)
     {
         AudioSource speaker = Speaker();
         if (speaker == null) return;
@@ -100,7 +106,7 @@ public static class HitSound
         // bug de audio, y variar el pitch un 12% los vuelve diez golpes.
         speaker.pitch = Random.Range(0.88f, 1.12f);
 
-        speaker.PlayOneShot(Clip(), Mathf.Clamp01(strength) * 0.7f);
+        speaker.PlayOneShot(Clip(), Mathf.Clamp01(strength) * (IsEnemy(target) ? EnemyHitVolume : HitVolume));
     }
 
     /// <summary>Sonido de impacto para una flecha que golpeó algo. El clip
@@ -115,7 +121,36 @@ public static class HitSound
         if (speaker == null) return;
 
         speaker.pitch = Random.Range(0.96f, 1.04f);
-        speaker.PlayOneShot(hit, Mathf.Clamp01(strength) * 0.7f);
+        speaker.PlayOneShot(hit, Mathf.Clamp01(strength) * (IsEnemy(target) ? EnemyArrowVolume : HitVolume));
+    }
+
+    public static bool HasDaggerImpact(GameObject target)
+    {
+        return IsEnemy(target) || (target != null && target.GetComponent<BreakableCrate>() != null);
+    }
+
+    public static void PlayDaggerHit(float strength, GameObject target)
+    {
+        if (target.GetComponent<BreakableCrate>() != null)
+        {
+            PlayArrowHit(strength, target);
+            return;
+        }
+
+        if (daggerFleshClip == null) daggerFleshClip = Resources.Load<AudioClip>("flesh-impact");
+        AudioSource speaker = Speaker();
+        if (daggerFleshClip == null || speaker == null) return;
+
+        speaker.pitch = Random.Range(0.95f, 1.05f);
+        speaker.PlayOneShot(daggerFleshClip, Mathf.Clamp01(strength) * 0.52f);
+    }
+
+    private static bool IsEnemy(GameObject target)
+    {
+        return target != null && (target.layer == EnemyLayer
+            || target.GetComponent<RiftScarab>() != null
+            || target.GetComponent<RiftVampire>() != null
+            || target.GetComponent<MirrorShade>() != null);
     }
 
     /// <summary>True si lo que recibió el flechazo es de madera.

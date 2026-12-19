@@ -25,7 +25,10 @@ public class ProjectCreditsMenu : MonoBehaviour
 
     private static ProjectCreditsMenu instance;
 
+    private static readonly Vector2 PanelSize = new Vector2(760f, 520f);
+
     private GameObject overlayRoot;
+    private RectTransform panelFrame;
     private Font pixelFont;
     private bool built;
 
@@ -59,16 +62,14 @@ public class ProjectCreditsMenu : MonoBehaviour
         rect.sizeDelta = new Vector2(271.5f, 53.2f);
 
         Image background = root.GetComponent<Image>();
-        background.sprite = UIPanelFactory.RoundedWhite();
-        background.type = Image.Type.Sliced;
-        background.color = new Color(0.32f, 0.34f, 0.42f, 1f);
+        MedievalMenuArt.Style(background, MedievalMenuArt.Button, MedievalMenuArt.Neutral);
 
         Button button = root.GetComponent<Button>();
         button.targetGraphic = background;
         button.onClick.AddListener(OpenFromMenu);
         button.colors = MenuButtonColors();
 
-        Text label = CreateText("Etiqueta", root.transform, font, 17, Color.white,
+        Text label = CreateText("Etiqueta", root.transform, font, 17, MedievalMenuArt.Text,
             TextAnchor.MiddleCenter, FontStyle.Bold);
         RectTransform labelRect = label.rectTransform;
         labelRect.anchorMin = Vector2.zero;
@@ -104,9 +105,7 @@ public class ProjectCreditsMenu : MonoBehaviour
         rect.sizeDelta = new Vector2(46f, 46f);
 
         Image background = root.GetComponent<Image>();
-        background.sprite = UIPanelFactory.RoundedWhite();
-        background.type = Image.Type.Sliced;
-        background.color = new Color(0.086f, 0.455f, 0.91f, 1f);
+        MedievalMenuArt.Style(background, MedievalMenuArt.Slot, MedievalMenuArt.Primary);
         background.raycastTarget = true;
 
         Outline outline = root.GetComponent<Outline>();
@@ -148,14 +147,12 @@ public class ProjectCreditsMenu : MonoBehaviour
     public static void EnsureTikTokButton(GameObject menuPanel)
     {
         EnsureSocialButton(menuPanel, TikTokButtonName, TikTokUrl, 52f,
-            new Color(0.045f, 0.05f, 0.075f, 1f), new Color(0.25f, 0.95f, 0.9f),
             TikTokPixelSprite(), "TikTok");
     }
 
     public static void EnsureYouTubeButton(GameObject menuPanel)
     {
         EnsureSocialButton(menuPanel, YouTubeButtonName, YouTubeUrl, 104f,
-            new Color(0.07f, 0.075f, 0.09f, 1f), new Color(1f, 0.16f, 0.22f),
             YouTubePixelSprite(), "YouTube");
     }
 
@@ -181,13 +178,12 @@ public class ProjectCreditsMenu : MonoBehaviour
     private const float TipWidth = 250f;
 
     private static void EnsureSocialButton(GameObject menuPanel, string objectName,
-        string url, float offsetX, Color backgroundColor, Color outlineColor,
-        Sprite logo, string network)
+        string url, float offsetX, Sprite logo, string network)
     {
         if (menuPanel == null || menuPanel.transform.Find(objectName) != null) return;
 
         GameObject root = new GameObject(objectName,
-            typeof(RectTransform), typeof(Image), typeof(Button), typeof(Outline));
+            typeof(RectTransform), typeof(Image), typeof(Button));
         root.transform.SetParent(menuPanel.transform, false);
 
         RectTransform rect = root.GetComponent<RectTransform>();
@@ -198,14 +194,7 @@ public class ProjectCreditsMenu : MonoBehaviour
         rect.sizeDelta = new Vector2(46f, 46f);
 
         Image background = root.GetComponent<Image>();
-        background.sprite = UIPanelFactory.RoundedWhite();
-        background.type = Image.Type.Sliced;
-        background.color = backgroundColor;
-
-        Outline outline = root.GetComponent<Outline>();
-        outline.effectColor = outlineColor;
-        outline.effectDistance = new Vector2(1.5f, -1.5f);
-        outline.useGraphicAlpha = true;
+        MedievalMenuArt.Style(background, MedievalMenuArt.Slot, MedievalMenuArt.Neutral);
 
         Button button = root.GetComponent<Button>();
         button.targetGraphic = background;
@@ -374,35 +363,43 @@ public class ProjectCreditsMenu : MonoBehaviour
 
     private void BuildPanel(Transform parent)
     {
-        GameObject border = CreateRect("Marco", parent);
-        RectTransform borderRect = border.GetComponent<RectTransform>();
-        Center(borderRect, new Vector2(760f, 520f));
-        Image borderImage = border.AddComponent<Image>();
-        borderImage.sprite = UIPanelFactory.RoundedWhite();
-        borderImage.type = Image.Type.Sliced;
-        borderImage.color = new Color(0.72f, 0.53f, 0.18f, 1f);
-        borderImage.raycastTarget = false;
+        GameObject panel = CreateRect("Panel", parent);
+        panelFrame = panel.GetComponent<RectTransform>();
+        Center(panelFrame, PanelSize);
+        MedievalMenuArt.Style(panel.AddComponent<Image>(), MedievalMenuArt.Panel, Color.white);
 
-        GameObject panel = CreateRect("Panel", border.transform);
-        RectTransform panelRect = panel.GetComponent<RectTransform>();
-        StretchWithInset(panelRect, 3f);
-        Image panelImage = panel.AddComponent<Image>();
-        panelImage.sprite = UIPanelFactory.RoundedWhite();
-        panelImage.type = Image.Type.Sliced;
-        panelImage.color = new Color(0.055f, 0.065f, 0.105f, 0.99f);
-        panelImage.raycastTarget = true;
+        GameObject header = CreateRect("Franja de título", panel.transform);
+        RectTransform headerRect = (RectTransform)header.transform;
+        Center(headerRect, new Vector2(708f, 48f));
+        headerRect.anchoredPosition = new Vector2(0f, 220f);
+        Image headerImage = header.AddComponent<Image>();
+        MedievalMenuArt.Style(headerImage, MedievalMenuArt.Header, Color.white);
+        headerImage.raycastTarget = false;
 
         AddPanelText("Título", panel.transform,
-            "CRÉDITOS", new Vector2(0f, 220f), new Vector2(600f, 38f),
-            25, new Color(1f, 0.82f, 0.24f), TextAnchor.MiddleCenter, FontStyle.Bold);
+            GameLanguage.Translate("CRÉDITOS"), new Vector2(0f, 220f), new Vector2(600f, 38f),
+            25, MedievalMenuArt.Gold, TextAnchor.MiddleCenter, FontStyle.Bold);
 
         AddPanelText("Origen", panel.transform,
-            "Fork educativo basado en JorgeRuizz / I Wanna Save My Cat",
+            GameLanguage.IsEnglish ? "Educational fork based on JorgeRuizz / I Wanna Save My Cat"
+                : "Fork educativo basado en JorgeRuizz / I Wanna Save My Cat",
             new Vector2(0f, 184f), new Vector2(700f, 28f),
-            17, new Color(0.86f, 0.9f, 1f), TextAnchor.MiddleCenter, FontStyle.Bold);
+            17, MedievalMenuArt.Muted, TextAnchor.MiddleCenter, FontStyle.Bold);
 
-        string guide =
-            "Fork educativo para estudiar el código y practicar con IA: progresión incremental, creación de niveles, " +
+        string guide = GameLanguage.IsEnglish
+            ? "This educational fork is a place to read the code and practice with AI. Explore incremental progression, " +
+              "level design, saved games, and how the systems fit together. Check the licenses before redistributing " +
+              "code or assets.\n\n" +
+              "WORKING WITH AI\n" +
+              "Describe how to reproduce the bug, what happens, and what you expected. Include console logs or screenshots. " +
+              "Start with a technical prompt that identifies the systems and dependencies. Implement one focused task at a time " +
+              "and check that it meets your criteria. The same process works for new levels and features.\n\n" +
+              "TOOLS\n" +
+              "We recommend Claude Code for larger changes. Luna (ChatGPT Desktop, free plan) can help with prompts, " +
+              "small features, bug fixes, and focused adjustments. Its limits can affect longer tasks, so check the official plan details.\n\n" +
+              "DEVELOPMENT UPDATES\n" +
+              "Follow us on TikTok and YouTube for previews, devlogs, project news, and new releases."
+            : "Fork educativo para estudiar el código y practicar con IA: progresión incremental, creación de niveles, " +
             "guardados y cómo se conectan los sistemas. " +
             "Antes de redistribuir código o recursos, revisa sus licencias.\n\n" +
             "TRABAJAR CON IA\n" +
@@ -416,15 +413,9 @@ public class ProjectCreditsMenu : MonoBehaviour
             "ACTUALIZACIONES Y NOVEDADES\n" +
             "En TikTok y YouTube publicamos avances, devlogs, noticias del proyecto y futuras actualizaciones.";
 
-        Text body = AddPanelText("Guía", panel.transform, guide,
-            new Vector2(0f, -7f), new Vector2(680f, 330f),
-            14, new Color(0.88f, 0.9f, 0.96f), TextAnchor.UpperLeft, FontStyle.Normal);
-        body.horizontalOverflow = HorizontalWrapMode.Wrap;
-        body.verticalOverflow = VerticalWrapMode.Overflow;
-        body.lineSpacing = 1.05f;
-        body.supportRichText = false;
+        AddGuide(panel.transform, guide);
 
-        AddLinkButton(panel.transform, "Repositorio", "REPOSITORIO", RepositoryUrl,
+        AddLinkButton(panel.transform, "Repositorio", GameLanguage.Translate("REPOSITORIO"), RepositoryUrl,
             new Vector2(-255f, -222f), 160f);
         AddLinkButton(panel.transform, "ItchIo", "ITCH.IO", ItchIoUrl,
             new Vector2(-85f, -222f), 160f);
@@ -434,9 +425,44 @@ public class ProjectCreditsMenu : MonoBehaviour
             new Vector2(255f, -222f), 160f);
 
         Button close = AddActionButton(panel.transform, "Cerrar", "X",
-            new Vector2(354f, 230f), new Vector2(38f, 38f),
-            new Color(0.62f, 0.16f, 0.2f), Close);
+            new Vector2(331f, 220f), new Vector2(36f, 36f),
+            MedievalMenuArt.Danger, Close);
         close.gameObject.name = "CerrarCreditos";
+    }
+
+    private void AddGuide(Transform parent, string guide)
+    {
+        GameObject well = CreateRect("Guía", parent);
+        RectTransform wellRect = (RectTransform)well.transform;
+        Center(wellRect, new Vector2(708f, 344f));
+        wellRect.anchoredPosition = new Vector2(0f, -9f);
+        MedievalMenuArt.Style(well.AddComponent<Image>(), MedievalMenuArt.Slot, MedievalMenuArt.Neutral);
+
+        GameObject viewport = CreateRect("Área de lectura", well.transform);
+        RectTransform viewportRect = (RectTransform)viewport.transform;
+        StretchWithInset(viewportRect, 14f);
+        viewport.AddComponent<RectMask2D>();
+
+        Text body = CreateText("Texto", viewport.transform, pixelFont, 15, MedievalMenuArt.Text,
+            TextAnchor.UpperLeft, FontStyle.Normal);
+        RectTransform textRect = body.rectTransform;
+        textRect.anchorMin = new Vector2(0f, 1f);
+        textRect.anchorMax = Vector2.one;
+        textRect.pivot = new Vector2(0.5f, 1f);
+        textRect.anchoredPosition = Vector2.zero;
+        textRect.sizeDelta = Vector2.zero;
+        body.text = guide;
+        body.lineSpacing = 1.05f;
+        body.supportRichText = false;
+        body.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+        ScrollRect scroll = well.AddComponent<ScrollRect>();
+        scroll.viewport = viewportRect;
+        scroll.content = textRect;
+        scroll.horizontal = false;
+        scroll.movementType = ScrollRect.MovementType.Clamped;
+        scroll.scrollSensitivity = 35f;
+        scroll.verticalNormalizedPosition = 1f;
     }
 
     private void AddLinkButton(Transform parent, string objectName, string label,
@@ -446,9 +472,7 @@ public class ProjectCreditsMenu : MonoBehaviour
             && (url.StartsWith("https://") || url.StartsWith("http://"));
         string shownLabel = available ? label : label + " · PENDIENTE";
         Button button = AddActionButton(parent, objectName, shownLabel, position,
-            new Vector2(width, 42f), available
-                ? new Color(0.18f, 0.38f, 0.62f)
-                : new Color(0.2f, 0.22f, 0.28f),
+            new Vector2(width, 42f), available ? MedievalMenuArt.Primary : MedievalMenuArt.Neutral,
             available ? (UnityEngine.Events.UnityAction)(() => Application.OpenURL(url)) : null);
         button.interactable = available;
     }
@@ -462,16 +486,14 @@ public class ProjectCreditsMenu : MonoBehaviour
         rect.anchoredPosition = position;
 
         Image image = root.AddComponent<Image>();
-        image.sprite = UIPanelFactory.RoundedWhite();
-        image.type = Image.Type.Sliced;
-        image.color = color;
+        MedievalMenuArt.Style(image, MedievalMenuArt.Button, color);
 
         Button button = root.AddComponent<Button>();
         button.targetGraphic = image;
         button.colors = MenuButtonColors();
         if (action != null) button.onClick.AddListener(action);
 
-        Text text = CreateText("Texto", root.transform, pixelFont, 15, Color.white,
+        Text text = CreateText("Texto", root.transform, pixelFont, 15, MedievalMenuArt.Text,
             TextAnchor.MiddleCenter, FontStyle.Bold);
         StretchWithInset(text.rectTransform, 4f);
         text.text = label;
@@ -562,7 +584,25 @@ public class ProjectCreditsMenu : MonoBehaviour
     public void Open()
     {
         if (!built) BuildOverlay();
-        if (overlayRoot != null) overlayRoot.SetActive(true);
+        if (overlayRoot == null) return;
+
+        overlayRoot.SetActive(true);
+        FitPanel();
+    }
+
+    private void Update()
+    {
+        if (IsOpen) FitPanel();
+    }
+
+    private void FitPanel()
+    {
+        if (panelFrame == null || !(panelFrame.parent is RectTransform container)) return;
+
+        Vector2 available = container.rect.size - Vector2.one * 24f;
+        float scale = Mathf.Clamp01(Mathf.Min(available.x / PanelSize.x, available.y / PanelSize.y));
+        if (scale > 0f && !Mathf.Approximately(panelFrame.localScale.x, scale))
+            panelFrame.localScale = Vector3.one * scale;
     }
 
     public void Close()

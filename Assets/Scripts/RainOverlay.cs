@@ -83,7 +83,7 @@ public class RainOverlay : MonoBehaviour
     /// lo que se dibuja se multiplica por esto, así la tormenta entra y sale sin
     /// un corte seco.</summary>
     private float intensity;
-    private bool raining;
+    private readonly HashSet<MonoBehaviour> rainOwners = new HashSet<MonoBehaviour>();
 
     /// <summary>Lo arma una sola vez y lo devuelve. Null si no hay Canvas —
     /// nunca revienta: una tormenta sin efecto visual sigue siendo una tormenta
@@ -105,14 +105,14 @@ public class RainOverlay : MonoBehaviour
         return overlay;
     }
 
-    public void StartRain()
+    public void StartRain(MonoBehaviour owner)
     {
-        raining = true;
+        rainOwners.Add(owner);
     }
 
-    public void StopRain()
+    public void StopRain(MonoBehaviour owner)
     {
-        raining = false;
+        rainOwners.Remove(owner);
     }
 
     private void Build()
@@ -146,6 +146,7 @@ public class RainOverlay : MonoBehaviour
 
         // La intensidad sube mientras llueve y baja cuando para. Cuando ya no
         // queda nada que mostrar, el objeto se queda quieto sin gastar nada.
+        bool raining = rainOwners.Count > 0;
         float goal = raining ? 1f : 0f;
         intensity = Mathf.MoveTowards(intensity, goal, dt / Mathf.Max(0.05f, fadeDuration));
 

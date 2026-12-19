@@ -398,7 +398,8 @@ public static class RiftCurse
             "OTRA MARCA ENCIMA",
             waiting.Count == 1
                 ? "Esta espera su turno. Primero se cobra la anterior."
-                : "Ya son " + waiting.Count + " esperando turno. Se cobran de a una.");
+                : GameLanguage.IsEnglish ? $"{waiting.Count} marks are waiting. They come due one at a time."
+                    : $"Ya son {waiting.Count} esperando turno. Se cobran de a una.");
 
         CurseStatusWindow.SetWaiting(waiting.Count);
 
@@ -468,7 +469,8 @@ public static class RiftCurse
             AbilityUnlockBanner.Alert(
                 "TE TOCA LA SIGUIENTE",
                 waiting.Count > 0
-                    ? "Lo que dejaste pendiente empieza a contar. Faltan " + waiting.Count + "."
+                    ? (GameLanguage.IsEnglish ? $"The pending mark starts now. {waiting.Count} remain."
+                        : $"Lo que dejaste pendiente empieza a contar. Faltan {waiting.Count}.")
                     : "Lo que dejaste pendiente empieza a contar. Es la última.");
             return;
         }

@@ -393,6 +393,12 @@ public class AshBridgeMiniGame : MonoBehaviour
         elapsed += dt;
 
         if (ballBrain == null) return;
+        if (board.Lava.Tick(dt, ball.position, view, ballBrain.Falling ? null : ballBody))
+        {
+            feedback = "¡Erupción! Esquiva los círculos rojos.";
+            feedbackUntil = Time.unscaledTime + 1.7f;
+        }
+
         if (ballBrain.Falling)
         {
             timerRefresh -= Time.unscaledDeltaTime;
@@ -625,6 +631,7 @@ public class AshBridgeMiniGame : MonoBehaviour
     {
         if (finished || fallRoutineRunning) return;
         fallRoutineRunning = true;
+        board.Lava.ResetEruption();
         falls++;
 
         // ====================== LA LAVA SE LLEVA LA MEMORIA ======================

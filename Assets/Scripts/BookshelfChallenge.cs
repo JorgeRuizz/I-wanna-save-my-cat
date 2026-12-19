@@ -343,16 +343,14 @@ public class BookshelfChallenge : MonoBehaviour
                 + "congela el desafío; cerrar el libro también guarda la sesión.";
 
             info.Goal = "Encuentra tres cifras ocultas en distintos pasillos, "
-                + "recuérdalas en el orden marcado y llega al terminal antes de que se agote el tiempo.";
+                + "recuérdalas en el orden marcado y llega al terminal.";
 
-            info.Difficulty = "Elige Fácil, Normal o Difícil antes de empezar. El reloj "
-                + "es igual al del primer minijuego; cambia el tamaño de las habitaciones y "
+            info.Difficulty = "Elige Fácil, Normal o Difícil antes de empezar. La dificultad "
+                + "cambia el tamaño de las habitaciones y "
                 + "la rapidez con que se hunden las losas.";
 
-            info.Notes = "Caer te devuelve al inicio o al último checkpoint pagado con "
-                + "monedas y conserva las cifras que ya encontraste. Si se agota el reloj, el intento se "
-                + "reinicia desde cero. La llave física y el código del segundo candado "
-                + "son requisitos separados.";
+            info.Notes = "Esquiva los círculos rojos antes del impacto. Si caes, el puente "
+                + "se rehace y vuelves al inicio sin las cifras. La llave y el código son requisitos separados.";
             info.TaughtAbility = AbilityBookProgress.AbilityFor(floor, index);
             info.BuildPlayArea = page =>
                 AshBridgeMiniGame.Show(page, ballSprite, resumeImmediately);
