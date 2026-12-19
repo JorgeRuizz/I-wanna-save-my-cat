@@ -164,6 +164,24 @@ public static class PlayerProgress
     /// rankings".</summary>
     public static int Deaths;
 
+    /// <summary>Segundos JUGADOS en toda la partida, sumando pisos.
+    ///
+    /// ====================== QUE CUENTA Y QUE NO ======================
+    ///
+    /// Tiempo de juego real: lo mismo que mide `LevelTimer`, que corre sobre
+    /// `Time.time` y por lo tanto se detiene con el juego. El rato que el
+    /// jugador pasa en la Tienda, en el menu o leyendo un dialogo no cuenta,
+    /// y es a proposito — lo que el numero dice es cuanto costo pasar el
+    /// nivel y sus rondas, no cuanto estuvo el juego abierto.
+    ///
+    /// ====================== Y NO SE PIERDE ======================
+    ///
+    /// El cronometro de piso se reinicia al cruzar la puerta; esto no. Se le
+    /// suma el tramo corrido al cambiar de piso y al guardar (ver
+    /// `LevelTimer.Bank`), y como vive aca entra al archivo con el resto de
+    /// `PlayerProgress`.</summary>
+    public static float PlayedSeconds;
+
     public static bool FireArrowUnlocked;
     public static bool PoisonArrowUnlocked;
     public static bool ExplosiveArrowUnlocked;
@@ -330,6 +348,7 @@ public static class PlayerProgress
         PurchasedCheckpointRound = 1;
         EnemiesKilled = 0;
         Deaths = 0;
+        PlayedSeconds = 0f;
 
         FireArrowUnlocked = false;
         PoisonArrowUnlocked = false;

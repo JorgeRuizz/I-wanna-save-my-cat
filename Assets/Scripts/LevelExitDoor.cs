@@ -1044,7 +1044,10 @@ public class LevelExitDoor : MonoBehaviour
 
         // Cronómetro + ranking local (Item 22) — se guarda el tiempo de
         // ESTE nivel antes de reiniciar el reloj para el próximo.
+        // El tramo de este piso entra al total de la partida antes de que
+        // el cronometro se reinicie para el proximo (ver `LevelTimer.Bank`).
         float finalTime = LevelTimer.ElapsedSeconds;
+        LevelTimer.Bank();
         string autoName = LevelRanking.GenerateAutoName(gameLevelNumber);
         int placement = LevelRanking.SaveTime(gameLevelNumber, autoName, finalTime);
         LevelTimer.ResetAll();

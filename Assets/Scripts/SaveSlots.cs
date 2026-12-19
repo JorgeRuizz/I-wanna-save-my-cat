@@ -414,6 +414,15 @@ public static class SaveSlots
 
     private static SaveData Capture()
     {
+        // ====================== EL TIEMPO JUGADO ENTRA AL ARCHIVO ======================
+        //
+        // El total vive en `PlayerProgress` y se vuelca con el resto, pero
+        // el tramo que corre AHORA todavia no esta ahi: sin este deposito,
+        // guardar a mitad de un piso escribiria el total de la ultima vez
+        // que se cambio de nivel y se perderia todo lo jugado desde
+        // entonces.
+        LevelTimer.Bank();
+
         SaveData data = new SaveData
         {
             savedAtUtc = DateTime.UtcNow.ToString("o"),

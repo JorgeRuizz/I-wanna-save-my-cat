@@ -33,6 +33,54 @@ public static class LevelTimer
 
     public static float ElapsedSeconds => running ? Time.time - startTime : 0f;
 
+    // ====================== EL TOTAL DE LA PARTIDA ======================
+    //
+    // Pedido: "tiempo de juego real acumulado, que persista, no debe
+    // perderse, pues es indicador de que tan bien te pasaste el nivel y
+    // todas sus rondas y desafios".
+    //
+    // Este cronometro sigue siendo el del PISO —se reinicia al cruzar la
+    // puerta y es el que alimenta el ranking local— y el total vive aparte,
+    // en `PlayerProgress`, que es lo que entra al archivo guardado.
+
+    /// <summary>Lo jugado en toda la partida, contando el tramo que corre
+    /// ahora mismo.</summary>
+    public static float TotalPlayedSeconds =>
+        PlayerProgress.PlayedSeconds + ElapsedSeconds;
+
+    /// <summary>Deposita en el total lo corrido hasta ahora y sigue
+    /// contando desde cero.
+    ///
+    /// ====================== POR QUE DEPOSITAR Y NO SUMAR POR CUADRO ======================
+    ///
+    /// Sumar `Time.deltaTime` todos los cuadros daria lo mismo y costaria un
+    /// dueño: esta clase es estatica y no tiene `Update`, asi que habria que
+    /// colgarle el conteo a algun componente que exista siempre — y el dia
+    /// que ese componente falte en una escena, el reloj deja de contar sin
+    /// que nada falle.
+    ///
+    /// Depositando no hay dueño: el tramo vivo se calcula solo
+    /// (`ElapsedSeconds`) y solo hay que guardarlo cuando el tramo termina o
+    /// cuando la partida se escribe al disco.
+    ///
+    /// ES SEGURO LLAMARLO DE MAS: al depositar, el tramo arranca de nuevo
+    /// desde ahora, asi que dos depositos seguidos no cuentan dos veces.</summary>
+    public static void Bank()
+    {
+        if (!running) return;
+
+        PlayerProgress.PlayedSeconds += Time.time - startTime;
+        startTime = Time.time;
+    }
+
+    /// <summary>Apaga el cronometro del piso.
+    ///
+    /// NO DEPOSITA, y es a proposito: de sus tres llamadores, dos NO quieren
+    /// que lo haga. Al empezar de nuevo, `PlayerProgress` ya se puso en cero
+    /// y depositar le volveria a meter el tiempo de la partida vieja; al
+    /// cargar, el total acaba de salir del archivo y depositar le sumaria lo
+    /// que corria en la partida anterior. El unico que si quiere depositar
+    /// —cruzar la puerta— llama a `Bank` por su cuenta, justo antes.</summary>
     public static void ResetAll()
     {
         running = false;

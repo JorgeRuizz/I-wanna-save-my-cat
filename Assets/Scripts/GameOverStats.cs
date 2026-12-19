@@ -79,7 +79,15 @@ public class GameOverStats : MonoBehaviour
     {
         if (coinsText != null) coinsText.text = CoinPickup.GroundLootValue.ToString();
         if (goblinsKilledText != null) goblinsKilledText.text = PlayerProgress.EnemiesKilled.ToString();
-        if (survivalTimeText != null) survivalTimeText.text = FormatTime(LevelTimer.ElapsedSeconds);
+        // ====================== EL TOTAL, NO EL DEL PISO ======================
+        //
+        // La etiqueta de esta fila dice "Tiempo de partida" y su propio
+        // comentario en `MenuPanelUI` aclara que es "cuanto lleva la partida
+        // entera, no lo sobrevivido en este intento". Mostraba
+        // `ElapsedSeconds`, que es el cronometro del PISO y se reinicia al
+        // cruzar la puerta: en el piso cuatro decia dos minutos.
+        if (survivalTimeText != null)
+            survivalTimeText.text = FormatTime(LevelTimer.TotalPlayedSeconds);
     }
 
     /// <summary>Los íconos de la fila "Cómo perdiste".
