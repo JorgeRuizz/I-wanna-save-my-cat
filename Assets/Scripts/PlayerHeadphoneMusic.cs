@@ -37,7 +37,28 @@ using UnityEngine;
 public sealed class PlayerHeadphoneMusic : MonoBehaviour
 {
     private const float CrossfadeSeconds = 0.9f;
-    private const float MusicVolume = 0.28f;
+
+    // ====================== EL VOLUMEN LO PONE EL JUGADOR ======================
+    //
+    // Pedido: "agregar un control deslizante que permita ajustar el volumen
+    // de 0% a 100%, aplicando los cambios inmediatamente durante la
+    // reproduccion, sin reiniciar ni interrumpir la cancion".
+    //
+    // Era una constante de 0.28. Ahora `Volume` es la posicion de la palanca,
+    // de 0 a 1, y lo que sale por el altavoz es esa posicion por `FullVolume`.
+    //
+    // EL TOPE NO ES 1 Y HAY DOS MOTIVOS. El golpe mas fuerte del juego suena
+    // a 0.7 (ver `HitSound.HitVolume`): una radio al 1.0 se lo come, y el que
+    // sube la musica no esta pidiendo dejar de oir el combate. Y mas alla del
+    // doble de lo que sonaba deja de ser el mismo juego mas fuerte.
+    //
+    // Con 0.56, la palanca de fabrica cae JUSTO EN EL MEDIO: el que nunca la
+    // toca oye lo de siempre, y tiene tanto para subir como para bajar.
+    private const float FullVolume = 0.56f;
+
+    /// <summary>Donde arranca la palanca: exactamente los 0.28 de siempre,
+    /// para que quien nunca la toque oiga lo mismo que antes.</summary>
+    private const float DefaultVolume = 0.28f / FullVolume;
     private const string TrackResourcePath = "HeadphoneMusic/FromOpus";
 
     private static PlayerHeadphoneMusic instance;
@@ -51,6 +72,32 @@ public sealed class PlayerHeadphoneMusic : MonoBehaviour
     private bool radioHeldForCat;
     private bool autoStartPending;
     private float catFadeSeconds = CrossfadeSeconds;
+    private float volume = DefaultVolume;
+
+    /// <summary>La posicion de la palanca, de 0 a 1.
+    ///
+    /// Se aplica sin tocar el transporte: el bucle lleva el volumen real
+    /// hasta aca con el mismo movimiento con el que hace los fundidos, asi
+    /// que mover la palanca no reinicia ni corta nada.</summary>
+    internal float Volume
+    {
+        get { return volume; }
+        set { volume = Mathf.Clamp01(value); }
+    }
+
+    /// <summary>Silencio, sin parar la cancion. Al quitarlo vuelve al mismo
+    /// volumen que habia: el silencio no mueve la palanca.</summary>
+    internal bool Muted { get; set; }
+
+    /// <summary>Si al terminar una cancion sigue otra al azar en vez de la
+    /// siguiente de la lista.</summary>
+    internal bool Shuffle { get; set; }
+
+    /// <summary>Lo que de verdad sale por el altavoz.</summary>
+    private float TargetVolume
+    {
+        get { return Muted ? 0f : volume * FullVolume; }
+    }
 
     internal int TrackCount => tracks.Length;
     internal int TrackIndex => trackIndex;
@@ -65,7 +112,28 @@ public sealed class PlayerHeadphoneMusic : MonoBehaviour
         PlayerHeadphoneMusic music = GetOrCreate();
         if (music.trackIndex >= 0 || music.TrackCount == 0) return;
         if (music.CatSongActive) music.autoStartPending = true;
-        else music.StartTrack(0);
+        else music.StartTrack(music.RandomTrack());
+    }
+
+    /// <summary>Una cancion al azar que no sea la que esta sonando.
+    ///
+    /// Pedido: "al iniciar una partida, seleccionar automaticamente una
+    /// cancion aleatoria; evitar que siempre comience con la misma" y
+    /// "evitar reproducir inmediatamente la misma que acaba de terminar,
+    /// siempre que haya otras disponibles".
+    ///
+    /// SE SORTEA ENTRE LAS OTRAS, no se sortea y se vuelve a tirar si
+    /// repite: tirar de nuevo puede repetir muchas veces seguidas y con una
+    /// sola cancion no termina nunca. Acá se elige entre las `n-1` que no
+    /// son la actual y después se corre el indice, que no puede repetir y
+    /// siempre termina.</summary>
+    private int RandomTrack()
+    {
+        if (TrackCount <= 1) return 0;
+        if (trackIndex < 0) return UnityEngine.Random.Range(0, TrackCount);
+
+        int pick = UnityEngine.Random.Range(0, TrackCount - 1);
+        return pick >= trackIndex ? pick + 1 : pick;
     }
 
     public static bool TryBeginTrappedCatSong(AudioClip clip)
@@ -199,21 +267,32 @@ public sealed class PlayerHeadphoneMusic : MonoBehaviour
         // EN TIEMPO SIN ESCALAR Y SIN PREGUNTAR POR LA PAUSA. Con el mundo
         // detenido los fundidos siguen corriendo y la pista sigue avanzando:
         // es lo que hace que abrir un menú no se oiga.
-        float step = Time.unscaledDeltaTime * MusicVolume;
-        float radioTarget = CatSongActive || RadioPaused ? 0f : MusicVolume;
+        // EL PASO DEL FUNDIDO NO DEPENDE DEL VOLUMEN ELEGIDO. Si dependiera,
+        // con la palanca en cero el paso seria cero y el volumen no se
+        // moveria nunca — la radio se quedaria muda incluso al volver a
+        // subirla. Con el tope como referencia, un fundido siempre tarda lo
+        // mismo.
+        float step = Time.unscaledDeltaTime * FullVolume;
+        float radioTarget = CatSongActive || RadioPaused ? 0f : TargetVolume;
         radio.volume = Mathf.MoveTowards(radio.volume, radioTarget, step / CrossfadeSeconds);
         if (CatSongActive && radio.volume <= 0f) HoldRadioAtBookmark();
 
         if (cat.clip != null)
         {
-            cat.volume = Mathf.MoveTowards(cat.volume, CatSongActive ? MusicVolume : 0f,
+            cat.volume = Mathf.MoveTowards(cat.volume, CatSongActive ? TargetVolume : 0f,
                 step / catFadeSeconds);
             if (!CatSongActive && cat.volume <= 0f) StopCatSource();
         }
 
+        // ====================== LA QUE SIGUE, O UNA AL AZAR ======================
+        //
+        // Con el azar apagado, la siguiente de la lista como siempre.
         if (!CatSongActive && !RadioPaused && CurrentTrack != null &&
             radio.clip.loadState != AudioDataLoadState.Loading && !radio.isPlaying)
-            StepTrack(1);
+        {
+            if (Shuffle) StartTrack(RandomTrack());
+            else StepTrack(1);
+        }
     }
 
     private void StopCatSource()
