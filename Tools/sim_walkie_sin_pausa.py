@@ -245,13 +245,23 @@ for control in CONTROLES:
     print("   %-22s %s" % (control, "si" if presente else "FALTA"))
     chequear(presente, "el aparato perdio su control `%s`" % control)
 
-# Y el volumen sigue siendo una constante: no habia control de volumen ni de
-# silencio antes de este cambio, y no se invento ninguno.
-chequear('MusicVolume = ' in MUSICA,
-         "el volumen dejo de ser la constante que era")
+# EL VOLUMEN YA NO ES UNA CONSTANTE, y es a proposito: el pedido siguiente
+# agrego la palanca, el silencio y el azar (ver
+# `Tools/sim_radio_volumen_azar.py`, que los revisa en detalle). Lo que a
+# ESTE simulador le importa es que esos controles nuevos sigan siendo del
+# jugador y no del sistema de pausa.
+for nuevo in ('internal float Volume', 'internal bool Muted',
+              'internal bool Shuffle'):
+    chequear(nuevo in MUSICA,
+             "falta `%s`: lo agrego el pedido de volumen y azar" % nuevo)
+
+for control in ('music.Volume', 'music.Muted', 'music.Shuffle'):
+    chequear(control in PANEL,
+             "`%s` no se maneja desde el aparato" % control)
 
 print("")
-print("   los cuatro siguen, y el volumen sigue siendo constante   OK")
+print("   los cuatro de siempre, y la palanca, el silencio y el azar, todos")
+print("   del jugador   OK")
 
 
 # ====================================================================
