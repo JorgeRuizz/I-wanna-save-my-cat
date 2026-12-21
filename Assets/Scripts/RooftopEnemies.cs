@@ -70,8 +70,26 @@ public static class RooftopEnemies
     /// Devuelve true si lo que pasó fue una CONVERSIÓN. Quien la llama lo usa
     /// para decidir si hace falta uno más: convertir al último dejaría la parte
     /// de combate sin combate.</summary>
+    /// <param name="defeatedNow">Se llama EN EL MISMO CUADRO en que el
+    /// jugador lo mata, desde el propio `OnDied`.
+    ///
+    /// ====================== POR QUE NO ALCANZA `defeated` ======================
+    ///
+    /// Reporte: "el jugador mata al primer goblin y recoge sus monedas antes
+    /// de que el gato las explique; el dialogo aparece con el piso ya vacio".
+    ///
+    /// Y sobra tiempo para eso: `defeated` sale despues del bucle de espera
+    /// —un cuadro mas tarde— y, sobre todo, esta corrutina todavia se toma
+    /// `BreathingRoom` ANTES de devolver el control al tutorial. O sea que
+    /// entre la muerte y la primera linea del gato pasa mas de un segundo
+    /// entero con las monedas en el piso y el jugador corriendo.
+    ///
+    /// Esto avisa en el instante exacto de la muerte, que es el unico momento
+    /// anterior a que exista el primer pickup. La cadencia de los demas no
+    /// cambia: `defeated` y el colchon siguen igual.</param>
     public static IEnumerator SpawnOneAndWait(Vector2 roofCenter, int index,
-        System.Action<bool> converted, System.Action<bool> defeated = null)
+        System.Action<bool> converted, System.Action<bool> defeated = null,
+        System.Action defeatedNow = null)
     {
         // NUNCA SALE UN ENEMIGO A MEDIA FRASE.
         //
@@ -151,6 +169,12 @@ public static class RooftopEnemies
             {
                 reallyDied = true;
                 deathSource = enemyHealth.LastDamageSourceName;
+
+                // El mismo criterio que decide `wasDefeated` mas abajo, para
+                // que no haya dos definiciones de "lo mato el jugador":
+                // caerse a un hueco o desaparecer en la limpieza no avisan.
+                if (PlayerMelee.IsManualPlayerAttack(deathSource))
+                    defeatedNow?.Invoke();
             });
         }
 

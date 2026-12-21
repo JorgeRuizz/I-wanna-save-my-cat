@@ -24,6 +24,49 @@ public static class RooftopProps
     /// prefabs del disco y en objetos ocultos del Editor; de ahi los dos
     /// filtros: `hideFlags` descarta lo oculto y `scene.IsValid()` descarta lo
     /// que no esta en la escena cargada.</summary>
+    /// <summary>La caja GUARDADA del techo: la que esta apagada esperando
+    /// que el tutorial la preste.
+    ///
+    /// ====================== EL SORTEO QUE COLGABA EL TUTORIAL ======================
+    ///
+    /// Reporte: "despues tampoco aparecio la caja de suministros ni subio el
+    /// siguiente goblin".
+    ///
+    /// `FindInactiveInScene` dice "inactive" en el nombre y nunca lo miraba:
+    /// devolvia la PRIMERA `BreakableCrate` que apareciera en
+    /// `Resources.FindObjectsOfTypeAll`, en un orden que Unity no promete, y
+    /// en la escena hay dos. El comentario de `CapTutorialCrateHealth` ya
+    /// documenta ese sorteo —de ahi venia el "a veces tocan cajas asi"— pero
+    /// se habia parcheado la consecuencia (la vida) y no la eleccion.
+    ///
+    /// Cuando le tocaba una caja YA ACTIVA —escenografia, o una que el
+    /// jugador ya rompio— pasaba esto: `SetActive(true)` no hace nada,
+    /// `Health` ya esta en cero, la espera de "que desaparezca" agota sus
+    /// veinte segundos, `ForceOpenCrate` mata algo que ya estaba muerto y no
+    /// cae ningun loot. El tutorial daba el objetivo por cumplido y despues
+    /// se quedaba esperando para siempre unas flechas que nunca se generaron.
+    ///
+    /// Estar apagada es justamente lo que separa la caja de repuesto de la
+    /// escenografia, asi que alcanza con mirarlo.
+    ///
+    /// SE DEJA `FindInactiveInScene` COMO ESTA para el Centro de Energia: no
+    /// puedo probar en que estado lo guarda la escena, y cambiarselo a ciegas
+    /// seria arreglar un reporte rompiendo otra cosa. Queda anotado.</summary>
+    private static BreakableCrate FindStoredCrate()
+    {
+        foreach (BreakableCrate candidate in
+            Resources.FindObjectsOfTypeAll<BreakableCrate>())
+        {
+            if (candidate == null || candidate.hideFlags != HideFlags.None) continue;
+            if (!candidate.gameObject.scene.IsValid()) continue;
+            if (candidate.gameObject.activeInHierarchy) continue;
+
+            return candidate;
+        }
+
+        return null;
+    }
+
     private static T FindInactiveInScene<T>() where T : Component
     {
         foreach (T candidate in Resources.FindObjectsOfTypeAll<T>())
@@ -48,7 +91,7 @@ public static class RooftopProps
     /// adivinando cuáles eran.</summary>
     public static BreakableCrate SummonShadowCrate(Transform from, Vector2 position)
     {
-        BreakableCrate crate = FindInactiveInScene<BreakableCrate>();
+        BreakableCrate crate = FindStoredCrate();
         if (crate == null) return null;
 
         // La APARECE el gato, igual que al Centro de Energia: sale de el con el

@@ -208,7 +208,17 @@ public class RooftopTutorial : MonoBehaviour
                     primeroVencido = defeated;
                     if (defeated)
                         LevelObjectivesPanel.CompleteTutorialObjective((int)TutorialGoal.DefeatFirstEnemy);
-                }));
+                },
+                // EN EL MISMO CUADRO DE LA MUERTE, no cuando la corrutina
+                // devuelva el control: entre una cosa y la otra pasa el
+                // colchon de `RooftopEnemies.BreathingRoom`, mas de un
+                // segundo con las monedas en el piso.
+                HoldAfterFirstKill));
+
+            // Un intento que no termino en victoria no puede dejar nada
+            // puesto: si el goblin se cayo al hueco o el jugador murio, el
+            // candado se suelta antes de volver a intentarlo.
+            if (!primeroVencido) ReleaseFirstKillHold();
         }
 
         // EL GATO HABLA ANTES DE QUE EL JUGADOR RECOJA NADA, señalando lo que
@@ -228,9 +238,29 @@ public class RooftopTutorial : MonoBehaviour
         if (skipped) yield break;
         LevelObjectivesPanel.CompleteTutorialObjective((int)TutorialGoal.BreakSupplyCrate);
 
+        // ====================== CON SALIDA, LAS DOS ======================
+        //
+        // Estas dos esperas no tenian techo, y cualquiera de las tres cosas
+        // las colgaba para siempre: que no hubiera caja, que la caja que
+        // tocara ya estuviera rota, o —aun con todo bien— que el carcaj
+        // estuviera lleno, porque entonces las flechas se quedan en el piso
+        // (ver `ArrowPickup.CanCollect`) y `LightAmmo` no sube nunca.
+        //
+        // Al vencerse, el tutorial entrega lo que la caja tenia que dar y
+        // sigue. El ejercicio de romper la caja y recoger el loot se
+        // conserva entero: el techo solo existe para el caso en que no se
+        // pueda.
         ArrowTypeHud.HighlightType(ArrowType.Luz, 20f);
-        while (PlayerAmmo.LightAmmo <= lightAmmoBeforeCrate && !skipped) yield return null;
+
+        float arrowWait = LootWait;
+        while (PlayerAmmo.LightAmmo <= lightAmmoBeforeCrate && !skipped
+            && arrowWait > 0f)
+        {
+            arrowWait -= Time.deltaTime;
+            yield return null;
+        }
         if (skipped) yield break;
+        if (PlayerAmmo.LightAmmo <= lightAmmoBeforeCrate) GiveCrateContents();
         LevelObjectivesPanel.CompleteTutorialObjective((int)TutorialGoal.CollectLightArrows);
         ArrowTypeHud.ClearTypeHighlight();
         yield return new WaitForSecondsRealtime(1.1f);
@@ -239,8 +269,14 @@ public class RooftopTutorial : MonoBehaviour
         // sigue siendo loot mientras esté en el piso. La apuesta queda
         // bloqueada hasta recogerla para que el tutorial nunca permita
         // perderla antes de desbloquearla.
-        while (!PlayerProgress.ShadowCloneUnlocked && !skipped) yield return null;
+        float shadowWait = LootWait;
+        while (!PlayerProgress.ShadowCloneUnlocked && !skipped && shadowWait > 0f)
+        {
+            shadowWait -= Time.deltaTime;
+            yield return null;
+        }
         if (skipped) yield break;
+        if (!PlayerProgress.ShadowCloneUnlocked) GiveCrateContents();
         SwitchableAbilityButtons.HighlightAbilityButton(SpecialAbilityType.Sombra, 2f);
         LevelObjectivesPanel.CompleteTutorialObjective((int)TutorialGoal.CollectShadow);
         yield return new WaitForSecondsRealtime(1.1f);
@@ -323,7 +359,14 @@ public class RooftopTutorial : MonoBehaviour
         // CON EL JUGADOR QUIETO: la frase señala la energía tirada en el
         // piso, así que no puede salir mientras él corre a recogerla. Ver
         // `SayStill`.
-        yield return StartCoroutine(SayStill(CatName, CatPortrait(),
+        // EL CANDADO LO SUELTA ESTA LINEA, no `SayStill`.
+        //
+        // `SayStill` tomaria un SEGUNDO candado encima del que ya tiene el
+        // tutorial desde la muerte, y lo soltaria al terminar la corrutina
+        // —dejando el de la muerte puesto para siempre—. Con uno solo, que
+        // se toma al morir el goblin y se suelta al avanzar de verdad esta
+        // frase, no hay hueco en el medio ni candado colgado.
+        yield return StartCoroutine(SayAndRelease(CatName, CatPortrait(),
             "¿Ves lo que soltó? No son monedas: es energía, y la energía no se pierde nunca.\nAllá abajo todo lo que se rompe guarda algo así. Te dejo una caja de muestra."));
         if (skipped) yield break;
 
@@ -346,17 +389,36 @@ public class RooftopTutorial : MonoBehaviour
         // tutorial se da el loot a sí mismo y sigue — lo que NO se puede hacer
         // es saltear el paso, porque las dos líneas que vienen hablan de la
         // Sombra y de las Flechas de Luz por su nombre.
-        float crateTimeout = CrateWait;
-
-        while (shadowCrate != null && crateTimeout > 0f)
+        // ====================== SIN CAJA NO SE ESPERA NADA ======================
+        //
+        // `SummonShadowCrate` puede devolver null —si no quedo ninguna caja
+        // guardada en la escena— y antes eso se leia como "la caja ya se
+        // rompio": la espera de abajo salia en el primer cuadro,
+        // `ForceOpenCrate` se saltaba por el `null`, el objetivo se daba por
+        // cumplido y los dos `while` que vienen despues se quedaban
+        // esperando un loot que nunca se genero. Ese era el cuelgue.
+        //
+        // Ahora el tutorial se da el contenido a si mismo y sigue. Lo que NO
+        // se puede hacer es saltear el paso: las dos lineas que vienen
+        // hablan de la Sombra y de las Flechas de Luz por su nombre.
+        if (shadowCrate == null)
         {
-            crateTimeout -= Time.deltaTime;
-            yield return null;
+            GiveCrateContents();
         }
+        else
+        {
+            float crateTimeout = CrateWait;
 
-        if (shadowCrate != null) RooftopProps.ForceOpenCrate(shadowCrate);
+            while (shadowCrate != null && crateTimeout > 0f)
+            {
+                crateTimeout -= Time.deltaTime;
+                yield return null;
+            }
 
-        yield return new WaitForSeconds(0.6f);
+            if (shadowCrate != null) RooftopProps.ForceOpenCrate(shadowCrate);
+
+            yield return new WaitForSeconds(0.6f);
+        }
 
         yield return StartCoroutine(ExplainLightArrows());
     }
@@ -377,6 +439,84 @@ public class RooftopTutorial : MonoBehaviour
     /// un jugador que no entiende que hay que romperla no lo va a entender mejor
     /// en el segundo 44.</summary>
     private const float CrateWait = 20f;
+
+    /// <summary>Lo que se espera el loot de la caja antes de entregarlo a
+    /// mano. Generoso: el jugador tiene que poder caminar hasta las flechas
+    /// sin apuro, y romper la caja es parte del ejercicio.</summary>
+    private const float LootWait = 25f;
+
+    // ====================== EL CANDADO DE LA PRIMERA MUERTE ======================
+    //
+    // Reporte: "el jugador mata al primer goblin y recoge sus monedas antes
+    // de que el gato las explique; el dialogo aparece con el piso ya vacio".
+    //
+    // Son dos cosas y las dos se toman en el mismo instante: el jugador deja
+    // de caminar y el loot deja de poder recogerse. Las monedas SIGUEN
+    // cayendo y siguen a la vista — lo unico que se suspende es levantarlas.
+    //
+    // UNA SOLA BANDERA, Y LAS DOS OPERACIONES JUNTAS. Separadas, cualquier
+    // camino que suelte una y no la otra deja al jugador sin controles o al
+    // loot intocable para el resto de la partida, que son los dos peores
+    // finales posibles de este arreglo.
+
+    private bool firstKillHold;
+
+    /// <summary>Frena al jugador y guarda el loot. Idempotente: la muerte
+    /// avisa una vez, pero los reintentos del primer combate pueden llamar
+    /// de nuevo.</summary>
+    private void HoldAfterFirstKill()
+    {
+        if (firstKillHold) return;
+
+        firstKillHold = true;
+        PlayerInputLock.Acquire();
+        PickupBase.SuspendCollection();
+    }
+
+    /// <summary>Devuelve las dos cosas. Idempotente por el mismo motivo: la
+    /// llaman el avance del dialogo, el salteo, el final y la destruccion
+    /// del componente, y cualquiera de las cuatro puede ser la primera.
+    ///
+    /// SUELTA SOLO LO SUYO: `ResumeCollection` baja el contador compartido en
+    /// uno, nunca `ResumeAllCollection`, que destrabaria tambien la
+    /// suspension del respawn si estuviera puesta.</summary>
+    private void ReleaseFirstKillHold()
+    {
+        if (!firstKillHold) return;
+
+        firstKillHold = false;
+        PlayerInputLock.Release();
+        PickupBase.ResumeCollection();
+    }
+
+    /// <summary>Muestra una linea y suelta el candado de la primera muerte
+    /// cuando el jugador la AVANZA DE VERDAD.
+    ///
+    /// Terminar de escribirla no cuenta: el primer clic completa el texto y
+    /// recien el segundo dispara este callback (ver `CatDialogue`). Y como
+    /// `CatDialogue.Close` destruye el cuadro SIN llamarlo —cerrar por otro
+    /// camino, cambiar de escena—, al salir se suelta igual.</summary>
+    private IEnumerator SayAndRelease(string speaker, Sprite portrait, string body)
+    {
+        advance = false;
+
+        CatDialogue.Show(speaker, portrait, body, () =>
+        {
+            advance = true;
+            ReleaseFirstKillHold();
+        });
+
+        while (!advance && !skipped) yield return null;
+
+        ReleaseFirstKillHold();
+    }
+
+    /// <summary>Red de seguridad: pase lo que pase con la escena, el jugador
+    /// no se queda sin controles ni el loot intocable.</summary>
+    private void OnDestroy()
+    {
+        ReleaseFirstKillHold();
+    }
 
     /// <summary>Tope del ejercicio de empujar el Centro al hueco. Ver donde se
     /// usa: era la unica espera del tutorial sin reloj.</summary>
@@ -1121,6 +1261,7 @@ public class RooftopTutorial : MonoBehaviour
     /// un nivel de verdad.</summary>
     private void Finish()
     {
+        ReleaseFirstKillHold();
         PlayerHeadphoneMusic.StartAfterTutorial();
         LevelObjectivesPanel.ClearTutorialObjectives();
         ArrowTypeHud.ClearTypeHighlight();
@@ -1204,6 +1345,7 @@ public class RooftopTutorial : MonoBehaviour
     public void Skip()
     {
         skipped = true;
+        ReleaseFirstKillHold();
         LevelObjectivesPanel.ClearTutorialObjectives();
         ArrowTypeHud.ClearTypeHighlight();
         SwitchableAbilityButtons.ClearAbilityButtonHighlight();
@@ -1231,7 +1373,7 @@ public class RooftopTutorial : MonoBehaviour
     /// acompania al jugador siempre, se haya visto la explicacion o no.</summary>
     private void GiveWhatTheTutorialWouldHaveGiven()
     {
-        AbilityPickup.SetUnlocked(SpecialAbilityType.Sombra);
+        GiveCrateContents();
         StaticPullAbility.GrantFromTutorial();
 
         // Y LAS CUATRO FLECHAS DE LUZ, que faltaban. Era un defecto de verdad:
@@ -1240,12 +1382,30 @@ public class RooftopTutorial : MonoBehaviour
         // reponia la Sombra. O sea que saltarse el tutorial te dejaba sin las
         // flechas, en silencio — exactamente el castigo escondido que el
         // comentario de arriba dice que no debe existir.
-        PlayerProgress.LightArrowUnlocked = true;
-        PlayerAmmo.LightAmmo += RooftopProps.TutorialLightArrowCount;
-
         // Y lo que se gana al final del tutorial, por el mismo motivo: el que
         // se lo saltea tiene que quedar donde quedaria el que lo juega.
         GrantTutorialRewards();
+    }
+
+    /// <summary>Lo que guarda la caja de muestra: la Sombra y las cuatro
+    /// Flechas de Luz.
+    ///
+    /// ====================== UN SOLO LADO ======================
+    ///
+    /// Lo piden tres caminos distintos —saltarse el tutorial, que no haya
+    /// caja, y que la caja no llegue a soltar su loot a tiempo— y los tres
+    /// tienen que entregar exactamente lo mismo que `SummonShadowCrate` le
+    /// carga a la caja. Escrito en cada uno, el dia que la caja cambie de
+    /// contenido habria que acordarse de tres sitios.
+    ///
+    /// ES IDEMPOTENTE EN LO QUE IMPORTA: desbloquear algo ya desbloqueado no
+    /// hace nada. Las flechas si se suman, asi que los llamadores preguntan
+    /// antes (ver las esperas de `Run`).</summary>
+    private void GiveCrateContents()
+    {
+        AbilityPickup.SetUnlocked(SpecialAbilityType.Sombra);
+        PlayerProgress.LightArrowUnlocked = true;
+        PlayerAmmo.LightAmmo += RooftopProps.TutorialLightArrowCount;
     }
 
     private Vector2 CellCenter(Vector2Int cell)
