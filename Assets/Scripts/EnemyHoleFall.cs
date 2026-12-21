@@ -191,12 +191,84 @@ public class EnemyHoleFall : MonoBehaviour
             return;
         }
 
+        bool ladder = HasLadderNear(cell);
+
+        // ====================== AL ALIADO LA CAIDA LE CUESTA ======================
+        //
+        // Pedido: "en el tutorial, corrige la caida en huecos de los goblins
+        // convertidos en aliados con flechas de luz; aplica exactamente 3 HP
+        // de daño por cada caida normal, una sola vez, usando el sistema de
+        // daño existente para mostrar el -3 HP".
+        //
+        // Antes no le costaba nada: el aliado que se caia volvia a subir
+        // intacto por `FallAndClimbBack`, que es la misma rutina del jefe y
+        // no toca la vida. Caerse salia gratis.
+        //
+        // VA ACA Y NO ADENTRO DE `FallAndClimbBack` porque esa rutina la
+        // comparten tres casos —el jefe, el aliado del tutorial y cualquier
+        // enemigo que caiga al lado de una escalera— y solo uno de los tres
+        // paga. Metido ahi dentro habria que preguntar lo mismo otra vez.
+        if (ladder && IsTutorialAlly())
+        {
+            ApplyFallBruise();
+
+            // Y SI LOS 3 LO MATAN, no sube: se hunde como cualquier otro. La
+            // vuelta es para el que sobrevive, que es lo que se pidio.
+            if (health == null || health.CurrentHealth <= 0)
+            {
+                StartCoroutine(SinkAndDie(impact, false));
+                return;
+            }
+        }
+
         // Sin escalera no hay vuelta: el mismo final que la lava, pero con el
         // polvo violeta del vacio en vez del chapoteo naranja, y muriendo "al
         // vacio" en vez de "a la lava".
-        StartCoroutine(HasLadderNear(cell)
+        StartCoroutine(ladder
             ? FallAndClimbBack(impact)
             : SinkAndDie(impact, false));
+    }
+
+    /// <summary>Lo que cuesta una caida normal: tres de vida, una vez.</summary>
+    private const int FallDamage = 3;
+
+    /// <summary>De quien es el golpe. Hace falta un nombre propio y no el del
+    /// ultimo que le pego: `LastDamageSourceName` se queda pegado, y dejarle
+    /// el de la daga haria que una caida posterior pareciera un empujon del
+    /// jugador (ver `IsAllyPushedByDagger`).</summary>
+    public const string FallSourceName = "Caída al hueco";
+
+    /// <summary>Si este es un aliado del tutorial, que es el unico que paga
+    /// la caida.
+    ///
+    /// Mismas dos condiciones que el easter egg y por los mismos motivos
+    /// (ver `IsAllyPushedByDagger`): fuera del techo las reglas del hueco no
+    /// cambian, y un goblin que nunca se convirtio se cae y se muere como
+    /// siempre.</summary>
+    private bool IsTutorialAlly()
+    {
+        return TutorialLevel.IsActive && ai != null && ai.IsConvertedAlly;
+    }
+
+    /// <summary>Le cobra la caida con el sistema de dano de siempre.
+    ///
+    /// POR `TakeDamage` Y NO RESTANDO LA VIDA A MANO: es lo que hace salir el
+    /// "-3" flotante que se pidio ver, y de paso el parpadeo y la barra, que
+    /// son los mismos de cualquier golpe. Restar el numero por dentro dejaria
+    /// al aliado volviendo con menos vida y sin que nada lo contara.
+    ///
+    /// SIN SONIDO DE GOLPE: el hueco ya tiene el suyo, y los dos juntos
+    /// suenan a doble impacto.
+    ///
+    /// UNA SOLA VEZ POR CAIDA, y eso no necesita bandera propia: `Update` se
+    /// va temprano mientras `busy`, y `busy` lo prende la corrutina que
+    /// arranca inmediatamente despues de esto.</summary>
+    private void ApplyFallBruise()
+    {
+        if (health == null) return;
+
+        health.TakeDamage(FallDamage, transform.position, FallSourceName,
+            playHitSound: false);
     }
 
     /// <summary>Cuanto tiempo despues de un dagazo sigue contando que la
