@@ -16,7 +16,7 @@ public class PlayerController : MonoBehaviour, IKnockbackable
     [SerializeField] private Texture2D idleSideSheet;
 
     [Header("Muerte — una sola pasada, y después el Gato levanta el cuerpo")]
-    [Tooltip("Las tres hojas del pack: D_Death (de frente), U_Death (de espaldas) y S_Death (de perfil, se espeja sola para el otro lado). Son OPCIONALES: sin ellas, la muerte sigue siendo el giro por código de siempre (ver PlayerDeathHandler.DeathEffectRoutine).")]
+    [Tooltip("De frente (Wizard_Light_Dissolve_sheet), de espaldas (Purple_Character_Fall_sheet) y de perfil. DE PERFIL NO HAY: este personaje solo trae esas dos, así que muriendo de lado se usa la de frente — ver DeathFramesForFacing. Son opcionales: sin ninguna, la muerte sigue siendo el giro por código de siempre.")]
     [SerializeField] private Texture2D deathDownSheet;
     [SerializeField] private Texture2D deathUpSheet;
     [SerializeField] private Texture2D deathSideSheet;
@@ -365,14 +365,19 @@ public class PlayerController : MonoBehaviour, IKnockbackable
     /// <summary>Los cuadros de la muerte para esa orientacion, o null si no
     /// hay hoja asignada.
     ///
-    /// ====================== LA DE FRENTE HACE DE SUPLENTE ======================
+    /// ====================== DE PERFIL NO HAY, Y NO ES UN OLVIDO ======================
     ///
-    /// Si falta la de perfil o la de espaldas se usa la de frente. Es a
-    /// proposito y no un parche: el pack trae las tres (D_Death, S_Death y
-    /// U_Death) pero puede estar importada una sola, y un cuerpo que muere de
-    /// frente estando de perfil se lee mucho mejor que el mago girando 90
-    /// grados como una tabla. Con las tres puestas, cada direccion usa la
-    /// suya y esta linea no hace nada.
+    /// Este personaje trae DOS hojas de muerte, no tres: de frente
+    /// (`Wizard_Light_Dissolve_sheet`) y de espaldas
+    /// (`Purple_Character_Fall_sheet`). No existe una de perfil, asi que
+    /// muriendo de lado se usa la de frente.
+    ///
+    /// Y es mejor asi que la alternativa: un cuerpo que cae de frente estando
+    /// de perfil se lee perfectamente —es un mago desplomandose— mientras que
+    /// la unica otra salida seria el giro de 90 grados por codigo, que es
+    /// justamente lo que estas hojas vinieron a reemplazar. El dia que
+    /// aparezca una de perfil se arrastra a su ranura y esta linea deja de
+    /// hacer nada.
     ///
     /// EL MISMO REPARTO que el resto del arte del jugador (ver
     /// `DirectionalVisualFrames`): de perfil cuando manda la X, y si no,

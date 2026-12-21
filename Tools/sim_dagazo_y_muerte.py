@@ -40,8 +40,18 @@ QUE SE MIDE, Y POR QUE ESO
   6. QUE DURE LO MISMO que duraba el giro, medido contra los cuadros REALES
      de la hoja asignada.
 
-  7. QUE ESTE ASIGNADA EN LA ESCENA. Sin eso no se aplica nada, que es
-     exactamente el bug reportado.
+  7. QUE ESTEN ASIGNADAS EN LA ESCENA, y cada una en la ranura de SU
+     direccion. Sin asignar no se aplica nada —que es el bug reportado— y
+     cruzadas, morir de frente muestra la espalda. Los nombres no lo dicen
+     (`Wizard_Light_Dissolve` y `Purple_Character_Fall`), asi que la direccion
+     se MIDE comparando pixeles contra las hojas de caminar que la escena ya
+     tiene asignadas como de frente y de espaldas.
+
+     Medido tambien, y por eso esta rutina puede quedarse en el ultimo cuadro:
+     las dos hojas terminan con el cuerpo desplomado en el tercio de abajo
+     (de 52 px de alto a 30 o 33) y conservando el 87-89% de sus pixeles. El
+     cuerpo NO desaparece, asi que sigue habiendo cadaver para que el Gato
+     levante.
 
 LOS CONTROLES, QUE TIENEN QUE FALLAR
 
@@ -50,6 +60,7 @@ LOS CONTROLES, QUE TIENEN QUE FALLAR
   C. Un cono de 360 grados: deja de ser "en direccion del dagazo".
   D. Usar la hoja tambien en la muerte por hueco o por Grieta.
   E. Dejar el giro encima de la hoja.
+  F. Las dos hojas cruzadas de ranura.
 """
 import io
 import math
@@ -358,23 +369,32 @@ def cuadros_de(ruta):
     return (ancho // alto) if alto and ancho % alto == 0 else 0
 
 
-HOJA = os.path.join(RAIZ, 'Assets', '1 Characters', '3',
-                    'Purple_Character_Fall_sheet.png')
-chequear(os.path.exists(HOJA), "no esta la hoja asignada en la escena")
+ARTE = os.path.join(RAIZ, 'Assets', '1 Characters', '3')
 
-if os.path.exists(HOJA):
-    cuadros = cuadros_de(HOJA)
+# Las DOS que tiene este mago. No hay una de perfil.
+HOJAS = {
+    'de frente':  'Wizard_Light_Dissolve_sheet.png',
+    'de espalda': 'Purple_Character_Fall_sheet.png',
+}
+
+for lado, nombre in sorted(HOJAS.items()):
+    ruta = os.path.join(ARTE, nombre)
+    chequear(os.path.exists(ruta), "falta la hoja %s (%s)" % (lado, nombre))
+    if not os.path.exists(ruta):
+        continue
+
+    cuadros = cuadros_de(ruta)
     dura = cuadros * CUADRO
-    print("   la hoja trae %d cuadros x %.2f s = %.2f s  (el giro duraba %.2f)"
-          % (cuadros, CUADRO, dura, VIEJA))
+    print("   %-10s %-32s %d cuadros x %.2f = %.2f s  (el giro: %.2f)"
+          % (lado, nombre, cuadros, CUADRO, dura, VIEJA))
 
-    chequear(cuadros > 0, "la hoja no corta en cuadros cuadrados")
+    chequear(cuadros > 0, "la hoja %s no corta en cuadros cuadrados" % lado)
     chequear(abs(dura - VIEJA) <= 0.25,
-             "la hoja dura %.2f s y el giro duraba %.2f: lo que viene despues "
-             "(el Gato levantando el cuerpo) entraria a destiempo"
-             % (dura, VIEJA))
+             "la hoja %s dura %.2f s y el giro duraba %.2f: lo que viene "
+             "despues (el Gato levantando el cuerpo) entraria a destiempo"
+             % (lado, dura, VIEJA))
 
-print("   entra cuando entraba el giro   OK")
+print("   las dos entran cuando entraba el giro   OK")
 
 
 # ====================================================================
@@ -396,6 +416,93 @@ chequear(asignada is not None and asignada.group(1) != '0',
          "`deathDownSheet` quedo sin asignar: la muerte seguiria siendo el "
          "giro por codigo")
 
+# ------------------------------------------------------------------
+# Y CADA HOJA EN LA RANURA DE SU DIRECCION, mirando los pixeles.
+#
+# No alcanza con que esten asignadas: puestas al reves, morir de frente
+# muestra la espalda. Como de los nombres no se deduce
+# (`Wizard_Light_Dissolve` y `Purple_Character_Fall` no dicen a donde miran),
+# se compara el primer cuadro de cada una contra las hojas de CAMINAR que la
+# escena ya tiene asignadas como walkDown y walkUp — esas si sabemos a donde
+# miran, porque el juego las usa para eso.
+# ------------------------------------------------------------------
+try:
+    from PIL import Image
+except ImportError:
+    Image = None
+    print("   (sin PIL: no se pudo comparar la direccion de las hojas)")
+
+if Image is not None:
+    def primer_cuadro(ruta):
+        im = Image.open(ruta).convert('RGBA')
+        alto = im.size[1]
+        return im.crop((0, 0, alto, alto))
+
+    def firma(cuadro):
+        d = {}
+        for px in cuadro.getdata():
+            if px[3] <= 10:
+                continue
+            k = (px[0] // 32, px[1] // 32, px[2] // 32)
+            d[k] = d.get(k, 0) + 1
+        return d
+
+    def parecido(a, b):
+        comun = sum(min(a.get(k, 0), b.get(k, 0)) for k in set(a) | set(b))
+        return comun / float(max(sum(a.values()), sum(b.values()), 1))
+
+    def guid_de(nombre):
+        meta = io.open(os.path.join(ARTE, nombre + '.meta'),
+                       encoding='utf-8').read()
+        return re.search(r'guid: ([0-9a-f]+)', meta).group(1)
+
+    ref_frente = firma(primer_cuadro(os.path.join(ARTE, 'Cloaked_Down_Walk_sheet.png')))
+    ref_espalda = firma(primer_cuadro(os.path.join(ARTE, 'Cloaked_Upward_Walk_sheet.png')))
+
+    # Las referencias tienen que distinguirse ENTRE SI, o la medida no mide.
+    base = parecido(ref_frente, ref_espalda)
+    print("   las dos referencias (caminar de frente / de espalda) se parecen "
+          "%.2f entre si" % base)
+    chequear(base < 0.75,
+             "las dos referencias se parecen demasiado (%.2f): con estas "
+             "hojas la comparacion no distingue frente de espalda" % base)
+
+    for ranura, esperado in (('deathDownSheet', 'frente'),
+                             ('deathUpSheet', 'espalda')):
+        m = re.search(ranura + r': \{fileID: \d+, guid: ([0-9a-f]+)', ESCENA)
+        chequear(m is not None, "`%s` no tiene hoja asignada" % ranura)
+        if m is None:
+            continue
+
+        nombre = None
+        for candidata in HOJAS.values():
+            if guid_de(candidata) == m.group(1):
+                nombre = candidata
+                break
+
+        chequear(nombre is not None,
+                 "la hoja de `%s` no es ninguna de las dos de muerte" % ranura)
+        if nombre is None:
+            continue
+
+        f = firma(primer_cuadro(os.path.join(ARTE, nombre)))
+        pf, pe = parecido(f, ref_frente), parecido(f, ref_espalda)
+        mide = 'frente' if pf > pe else 'espalda'
+
+        print("   %-15s %-32s frente %.2f / espalda %.2f -> %s"
+              % (ranura, nombre, pf, pe, mide))
+
+        chequear(mide == esperado,
+                 "`%s` tiene la hoja %s, que por sus pixeles mira hacia la %s "
+                 "y no hacia el %s: puestas al reves, morir de frente muestra "
+                 "la espalda" % (ranura, nombre, mide, esperado))
+
+# De perfil no hay, y queda vacia a proposito.
+m = re.search(r'deathSideSheet: \{fileID: (\d+)', ESCENA)
+chequear(m is not None and m.group(1) == '0',
+         "`deathSideSheet` tiene algo asignado: este personaje no trae hoja "
+         "de perfil, asi que si hay una es una de las otras dos repetida")
+
 # El reparto, con el mismo criterio que el resto del arte del jugador.
 def hoja_para(dx, dy, tiene_side, tiene_up):
     if abs(dy) < abs(dx):
@@ -415,13 +522,31 @@ for dx, dy, esperada in [(1, 0, 'side'), (-1, 0, 'side'),
              "mirando a (%.1f, %.1f) usa la hoja %s y tendria que usar %s"
              % (dx, dy, sale, esperada))
 
-print("   con solo la de frente (como esta hoy):")
-for dx, dy in [(1, 0), (0, 1), (0, -1)]:
-    sale = hoja_para(dx, dy, False, False)
+print("   con las dos que hay hoy (no existe la de perfil):")
+for dx, dy, esperada in [(1, 0, 'down'), (-1, 0, 'down'),
+                         (0, 1, 'up'), (0, -1, 'down')]:
+    sale = hoja_para(dx, dy, False, True)
     print("      (%+.1f, %+.1f) -> %s" % (dx, dy, sale))
-    chequear(sale == 'down',
-             "sin las otras dos tendria que caer en la de frente y cayo en %s"
-             % sale)
+    chequear(sale == esperada,
+             "mirando a (%.1f, %.1f) tendria que usar %s y usa %s"
+             % (dx, dy, esperada, sale))
+
+# CONTROL F: las dos cruzadas de ranura. La comprobacion de arriba tiene que
+# rechazarlo — y no es hipotetico: asi quedaron asignadas la primera vez.
+if Image is not None:
+    cruzado_ok = True
+    for nombre, esperado in ((HOJAS['de espalda'], 'frente'),
+                             (HOJAS['de frente'], 'espalda')):
+        f = firma(primer_cuadro(os.path.join(ARTE, nombre)))
+        mide = 'frente' if parecido(f, ref_frente) > parecido(f, ref_espalda) else 'espalda'
+        if mide != esperado:
+            cruzado_ok = False
+
+    print("   CONTROL F (cruzadas): pasaria la prueba = %s -> tiene que ser No"
+          % ('Si' if cruzado_ok else 'No'))
+    chequear(not cruzado_ok,
+             "CONTROL F NO FALLO: con las hojas cruzadas la medida de "
+             "direccion tendria que rechazarlas")
 
 # Y el criterio tiene que ser EL MISMO que el del resto del arte.
 reparto = re.search(r'public Sprite\[\] DeathFramesForFacing\(Vector2 direction\)\s*\{(.*?)\n    \}',

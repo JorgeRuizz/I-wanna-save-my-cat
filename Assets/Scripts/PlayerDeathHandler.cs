@@ -595,10 +595,15 @@ public class PlayerDeathHandler : MonoBehaviour
     /// como hasta ahora (ver `FloatCorpseAway`). Lo único reemplazado es el
     /// principio.
     ///
-    /// Y SIN HOJA SIGUE GIRANDO. No es un respaldo por si acaso: hoy el
-    /// proyecto tiene las tres hojas de muerte del pack SIN importar (están
-    /// los `__MACOSX/._D_Death.png` y no los `D_Death.png`), así que el giro
-    /// es lo que se ve mientras no haya una asignada, igual que antes.</summary>
+    /// Y SIN HOJA SIGUE GIRANDO, que es lo que ve cualquier otro personaje
+    /// que no tenga hojas de muerte asignadas.
+    ///
+    /// LAS DOS HOJAS DE ESTE MAGO, medidas: las dos terminan con el cuerpo
+    /// desplomado en el tercio de abajo del cuadro (de 52 pixeles de alto pasa
+    /// a ocupar 30 o 33) y conservando el 87-89% de sus pixeles. O sea que SI
+    /// hay cuadro acostado y el cuerpo NO desaparece — que es lo que esta
+    /// rutina necesita, porque despues de esto el cadaver tiene que seguir en
+    /// pantalla hasta que el Gato lo levante.</summary>
     private IEnumerator DeathEffectRoutine()
     {
         if (animator != null) animator.enabled = false;
