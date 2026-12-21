@@ -648,6 +648,8 @@ public class Shop : MonoBehaviour
     {
         if (pauseNow) GameplayTimeScale.RequestPause(this);
 
+        MenuScreenLayout.RestoreShop(shopPanel);
+        MenuScreenLayout.PrepareToOpen(menuPanel);
         if (menuPanel != null) menuPanel.SetActive(true);
         if (shopPanel != null) shopPanel.SetActive(false);
         if (abilitiesHud != null) abilitiesHud.SetActive(false);
@@ -672,7 +674,11 @@ public class Shop : MonoBehaviour
         OverlaySpeechBubble.DismissForShop();
         RisingPhrase.DismissForShop();
         if (menuPanel != null)
-            GameplayHudHider.Hide(menuPanel, this, gameOverPanel);
+        {
+            GameplayHudHider.HideForMenu(menuPanel, this, gameOverPanel);
+            MenuPanelUI layout = GetComponent<MenuPanelUI>();
+            if (layout != null) layout.RefreshForOpen();
+        }
     }
 
     /// <summary>Cuanto sigue andando el mundo con el menu de Game Over ya
@@ -764,8 +770,11 @@ public class Shop : MonoBehaviour
 
         GameplayTimeScale.RequestPause(this);
 
+        GameplayHudHider.Show(this);
+        MenuScreenLayout.PrepareShop(shopPanel);
         if (shopPanel != null) shopPanel.SetActive(true);
         if (menuPanel != null) menuPanel.SetActive(false);
+        MenuScreenLayout.RestoreAfterClose(menuPanel);
         if (abilitiesHud != null) abilitiesHud.SetActive(false);
         SetStatus("");
         UpdateAllCostTexts();
@@ -888,7 +897,9 @@ public class Shop : MonoBehaviour
         GameplayTimeScale.Release(this);
 
         if (shopPanel != null) shopPanel.SetActive(false);
+        MenuScreenLayout.RestoreShop(shopPanel);
         if (menuPanel != null) menuPanel.SetActive(false);
+        MenuScreenLayout.RestoreAfterClose(menuPanel);
         if (abilitiesHud != null) abilitiesHud.SetActive(true);
         GameplayHudHider.Show(this);
         AbilityUnlockBanner.ResumeAfterPause();

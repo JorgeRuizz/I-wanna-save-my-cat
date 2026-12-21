@@ -49,7 +49,15 @@ public static class GameplayHudHider
     /// <summary>Lo que apagamos NOSOTROS. Vacia cuando el HUD esta a la
     /// vista.</summary>
     private static readonly List<GameObject> hidden = new List<GameObject>();
-    public static bool IsHidden => hidden.Count > 0;
+    private sealed class HiddenGroup
+    {
+        public CanvasGroup Group;
+        public float Alpha;
+        public bool Interactable;
+        public bool BlocksRaycasts;
+    }
+    private static readonly List<HiddenGroup> hiddenGroups = new List<HiddenGroup>();
+    public static bool IsHidden => hidden.Count > 0 || hiddenGroups.Count > 0;
 
     /// <summary>Como terminan los nombres de las filas de la tira de
     /// habilidades. La ocultación normal las deja a su sistema; la variante
@@ -94,12 +102,17 @@ public static class GameplayHudHider
         HideInternal(keep, requester, true, null);
     }
 
+    public static void HideForMenu(GameObject keep, object requester, params GameObject[] alsoKeep)
+    {
+        HideInternal(keep, requester, true, alsoKeep);
+    }
+
     private static void HideInternal(GameObject keep, object requester,
         bool hideAbilityRows, GameObject[] alsoKeep)
     {
         // Si ya estaba escondido, no se vuelve a esconder: la lista de lo
         // apagado es de la PRIMERA vez, y pisarla perderia el estado original.
-        if (hidden.Count > 0) return;
+        if (IsHidden) return;
 
         owner = requester;
 
@@ -110,6 +123,17 @@ public static class GameplayHudHider
 
         for (int i = 0; i < canvas.childCount; i++)
             HideBranch(canvas.GetChild(i), keep, alsoKeep, hideAbilityRows);
+
+        // Los controles táctiles viven en otro Canvas. Al abrir un menú
+        // también deben desaparecer y dejar pasar los clics del menú.
+        if (hideAbilityRows)
+        {
+            GameObject touchCanvas = GameObject.Find("CanvasControlesTactiles");
+            if (touchCanvas != null
+                && !ContainsKeptObject(touchCanvas, keep, alsoKeep)
+                && !IsExactKeep(touchCanvas, keep, alsoKeep))
+                HideGroup(touchCanvas);
+        }
 
         CurseStatusWindow.RefreshForHudState();
     }
@@ -134,8 +158,27 @@ public static class GameplayHudHider
 
         if (!hideAbilityRows && candidate.name.EndsWith(AbilityRowSuffix)) return;
 
+        // Shop y el layout del menú viven en el HUD antiguo. Sus controladores
+        // deben seguir activos mientras el menú está abierto.
+        if (candidate.GetComponentInChildren<Shop>(true) != null
+            || candidate.GetComponentInChildren<MenuPanelUI>(true) != null)
+        {
+            HideGroup(candidate);
+            return;
+        }
         candidate.SetActive(false);
         hidden.Add(candidate);
+    }
+
+    private static void HideGroup(GameObject candidate)
+    {
+        CanvasGroup group = candidate.GetComponent<CanvasGroup>();
+        if (group == null) group = candidate.AddComponent<CanvasGroup>();
+        hiddenGroups.Add(new HiddenGroup { Group = group, Alpha = group.alpha,
+            Interactable = group.interactable, BlocksRaycasts = group.blocksRaycasts });
+        group.alpha = 0f;
+        group.interactable = false;
+        group.blocksRaycasts = false;
     }
 
     private static bool IsExactKeep(GameObject candidate, GameObject keep,
@@ -203,7 +246,15 @@ public static class GameplayHudHider
     public static void Show(object requester)
     {
         // Solo lo devuelve quien lo escondio (ver `owner`).
-        if (hidden.Count > 0 && !ReferenceEquals(owner, requester)) return;
+        if (IsHidden && !ReferenceEquals(owner, requester)) return;
+        foreach (HiddenGroup entry in hiddenGroups)
+        {
+            if (entry.Group == null) continue;
+            entry.Group.alpha = entry.Alpha;
+            entry.Group.interactable = entry.Interactable;
+            entry.Group.blocksRaycasts = entry.BlocksRaycasts;
+        }
+        hiddenGroups.Clear();
 
         for (int i = 0; i < hidden.Count; i++)
         {

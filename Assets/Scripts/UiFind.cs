@@ -29,6 +29,12 @@ public static class UiFind
     /// los objetos apagados.</summary>
     public static GameObject InCanvas(string name)
     {
+        // El mismo panel puede estar en el Canvas de pantalla del espejo.
+        if (name == "MenuPanel" && MenuScreenLayout.MenuPanel != null)
+            return MenuScreenLayout.MenuPanel;
+        if (name == "ShopPanel" && MenuScreenLayout.ShopPanel != null)
+            return MenuScreenLayout.ShopPanel;
+
         GameObject canvasObj = GameObject.Find("Canvas");
         return canvasObj != null ? FindInactive(canvasObj.transform, name) : null;
     }

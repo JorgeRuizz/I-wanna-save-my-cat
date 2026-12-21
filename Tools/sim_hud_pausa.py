@@ -133,7 +133,13 @@ def source_checks():
     layout = io.open(os.path.join(SRC, 'MenuScreenLayout.cs'), encoding='utf-8').read()
     if 'HudNames' in layout:
         bad.append('el menu sigue apagando una lista de nombres a mano')
-    if 'GameplayHudHider.Hide' not in layout:
+
+    # La llamada al escondedor se mudo de `MenuScreenLayout` a `Shop.Open`:
+    # esconder el HUD pasa cuando el menu SE ABRE, y quien sabe eso es quien
+    # lo abre. Lo que se sigue exigiendo es que pase por el escondedor
+    # compartido y no por una lista de nombres propia.
+    shop = io.open(os.path.join(SRC, 'Shop.cs'), encoding='utf-8').read()
+    if 'GameplayHudHider.HideForMenu' not in shop:
         bad.append('el menu no usa el escondedor compartido')
     if 'FindAnywhere' in layout:
         bad.append('quedo codigo muerto (FindAnywhere)')

@@ -1,203 +1,153 @@
 using UnityEngine;
 
-/// <summary>
-/// Cómo queda la pantalla mientras el Menú está abierto.
-///
-/// ====================== SON DOS TAREAS Y TIENEN CONDICIONES DISTINTAS ======================
-///
-/// 1. EL HUD DE ARRIBA A LA IZQUIERDA SE VA, siempre que haya menú. No se
-///    puede usar con el menú adelante, y encimado es ruido.
-/// 2. EL MENU SE MUDA DE CANVAS, pero solo con el cristal roto: sin
-///    post-proceso del que escaparse no hay nada que mudar.
-///
-/// Antes las dos colgaban de la condición 2, así que el HUD solo se escondía
-/// con el espejo roto — que es el caso raro. Esta clase se llamaba
-/// `ShatteredMenuLayout` por eso.
-///
-/// ====================== ESTO REEMPLAZA UNA SOLUCIÓN PEOR ======================
-///
-/// El primer intento apagaba el efecto del espejo entero mientras hubiera una
-/// ventana abierta. Resolvía el problema —el menú salía legible— pero
-/// tirando abajo la mitad de la escena: el cristal roto desaparecía de golpe
-/// y volvía al cerrar, y el jugador perdía de vista lo que está tratando de
-/// arreglar justo cuando mira sus estadísticas.
-///
-/// Lo que hacía falta no era apagar el vidrio: era sacar al MENÚ de adentro
-/// del vidrio.
-///
-/// ====================== SE MUDA DE CANVAS ======================
-///
-/// Y es la única forma. El menú vive en el Canvas del juego, que está en
-/// Screen Space - Camera: todo lo que cuelga de ahí lo dibuja la cámara y el
-/// post-proceso lo agarra. No hay ajuste de orden ni de capa que lo salve —
-/// mientras siga colgado de ese Canvas, sale partido en pedazos.
-///
-/// Así que mientras esté abierto se lo cuelga de un Canvas en Overlay (ver
-/// `TopmostCanvas.Order.Menu`), que se compone DESPUÉS de la cámara. Al
-/// cerrarse vuelve a su padre y a su lugar exacto en la lista de hermanos.
-///
-/// LA ESCALA SE COPIA, y sin eso la mudanza no sirve: el Canvas del juego
-/// está en `ConstantPixelSize` y los de `TopmostCanvas` en
-/// `ScaleWithScreenSize`. Un panel armado para uno y colgado del otro sale de
-/// otro tamaño y en otro lugar.
-///
-/// ====================== Y EL HUD DE ARRIBA SE VA ======================
-///
-/// La vida, la energía, la ronda, la munición y la tira de habilidades
-/// (pedido así). Con el menú adelante no se pueden usar, y detrás del cristal
-/// roto se ven borrosas y corridas: son ruido en una pantalla que ya tiene
-/// bastante. Lo que queda atrás es el mundo con su vidrio, que es justo lo
-/// que vale la pena seguir viendo.
-/// </summary>
-public class MenuScreenLayout : MonoBehaviour
+/// <summary>Mueve el menú completo a un Canvas por encima del cristal roto.</summary>
+public sealed class MenuScreenLayout : MonoBehaviour
 {
-    // ====================== SE ESCONDE TODO, NO UNA LISTA ======================
-    //
-    // Antes esto apagaba dos objetos por nombre, "TopHud" y
-    // "SwitchableAbilitiesHud". Funcionaba hasta que faltaba uno, y faltaban
-    // varios: las flechas, el retrato, el reloj, la ventana de la próxima
-    // ronda y las barras de las maldiciones activas seguían encima del menú.
-    // Agregar cinco nombres más a la lista solo habría movido el problema al
-    // sexto que alguien agregue.
-    //
-    // Así que se reusa `GameplayHudHider`, que ya existía para el minijuego y
-    // hace exactamente lo que hace falta: apaga TODO hijo del Canvas y se
-    // acuerda de qué apagó él para devolver solo eso. Lo que ya estaba
-    // apagado por otro motivo no se toca ni al ir ni al volver.
-    //
-    // LA LISTA DE OBJETIVOS igual se esconde sola (ver
-    // `LevelObjectivesPanel`): ese panel ya decide su propia visibilidad y un
-    // segundo dueño tocándole el `SetActive` lo haría reaparecer en mitad de
-    // la intro del nivel. Acá no molesta — el escondedor saltea lo que ya
-    // está apagado.
+    private static MenuScreenLayout instance;
 
     private Transform menu;
     private Transform originalParent;
     private int originalSiblingIndex;
     private bool moved;
-    private bool hudHidden;
+    private Transform shop;
+    private Transform shopParent;
+    private int shopIndex;
+    private bool shopMoved;
 
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-    private static void Install()
+    internal static void PrepareShop(GameObject panel)
     {
-        InstallNow();
-
-        UnityEngine.SceneManagement.SceneManager.sceneLoaded -= HandleSceneLoaded;
-        UnityEngine.SceneManagement.SceneManager.sceneLoaded += HandleSceneLoaded;
+        if (panel == null) return;
+        if (instance == null)
+            instance = new GameObject("DisposicionConMenuAbierto").AddComponent<MenuScreenLayout>();
+        if (instance.shop != panel.transform)
+        {
+            instance.RefreshShop(false);
+            instance.shop = panel.transform;
+        }
+        instance.RefreshShop(true);
     }
 
-    private static void HandleSceneLoaded(UnityEngine.SceneManagement.Scene scene,
-        UnityEngine.SceneManagement.LoadSceneMode mode)
+    internal static void RestoreShop(GameObject panel)
     {
-        InstallNow();
+        if (instance != null && panel != null && instance.shop == panel.transform)
+            instance.RefreshShop(false);
     }
 
-    private static void InstallNow()
-    {
-        if (FindObjectOfType<MenuScreenLayout>() != null) return;
+    internal static GameObject ShopPanel => instance != null && instance.shop != null
+        ? instance.shop.gameObject : null;
 
-        new GameObject("DisposicionConMenuAbierto").AddComponent<MenuScreenLayout>();
+    private void RefreshShop(bool open)
+    {
+        bool shouldMove = open && MirrorShatterEffect.Active;
+        if (shop == null || shouldMove == shopMoved) return;
+        if (shouldMove)
+        {
+            Canvas canvas = TopmostCanvas.GetMatchingGameCanvas(
+                "CanvasTiendaSobreCristal", TopmostCanvas.Order.Menu);
+            if (canvas == null) return;
+            shopParent = shop.parent;
+            shopIndex = shop.GetSiblingIndex();
+            shopMoved = true;
+            shop.SetParent(canvas.transform, false);
+        }
+        else
+        {
+            shopMoved = false;
+            if (shopParent != null)
+            {
+                shop.SetParent(shopParent, false);
+                shop.SetSiblingIndex(shopIndex);
+            }
+        }
+    }
+
+    internal static GameObject MenuPanel => instance != null && instance.menu != null
+        ? instance.menu.gameObject
+        : null;
+
+    internal static void PrepareToOpen(GameObject panel)
+    {
+        if (panel == null) return;
+
+        if (instance == null)
+            instance = new GameObject("DisposicionConMenuAbierto").AddComponent<MenuScreenLayout>();
+
+        if (instance.menu != panel.transform)
+        {
+            instance.RefreshCanvas(false);
+            instance.menu = panel.transform;
+        }
+
+        // Shop activa el menú después de moverlo. Sus gráficos y la máscara
+        // táctil se registran directamente en el Canvas que los va a dibujar.
+        instance.RefreshCanvas(true);
+    }
+
+    internal static void RestoreAfterClose(GameObject panel)
+    {
+        if (instance != null && panel != null && instance.menu == panel.transform)
+            instance.RefreshCanvas(false);
     }
 
     private void Update()
     {
-        // ---- el HUD: con menú, no está ----
-        //
-        // SOLO EN EL CAMBIO. Esconder recorre todos los hijos del Canvas y
-        // devolver recorre la lista de lo apagado; la condición en cambio se
-        // evalúa cada cuadro, así que sin esta guarda serían dos barridos
-        // completos sesenta veces por segundo para no cambiar nada.
-        //
-        // El campo es de instancia y no estático a propósito: este objeto se
-        // destruye y se vuelve a crear en cada escena (ver `InstallNow`), y
-        // el HUD nace visible. Un estático sobreviviría a la escena y
-        // quedaría mintiendo sobre un HUD que ya no es el mismo.
-        bool hideHud = FullScreenPanels.MenuOpen;
-        if (hideHud != hudHidden)
+        // Cubre también un cambio del espejo con el menú ya abierto.
+        if (menu != null) RefreshCanvas(menu.gameObject.activeInHierarchy);
+        if (shop != null) RefreshShop(shop.gameObject.activeInHierarchy);
+    }
+
+    private void RefreshCanvas(bool open)
+    {
+        bool shouldMove = open && MirrorShatterEffect.Active;
+        if (menu == null || shouldMove == moved) return;
+
+        if (shouldMove)
         {
-            if (hideHud) GameplayHudHider.Hide(FindMenuRoot(), this);
-            else GameplayHudHider.Show(this);
+            Canvas canvas = TopmostCanvas.GetMatchingGameCanvas(
+                "CanvasMenuSobreCristal", TopmostCanvas.Order.Menu);
+            if (canvas == null) return;
 
-            hudHidden = hideHud;
+            originalParent = menu.parent;
+            originalSiblingIndex = menu.GetSiblingIndex();
+            moved = true;
+            Reparent(canvas.transform, -1);
         }
+        else
+        {
+            moved = false;
+            if (originalParent != null) Reparent(originalParent, originalSiblingIndex);
+        }
+    }
 
-        // ---- la mudanza: solo con el cristal roto ----
+    private void Reparent(Transform parent, int siblingIndex)
+    {
+        // Puede ocurrir con el menú visible al romperse o repararse el espejo.
+        // Conservar el estado activo evita reiniciar componentes del menú
+        // cuando el espejo cambia mientras está abierto.
+        bool wasActive = menu.gameObject.activeInHierarchy;
+
+        menu.SetParent(parent, false);
+        if (siblingIndex >= 0) menu.SetSiblingIndex(siblingIndex);
+
+        // ====================== SI SE MUDÓ ABIERTO, HAY QUE REACOMODARLO ======================
         //
-        // Sin él no hay post-proceso del que escaparse y el menú se queda
-        // donde siempre estuvo.
-        bool shouldMove = MirrorShatterEffect.Active && FullScreenPanels.AnyOpen;
+        // El camino normal muda el panel APAGADO y lo prende después (ver
+        // `PrepareToOpen`, que `Shop.Open` llama antes del `SetActive`), y por
+        // eso el panel se arma contra el Canvas que lo va a dibujar.
+        //
+        // Pero este método también corre por el otro camino: el espejo se
+        // rompe o se repara con el menú YA abierto, y ahí la mudanza pasa con
+        // el panel visible. Sin avisarle a quien lo acomoda, el panel se queda
+        // con el tamaño y la posición que calculó para el Canvas anterior — y
+        // en táctil, con el contenedor y su máscara medidos para ese otro
+        // Canvas, que es cuando el marco se ve y el contenido no.
+        //
+        // Se le avisa en vez de apagarlo y prenderlo: apagarlo reiniciaría sus
+        // componentes en mitad de la partida, que es justamente lo que el
+        // comentario de arriba evita.
+        if (!wasActive) return;
 
-        if (shouldMove == moved) return;
-
-        if (shouldMove) MoveOut();
-        else MoveBack();
-    }
-
-    private void MoveOut()
-    {
-        if (menu == null) menu = FindMenu();
-        if (menu == null) return;
-
-        Canvas canvas = TopmostCanvas.GetMatchingGameCanvas(
-            "CanvasMenuSobreCristal", TopmostCanvas.Order.Menu);
-        if (canvas == null) return;
-
-        // SE GUARDA DÓNDE ESTABA, padre y posición entre hermanos. Volver al
-        // padre sin volver al mismo lugar de la lista lo dejaría dibujándose
-        // por encima o por debajo de lo que antes tenía al lado.
-        originalParent = menu.parent;
-        originalSiblingIndex = menu.GetSiblingIndex();
-
-        // `false` mantiene las coordenadas LOCALES, que es lo correcto para
-        // interfaz: el panel está anclado al centro de su Canvas y los dos
-        // Canvas cubren la pantalla igual. Con `true` Unity intentaría
-        // conservar la posición de mundo y lo movería de lugar.
-        menu.SetParent(canvas.transform, false);
-        moved = true;
-    }
-
-    private void MoveBack()
-    {
-        if (menu != null && originalParent != null)
-        {
-            menu.SetParent(originalParent, false);
-            menu.SetSiblingIndex(originalSiblingIndex);
-        }
-
-        moved = false;
-    }
-
-    private static Transform FindMenu()
-    {
-        GameObject canvasObject = GameObject.Find("Canvas");
-        if (canvasObject == null) return null;
-
-        return FindDeep(canvasObject.transform, "MenuPanel");
-    }
-
-    /// <summary>El panel del menú, que es lo único que NO hay que apagar.
-    ///
-    /// Con el cristal roto el menú vive mudado a otro Canvas (ver `MoveOut`),
-    /// así que ni siquiera es hijo del Canvas del juego y el escondedor no lo
-    /// tocaría igual. Se lo pasa de todos modos: depender de que esté mudado
-    /// sería depender de que el espejo esté roto.</summary>
-    private GameObject FindMenuRoot()
-    {
-        if (menu == null) menu = FindMenu();
-
-        return menu != null ? menu.gameObject : null;
-    }
-
-    private static Transform FindDeep(Transform root, string name)
-    {
-        if (root.name == name) return root;
-
-        for (int i = 0; i < root.childCount; i++)
-        {
-            Transform found = FindDeep(root.GetChild(i), name);
-            if (found != null) return found;
-        }
-
-        return null;
+        MenuPanelUI layout = Object.FindObjectOfType<MenuPanelUI>();
+        if (layout != null) layout.RefreshForOpen();
     }
 }

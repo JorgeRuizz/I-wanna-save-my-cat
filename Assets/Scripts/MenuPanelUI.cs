@@ -155,6 +155,7 @@ public class MenuPanelUI : MonoBehaviour
         CacheSocialTab("FacebookSeguir");
         CacheSocialTab("TikTokSeguir");
         CacheSocialTab("YouTubeSeguir");
+        EnsureRadioMuteButton();
     }
 
     private static void ForceReadableText(GameObject menuPanelObj)
@@ -346,6 +347,10 @@ public class MenuPanelUI : MonoBehaviour
     private GameObject menuPanel;
     private RectTransform statsRect;
     private RectTransform statsBackdrop;
+    private RectTransform touchViewport;
+    private RectTransform touchContent;
+    private ScrollRect touchScroll;
+    private bool wasOpen;
     private GameObject causeRow;
     private Image causeImage;
     private Image causeVictimImage;
@@ -361,11 +366,6 @@ public class MenuPanelUI : MonoBehaviour
 
     private Text maxRoundValueText;
 
-    public void SetExtraShrink(float _)
-    {
-        layoutSignature = -1;
-    }
-
     private Vector2 ScreenInCanvasUnits()
     {
         Canvas canvas = panelRect != null
@@ -378,12 +378,60 @@ public class MenuPanelUI : MonoBehaviour
         return new Vector2(Screen.width / scale, Screen.height / scale);
     }
 
+    /// <summary>Rearma el panel para el cuadro en que se abre.
+    ///
+    /// ====================== LA FIRMA SE INVALIDA, Y SIN ESO ESTO NO HACÍA NADA ======================
+    ///
+    /// `ApplyInputLayout` se sale temprano cuando la firma no cambió, y la
+    /// firma sólo mira qué botones están prendidos y si hay stats — NO mira de
+    /// qué Canvas cuelga el panel. Así que al abrirse ya mudado al Canvas de
+    /// encima del cristal, el único trabajo que hacía este método era resetear
+    /// el scroll: el cuerpo —el reparto de los botones, el alto de las filas de
+    /// stats y, en táctil, el tamaño del contenedor con su máscara— se quedaba
+    /// con las medidas calculadas para el Canvas anterior.
+    ///
+    /// En el Game Over casi no se notaba porque ahí la firma SÍ cambia (se
+    /// prende la fila de "cómo perdiste"), y eso tapaba el problema en el caso
+    /// más visible. En una pausa normal abierta dos veces seguidas, no cambia
+    /// nada y la firma es la misma.
+    ///
+    /// Poniéndola en -1 el próximo `ApplyInputLayout` no puede coincidir con
+    /// ninguna firma real y rehace el cuerpo entero. Corre UNA vez por
+    /// apertura, no por cuadro.</summary>
+    internal void RefreshForOpen()
+    {
+        wasOpen = false;
+        layoutSignature = -1;
+        RefreshVisibleLayout();
+        Canvas.ForceUpdateCanvases();
+    }
+
     private void Update()
     {
-        if (panelRect == null || !menuPanel.activeInHierarchy) return;
+        RefreshVisibleLayout();
+    }
+
+    private void RefreshVisibleLayout()
+    {
+        bool open = panelRect != null && menuPanel.activeInHierarchy;
+        if (!open)
+        {
+            wasOpen = false;
+            return;
+        }
 
         UpdateCauseRowVisibility();
         ApplyInputLayout();
+        if (touchViewport != null && touchViewport.gameObject.activeSelf)
+        {
+            FitTouchViewport();
+            if (!wasOpen)
+            {
+                touchScroll.StopMovement();
+                touchContent.anchoredPosition = Vector2.zero;
+            }
+        }
+        wasOpen = true;
         UpdateBuyRespawnButtonState();
 
         if (maxRoundValueText != null) maxRoundValueText.text = PlayerProgress.FurthestClearedRound.ToString();
@@ -585,7 +633,7 @@ public class MenuPanelUI : MonoBehaviour
         foreach (Transform child in panelRect)
         {
             if (!child.gameObject.activeSelf) continue;
-            if (child.name == TitleBarName) continue;
+            if (child.name == TitleBarName || child.name == "RadioMuteMenu") continue;
 
             RectTransform rect = child as RectTransform;
             if (rect == null || rect == panelFrame || socialTabs.Contains(rect)) continue;
@@ -609,18 +657,18 @@ public class MenuPanelUI : MonoBehaviour
         if (available.x <= 0f || available.y <= 0f) return;
 
         float socialWidth = SocialStripWidth();
-        bool beside = available.x >= wanted.x + 2f * (socialWidth + TabMargin);
-        float extraHeight = 0f;
-        if (!beside)
-        {
-            foreach (RectTransform tab in socialTabs) extraHeight = Mathf.Max(extraHeight, tab.sizeDelta.y);
-            if (extraHeight > 0f) extraHeight += TabMargin;
-        }
+        bool beside = SocialTabsFitBeside(available.x, wanted.x, socialWidth);
+        float extraHeight = beside ? 0f : SocialStripHeight();
 
         float scale = Mathf.Min(1f, available.x / Mathf.Max(wanted.x, socialWidth),
             available.y / (wanted.y + extraHeight));
         Vector2 contentCenter = new Vector2((minX + maxX) * 0.5f, (minY + maxY) * 0.5f);
         Vector2 position = (-contentCenter + Vector2.up * (extraHeight * 0.5f)) * scale;
+        if (beside && socialTabs.Count > 0)
+        {
+            float rightEdge = (wanted.x * 0.5f + socialWidth + TabMargin) * scale;
+            position.x -= Mathf.Max(0f, rightEdge - available.x * 0.5f);
+        }
 
         if ((panelRect.sizeDelta - wanted).sqrMagnitude > 0.25f) panelRect.sizeDelta = wanted;
         if ((panelRect.anchoredPosition - position).sqrMagnitude > 0.25f) panelRect.anchoredPosition = position;
@@ -629,6 +677,8 @@ public class MenuPanelUI : MonoBehaviour
         panelFrame.anchoredPosition = contentCenter;
         panelFrame.sizeDelta = wanted;
         PlaceSocialTabs(beside, socialWidth, contentCenter, wanted);
+        PlaceRadioMute();
+        RefreshRadioMute();
     }
 
     private void FitStatsBackdrop()
@@ -992,11 +1042,12 @@ public class MenuPanelUI : MonoBehaviour
     }
 
     private const float DesktopWidth = 364f;
-    private const float TouchStatsWidth = 460f;
-    private const float TouchButtonWidth = 340f;
-    private const float TouchColumnGap = 32f;
+    private const float TouchWidth = 436f;
+    private const float TouchViewportWidth = TouchWidth + 44f;
     private const float StatIconGutter = 30f;
     private const float TabGap = 7f;
+    private Image radioMuteIcon;
+    private bool lastRadioMuted;
     private const float TabMargin = 10f;
 
     private int layoutSignature = -1;
@@ -1013,10 +1064,7 @@ public class MenuPanelUI : MonoBehaviour
 
         layoutSignature = signature;
         float titleHeight = touch ? 46f : 38f;
-        float statsWidth = touch ? TouchStatsWidth : DesktopWidth;
-        float buttonWidth = touch ? TouchButtonWidth : DesktopWidth;
-        float gap = touch && hasStats ? TouchColumnGap : 0f;
-        float contentWidth = touch && hasStats ? statsWidth + gap + buttonWidth : buttonWidth;
+        float contentWidth = touch ? TouchWidth : DesktopWidth;
         float contentTop = -titleHeight * 0.5f - 20f;
 
         RectTransform title = menuPanel.transform.Find(titleName) as RectTransform;
@@ -1034,22 +1082,93 @@ public class MenuPanelUI : MonoBehaviour
             bar.sizeDelta = new Vector2(-20f, titleHeight + 10f);
         }
 
-        float statsHeight = hasStats
-            ? LayoutStats(touch, statsWidth, touch ? -contentWidth * 0.5f : -statsWidth * 0.5f, contentTop)
-            : 0f;
-
-        float actionX = touch && hasStats ? contentWidth * 0.5f - buttonWidth * 0.5f : 0f;
-        float actionTop = touch || !hasStats ? contentTop : contentTop - statsHeight - 24f;
-        LayoutActions(touch, actionX, actionTop, buttonWidth);
+        SetBodyParent(touch);
+        float top = touch ? -statsPadding.y - 2f : contentTop;
+        if (hasStats)
+            top -= LayoutStats(touch, contentWidth, top) + 24f;
+        float bottom = LayoutActions(touch, top, contentWidth);
+        if (touch)
+        {
+            touchViewport.anchoredPosition = new Vector2(0f, contentTop);
+            touchContent.sizeDelta = new Vector2(0f, Mathf.Max(1f, -bottom + 6f));
+        }
     }
 
-    private float LayoutStats(bool touch, float width, float left, float top)
+    private void SetBodyParent(bool touch)
     {
-        float height = touch ? 36f : statsRowHeight;
-        float spacing = touch ? 4f : statsRowSpacing;
+        if (touch && touchViewport == null)
+        {
+            GameObject obj = new GameObject("Contenido táctil", typeof(RectTransform),
+                typeof(Image), typeof(RectMask2D), typeof(ScrollRect));
+            touchViewport = (RectTransform)obj.transform;
+            touchViewport.SetParent(panelRect, false);
+            touchViewport.anchorMin = touchViewport.anchorMax = new Vector2(0.5f, 0.5f);
+            touchViewport.pivot = new Vector2(0.5f, 1f);
+            obj.GetComponent<Image>().color = Color.clear;
+
+            touchContent = (RectTransform)new GameObject("Resumen y botones", typeof(RectTransform)).transform;
+            touchContent.SetParent(touchViewport, false);
+            touchContent.anchorMin = new Vector2(0f, 1f);
+            touchContent.anchorMax = Vector2.one;
+            touchContent.pivot = new Vector2(0.5f, 1f);
+            touchContent.anchoredPosition = Vector2.zero;
+
+            touchScroll = obj.GetComponent<ScrollRect>();
+            touchScroll.viewport = touchViewport;
+            touchScroll.content = touchContent;
+            touchScroll.horizontal = false;
+            touchScroll.movementType = ScrollRect.MovementType.Clamped;
+            touchScroll.scrollSensitivity = 35f;
+            touchScroll.verticalScrollbar = ShopRowListBuilder.BuildScrollbar(touchViewport);
+            touchScroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
+        }
+
+        RectTransform parent = touch ? touchContent : panelRect;
+        Vector2 anchor = new Vector2(0.5f, touch ? 1f : 0.5f);
+        if (statsRect != null && statsRect.parent != parent)
+        {
+            statsRect.SetParent(parent, false);
+            statsRect.anchorMin = statsRect.anchorMax = anchor;
+        }
+        foreach (RectTransform action in actions)
+        {
+            if (action.parent == parent) continue;
+            action.SetParent(parent, false);
+            action.anchorMin = action.anchorMax = anchor;
+        }
+        if (touchViewport != null) touchViewport.gameObject.SetActive(touch);
+    }
+
+    private void FitTouchViewport()
+    {
+        Vector2 available = ScreenInCanvasUnits() - Vector2.one * (panelScreenMargin * 2f);
+        if (available.x <= 0f || available.y <= 0f) return;
+
+        float frameWidth = TouchViewportWidth + 2f * contentPadding.x;
+        float socialWidth = SocialStripWidth();
+        bool beside = SocialTabsFitBeside(available.x, frameWidth, socialWidth);
+        float widthScale = Mathf.Min(1f, available.x / Mathf.Max(frameWidth, socialWidth));
+        float fixedHeight = 46f + 20f + 2f * contentPadding.y + (beside ? 0f : SocialStripHeight());
+        float bodyHeight = touchContent.sizeDelta.y;
+        float viewportHeight = Mathf.Min(bodyHeight, Mathf.Max(68f, available.y / widthScale - fixedHeight));
+
+        Vector2 viewportSize = new Vector2(TouchViewportWidth, viewportHeight);
+        if (touchViewport.sizeDelta != viewportSize) touchViewport.sizeDelta = viewportSize;
+        touchScroll.vertical = bodyHeight > viewportHeight + 0.5f;
+        if (!touchScroll.vertical && touchContent.anchoredPosition != Vector2.zero)
+        {
+            touchScroll.StopMovement();
+            touchContent.anchoredPosition = Vector2.zero;
+        }
+    }
+
+    private float LayoutStats(bool touch, float width, float top)
+    {
+        float height = touch ? 30f : statsRowHeight;
+        float spacing = touch ? 3f : statsRowSpacing;
         float rowWidth = width - StatIconGutter - 2f * statsPadding.x;
         statsRect.sizeDelta = new Vector2(rowWidth, statsRect.sizeDelta.y);
-        statsRect.anchoredPosition = new Vector2(left + statsPadding.x + StatIconGutter + rowWidth * 0.5f, top);
+        statsRect.anchoredPosition = new Vector2(StatIconGutter * 0.5f, top);
 
         VerticalLayoutGroup group = statsRect.GetComponent<VerticalLayoutGroup>();
         group.spacing = spacing;
@@ -1066,21 +1185,22 @@ public class MenuPanelUI : MonoBehaviour
         }
 
         foreach (Text label in statsRect.GetComponentsInChildren<Text>(true))
-            SetTypeSize(label, touch ? 27 : 18);
+            SetTypeSize(label, touch ? 25 : 18);
 
         LayoutRebuilder.ForceRebuildLayoutImmediate(statsRect);
         return visibleRows * height + Mathf.Max(0, visibleRows - 1) * spacing + group.padding.vertical;
     }
 
-    private void LayoutActions(bool touch, float x, float top, float width)
+    private float LayoutActions(bool touch, float top, float width)
     {
         const float columnGap = 8f;
-        float rowHeight = touch ? 68f : 42f;
+        float rowHeight = touch ? 62f : 42f;
         float rowGap = touch ? 10f : 8f;
         float narrowWidth = (width - columnGap) * 0.5f;
 
-        Transform credits = menuPanel.transform.Find("Créditos");
-        Transform reviews = menuPanel.transform.Find("Reseñas");
+        Transform parent = touch ? touchContent : panelRect;
+        Transform credits = parent.Find("Créditos");
+        Transform reviews = parent.Find("Reseñas");
         bool pair = credits != null && reviews != null && credits.gameObject.activeSelf
             && reviews.gameObject.activeSelf;
 
@@ -1091,13 +1211,15 @@ public class MenuPanelUI : MonoBehaviour
             bool split = pair && (action == credits || action == reviews);
             float offset = split ? (narrowWidth + columnGap) * (action == credits ? -0.5f : 0.5f) : 0f;
             action.sizeDelta = new Vector2(split ? narrowWidth : width, rowHeight);
-            action.anchoredPosition = new Vector2(x + offset, top - rowHeight * 0.5f);
+            action.anchoredPosition = new Vector2(offset, top - rowHeight * 0.5f);
 
             foreach (Text label in action.GetComponentsInChildren<Text>(true))
                 SetTypeSize(label, label == buyRespawnCost ? (touch ? 21 : costFontSize) : (touch ? 26 : 20));
 
             if (!split || action == reviews) top -= rowHeight + rowGap;
         }
+
+        return top;
     }
 
     private static void SetTypeSize(Text label, int size)
@@ -1106,6 +1228,47 @@ public class MenuPanelUI : MonoBehaviour
 
         label.fontSize = size;
         if (label.resizeTextForBestFit) label.resizeTextMaxSize = size;
+    }
+
+    private void EnsureRadioMuteButton()
+    {
+        if (menuPanel == null) return;
+        GameObject root = new GameObject("RadioMuteMenu", typeof(RectTransform), typeof(Image), typeof(Button));
+        RectTransform rect = (RectTransform)root.transform;
+        rect.SetParent(menuPanel.transform, false);
+        rect.sizeDelta = new Vector2(32f, 32f);
+        Image plate = root.GetComponent<Image>();
+        MedievalMenuArt.Style(plate, MedievalMenuArt.Slot, MedievalMenuArt.Primary);
+        Button button = root.GetComponent<Button>();
+        button.targetGraphic = plate;
+        button.onClick.AddListener(() => { PlayerHeadphoneMusic.ToggleRadioMute(); RefreshRadioMute(); });
+        GameObject icon = new GameObject("Bocina", typeof(RectTransform), typeof(Image));
+        RectTransform ir = (RectTransform)icon.transform;
+        ir.SetParent(rect, false);
+        ir.anchorMin = ir.anchorMax = ir.pivot = new Vector2(0.5f, 0.5f);
+        ir.sizeDelta = new Vector2(22f, 22f);
+        radioMuteIcon = icon.GetComponent<Image>();
+        radioMuteIcon.raycastTarget = false;
+        lastRadioMuted = !PlayerHeadphoneMusic.RadioMuted;
+        RefreshRadioMute();
+    }
+
+    private void RefreshRadioMute()
+    {
+        bool muted = PlayerHeadphoneMusic.RadioMuted;
+        if (radioMuteIcon == null || lastRadioMuted == muted) return;
+        lastRadioMuted = muted;
+        radioMuteIcon.sprite = QuickShopIconFactory.Speaker(20, Color.white, muted);
+    }
+
+    private void PlaceRadioMute()
+    {
+        if (radioMuteIcon == null || socialTabs.Count == 0) return;
+        RectTransform button = (RectTransform)radioMuteIcon.transform.parent;
+        RectTransform last = socialTabs[socialTabs.Count - 1];
+        button.anchorMin = button.anchorMax = button.pivot = new Vector2(0.5f, 0.5f);
+        button.anchoredPosition = last.anchoredPosition
+            + new Vector2(0f, -last.sizeDelta.y * 0.5f - 5f - button.sizeDelta.y * 0.5f);
     }
 
     private void CacheSocialTab(string name)
@@ -1118,6 +1281,19 @@ public class MenuPanelUI : MonoBehaviour
         float width = 0f;
         foreach (RectTransform tab in socialTabs) width += tab.sizeDelta.x;
         return width + Mathf.Max(0, socialTabs.Count - 1) * TabGap;
+    }
+
+    private bool SocialTabsFitBeside(float availableWidth, float frameWidth, float stripWidth)
+    {
+        float extraWidth = stripWidth + TabMargin;
+        return availableWidth >= frameWidth + (InputMode.IsTouch ? extraWidth : extraWidth * 2f);
+    }
+
+    private float SocialStripHeight()
+    {
+        float height = 0f;
+        foreach (RectTransform tab in socialTabs) height = Mathf.Max(height, tab.sizeDelta.y);
+        return height > 0f ? height + TabMargin + 37f : 0f;
     }
 
     private void PlaceSocialTabs(bool beside, float stripWidth, Vector2 frameCenter, Vector2 frameSize)

@@ -141,10 +141,21 @@ def source_checks():
         return bad
 
     layout = io.open(layout_path, encoding='utf-8').read()
-    if 'FullScreenPanels.MenuOpen' not in layout:
-        bad.append('el HUD no se esconde por el Menu')
-    if 'hudHidden' not in layout:
-        bad.append('el HUD se recalcula cada cuadro sin guarda de cambio')
+
+    # EL ESCONDITE DEL HUD SE MUDO, y la propiedad es la misma.
+    #
+    # Antes lo decidia `MenuScreenLayout` preguntandole al funnel cada cuadro,
+    # con una guarda de cambio para no barrer el Canvas sesenta veces por
+    # segundo. Ahora lo decide `Shop.Open`, que es el EVENTO que abre el menu.
+    #
+    # Un evento no necesita guarda de cambio: no se repite. Asi que lo que se
+    # exige ahora es que el que abre el menu esconda el HUD por el escondedor
+    # compartido, y que el que lo cierra lo devuelva.
+    shop = io.open(os.path.join(SRC, 'Shop.cs'), encoding='utf-8').read()
+    if 'GameplayHudHider.HideForMenu(menuPanel' not in shop:
+        bad.append('el que abre el menu no esconde el HUD')
+    if 'GameplayHudHider.Show(this)' not in shop:
+        bad.append('el que cierra el menu no devuelve el HUD')
     if 'PanelDeObjetivos' in layout:
         bad.append('los objetivos tienen dos duenios otra vez')
     if os.path.exists(os.path.join(SRC, 'ShatteredMenuLayout.cs')):
