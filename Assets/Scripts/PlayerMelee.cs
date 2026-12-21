@@ -95,7 +95,14 @@ public class PlayerMelee : MonoBehaviour
     [SerializeField] private float slashParticleSize = 0.18f;
     [SerializeField] private float slashSweepDuration = 0.06f;
     [SerializeField] private float slashParticleLifetimeMultiplier = 2f;
-    [SerializeField] private Color slashColor = Color.white;
+    [Tooltip("ROJO, y no por gusto: el blanco de antes se confundía con el brillo del filo y con media docena de efectos más del juego, así que el dagazo no tenía color propio. El rojo es el único que en este juego significa \"esto pegó\" (ver el número de daño y el parpadeo del golpeado).")]
+    [SerializeField] private Color slashColor = new Color(0.88f, 0.18f, 0.16f);
+
+    [Header("Las chispas salen DISPARADAS hacia donde va el dagazo")]
+    [Tooltip("A qué velocidad salen, en unidades por segundo. Con la vida que tienen (0.1 s), a 6 recorren poco más de media loseta: lo justo para que se lea el tirón sin que parezcan proyectiles.")]
+    [SerializeField] private float slashParticleSpeed = 6f;
+    [Tooltip("Cuánto se abren alrededor de la dirección del dagazo, en grados. Abierto del todo serían un estallido (eso ya lo tienen las explosiones); cerrado del todo serían una línea recta. Esto es un abanico corto, como el agua que salta de un manotazo.")]
+    [SerializeField] private float slashParticleConeDegrees = 38f;
 
     private float SlashParticleLifetime => slashSweepDuration * slashParticleLifetimeMultiplier;
 
@@ -145,7 +152,6 @@ public class PlayerMelee : MonoBehaviour
     /// dagazo (ver `PlayerController.PlayAttackVisual`).</summary>
     private PlayerController controller;
     private Vector3 baseScale;
-    private static Sprite squareSprite;
 
     /// <summary>True mientras dura el efecto visible del ataque manual con
     /// daga. PlayerAttack lo usa para ocultar el arco durante el navajazo.</summary>
@@ -882,7 +888,7 @@ public class PlayerMelee : MonoBehaviour
                 float sweepAngle = baseAngle + halfAngle - t * (halfAngle * 2f);
                 Vector2 pos = origin + new Vector2(Mathf.Cos(sweepAngle), Mathf.Sin(sweepAngle)) * range;
 
-                SpawnSlashParticle(pos, particleColor);
+                SpawnSlashParticle(pos, particleColor, aim);
                 spawned++;
                 threshold = spawned * (slashSweepDuration / denom);
             }
@@ -910,49 +916,47 @@ public class PlayerMelee : MonoBehaviour
         transform.localScale = baseScale;
     }
 
-    private void SpawnSlashParticle(Vector2 position, Color color)
+    /// <summary>Una chispa del dagazo: sale DISPARADA hacia donde apunta el
+    /// golpe y se apaga enseguida.
+    ///
+    /// ====================== POR QUÉ SALEN DISPARADAS ======================
+    ///
+    /// Antes nacían sobre el arco y se quedaban quietas apagándose. Quietas,
+    /// lo único que comunicaban era DÓNDE pasó algo — y lo que hay que
+    /// comunicar en un dagazo es qué tan RÁPIDO fue. Una chispa inmóvil que se
+    /// desvanece se lee igual de lenta dure 0.1 s o dure medio segundo; una
+    /// que cruza media loseta en ese mismo tiempo se lee rápida, porque el ojo
+    /// mide velocidad por distancia recorrida, no por duración.
+    ///
+    /// EL ABANICO sale de la dirección del golpe y no de la posición de cada
+    /// chispa sobre el arco. Si cada una saliera radialmente desde el mago,
+    /// las de las puntas del arco se irían para los costados y el conjunto se
+    /// leería como una explosión centrada en él. Todas hacia donde va el
+    /// dagazo, en cambio, se leen como una sola cosa que pasó de largo.
+    ///
+    /// ====================== Y LAS DIBUJA `ArrowFx` ======================
+    ///
+    /// Acá vivían un `SpawnSlashParticle`, un `FadeAndDestroy` y un
+    /// `GetSquareSprite` propios — los mismos tres que `ArrowFx` ya tenía
+    /// (su encabezado todavía dice "mismo truco que el navajazo de
+    /// PlayerMelee", porque este fue primero).
+    ///
+    /// No es solo quitar una copia: la de acá se apagaba con una corrutina de
+    /// ESTE componente, y `PlayerDeathHandler` lo DESACTIVA al morir el
+    /// jugador (ver `HandleDied`). Un dagazo dado en el mismo instante en que
+    /// te matan dejaba sus chispas congeladas en pantalla para siempre, con la
+    /// corrutina muerta a mitad del desvanecido. La partícula de `ArrowFx` se
+    /// anima sola, así que no depende de que su dueño siga vivo.</summary>
+    private void SpawnSlashParticle(Vector2 position, Color color, Vector2 aim)
     {
-        GameObject go = new GameObject("SlashParticle");
-        go.transform.position = position;
-        go.transform.localScale = Vector3.one * slashParticleSize;
+        float baseAngle = Mathf.Atan2(aim.y, aim.x);
+        float half = slashParticleConeDegrees * 0.5f * Mathf.Deg2Rad;
+        float angle = baseAngle + Random.Range(-half, half);
 
-        SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
-        sr.sprite = GetSquareSprite();
-        sr.color = color;
-        sr.sortingOrder = 10;
+        Vector2 drift = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle))
+            * slashParticleSpeed * Random.Range(0.7f, 1.15f);
 
-        StartCoroutine(FadeAndDestroy(go, sr));
-    }
-
-    private IEnumerator FadeAndDestroy(GameObject go, SpriteRenderer sr)
-    {
-        float lifetime = SlashParticleLifetime;
-        float t = 0f;
-        Color startColor = sr.color;
-
-        while (t < lifetime)
-        {
-            t += Time.deltaTime;
-            float frac = t / lifetime;
-            Color c = startColor;
-            c.a = Mathf.Lerp(startColor.a, 0f, frac);
-            sr.color = c;
-            yield return null;
-        }
-
-        Destroy(go);
-    }
-
-    private static Sprite GetSquareSprite()
-    {
-        if (squareSprite != null) return squareSprite;
-
-        Texture2D tex = new Texture2D(1, 1);
-        tex.SetPixel(0, 0, Color.white);
-        tex.filterMode = FilterMode.Point;
-        tex.Apply();
-
-        squareSprite = Sprite.Create(tex, new Rect(0, 0, 1, 1), new Vector2(0.5f, 0.5f), 1f);
-        return squareSprite;
+        ArrowFx.Trail(position, color, slashParticleSize, SlashParticleLifetime,
+            drift, 10);
     }
 }

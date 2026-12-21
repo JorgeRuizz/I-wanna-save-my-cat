@@ -42,6 +42,8 @@ public class PlayerDeathHandler : MonoBehaviour
 
     [Header("Efecto de muerte (placeholder hasta tener animación propia)")]
     [SerializeField] private float deathEffectDuration = 0.8f;
+    [Tooltip("Cuánto dura cada cuadro de la hoja de muerte. Con las 8 del pack, 0.1 da 0.8 s — lo mismo que duraba el giro por código al que reemplaza, así que el resto de la secuencia (el Gato levantando el cuerpo) entra exactamente cuando entraba antes.")]
+    [SerializeField, Min(0.01f)] private float deathFrameDuration = 0.1f;
     [SerializeField] private float deathRotationDegrees = 90f;
     [SerializeField] private float deathFadeAlpha = 0.4f;
 
@@ -572,9 +574,45 @@ public class PlayerDeathHandler : MonoBehaviour
         ArrowFx.Burst(transform.position, 8, new Color(0.7f, 0.9f, 1f), 0.13f, 0.3f, 0.35f);
     }
 
+    /// <summary>La muerte NORMAL: la de un golpe de enemigo y la de cualquier
+    /// causa que no traiga su propia animación.
+    ///
+    /// ====================== AHORA LA DIBUJA LA HOJA, NO EL CÓDIGO ======================
+    ///
+    /// Esto giraba el sprite 90 grados y le bajaba el alpha. Era lo único que
+    /// había —el personaje no tenía hoja de muerte importada— y se notaba: un
+    /// mago de pie rotando como una tabla no es una muerte, es un sprite al
+    /// que le pasó algo.
+    ///
+    /// Con la hoja puesta, la rotación y el desvanecido se van ENTEROS: los
+    /// dos existían para fingir lo que el dibujo ahora hace de verdad, y
+    /// dejarlos encima sería girar y despintar una animación de muerte que ya
+    /// está dibujada acostándose.
+    ///
+    /// LO QUE SIGUE NO CAMBIA. Esta rutina termina igual que antes, llamando a
+    /// `OpenRetryAfterCenterDeathPresentation`, así que el Gato levanta el
+    /// cuerpo, se lo lleva fuera de la pantalla y lo devuelve vivo exactamente
+    /// como hasta ahora (ver `FloatCorpseAway`). Lo único reemplazado es el
+    /// principio.
+    ///
+    /// Y SIN HOJA SIGUE GIRANDO. No es un respaldo por si acaso: hoy el
+    /// proyecto tiene las tres hojas de muerte del pack SIN importar (están
+    /// los `__MACOSX/._D_Death.png` y no los `D_Death.png`), así que el giro
+    /// es lo que se ve mientras no haya una asignada, igual que antes.</summary>
     private IEnumerator DeathEffectRoutine()
     {
         if (animator != null) animator.enabled = false;
+
+        Sprite[] frames = playerController != null
+            ? playerController.DeathFramesForFacing(DeathFacing())
+            : null;
+
+        if (frames != null && spriteRenderer != null)
+        {
+            yield return PlayDeathFrames(frames);
+            yield return OpenRetryAfterCenterDeathPresentation();
+            yield break;
+        }
 
         float t = 0f;
 
@@ -596,6 +634,46 @@ public class PlayerDeathHandler : MonoBehaviour
         }
 
         yield return OpenRetryAfterCenterDeathPresentation();
+    }
+
+    /// <summary>Hacia dónde mira el cuerpo al morir.
+    ///
+    /// Es la dirección que el jugador tenía, no la del golpe: la hoja dibuja
+    /// al mago cayéndose, y un mago que cae se cae hacia donde estaba mirando.
+    /// Con la del golpe, recibir un flechazo por la espalda lo haría morir de
+    /// frente, girándose en el cuadro de la muerte.</summary>
+    private Vector2 DeathFacing()
+    {
+        Vector2 facing = playerController != null
+            ? playerController.FacingDirection
+            : Vector2.down;
+
+        return facing.sqrMagnitude > 0.0001f ? facing : Vector2.down;
+    }
+
+    /// <summary>Pasa la hoja una sola vez y se queda en el último cuadro.
+    ///
+    /// SE QUEDA, no se repite ni se desvanece: después de esto el cuerpo
+    /// todavía tiene que estar en pantalla —el Gato lo levanta, o lo tapa el
+    /// menú de Game Over— y un cadáver que vuelve al primer cuadro se lee como
+    /// que revivió.
+    ///
+    /// EL ESPEJADO lo pone esta rutina y no el controlador: el controlador
+    /// está desactivado desde `HandleDied`, así que nadie más va a tocar el
+    /// `flipX` hasta que el jugador vuelva a estar jugable. De perfil hacia la
+    /// izquierda, la hoja se espeja igual que al caminar.</summary>
+    private IEnumerator PlayDeathFrames(Sprite[] frames)
+    {
+        Vector2 facing = DeathFacing();
+        if (Mathf.Abs(facing.y) < Mathf.Abs(facing.x))
+            spriteRenderer.flipX = facing.x < 0f;
+
+        for (int i = 0; i < frames.Length; i++)
+        {
+            if (frames[i] != null) spriteRenderer.sprite = frames[i];
+
+            yield return new WaitForSeconds(deathFrameDuration);
+        }
     }
 
     /// <summary>Si la muerte del jugador fue consecuencia de perder el Centro,

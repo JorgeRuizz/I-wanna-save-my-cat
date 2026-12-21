@@ -15,6 +15,12 @@ public class PlayerController : MonoBehaviour, IKnockbackable
     [SerializeField] private Texture2D idleUpSheet;
     [SerializeField] private Texture2D idleSideSheet;
 
+    [Header("Muerte — una sola pasada, y después el Gato levanta el cuerpo")]
+    [Tooltip("Las tres hojas del pack: D_Death (de frente), U_Death (de espaldas) y S_Death (de perfil, se espeja sola para el otro lado). Son OPCIONALES: sin ellas, la muerte sigue siendo el giro por código de siempre (ver PlayerDeathHandler.DeathEffectRoutine).")]
+    [SerializeField] private Texture2D deathDownSheet;
+    [SerializeField] private Texture2D deathUpSheet;
+    [SerializeField] private Texture2D deathSideSheet;
+
     [Header("Dagazo — una sola pasada, vuelve solo a caminar o quieto")]
     [SerializeField] private Texture2D attackDownSheet;
     [SerializeField] private Texture2D attackUpSheet;
@@ -96,6 +102,8 @@ public class PlayerController : MonoBehaviour, IKnockbackable
 
     private Vector2 moveInput;
     private Vector2 facingDirection = Vector2.down;
+    private PlayerAttack playerAttack;
+    private bool animateWalk;
     private string currentState = "";
     private Sprite[] walkDownFrames;
     private Sprite[] walkUpFrames;
@@ -111,6 +119,9 @@ public class PlayerController : MonoBehaviour, IKnockbackable
     private float attackVisualUntil;
     private Sprite[] idleUpFrames;
     private Sprite[] idleSideFrames;
+    private Sprite[] deathDownFrames;
+    private Sprite[] deathUpFrames;
+    private Sprite[] deathSideFrames;
     private Sprite[] displayedFrames;
     private static bool avisoPadLlego;
     private string displayedVisualState = "";
@@ -349,6 +360,36 @@ public class PlayerController : MonoBehaviour, IKnockbackable
         float frameDuration = moving ? walkFrameDuration : idleFrameDuration;
         int index = Mathf.FloorToInt(elapsed / Mathf.Max(0.01f, frameDuration)) % frames.Length;
         return frames[index];
+    }
+
+    /// <summary>Los cuadros de la muerte para esa orientacion, o null si no
+    /// hay hoja asignada.
+    ///
+    /// ====================== LA DE FRENTE HACE DE SUPLENTE ======================
+    ///
+    /// Si falta la de perfil o la de espaldas se usa la de frente. Es a
+    /// proposito y no un parche: el pack trae las tres (D_Death, S_Death y
+    /// U_Death) pero puede estar importada una sola, y un cuerpo que muere de
+    /// frente estando de perfil se lee mucho mejor que el mago girando 90
+    /// grados como una tabla. Con las tres puestas, cada direccion usa la
+    /// suya y esta linea no hace nada.
+    ///
+    /// EL MISMO REPARTO que el resto del arte del jugador (ver
+    /// `DirectionalVisualFrames`): de perfil cuando manda la X, y si no,
+    /// arriba o abajo segun el signo de la Y. Sin esto habria dos criterios
+    /// distintos de "hacia donde mira" en el mismo personaje.</summary>
+    public Sprite[] DeathFramesForFacing(Vector2 direction)
+    {
+        Sprite[] chosen;
+
+        if (Mathf.Abs(direction.y) < Mathf.Abs(direction.x)) chosen = deathSideFrames;
+        else chosen = direction.y > 0f ? deathUpFrames : deathDownFrames;
+
+        if (chosen != null && chosen.Length > 0) return chosen;
+
+        return deathDownFrames != null && deathDownFrames.Length > 0
+            ? deathDownFrames
+            : null;
     }
 
     private Sprite[] DirectionalVisualFrames(Vector2 direction, bool moving)
@@ -591,6 +632,7 @@ public class PlayerController : MonoBehaviour, IKnockbackable
 
     private void Awake()
     {
+        playerAttack = GetComponent<PlayerAttack>();
         rb = GetComponent<Rigidbody2D>();
         animator = GetComponent<Animator>();
         spriteRenderer = GetComponent<SpriteRenderer>();
@@ -602,6 +644,14 @@ public class PlayerController : MonoBehaviour, IKnockbackable
         attackUpFrames = SliceHorizontalSheet(attackUpSheet, nameof(attackUpSheet));
         idleUpFrames = SliceHorizontalSheet(idleUpSheet, nameof(idleUpSheet));
         idleSideFrames = SliceHorizontalSheet(idleSideSheet, nameof(idleSideSheet));
+
+        // EN SILENCIO LAS TRES, y es la unica diferencia con las de arriba:
+        // son opcionales. Avisar por consola de una hoja de muerte sin
+        // asignar seria tres advertencias en cada carga de escena por algo
+        // que tiene una salida perfectamente buena (el giro de siempre).
+        deathDownFrames = SliceHorizontalSheet(deathDownSheet, null);
+        deathUpFrames = SliceHorizontalSheet(deathUpSheet, null);
+        deathSideFrames = SliceHorizontalSheet(deathSideSheet, null);
         if (GetComponent<PlayerBeltRadioVisual>() == null)
             gameObject.AddComponent<PlayerBeltRadioVisual>();
         if (TutorialProgress.Done)
@@ -773,18 +823,12 @@ public class PlayerController : MonoBehaviour, IKnockbackable
 
         ApplyCurseSize();
 
-        bool isMoving = moveInput.sqrMagnitude > 0.01f;
-
         Vector2 movementFacing = moveInput;
         if (movementFacing.sqrMagnitude <= 0.01f && railHasTarget)
             movementFacing = new Vector2(railDir.x, railDir.y);
 
-        // Al caminar, la orientación del cuerpo sigue la dirección del paso,
-        // aunque el arco cargado esté apuntando en sentido contrario. Sin
-        // esta prioridad, `PlayerAttack` dejaba el override del mouse por
-        // encima del movimiento y el jugador caminaba de espaldas hasta soltar
-        // el disparo. El dash conserva prioridad porque fija el rumbo de su
-        // desplazamiento durante toda la maniobra.
+        // El dash fija el rumbo. La puntería del arco se aplica al final del
+        // cuadro, cuando PlayerAttack ya actualizó la carga y su dirección.
         if (dashTimer > 0f && facingOverride.HasValue)
         {
             facingDirection = facingOverride.Value;
@@ -815,7 +859,7 @@ public class PlayerController : MonoBehaviour, IKnockbackable
         bool pressing = moveInput.sqrMagnitude > 0.01f;
         bool slipping = !pressing && SnowField.GetSlip(transform.position) > 0f;
 
-        UpdateAnimation(pressing || (IsMoving && !slipping));
+        animateWalk = pressing || (IsMoving && !slipping);
     }
 
     /// <summary>Tira a la basura el paso de cuadricula en curso.
@@ -1404,14 +1448,14 @@ public class PlayerController : MonoBehaviour, IKnockbackable
         if (Mathf.Abs(facingDirection.y) >= Mathf.Abs(facingDirection.x))
         {
             direction = facingDirection.y > 0 ? "Up" : "Down";
-            spriteRenderer.flipX = false;
+            if (!AttackVisualPlaying) spriteRenderer.flipX = false;
         }
         else
         {
             direction = "Side";
             // La hoja lateral nueva mira hacia la derecha por defecto; solo
-            // se espeja cuando el jugador camina hacia la izquierda.
-            spriteRenderer.flipX = facingDirection.x < 0;
+            // se espeja cuando el personaje mira hacia la izquierda.
+            if (!AttackVisualPlaying) spriteRenderer.flipX = facingDirection.x < 0;
         }
 
         string state = (isMoving ? "Walk_" : "Idle_") + direction;
@@ -1508,6 +1552,11 @@ public class PlayerController : MonoBehaviour, IKnockbackable
 
     private void LateUpdate()
     {
+        Vector2? chargeFacing = playerAttack != null ? playerAttack.ChargeFacing : null;
+        if (!IsDashing && !AttackVisualPlaying && chargeFacing.HasValue)
+            facingDirection = chargeFacing.Value;
+
+        UpdateAnimation(animateWalk);
         TickHudPortrait();
 
         // ====================== EL DAGAZO NO SE REPITE ======================
@@ -1563,9 +1612,12 @@ public class PlayerController : MonoBehaviour, IKnockbackable
         // que dice cual hoja es y por que.
         if (texture == null)
         {
-            Debug.LogWarning("PlayerController: la hoja '" + sheetName
-                + "' no esta asignada en la escena; se queda el sprite "
-                + "anterior.", this);
+            // `sheetName` en null = hoja opcional, no se avisa. Ver las tres
+            // de muerte en `Awake`.
+            if (sheetName != null)
+                Debug.LogWarning("PlayerController: la hoja '" + sheetName
+                    + "' no esta asignada en la escena; se queda el sprite "
+                    + "anterior.", this);
             return null;
         }
 

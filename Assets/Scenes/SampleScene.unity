@@ -8810,6 +8810,9 @@ MonoBehaviour:
   idleDownSheet: {fileID: 2800000, guid: e1a1c6b6eff74f11a01fc93a198d5491, type: 3}
   idleUpSheet: {fileID: 2800000, guid: ed50ba71406e46acb09c4129bedc0232, type: 3}
   idleSideSheet: {fileID: 2800000, guid: 5a23895f355a4c43b92027c4f6a546d9, type: 3}
+  deathDownSheet: {fileID: 2800000, guid: 981103851cfe4aa40971ffb476f019ea, type: 3}
+  deathUpSheet: {fileID: 0}
+  deathSideSheet: {fileID: 0}
   attackDownSheet: {fileID: 2800000, guid: 1c50e6a13e4c4624c49f1f4b64acbaad, type: 3}
   attackUpSheet: {fileID: 2800000, guid: d87d19698f8d9be6a18d6afe58307fe1, type: 3}
   walkFrameDuration: 0.12
@@ -9095,7 +9098,7 @@ MonoBehaviour:
   slashParticleSize: 0.18
   slashSweepDuration: 0.05
   slashParticleLifetimeMultiplier: 2
-  slashColor: {r: 1, g: 1, b: 1, a: 1}
+  slashColor: {r: 0.88, g: 0.18, b: 0.16, a: 1}
   slashFlashColor: {r: 1, g: 1, b: 1, a: 1}
   slashFlashWidth: 0.14
   slashFlashDuration: 0.08
