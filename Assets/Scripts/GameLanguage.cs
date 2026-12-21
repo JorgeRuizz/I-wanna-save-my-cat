@@ -418,6 +418,13 @@ public static class GameLanguage
                 "Copies each attack in the opposite direction",
             "SOMBRA APAGADA",
                 "SHADOW OFF",
+            // Ninja del Sol. El nombre en ingles es el del plan.
+            "Ninja del Sol",
+                "Sun Ninja",
+            "RÁFAGA DE ESTRELLAS",
+                "STAR VOLLEY",
+            "El Ninja del Sol ya tira más de una estrella por tanda.",
+                "Sun Ninja now throws more than one star per volley.",
             "LÁTIGO COMPLETO",
                 "WHIP FULLY UPGRADED",
             "Ahora los latigazos también salen en diagonal.",

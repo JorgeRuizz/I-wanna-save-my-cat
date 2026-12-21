@@ -58,6 +58,12 @@ internal static class AbilityHudArt
             case SpecialAbilityType.Sombra: return YinYangSpriteFactory.Icon;
             case SpecialAbilityType.VampiroAcompanante: return UfoSpriteFactory.Still;
             case SpecialAbilityType.TrampasAlMorir: return ShopStatIconFactory.SpikeTrap;
+
+            // El mismo dibujo que el pickup y la tienda, no una version chica
+            // aparte: el icono del Ninja del Sol se genera a la medida que se
+            // le pida (ver `SunNinjaArt.Icon`), asi que el HUD pide el suyo y
+            // sale identico en los tres lados.
+            case SpecialAbilityType.NinjaDelSol: return SunNinjaArt.Icon(fallbackSize);
         }
 
         if (!Glyphs.TryGetValue(type, out string[] glyph))

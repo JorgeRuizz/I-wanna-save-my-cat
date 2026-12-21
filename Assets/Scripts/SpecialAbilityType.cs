@@ -177,5 +177,22 @@ public enum SpecialAbilityType
     /// daño mismo: el Desvio devuelve proyectiles y el Cetro saca enemigos de
     /// encima, pero las dos necesitan que el golpe venga de una forma
     /// determinada. Esta vale para todo lo que baje la barra.</summary>
-    Escudo = 38
+    Escudo = 38,
+
+    /// <summary>"Ninja del Sol" (ver `SunNinjaAbility`) — PASIVA automática
+    /// con mejora propia de 5 niveles: cada tantos segundos tira estrellas
+    /// ninja amarillas a los enemigos cercanos, y cada estrella sale de un
+    /// catálogo de cinco que desacomodan al que la recibe en vez de sólo
+    /// pegarle (le interrumpen el golpe, lo mandan a donde ESTABAS, lo corren
+    /// de lado, lo empujan, le confunden el próximo ataque).
+    ///
+    /// Es la primera habilidad del jugador pensada para ESCAPAR: las demás
+    /// automáticas existen para matar de fondo, y ésta para romper una
+    /// persecución y reposicionarse. Las cinco variantes salen desde el primer
+    /// tiro; lo que suben las mejoras es cuántas estrellas y cada cuánto.
+    ///
+    /// VA ÚLTIMA Y CON NÚMERO NUEVO, como todas: los IDs de arriba están
+    /// escritos en los guardados de los jugadores (ver `SaveData`), así que
+    /// reordenarlos le cambiaría la habilidad a quien ya jugó.</summary>
+    NinjaDelSol = 39
 }

@@ -76,6 +76,7 @@ public abstract class LootDropperBase : MonoBehaviour
         SpecialAbilityType.CentroContragolpeElectrico,
         SpecialAbilityType.CentroCampoDeRalentizacion,
         SpecialAbilityType.Latigo,
+        SpecialAbilityType.NinjaDelSol,
         SpecialAbilityType.Escudo,
         SpecialAbilityType.RenacerAutomatico,
         SpecialAbilityType.CentroEsquiva,

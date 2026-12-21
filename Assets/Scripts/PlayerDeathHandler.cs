@@ -183,6 +183,11 @@ public class PlayerDeathHandler : MonoBehaviour
         // Mientras no este desbloqueado no hace absolutamente nada.
         if (GetComponent<WhipAbility>() == null) gameObject.AddComponent<WhipAbility>();
 
+        // El Ninja del Sol, por lo mismo que el Latigo y la Cobra: por codigo,
+        // para no depender de que alguien lo arrastre al Player en el
+        // Inspector. Mientras no este desbloqueado no hace nada.
+        if (GetComponent<SunNinjaAbility>() == null) gameObject.AddComponent<SunNinjaAbility>();
+
         // El icono del Escudo. La habilidad en si no necesita componente —es
         // una tabla que `Health` consulta— pero su fila del HUD si necesita
         // alguien que la prenda. Ver `ShieldHud`.

@@ -47,6 +47,11 @@ public static class PlayerProgress
     public static int CobraUpgradePurchases;
     public static int WhipUpgradePurchases;
 
+    /// <summary>Mejoras compradas del Ninja del Sol (tope 5). La primera baja
+    /// el enfriamiento; de la segunda a la quinta suman una estrella por
+    /// ráfaga y siguen bajándolo. Ver `SunNinjaAbility`.</summary>
+    public static int SunNinjaUpgradePurchases;
+
     /// <summary>Niveles de mejora del Escudo (ver `ShieldAbility`). Suben las
     /// dos cosas a la vez: cuánto daño se come y cuánto esquiva.</summary>
     public static int ShieldUpgradePurchases;
@@ -213,6 +218,11 @@ public static class PlayerProgress
     public static bool CobraUnlocked;
     public static bool WhipUnlocked;
 
+    /// <summary>Si el Ninja del Sol está disponible. Lo prende el primer
+    /// pickup, y también el modo gatito mientras presta la habilidad (ver
+    /// `AbilityPickup.SetUnlocked`).</summary>
+    public static bool SunNinjaUnlocked;
+
     /// <summary>Habilidad "Escudo" (ver `ShieldAbility`). Pasiva defensiva,
     /// con mejora propia de 5 niveles.</summary>
     public static bool ShieldUnlocked;
@@ -328,6 +338,7 @@ public static class PlayerProgress
         // bloqueado, como corresponde, y al reconseguirlo aparecía con las
         // mejoras de la partida anterior ya puestas.
         WhipUpgradePurchases = 0;
+        SunNinjaUpgradePurchases = 0;
 
         PlayerMaxHpBonus = 0;
         EnergyCenterMaxHpBonus = 0;
@@ -409,6 +420,7 @@ public static class PlayerProgress
         // Era el defecto reportado como "el latigo viene por defecto". No
         // venia por defecto: venia de la partida anterior.
         WhipUnlocked = false;
+        SunNinjaUnlocked = false;
         ShieldUnlocked = false;
         StaticPullUnlocked = false;
         RabbitGuideUnlocked = false;

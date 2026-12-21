@@ -96,6 +96,14 @@ public static class AbilityIconRegistry
             case SpecialAbilityType.CentroYoYo:
                 return QuickShopIconFactory.Spiral(size, new Color(0.45f, 0.88f, 1f), 2);
 
+            // La estrella dorada sobre su halo. Es el unico icono de la tira
+            // que trae su propio dibujo completo en vez de pedirle una forma a
+            // una fabrica generica: las cinco estrellas de la habilidad ya se
+            // generan con una formula propia (ver `SunNinjaArt`), asi que el
+            // icono sale de ahi y no de un segundo dibujo que habria que
+            // mantener parecido a mano.
+            case SpecialAbilityType.NinjaDelSol: return SunNinjaArt.Icon(size);
+
             // El acero del escudo: gris azulado, el unico frio de la tira.
             case SpecialAbilityType.Escudo:
                 return AbilityIconFactory.Shield(size, new Color(0.62f, 0.72f, 0.85f));

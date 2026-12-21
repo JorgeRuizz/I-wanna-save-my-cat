@@ -60,6 +60,7 @@ public class AbilitiesHudIconStyler : MonoBehaviour
         new RowEntry { rowName = VaritaRowName, type = SpecialAbilityType.VaritaDeCuracion },
         new RowEntry { rowName = LatigoRowName, type = SpecialAbilityType.Latigo },
         new RowEntry { rowName = EscudoRowName, type = SpecialAbilityType.Escudo },
+        new RowEntry { rowName = NinjaSolRowName, type = SpecialAbilityType.NinjaDelSol },
         // El Lazo Electrico NO va aca: ver el comentario "LAS DE
         // INTERRUPTOR NO ENTRAN" mas abajo.
     };
@@ -81,6 +82,11 @@ public class AbilitiesHudIconStyler : MonoBehaviour
     /// —la habilidad es nueva y no hay nada arrastrado en el Inspector— asi
     /// que se clona de otra (ver `EnsureClonedRow`).</summary>
     public const string EscudoRowName = "Escudo Hud Row";
+
+    /// <summary>Y lo mismo para el Ninja del Sol: habilidad nueva, enganchada
+    /// por codigo, sin nada arrastrado en el Inspector — su fila se clona de
+    /// otra (ver `EnsureClonedRow`).</summary>
+    public const string NinjaSolRowName = "Ninja Sol Hud Row";
 
     // ====================== LAS DE INTERRUPTOR NO ENTRAN ======================
     //
@@ -231,6 +237,7 @@ public class AbilitiesHudIconStyler : MonoBehaviour
         EnsureClonedRow(canvasObj.transform, VaritaRowName);
         EnsureClonedRow(canvasObj.transform, LatigoRowName);
         EnsureClonedRow(canvasObj.transform, EscudoRowName);
+        EnsureClonedRow(canvasObj.transform, NinjaSolRowName);
 
         // Hay filas antiguas duplicadas dentro del Canvas además de las filas
         // directas que esta tira recoloca. El hueso automático debe quedar sin
@@ -254,7 +261,13 @@ public class AbilitiesHudIconStyler : MonoBehaviour
             // La fila automática de hueso tiene una jerarquía distinta a las
             // filas simples: su icono puede no ser el hijo 1. Su feedback ya
             // se desactivó en todas las copias antes de procesar esta tira.
-            bool passiveAutomaticAbility = entry.type == SpecialAbilityType.HuesoRebotante;
+            // El Ninja del Sol entra en la misma bolsa que el Hueso: las
+            // dos salen solas, asi que ninguna lleva el brillo de "clickeame"
+            // (pedido: "sin boton, animacion de clic ni check de activacion
+            // manual"). Lo que su fila tiene que decir es "ya se puede otra
+            // vez", y eso lo dice el indicador de recarga.
+            bool passiveAutomaticAbility = entry.type == SpecialAbilityType.HuesoRebotante
+                || entry.type == SpecialAbilityType.NinjaDelSol;
 
             Transform iconTransform = rowTransform.GetChild(1);
             Image iconImage = iconTransform.GetComponent<Image>();
@@ -438,7 +451,8 @@ public class AbilitiesHudIconStyler : MonoBehaviour
         for (int i = 0; i < descendants.Length; i++)
         {
             Transform row = descendants[i];
-            if (row == null || row.name != "Bone throw Hud Row") continue;
+            if (row == null || (row.name != "Bone throw Hud Row"
+                && row.name != NinjaSolRowName)) continue;
             DisableClickFeedback(row);
         }
     }
@@ -715,7 +729,8 @@ public class AbilitiesHudIconStyler : MonoBehaviour
                 || entry.rowName == DesvioRowName || entry.rowName == CetroRowName
                 || entry.rowName == VaritaRowName
                 || entry.rowName == LatigoRowName
-                || entry.rowName == EscudoRowName) continue;
+                || entry.rowName == EscudoRowName
+                || entry.rowName == NinjaSolRowName) continue;
 
             Transform candidate = canvas.Find(entry.rowName);
             if (candidate != null && candidate.childCount >= 2)

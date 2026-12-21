@@ -67,7 +67,15 @@ public class LuckyCatBuff : MonoBehaviour
         SpecialAbilityType.Desvio,
         SpecialAbilityType.Cetro,
         SpecialAbilityType.VaritaDeCuracion,
-        SpecialAbilityType.Sombra
+        SpecialAbilityType.Sombra,
+
+        // El Ninja del Sol entra: es del jugador, es automatica y lo que
+        // presta el gato son justamente poderes que trabajan solos. Y se
+        // presta sin riesgo porque la mejora sigue pidiendo PROPIEDAD en la
+        // tienda (ver `AbilityPickup.IsOwned`): mientras dure el prestamo se
+        // pueden tirar estrellas, pero no comprarle niveles a algo que se va
+        // a apagar solo.
+        SpecialAbilityType.NinjaDelSol
     };
 
     [Header("Cada cuánto se vuelve a sortear cada cosa (segundos, Min y Max)")]

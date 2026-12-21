@@ -2049,6 +2049,292 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
         path = null;
     }
 
+    // ====================== LO QUE LE HACE EL NINJA DEL SOL ======================
+    //
+    // Cuatro efectos, cuatro temporizadores y ni una lista: cada estrella
+    // REFRESCA lo que ya había en vez de apilarse (ver `SunNinjaEffects`).
+    //
+    // VAN ACÁ ADENTRO y no en un componente aparte pegado al goblin porque lo
+    // que hacen es exactamente lo que esta clase ya sabe hacer —caminar hacia
+    // un punto, no atacar, pegarle a otro— y un componente de afuera
+    // escribiéndole la velocidad al mismo Rigidbody2D que escribe este Update
+    // es la receta para que los dos se peleen un cuadro sí y otro no.
+
+    /// <summary>Destello Solar: no ataca ni se mueve por este rato.</summary>
+    private float sunNinjaDazeTimer;
+
+    /// <summary>Rastro Falso: a dónde cree que fue el jugador, y por cuánto
+    /// tiempo lo va a seguir creyendo.</summary>
+    private float sunNinjaTrailTimer;
+    private Vector2 sunNinjaTrailPoint;
+
+    /// <summary>Brújula Rota: para qué lado se está yendo, y cuánto le queda.</summary>
+    private float sunNinjaStepTimer;
+    private Vector2 sunNinjaStepDirection;
+
+    /// <summary>Señal Cruzada: a quién le va a pegar el próximo golpe, y hasta
+    /// cuándo vale el desvío. Con el plazo corriendo y la víctima en null, el
+    /// próximo golpe va al aire — que es lo que pasa cuando no había nadie
+    /// más cerca a quien confundirle el objetivo.</summary>
+    private float sunNinjaSignalTimer;
+    private Targetable sunNinjaSignalVictim;
+
+    /// <summary>Si está aturdido por un Destello Solar. Lo mira el disparo a
+    /// distancia para cortar una preparación en curso.</summary>
+    private bool IsSunNinjaDazed => sunNinjaDazeTimer > 0f;
+
+    /// <summary>Si los efectos que lo MUEVEN pueden aplicarse.
+    ///
+    /// LOS JEFES QUEDAN AFUERA de los tres que mueven, y el motivo es el mismo
+    /// por el que `LastStandBossIdentity` ya aparece en media docena de
+    /// guardas de este archivo: sus embestidas y sus ataques guionados escriben
+    /// la posición ellos mismos durante varios segundos. Un paso lateral en el
+    /// medio de eso no se ve como un paso lateral, se ve como un jefe que
+    /// tartamudea. El daño y el destello sí les llegan, y el aturdimiento
+    /// también —ése sólo atrasa un ataque ordinario, que es lo que el pedido
+    /// permite.</summary>
+    private bool AcceptsSunNinjaMovement =>
+        !isDead && GetComponent<LastStandBossIdentity>() == null;
+
+    /// <summary>Le interrumpe la preparación del ataque y lo deja sin saber a
+    /// quién pegarle.
+    ///
+    /// EL ATAQUE NO SE CANCELA: SE ATRASA. `attackTimer` deja de descontarse
+    /// mientras dura el aturdimiento (ver `UpdateSunNinja`), así que al
+    /// terminar el enemigo retoma su lógica de siempre con el mismo tiempo
+    /// que le faltaba. Un proyectil que ya salió sigue su curso: esto no toca
+    /// nada que esté en vuelo.</summary>
+    public void ApplySunNinjaDaze(float seconds)
+    {
+        if (isDead || seconds <= 0f) return;
+
+        sunNinjaDazeTimer = Mathf.Max(sunNinjaDazeTimer, seconds);
+    }
+
+    /// <summary>Lo manda al punto donde estaba el jugador cuando le pegó la
+    /// estrella.
+    ///
+    /// NO ES UN SEÑUELO (pedido explícito: "sin crear un señuelo que bloquee o
+    /// reciba golpes"). No hay objeto, no hay collider y no hay nada que
+    /// matar: es un punto guardado en este campo. La Flecha de Espejismo, que
+    /// sí arma un señuelo de verdad, sigue funcionando igual porque esto no
+    /// toca su camino (ver `GetMirageTarget`).
+    ///
+    /// Y VA DERECHO, SIN BUSCAR CAMINO. Si hay una pared en el medio se queda
+    /// trabado contra ella hasta que se le acaba el plazo, y está bien que
+    /// así sea: el que lo mandó ahí fue un engaño, no un mapa.</summary>
+    public void ApplySunNinjaFalseTrail(Vector2 point, float seconds)
+    {
+        if (!AcceptsSunNinjaMovement || seconds <= 0f) return;
+
+        sunNinjaTrailPoint = point;
+        sunNinjaTrailTimer = Mathf.Max(sunNinjaTrailTimer, seconds);
+    }
+
+    /// <summary>Lo saca de lado: un paso lateral o diagonal a una celda
+    /// válida.
+    ///
+    /// EL LADO SE ELIGE ACÁ, UNA VEZ, y no cuadro a cuadro: sorteándolo cada
+    /// cuadro el enemigo vibraría en el lugar en vez de apartarse. Si los dos
+    /// lados están bloqueados no se aplica nada y sigue normal, que es lo que
+    /// pide el plan — un efecto que no puede pasar no tiene que dejar al
+    /// enemigo plantado.</summary>
+    public void ApplySunNinjaSideStep(float seconds)
+    {
+        if (!AcceptsSunNinjaMovement || seconds <= 0f) return;
+
+        Vector2 facing = lastMoveDirection.sqrMagnitude > 0.0001f
+            ? lastMoveDirection.normalized
+            : Vector2.right;
+
+        Vector2 left = new Vector2(-facing.y, facing.x);
+        bool preferLeft = Random.value < 0.5f;
+
+        Vector2 first = preferLeft ? left : -left;
+        Vector2 second = -first;
+
+        // Diagonal y no perpendicular pura: mezclada con hacia dónde mira,
+        // el paso se lee como un quite y no como un teletransporte lateral.
+        Vector2 chosen = Vector2.zero;
+        if (CanSunNinjaStep(first + facing * 0.5f)) chosen = (first + facing * 0.5f).normalized;
+        else if (CanSunNinjaStep(second + facing * 0.5f)) chosen = (second + facing * 0.5f).normalized;
+        else if (CanSunNinjaStep(first)) chosen = first;
+        else if (CanSunNinjaStep(second)) chosen = second;
+
+        if (chosen == Vector2.zero) return;
+
+        sunNinjaStepDirection = chosen;
+        sunNinjaStepTimer = Mathf.Max(sunNinjaStepTimer, seconds);
+    }
+
+    /// <summary>Si la celda de ese lado está libre. Se valida contra la misma
+    /// capa de obstáculos que usa su propia línea de tiro, con su propio radio
+    /// de cuerpo: un bicho grande no entra donde entra uno chico.</summary>
+    private bool CanSunNinjaStep(Vector2 direction)
+    {
+        if (direction.sqrMagnitude < 0.0001f) return false;
+
+        Vector2 destination = (Vector2)transform.position + direction.normalized;
+
+        return Physics2D.OverlapCircle(destination, BodyRadius * 0.9f,
+            projectileObstacleLayerMask) == null;
+    }
+
+    /// <summary>Corona Solar: lo corre una loseta para el lado contrario al
+    /// jugador.
+    ///
+    /// USA EL EMPUJÓN DE SIEMPRE (`ApplyKnockback`), que ya conserva la
+    /// colisión y ya tiene prioridad sobre el resto del movimiento. Escribirle
+    /// la posición a mano habría sido un segundo sistema de empuje con sus
+    /// propios bugs.
+    ///
+    /// Y SE FRENA DONDE SE ACABA EL PISO: antes de empujarlo se prueba el
+    /// destino y, si cae en un hueco o adentro de una pared, se va acortando.
+    /// Sin eso, la Corona Solar sería además una forma de tirar enemigos a los
+    /// huecos — un efecto mucho más fuerte que "retrocede una loseta", y uno
+    /// que el jugador no pidió.</summary>
+    public void ApplySunNinjaPushback(Vector2 away, float distance, float seconds)
+    {
+        if (!AcceptsSunNinjaMovement || seconds <= 0f) return;
+        if (away.sqrMagnitude < 0.0001f) return;
+
+        Vector2 direction = away.normalized;
+        float usable = 0f;
+
+        for (float probe = distance; probe >= 0.25f; probe -= 0.25f)
+        {
+            if (!SunNinjaLandingIsSafe(direction * probe)) continue;
+
+            usable = probe;
+            break;
+        }
+
+        if (usable <= 0f) return;
+
+        ApplyKnockback(direction * (usable / seconds), seconds);
+    }
+
+    private bool SunNinjaLandingIsSafe(Vector2 offset)
+    {
+        Vector2 destination = (Vector2)transform.position + offset;
+
+        if (Physics2D.OverlapCircle(destination, BodyRadius * 0.9f,
+            projectileObstacleLayerMask) != null) return false;
+
+        Collider2D[] here = Physics2D.OverlapCircleAll(destination, 0.1f);
+        for (int i = 0; i < here.Length; i++)
+        {
+            if (here[i] != null && here[i].CompareTag("Hole")) return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>Señal Cruzada: le confunde el PRÓXIMO golpe.
+    ///
+    /// `victim` en null con el plazo corriendo significa golpe al aire, que es
+    /// lo que pide el plan cuando no hay otro hostil cerca ("fija el siguiente
+    /// ataque hacia un costado libre"). Vencido el plazo sin haber atacado,
+    /// recupera su objetivo solo.</summary>
+    public void ApplySunNinjaCrossedSignal(Targetable victim, float seconds)
+    {
+        if (isDead || seconds <= 0f) return;
+
+        sunNinjaSignalVictim = victim;
+        sunNinjaSignalTimer = Mathf.Max(sunNinjaSignalTimer, seconds);
+    }
+
+    /// <summary>Gasta el desvío si lo hay. Devuelve true si este golpe está
+    /// desviado, y dentro de `victim` a quién le toca (null = al aire).
+    ///
+    /// SE GASTA AL ATACAR, no al vencer: es "el próximo ataque", uno solo.</summary>
+    private bool TryConsumeSunNinjaSignal(out Targetable victim)
+    {
+        victim = null;
+        if (sunNinjaSignalTimer <= 0f) return false;
+
+        sunNinjaSignalTimer = 0f;
+
+        // El que estaba elegido pudo morir en el ínterin. Sin él, el golpe va
+        // al aire igual: el desvío ya ocurrió.
+        if (sunNinjaSignalVictim != null && sunNinjaSignalVictim.isActiveAndEnabled)
+            victim = sunNinjaSignalVictim;
+
+        sunNinjaSignalVictim = null;
+
+        return true;
+    }
+
+    /// <summary>Los tres efectos que mandan sobre el movimiento, en orden de
+    /// prioridad. Devuelve true si este cuadro ya quedó resuelto.
+    ///
+    /// EL ORDEN: el aturdimiento gana sobre el engaño y el engaño sobre el
+    /// paso lateral. Es el orden de cuánto le sacan el control: el que no
+    /// puede moverse no puede ir a ningún lado, y el que va corriendo a un
+    /// lugar equivocado no está esquivando.
+    ///
+    /// Y MIENTRAS ALGUNO CORRA, `attackTimer` NO SE DESCUENTA: eso pasa unas
+    /// líneas más abajo en el Update, después de este `return`. Es lo que
+    /// convierte al aturdimiento en una interrupción de verdad sin tener que
+    /// cancelar nada.</summary>
+    private bool UpdateSunNinja()
+    {
+        if (sunNinjaSignalTimer > 0f) sunNinjaSignalTimer -= Time.deltaTime;
+
+        if (sunNinjaDazeTimer > 0f)
+        {
+            sunNinjaDazeTimer -= Time.deltaTime;
+
+            if (animateWhileStationary) HoverInPlace();
+            else rb.velocity = Vector2.zero;
+
+            SetAnimSpeed(animateWhileStationary ? 1f : 0f);
+            return true;
+        }
+
+        if (sunNinjaTrailTimer > 0f)
+        {
+            sunNinjaTrailTimer -= Time.deltaTime;
+
+            Vector2 toPoint = sunNinjaTrailPoint - (Vector2)transform.position;
+
+            // Llegó al punto: se acabó el engaño y vuelve a elegir objetivo
+            // por su cuenta (el `currentTarget` lo recalcula el Update normal
+            // en cuanto esto deja de devolver true).
+            if (toPoint.magnitude <= waypointReachedDistance)
+            {
+                sunNinjaTrailTimer = 0f;
+                return false;
+            }
+
+            Vector2 heading = toPoint.normalized;
+            rb.velocity = heading * CurrentMoveSpeed();
+            SetFacing(heading);
+            SetAnimSpeed(1f);
+            return true;
+        }
+
+        if (sunNinjaStepTimer > 0f)
+        {
+            sunNinjaStepTimer -= Time.deltaTime;
+
+            rb.velocity = sunNinjaStepDirection * CurrentMoveSpeed();
+            SetAnimSpeed(1f);
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Lo que camina hoy, con la ralentización puesta. Los efectos
+    /// del Ninja del Sol lo usan para no andar más rápido que él mismo: un
+    /// enemigo congelado que sale disparado hacia un rastro falso sería la
+    /// forma más rara posible de romper el hielo.</summary>
+    private float CurrentMoveSpeed()
+    {
+        return moveSpeed * externalSlowFactor * (1f - GetFreezeProgress());
+    }
+
     [Tooltip("YA NO SE USA. Era la banda aparte de los bichos que se arrastran, y ese era el bug: valia siempre, asi que una rata dos celdas mas abajo tambien se dibujaba detras de un goblin. Ahora todos los cuerpos que pisan el suelo comparten banda y los ordena la Y (ver GroundDepth). Se deja el campo para no perder el valor por si algun dia se quiere volver a separarlos.")]
     [SerializeField] private int groundCrawlerSortingOrder = 3;
 
@@ -2795,6 +3081,12 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
             return;
         }
 
+        // Las estrellas del Ninja del Sol. Van DESPUÉS del empujón, del
+        // congelamiento y de la retirada —los tres le sacan el control por
+        // motivos más fuertes— y ANTES de perseguir y atacar, que es
+        // justamente lo que vienen a desacomodar. Ver `UpdateSunNinja`.
+        if (UpdateSunNinja()) return;
+
         // Va acá: después del empujón y del congelamiento (que mandan sobre
         // todo) pero antes de perseguir, porque mientras dura el quite el
         // enemigo deja de ir hacia su objetivo.
@@ -3177,9 +3469,20 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
                 }
                 else
                 {
-                    Targetable attackedTarget = currentTarget;
-                    SpawnPointObjective attackedRift = attackedTarget.GetComponent<SpawnPointObjective>();
-                    Health targetHealth = attackedTarget.GetComponent<Health>();
+                    // LA SEÑAL CRUZADA SE GASTA ACÁ, en el golpe, no antes:
+                    // el desvío vale para UN ataque y éste es el ataque. Con
+                    // `redirected` en true, `attackedTarget` puede ser otro
+                    // hostil o directamente null —el golpe al aire de cuando
+                    // no había a quién confundirle el objetivo—.
+                    bool redirected = TryConsumeSunNinjaSignal(out Targetable confused);
+                    Targetable attackedTarget = redirected ? confused : currentTarget;
+
+                    SpawnPointObjective attackedRift = attackedTarget != null
+                        ? attackedTarget.GetComponent<SpawnPointObjective>()
+                        : null;
+                    Health targetHealth = attackedTarget != null
+                        ? attackedTarget.GetComponent<Health>()
+                        : null;
                     if (targetHealth != null)
                     {
                         int hitDamage = Random.Range(minAttackDamage, maxAttackDamage + 1);
@@ -3200,7 +3503,13 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
                         // en pleno medio de este método. Sin este chequeo,
                         // tirar la última flecha envenenada que remata al
                         // jugador reventaba con NullReferenceException acá.
-                        if (appliesPoisonOnHit && currentTarget != null && currentTarget.CompareTag("Player"))
+                        // `!redirected` porque el veneno se mira contra
+                        // `currentTarget` —el objetivo de verdad— y con el
+                        // golpe desviado ese ya no es a quien le pegó. Sin
+                        // esto, una Señal Cruzada contra un goblin venenoso
+                        // envenenaría al OTRO goblin con la excusa de que el
+                        // jugador seguía siendo su objetivo.
+                        if (!redirected && appliesPoisonOnHit && currentTarget != null && currentTarget.CompareTag("Player"))
                         {
                             PoisonEffect poison = targetHealth.GetComponent<PoisonEffect>();
                             if (poison == null) poison = targetHealth.gameObject.AddComponent<PoisonEffect>();
@@ -3211,7 +3520,7 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
                         // != null` de arriba y por el mismo motivo: si ESTE
                         // golpe mató al jugador, el objetivo ya se puso en null
                         // en el medio de este método.
-                        if (appliesBurnOnHit && currentTarget != null && currentTarget.CompareTag("Player")
+                        if (!redirected && appliesBurnOnHit && currentTarget != null && currentTarget.CompareTag("Player")
                             && !targetHealth.IsInvulnerable && !RespawnImmunity.IsActiveFor(targetHealth))
                         {
                             BurningEffect burn = targetHealth.GetComponent<BurningEffect>();
@@ -3280,7 +3589,13 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
         SpriteSheetAnimator sheetAnimator = proceduralAnimator as SpriteSheetAnimator;
         if (sheetAnimator != null && sheetAnimator.PlayCast(() =>
             {
-                if (!isDead)
+                // ACÁ SE INTERRUMPE EL DESTELLO SOLAR. La animación de
+                // preparación ya está corriendo cuando llega la estrella, y
+                // cortarla por la mitad dejaría al arquero con la pose a
+                // medias. Lo que se corta es lo único que importa: el
+                // disparo. El brazo termina su gesto y no sale nada, que es
+                // exactamente como se ve un tiro arruinado.
+                if (!isDead && !IsSunNinjaDazed)
                     FireRangedAttack(transform.position, targetPos,
                         spriteRenderer != null ? spriteRenderer.sprite : null);
             }, () =>

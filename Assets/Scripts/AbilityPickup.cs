@@ -130,6 +130,7 @@ public class AbilityPickup : PickupBase
             // habilidad se agrego entera por codigo.
             case SpecialAbilityType.Desvio: sprite = AbilityIconRegistry.Get(SpecialAbilityType.Desvio, 24); break;
             case SpecialAbilityType.Latigo: sprite = AbilityIconRegistry.Get(SpecialAbilityType.Latigo, 24); break;
+            case SpecialAbilityType.NinjaDelSol: sprite = AbilityIconRegistry.Get(SpecialAbilityType.NinjaDelSol, 24); break;
             case SpecialAbilityType.Escudo: sprite = AbilityIconRegistry.Get(SpecialAbilityType.Escudo, 24); break;
             case SpecialAbilityType.Cetro: sprite = AbilityIconRegistry.Get(SpecialAbilityType.Cetro, 24); break;
             case SpecialAbilityType.VaritaDeCuracion: sprite = AbilityIconRegistry.Get(SpecialAbilityType.VaritaDeCuracion, 24); break;
@@ -332,6 +333,7 @@ public class AbilityPickup : PickupBase
             // conserva porque hay guardados que lo nombran.
             case SpecialAbilityType.CentroYoYo: return "Lazo Eléctrico";
             case SpecialAbilityType.Latigo: return "Látigo";
+            case SpecialAbilityType.NinjaDelSol: return "Ninja del Sol";
             case SpecialAbilityType.Escudo: return "Escudo";
             default: return "Habilidad";
         }
@@ -381,6 +383,7 @@ public class AbilityPickup : PickupBase
             case SpecialAbilityType.Sombra: return PlayerProgress.ShadowCloneUnlocked;
             case SpecialAbilityType.Cobra: return PlayerProgress.CobraUnlocked;
             case SpecialAbilityType.Latigo: return PlayerProgress.WhipUnlocked;
+            case SpecialAbilityType.NinjaDelSol: return PlayerProgress.SunNinjaUnlocked;
             case SpecialAbilityType.Escudo: return PlayerProgress.ShieldUnlocked;
             case SpecialAbilityType.CentroDagaAutomatica: return EnergyCenterProgress.AutoDaggerUnlocked;
             case SpecialAbilityType.CentroVampiroGuardia: return EnergyCenterProgress.VampireGuardUnlocked;
@@ -435,6 +438,7 @@ public class AbilityPickup : PickupBase
             case SpecialAbilityType.Sombra: PlayerProgress.ShadowCloneUnlocked = value; break;
             case SpecialAbilityType.Cobra: PlayerProgress.CobraUnlocked = value; break;
             case SpecialAbilityType.Latigo: PlayerProgress.WhipUnlocked = value; break;
+            case SpecialAbilityType.NinjaDelSol: PlayerProgress.SunNinjaUnlocked = value; break;
             case SpecialAbilityType.Escudo: PlayerProgress.ShieldUnlocked = value; break;
             case SpecialAbilityType.CentroDagaAutomatica: EnergyCenterProgress.AutoDaggerUnlocked = value; break;
             case SpecialAbilityType.CentroVampiroGuardia: EnergyCenterProgress.VampireGuardUnlocked = value; break;

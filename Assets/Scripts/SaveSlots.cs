@@ -509,7 +509,16 @@ public static class SaveSlots
         TutorialProgress.Import(data.tutorialDone, data.allyGoblinRescued);
 
         // Un guardado anterior puede carecer de estos campos.
+        //
+        // HAY QUE PONERLOS EN CERO A MANO, y es importante: `Restore` ignora
+        // en silencio los nombres que el archivo no trae (ver
+        // `StaticFieldDump.Restore`), asi que un campo nuevo no se restaura
+        // — se queda con lo que tuviera la partida anterior. Cargar una
+        // ranura vieja despues de haber jugado otra devolveria la habilidad
+        // que el dueño de esa ranura nunca consiguio.
         PlayerProgress.MirageArrowUnlocked = false;
+        PlayerProgress.SunNinjaUnlocked = false;
+        PlayerProgress.SunNinjaUpgradePurchases = 0;
         data.playerProgress.Restore(typeof(PlayerProgress));
         PlayerAmmo.MirageAmmo = 0;
         PlayerAmmo.ResetArrowOrder();

@@ -242,6 +242,14 @@ public class Shop : MonoBehaviour
     [SerializeField] private Text whipUpgradeLevelText;
     [SerializeField] private LevelPipBar whipUpgradePipBar;
 
+    [Header("Ninja del Sol (un solo botón, 5 niveles — la 1ª baja el enfriamiento; de la 2ª a la 5ª suman una estrella por ráfaga y lo siguen bajando. Ver SunNinjaAbility)")]
+    [Tooltip("Las 35 de las demás automáticas. No es más cara aunque llegue a tirar cinco estrellas: el daño por estrella ronda el de una flecha cargada, así que lo que multiplica son EFECTOS de control, no una ráfaga que limpie la sala.")]
+    [SerializeField] private int sunNinjaUpgradeBaseCost = 35;
+    [SerializeField] private float sunNinjaUpgradeCostGrowth = 1.5f;
+    [SerializeField] private Text sunNinjaUpgradeCostText;
+    [SerializeField] private Text sunNinjaUpgradeLevelText;
+    [SerializeField] private LevelPipBar sunNinjaUpgradePipBar;
+
     [Header("Escudo (un solo botón, 5 niveles — la rebaja de daño y la esquiva suben juntas en cada nivel. Ver ShieldAbility)")]
     [Tooltip("Más caro que las 35 de las demás y más barato que las 50 de la Cobra. Es defensa PERMANENTE: no se gasta, no tiene cooldown y no hay que apuntarla, así que se paga una vez y trabaja toda la partida. Pero tampoco mata nada, que es lo que la deja por debajo de la Cobra.")]
     [SerializeField] private int shieldUpgradeBaseCost = 45;
@@ -345,6 +353,7 @@ public class Shop : MonoBehaviour
     private int CurrentVampireCompanionUpgradeCost => ComputeCost(vampireCompanionUpgradeBaseCost, vampireCompanionUpgradeCostGrowth, PlayerProgress.VampireCompanionUpgradePurchases);
     private int CurrentCobraUpgradeCost => ComputeCost(cobraUpgradeBaseCost, cobraUpgradeCostGrowth, PlayerProgress.CobraUpgradePurchases);
     private int CurrentWhipUpgradeCost => ComputeCost(whipUpgradeBaseCost, whipUpgradeCostGrowth, PlayerProgress.WhipUpgradePurchases);
+    private int CurrentSunNinjaUpgradeCost => ComputeCost(sunNinjaUpgradeBaseCost, sunNinjaUpgradeCostGrowth, PlayerProgress.SunNinjaUpgradePurchases);
     private int CurrentShieldUpgradeCost => ComputeCost(shieldUpgradeBaseCost, shieldUpgradeCostGrowth, PlayerProgress.ShieldUpgradePurchases);
     private int CurrentIceBlizzardUpgradeCost => ComputeCost(iceBlizzardUpgradeBaseCost, iceBlizzardUpgradeCostGrowth, PlayerProgress.IceBlizzardUpgradePurchases);
     private int CurrentAutoDaggerUpgradeCost => ComputeCost(autoDaggerUpgradeBaseCost, autoDaggerUpgradeCostGrowth, PlayerProgress.AutoDaggerUpgradePurchases);
@@ -544,6 +553,7 @@ public class Shop : MonoBehaviour
             new ShopRowData { isLocked = () => !AbilityPickup.IsOwned(SpecialAbilityType.TormentaElectrica), label = "Tormenta Eléctrica", icon = AbilityHudArt.Get(SpecialAbilityType.TormentaElectrica, ShopRowIconSize), getCost = () => CurrentLightningStormUpgradeCost, getPurchases = () => PlayerProgress.LightningStormUpgradePurchases, maxLevel = abilityMaxUpgradeLevel, buy = BuyLightningStormUpgrade },
             new ShopRowData { isLocked = () => !AbilityPickup.IsOwned(SpecialAbilityType.OrbeOrbital), label = "Orbe Orbital", icon = AbilityHudArt.Get(SpecialAbilityType.OrbeOrbital, ShopRowIconSize), getCost = () => CurrentOrbitalOrbsUpgradeCost, getPurchases = () => PlayerProgress.OrbitalOrbsUpgradePurchases, maxLevel = abilityMaxUpgradeLevel, buy = BuyOrbitalOrbsUpgrade },
             new ShopRowData { isLocked = () => !AbilityPickup.IsOwned(SpecialAbilityType.Cobra), label = "Cobra", icon = AbilityHudArt.Get(SpecialAbilityType.Cobra, ShopRowIconSize), getCost = () => CurrentCobraUpgradeCost, getPurchases = () => PlayerProgress.CobraUpgradePurchases, maxLevel = abilityMaxUpgradeLevel, buy = BuyCobraUpgrade },
+            new ShopRowData { isLocked = () => !AbilityPickup.IsOwned(SpecialAbilityType.NinjaDelSol), label = "Ninja del Sol", icon = AbilityHudArt.Get(SpecialAbilityType.NinjaDelSol, ShopRowIconSize), getCost = () => CurrentSunNinjaUpgradeCost, getPurchases = () => PlayerProgress.SunNinjaUpgradePurchases, maxLevel = abilityMaxUpgradeLevel, buy = BuySunNinjaUpgrade },
             new ShopRowData { isLocked = () => !AbilityPickup.IsOwned(SpecialAbilityType.Latigo), label = "Látigo", icon = AbilityHudArt.Get(SpecialAbilityType.Latigo, ShopRowIconSize), getCost = () => CurrentWhipUpgradeCost, getPurchases = () => PlayerProgress.WhipUpgradePurchases, maxLevel = abilityMaxUpgradeLevel, buy = BuyWhipUpgrade },
             new ShopRowData { isLocked = () => !AbilityPickup.IsOwned(SpecialAbilityType.Escudo), label = "Escudo", icon = AbilityHudArt.Get(SpecialAbilityType.Escudo, ShopRowIconSize), getCost = () => CurrentShieldUpgradeCost, getPurchases = () => PlayerProgress.ShieldUpgradePurchases, maxLevel = abilityMaxUpgradeLevel, buy = BuyShieldUpgrade },
             new ShopRowData { isLocked = () => !AbilityPickup.IsOwned(SpecialAbilityType.VampiroAcompanante), label = "Vampiro Acompañante", icon = AbilityHudArt.Get(SpecialAbilityType.VampiroAcompanante, ShopRowIconSize), getCost = () => CurrentVampireCompanionUpgradeCost, getPurchases = () => PlayerProgress.VampireCompanionUpgradePurchases, maxLevel = abilityMaxUpgradeLevel, buy = BuyVampireCompanionUpgrade },
@@ -1372,6 +1382,37 @@ public class Shop : MonoBehaviour
         if (!TryLevelUp(PlayerProgress.ShieldUpgradePurchases, abilityMaxUpgradeLevel) || !TrySpendOnUpgrade(CurrentShieldUpgradeCost)) return;
 
         AbilityUpgradeRegistry.AddLevels(SpecialAbilityType.Escudo, 1);
+    }
+
+    /// <summary>Sube el Ninja del Sol un nivel.
+    ///
+    /// UN SOLO BOTÓN PARA LAS DOS COSAS que sube (estrellas y enfriamiento),
+    /// igual que el Látigo y el Escudo: no son una decisión. "Más estrellas" y
+    /// "más seguido" son la misma idea —más control— y separarlas obligaría al
+    /// jugador a elegir entre dos cosas que no compiten.
+    ///
+    /// SE PREGUNTA POR `IsOwned` Y NO POR `IsUnlocked` en la fila de la
+    /// tienda: el modo gatito puede PRESTAR la habilidad por un rato, y una
+    /// mejora es permanente. Venderle una mejora a quien la tiene prestada
+    /// sería venderle algo que se le va a apagar solo (ver
+    /// `AbilityPickup.IsOwned`).</summary>
+    public void BuySunNinjaUpgrade()
+    {
+        if (!TryLevelUp(PlayerProgress.SunNinjaUpgradePurchases, abilityMaxUpgradeLevel) || !TrySpendOnUpgrade(CurrentSunNinjaUpgradeCost)) return;
+
+        AbilityUpgradeRegistry.AddLevels(SpecialAbilityType.NinjaDelSol, 1);
+        UpdateCostText(sunNinjaUpgradeCostText, CurrentSunNinjaUpgradeCost, PlayerProgress.SunNinjaUpgradePurchases, abilityMaxUpgradeLevel);
+        UpdateLevelText(sunNinjaUpgradeLevelText, sunNinjaUpgradePipBar, PlayerProgress.SunNinjaUpgradePurchases, abilityMaxUpgradeLevel);
+
+        // La segunda compra es la que cambia la FORMA del ataque: pasa de una
+        // estrella a dos, o sea de un efecto a dos por ráfaga. Es el mismo
+        // criterio con el que el Látigo avisa su nivel 5 — se avisa lo que
+        // cambia el ataque, no lo que sólo mueve un número.
+        if (PlayerProgress.SunNinjaUpgradePurchases == 2)
+        {
+            AbilityUnlockBanner.Alert("RÁFAGA DE ESTRELLAS",
+                "El Ninja del Sol ya tira más de una estrella por tanda.");
+        }
     }
 
     public void BuyWhipUpgrade()
