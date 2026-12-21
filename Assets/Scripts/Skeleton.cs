@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 
 /// <summary>
@@ -509,38 +510,80 @@ public class Skeleton : MonoBehaviour
         }
     }
 
-    /// <summary>La descarga: todas las calaveras en el mismo cuadro.
+    /// <summary>La descarga: una calavera por vez, repartidas en 360 grados.
     ///
-    /// SIN CORRUTINA, y eso es el ataque: no hay nada que esperar entre una
-    /// calavera y la siguiente, así que tampoco hay forma de que la ráfaga
-    /// quede a medias si lo matan — el problema que la rueda de huesos sí
-    /// tiene y resuelve comprobando la vida en cada paso.</summary>
+    /// ESCALONADAS Y NO TODAS JUNTAS. Salían en el mismo cuadro, y así el
+    /// ataque se leía como una explosión: doce calaveras apareciendo a la vez
+    /// no dejan ver de dónde salió ninguna. De a una cada 45 milésimas se ve
+    /// el abanico abrirse, que es lo que el jugador necesita para elegir por
+    /// dónde salir.
+    ///
+    /// Y POR ESO HAY CORRUTINA, con el costo que eso trae: la ráfaga puede
+    /// quedar a medias si lo matan en el medio. Se comprueba la vida en cada
+    /// paso —igual que la rueda de huesos— así que un esqueleto muerto deja
+    /// de emitir en vez de terminar la tanda desde un cadáver.</summary>
     private void SkullVolley()
     {
         if (health == null || health.CurrentHealth <= 0) return;
+        StartCoroutine(SkullVolleyRoutine());
+    }
 
+    private IEnumerator SkullVolleyRoutine()
+    {
         int skulls = SkullCount;
-
-        // El ángulo inicial sorteado: sin esto el patrón sale siempre con una
-        // calavera en el mismo lado y se lee como una cruz fija.
         float startAngle = Random.Range(0f, 360f);
         float step = 360f / skulls;
-
-        ArrowFx.Burst(transform.position, 22, SkullTrail, 0.14f, 0.55f, 0.7f);
-
         for (int i = 0; i < skulls; i++)
         {
+            if (health == null || health.CurrentHealth <= 0) yield break;
             float angle = (startAngle + step * i) * Mathf.Deg2Rad;
-
-            ThrowSkull(transform.position,
-                new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)));
+            ThrowSkull(SkullLaunchOrigin(), new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)));
+            yield return new WaitForSeconds(0.045f);
         }
-
-        // Y el esqueleto vuelve a moverse en el acto: la descarga ya salió,
-        // no hay nada que proteger. La rueda lo tiene plantado porque dura
-        // segundos.
         if (sprite != null) sprite.color = Color.white;
         ReleaseMovement();
+    }
+
+    /// <summary>Cuánto espacio libre necesita la calavera para nacer, en
+    /// unidades. La mitad de su radio de golpe: lo que hace falta para que no
+    /// aparezca ya metida en la piedra.</summary>
+    private const float SkullSpawnClearance = 0.18f;
+
+    /// <summary>De dónde sale la calavera.
+    ///
+    /// ====================== LA ALTURA ES VISUAL; EL LUGAR, FÍSICO ======================
+    ///
+    /// Que salga de la cabeza y no de los pies es una decisión de DIBUJO: se
+    /// ve bien y dice quién la tiró. Pero el punto de salida también es el
+    /// lugar donde el proyectil empieza a existir y a chocar, y la cabeza del
+    /// esqueleto está medio cuerpo más arriba que su casilla — pegado a una
+    /// pared por abajo, esa altura cae dentro de la piedra de la fila de
+    /// arriba, y la calavera nace trabada.
+    ///
+    /// Así que la altura se PIDE y se baja si no entra: se prueba desde la
+    /// cabeza hacia el cuerpo y se usa el primer punto libre. En campo abierto
+    /// —que es casi siempre— sale de la cabeza igual que antes; pegado a una
+    /// pared, sale un poco más abajo en vez de salir mal.
+    ///
+    /// Se mide contra la capa de obstáculos, que es el mismo criterio con el
+    /// que el goblin arquero decide si puede disparar (ver
+    /// `SunNinjaTargets.ObstacleMask`, que es donde quedó escrita esa capa).</summary>
+    private Vector2 SkullLaunchOrigin()
+    {
+        Vector2 body = transform.position;
+        if (sprite == null) return body;
+
+        Vector2 head = (Vector2)sprite.bounds.center
+            + Vector2.up * sprite.bounds.extents.y * 0.65f;
+
+        for (float t = 1f; t > 0.01f; t -= 0.25f)
+        {
+            Vector2 probe = Vector2.Lerp(body, head, t);
+            if (Physics2D.OverlapCircle(probe, SkullSpawnClearance,
+                SunNinjaTargets.ObstacleMask) == null) return probe;
+        }
+
+        return body;
     }
 
     private void ThrowSkull(Vector2 origin, Vector2 dir)

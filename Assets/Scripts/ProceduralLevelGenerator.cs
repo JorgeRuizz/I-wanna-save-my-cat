@@ -3628,12 +3628,29 @@ public class ProceduralLevelGenerator : MonoBehaviour
         if (EggHuntProgress.HasLayout(floor))
         {
             for (int i = 0; i < wanted; i++) positions.Add(EggHuntProgress.PositionAt(floor, i));
+
+            // ============ UN LAYOUT VIEJO AMONTONADO SE VUELVE A SORTEAR ============
+            //
+            // El layout se guarda por piso para que los huevos no se muevan
+            // entre visitas, y eso incluye los que se sortearon ANTES de que
+            // existiera el tope por sala. Sin esto, la partida en curso se
+            // quedaria para siempre con los huevos amontonados y el arreglo
+            // solo se veria empezando de cero.
+            //
+            // Se vuelve a sortear el layout entero y no solo los amontonados:
+            // mover unos pocos deja el resto donde estaba y el reparto queda
+            // a medias igual.
+            if (EggsAreTooClustered(positions))
+            {
+                positions.Clear();
+                SpreadEggs(wanted, positions);
+                EggHuntProgress.StoreLayout(floor, positions);
+            }
         }
         else
         {
             // El primer layout se sortea una sola vez y se guarda por piso.
-            // RandomZoneSpot también reserva cada celda en propCells.
-            for (int i = 0; i < wanted; i++) positions.Add(RandomZoneSpot());
+            SpreadEggs(wanted, positions);
             EggHuntProgress.StoreLayout(floor, positions);
         }
 
@@ -3654,6 +3671,127 @@ public class ProceduralLevelGenerator : MonoBehaviour
         // uno de los destinos a los que guia. Ver `SpawnForFloor`.
         if (EasterRabbit.SpawnForFloor() == null)
             EasterRabbit.SpawnForEggs(floor * 1000 + wanted);
+    }
+
+    /// <summary>Cuantos huevos como mucho en la misma sala.
+    ///
+    /// Pedido: "NUNCA deben salir todos en la misma habitacion, esta bien que
+    /// salgan 2 o 3 a lo mucho pero mas NO (...) el chiste de los huevos es
+    /// buscarlos por todo el mapa".</summary>
+    private const int MaxEggsPerZone = 3;
+
+    /// <summary>Reparte los huevos del piso entre las salas, y anota cada
+    /// posicion.
+    ///
+    /// ====================== POR QUE NO ALCANZABA CON `RandomZoneSpot` ======================
+    ///
+    /// Eso es lo que hacia antes, una vez por huevo. `RandomZoneSpot` pide la
+    /// sala a `PickLootZone`, que PREFIERE las salas que todavia no tienen
+    /// nada... pero cuando se le acaban —y se le acaban siempre, porque los
+    /// cofres y las cajas se colocan ANTES que los huevos (ver el orden en
+    /// `PlaceProps`)— se cae a un sorteo uniforme entre TODAS las salas, sin
+    /// memoria. Con hasta 13 huevos (ver `EggHuntProgress.MaxEggsPerFloor`) y
+    /// un puñado de salas, ese sorteo amontona: cuatro o cinco en la misma
+    /// sala es un resultado comun, y todos en una es posible.
+    ///
+    /// ====================== SE REPARTEN POR VUELTAS ======================
+    ///
+    /// Una sala al azar por huevo no es lo mismo que un huevo por sala: lo
+    /// primero amontona por azar y lo segundo reparte por construccion. Asi
+    /// que las salas se barajan y se reparte de a UNA VUELTA — un huevo a cada
+    /// sala— antes de empezar la segunda. Una sala recibe su segundo huevo
+    /// solo cuando todas tienen el primero, que es exactamente lo que el
+    /// pedido describe: buscarlos por todo el mapa, de a uno.
+    ///
+    /// EL TOPE PUEDE SUBIR SI NO ALCANZAN LAS SALAS, y tiene que poder: con 13
+    /// huevos y 4 salas, un tope rigido de 3 dejaria un huevo sin lugar. En
+    /// ese caso el tope sube lo justo para que entren todos, que es preferible
+    /// a perder un huevo del conteo del piso.</summary>
+    private void SpreadEggs(int wanted, List<Vector2> positions)
+    {
+        List<int> usable = new List<int>();
+        for (int i = 0; i < zoneCenters.Count; i++)
+        {
+            if (i == startZoneIndex || riftZoneIndices.Contains(i)) continue;
+            usable.Add(i);
+        }
+
+        // Sin salas libres, valen todas: es mejor un huevo en la sala de
+        // inicio que un huevo sin lugar.
+        if (usable.Count == 0)
+            for (int i = 0; i < zoneCenters.Count; i++) usable.Add(i);
+
+        if (usable.Count == 0) return;
+
+        for (int i = usable.Count - 1; i > 0; i--)
+        {
+            int j = Random.Range(0, i + 1);
+            int swap = usable[i];
+            usable[i] = usable[j];
+            usable[j] = swap;
+        }
+
+        int cap = Mathf.Max(MaxEggsPerZone,
+            Mathf.CeilToInt(wanted / (float)usable.Count));
+
+        for (int round = 0; round < cap && positions.Count < wanted; round++)
+        {
+            for (int i = 0; i < usable.Count && positions.Count < wanted; i++)
+            {
+                // `RandomSpotInZone` ya reserva la celda en `propCells`.
+                positions.Add(RandomSpotInZone(usable[i]));
+
+                // La sala queda marcada igual que antes, para que los
+                // estantes que se colocan despues no se le encimen.
+                usedLootZones.Add(usable[i]);
+            }
+        }
+    }
+
+    /// <summary>Si un layout ya guardado tiene mas huevos de la cuenta en
+    /// alguna sala.
+    ///
+    /// Cuenta por la sala que CONTIENE cada posicion (`zoneBounds`), no por la
+    /// mas cercana: dos salas vecinas pueden tener sus centros a la misma
+    /// distancia de un punto del pasillo, y lo que se esta contando es en que
+    /// habitacion esta parado el jugador cuando lo encuentra.</summary>
+    private bool EggsAreTooClustered(List<Vector2> positions)
+    {
+        if (positions == null || positions.Count <= MaxEggsPerZone) return false;
+
+        int zones = Mathf.Min(zoneBounds.Count, zoneCenters.Count);
+        if (zones == 0) return false;
+
+        int[] perZone = new int[zones];
+        int loose = 0;
+
+        for (int i = 0; i < positions.Count; i++)
+        {
+            Vector3Int cell = wallsTilemap.WorldToCell(positions[i]);
+            int found = -1;
+
+            for (int z = 0; z < zones; z++)
+            {
+                CellRect r = zoneBounds[z];
+                if (cell.x < r.MinX || cell.x > r.MaxX) continue;
+                if (cell.y < r.MinY || cell.y > r.MaxY) continue;
+
+                found = z;
+                break;
+            }
+
+            if (found >= 0) perZone[found]++;
+            else loose++;
+        }
+
+        for (int z = 0; z < zones; z++)
+        {
+            if (perZone[z] > MaxEggsPerZone) return true;
+        }
+
+        // Los que no cayeron en ninguna sala (pasillos) no cuentan como
+        // amontonados: no hay sala que puedan llenar.
+        return loose > 0 && loose == positions.Count;
     }
 
     private void PlaceCrates()
