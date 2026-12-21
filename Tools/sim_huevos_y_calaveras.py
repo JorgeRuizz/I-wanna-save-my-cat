@@ -363,6 +363,90 @@ print("   de a una, en 360 grados, y se corta si lo matan   OK")
 
 
 # ====================================================================
+# 6. El hacha que cruza el mapa (P08)
+# ====================================================================
+print("")
+print("-" * 74)
+print("6. El hacha voladora durante la camara de muerte")
+
+HACHA = leer('FlyingAxesAbility.cs')
+ESCENA = io.open(os.path.join(RAIZ, 'Assets', 'Scenes', 'SampleScene.unity'),
+                 encoding='utf-8', errors='replace').read()
+
+chequear('origin.y - lowLeft.y + margin' in HACHA,
+         "el hacha no estira su caida hasta el borde inferior del mapa: "
+         "desapareceria en el aire durante la cinematica de muerte")
+chequear('cam.orthographicSize * 3f' in HACHA,
+         "el margen no sale del tamanio de la camara")
+chequear('LavaTerrain.Walls' in HACHA,
+         "los limites no salen del Tilemap")
+
+# ------------------------------------------------------------------
+# LO QUE EL PLAN PEDIA COMPROBAR: "evitar proyectiles eternos si salen
+# lateralmente". No se da por hecho ni que haga falta ni que no: se mide
+# cuanto recorre el hacha de costado con los numeros REALES de la escena, y
+# eso decide si el limite lateral sirve para algo.
+# ------------------------------------------------------------------
+
+
+def leer_float(fuente, campo):
+    m = re.search(campo + r': ([\d.]+)', fuente)
+    if m is None:
+        fallos.append('no se pudo leer ' + campo)
+        return 0.0
+    return float(m.group(1))
+
+
+G = leer_float(ESCENA, 'gravity')
+VX = leer_float(ESCENA, 'maxLaunchHorizontalSpeed')
+VY = leer_float(ESCENA, 'maxLaunchVerticalSpeed')
+
+print("   gravedad %.1f, velocidad horizontal hasta %.1f, vertical hasta %.1f"
+      % (G, VX, VY))
+
+chequear(G > 0.1,
+         "sin gravedad el hacha no baja nunca: AHI si haria falta un "
+         "limite lateral, porque el vuelo dejaria de estar acotado")
+
+# El margen de camara mas chico que el codigo puede usar (orthoSize 8 x 3).
+MARGEN_MINIMO = 24.0
+
+for caida in (9.0, 40.0, 100.0):
+    t = (VY + math.sqrt(VY * VY + 2 * G * caida)) / G
+    lado = VX * t
+
+    print("      caida de %5.0f u -> %.2f s de vuelo, %.1f u de costado"
+          % (caida, t, lado))
+
+    chequear(t < 10.0,
+             "una caida de %.0f u deja al hacha %.1f s en el aire" % (caida, t))
+
+# POR QUE EL LIMITE LATERAL HACE FALTA, y es lo que decide que no sea codigo
+# muerto: en el piso mas alto el hacha recorre de costado MAS que el margen de
+# camara, asi que lanzada desde el borde del mapa hacia afuera se sale de la
+# zona jugable y sigue viva. Si algun dia estos numeros cambian y deja de
+# llegar, esta comprobacion avisa que el limite paso a ser codigo que no corre.
+alcance_maximo = VX * (VY + math.sqrt(VY * VY + 2 * G * 100.0)) / G
+print("   de costado llega a %.1f u y el margen de camara es %.0f"
+      % (alcance_maximo, MARGEN_MINIMO))
+
+chequear(alcance_maximo > MARGEN_MINIMO,
+         "el hacha ya no llega al margen de camara (%.1f de %.0f): el limite "
+         "lateral paso a ser codigo que no puede dispararse"
+         % (alcance_maximo, MARGEN_MINIMO))
+
+chequear('leftLimit' in HACHA and 'rightLimit' in HACHA,
+         "no hay limite lateral, y la medida de arriba dice que el hacha "
+         "llega a salirse de la zona jugable")
+chequear('pos.x < leftLimit || pos.x > rightLimit' in HACHA,
+         "el limite lateral existe pero no corta el vuelo")
+
+# Y sigue golpeando durante todo el recorrido, sin repetir victima.
+chequear('CheckHits(pos, alreadyHit' in HACHA,
+         "dejo de revisar impactos durante el vuelo")
+
+print("   llega hasta abajo del mapa, y la parabola acota el vuelo   OK")
+
 print("")
 print("=" * 74)
 if fallos:

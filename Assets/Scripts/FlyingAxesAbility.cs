@@ -228,6 +228,45 @@ public class FlyingAxesAbility : MonoBehaviour
 
         var alreadyHit = new HashSet<Health>();
         float effMaxFallDistance = GetMaxFallDistance();
+
+        // ====================== HASTA ABAJO DEL MAPA ======================
+        //
+        // El hacha vive hasta que cae `effMaxFallDistance`, y esa distancia se
+        // estira hasta el borde inferior del mapa más un margen de cámara: así
+        // un hacha ya lanzada sigue su recorrido durante la cinemática de
+        // muerte —con el jugador arriba y el Centro abajo— en vez de
+        // desaparecer en el aire a media pantalla.
+        //
+        // ====================== Y TAMBIÉN POR LOS LADOS ======================
+        //
+        // Estirar la caída estira también el TIEMPO de vuelo, y el hacha
+        // avanza de costado todo ese tiempo. Medido con los números reales
+        // (gravedad 14, velocidad horizontal hasta 6.5): con una caída de 100
+        // unidades el vuelo dura 4.4 segundos y el hacha recorre 28 unidades
+        // de costado — más que las 24 de margen de cámara.
+        //
+        // O sea que en un piso alto, un hacha lanzada desde el borde del mapa
+        // hacia afuera se va de la zona jugable y sigue viva, revisando
+        // impactos cada cuadro contra nada. Es un caso de borde, pero existe:
+        // el límite lateral lo corta con el mismo borde y el mismo margen con
+        // los que se estira la caída.
+        float leftLimit = float.NegativeInfinity;
+        float rightLimit = float.PositiveInfinity;
+
+        var walls = LavaTerrain.Walls;
+        if (walls != null)
+        {
+            BoundsInt cells = walls.cellBounds;
+            Vector3 lowLeft = walls.CellToWorld(new Vector3Int(cells.xMin, cells.yMin, 0));
+            Vector3 topRight = walls.CellToWorld(new Vector3Int(cells.xMax, cells.yMax, 0));
+
+            Camera cam = Camera.main;
+            float margin = cam != null && cam.orthographic ? Mathf.Max(10f, cam.orthographicSize * 3f) : 15f;
+
+            effMaxFallDistance = Mathf.Max(effMaxFallDistance, origin.y - lowLeft.y + margin);
+            leftLimit = lowLeft.x - margin;
+            rightLimit = topRight.x + margin;
+        }
         float effHitRadius = GetHitRadius();
 
         // Cada hacha tira sus propios valores de velocidad al azar dentro
@@ -259,7 +298,7 @@ public class FlyingAxesAbility : MonoBehaviour
             SpawnTrailParticle(pos, shadow);
             CheckHits(pos, alreadyHit, effHitRadius, shadow);
 
-            if (dy <= -effMaxFallDistance)
+            if (dy <= -effMaxFallDistance || pos.x < leftLimit || pos.x > rightLimit)
             {
                 Destroy(go);
                 yield break;
