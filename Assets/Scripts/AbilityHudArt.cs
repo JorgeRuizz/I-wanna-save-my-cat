@@ -36,6 +36,22 @@ internal static class AbilityHudArt
     /// <summary>Lo que va encima de la placa.</summary>
     internal static readonly Color PlateIcon = Color.white;
 
+    /// <summary>El canal vacío de una barra dibujada SOBRE la placa, y lo que
+    /// la llena.
+    ///
+    /// LOS DOS SALEN DE LA PALETA DE LA PLACA, no de un color nuevo: el canal
+    /// es el mismo violeta oscuro del interior (`J`) y el relleno es el mismo
+    /// latón del borde (`9`). Una barra pintada con tonos de afuera se lee
+    /// como una etiqueta pegada encima; con los de la propia placa se lee como
+    /// una ranura abierta en ella.
+    ///
+    /// Viven acá por el mismo motivo que los de arriba: al lado de la placa
+    /// que tiñen, para que homologar algo nuevo sea leer un archivo y no
+    /// copiar un valor.</summary>
+    internal static readonly Color PlateTrack = new Color32(0x27, 0x22, 0x39, 255);
+
+    internal static readonly Color PlateFill = new Color32(0xD6, 0xA0, 0x2C, 255);
+
     /// <summary>La misma placa, pero en nueve cortes para lo que no es
     /// cuadrado.
     ///
@@ -49,6 +65,36 @@ internal static class AbilityHudArt
 
     private static Sprite plateStretched;
     internal static Sprite Charge => charge ?? (charge = Render("AbilityHudCharge", ChargeArt));
+
+    private static readonly Dictionary<string, Sprite> SystemIcons = new Dictionary<string, Sprite>();
+
+    internal static Sprite SystemIcon(string name)
+    {
+        Sprite icon;
+        if (SystemIcons.TryGetValue(name, out icon)) return icon;
+        string[] art;
+        switch (name)
+        {
+            case "Pause":
+                art = new[] { "............", "...111.111..", "..1331.1331.", "..1341.1341.",
+                    "..1341.1341.", "..1231.1231.", "..1341.1341.", "..1341.1341.",
+                    "..1221.1221.", "...11...11..", "............", "............" };
+                break;
+            case "Shop":
+                art = new[] { "............", "....5555....", "...567765...", "...56..65...",
+                    "..55555555..", "..56777765..", "..56799765..", "..56789765..",
+                    "..56666665..", "..55555555..", "............", "............" };
+                break;
+            default:
+                art = new[] { "....1..1....", ".....11.....", "..11111111..", ".1333333331.",
+                    ".1344444321.", ".1342222321.", ".1342332321.", ".1322222321.",
+                    ".1222222211.", "..11111111..", "...11..11...", "............" };
+                break;
+        }
+        icon = Render("HudSystem_" + name, art);
+        SystemIcons.Add(name, icon);
+        return icon;
+    }
 
     internal static Sprite Get(SpecialAbilityType type, int fallbackSize)
     {

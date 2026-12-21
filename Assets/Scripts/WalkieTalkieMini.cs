@@ -48,11 +48,38 @@ internal sealed class WalkieTalkieMini : MonoBehaviour
     private const float Height = 56f;
     private const float TopMargin = 10f;
 
-    /// <summary>El aire entre el borde dibujado y el contenido. El anillo
-    /// morado de la placa mide dos texels, o sea 5.6 puntos (ver
-    /// `MedievalMenuArt.RadioMini`): con menos de eso, la barra de avance
-    /// quedaria pintada encima del marco.</summary>
+    /// <summary>El aire entre el borde dibujado y el contenido. El marco de
+    /// la placa ocupa 5 puntos (ver `PlateTexelScale`): con menos de eso, la
+    /// barra de avance quedaria pintada encima del marco.</summary>
     private const float Pad = 7f;
+
+    /// <summary>A cuantos puntos de pantalla se dibuja cada texel de la placa.
+    ///
+    /// ====================== SALE DE LOS BOTONES DE HABILIDAD ======================
+    ///
+    /// La placa mide 24 texels de lado y los interruptores del HUD la dibujan
+    /// a 30 puntos (ver `SwitchableAbilityButtons.ButtonSize`), o sea 1.25
+    /// puntos por texel. Homologar el estilo es dibujarla a ESE tamaño: la
+    /// misma placa a otra escala se lee como otra placa.</summary>
+    private const float PlateTexelScale = 30f / 24f;
+
+    /// <summary>Lo que hay que pasarle al `Image` para que los nueve cortes
+    /// se dibujen a esa escala.
+    ///
+    /// HACE FALTA SOLO EN LA PLACA ANCHA. Un `Image` en nueve cortes dibuja su
+    /// borde a `texels / pixelsPerUnit * referencePixelsPerUnit` puntos, y acá
+    /// eso da 4 / 24 * 100 = 16.7 — tres veces el marco que se quiere, y mas
+    /// que el aire que tiene el contenido: la barra, la caratula y los botones
+    /// quedarian pintados sobre el marco.
+    ///
+    /// El multiplicador divide esa cuenta. Con 100 / (24 * 1.25) el texel
+    /// vuelve a medir 1.25 puntos y el marco 5, que es justo lo que `Pad`
+    /// reserva.
+    ///
+    /// Las piezas CUADRADAS no lo necesitan ni lo quieren: se dibujan sin
+    /// cortar, igual que los botones de habilidad, y entonces la placa se
+    /// escala entera y el marco sale proporcional solo.</summary>
+    private const float PlateSliceMultiplier = 100f / (24f * PlateTexelScale);
 
     private const float BarHeight = 4f;
     private const float ButtonSize = 20f;
@@ -68,9 +95,28 @@ internal sealed class WalkieTalkieMini : MonoBehaviour
     /// <summary>Cuantas palabras del titulo entran antes de los puntos.</summary>
     private const int MaxWords = 3;
 
-    private static readonly Color Ink = new Color32(0x3A, 0x22, 0x55, 255);
-    private static readonly Color Purple = new Color32(0x7B, 0x4F, 0xB0, 255);
-    private static readonly Color Lavender = new Color32(0xD9, 0xC7, 0xF5, 255);
+    // ====================== LOS COLORES SON LOS DE LA TIRA DE HABILIDADES ======================
+    //
+    // Y NINGUNO ES PROPIO. Antes la miniatura tenía su violeta, su lavanda y
+    // su tinta, y ese era el problema que se reportó: con el fondo blanco se
+    // leía como una ventana de otro juego pegada arriba de este. El HUD
+    // reciente —los botones de habilidad, el reloj, los interruptores— ya
+    // comparte una placa rústica con borde de latón y un interior violeta muy
+    // oscuro (ver `AbilityHudArt`), así que la miniatura usa ESA y no una
+    // paleta paralela.
+    //
+    // Lo único que queda escrito acá es qué papel cumple cada tono, no el tono
+    // en sí: el día que la placa cambie de color, esto cambia con ella.
+
+    /// <summary>Lo que se escribe encima de la placa.</summary>
+    private static readonly Color Ink = AbilityHudArt.PlateIcon;
+
+    /// <summary>El avance de la canción y el dibujo de la carátula: el latón
+    /// del borde, que es el único acento cálido de la placa.</summary>
+    private static readonly Color Brass = AbilityHudArt.PlateFill;
+
+    /// <summary>El canal vacío de la barra: el interior de la placa.</summary>
+    private static readonly Color Slot = AbilityHudArt.PlateTrack;
 
     private static WalkieTalkieMini instance;
 
@@ -94,8 +140,12 @@ internal sealed class WalkieTalkieMini : MonoBehaviour
         GameObject canvasObject = GameObject.Find("Canvas");
         if (canvasObject == null) return;
 
-        GameObject host = new GameObject("MiniaturaWalkieTalkie");
-        host.transform.SetParent(canvasObject.transform, false);
+        GameObject host = new GameObject("MiniaturaWalkieTalkie", typeof(RectTransform));
+        var hostRect = (RectTransform)host.transform;
+        hostRect.SetParent(canvasObject.transform, false);
+        hostRect.anchorMin = Vector2.zero;
+        hostRect.anchorMax = Vector2.one;
+        hostRect.offsetMin = hostRect.offsetMax = Vector2.zero;
 
         instance = host.AddComponent<WalkieTalkieMini>();
         instance.Build();
@@ -105,7 +155,9 @@ internal sealed class WalkieTalkieMini : MonoBehaviour
     {
         music = PlayerHeadphoneMusic.GetOrCreate();
 
-        root = (RectTransform)transform;
+        GameObject face = new GameObject("Reproductor", typeof(RectTransform));
+        root = (RectTransform)face.transform;
+        root.SetParent(transform, false);
         root.anchorMin = root.anchorMax = new Vector2(0.5f, 1f);
         root.pivot = new Vector2(0.5f, 1f);
         root.anchoredPosition = new Vector2(0f, -TopMargin);
@@ -115,12 +167,17 @@ internal sealed class WalkieTalkieMini : MonoBehaviour
         // expandirse, lo que abrira la interfaz mas grande". Tocar cualquier
         // parte que no sea un control de transporte abre el aparato entero,
         // que es como se comporta cualquier reproductor chico.
-        Image plate = gameObject.AddComponent<Image>();
-        plate.sprite = MedievalMenuArt.RadioMini;
+        // LA PLACA ESTIRADA Y NO LA CUADRADA: la miniatura es un óvalo ancho
+        // (190 x 56), y la placa entera escalada deformaría su borde dibujado
+        // hasta dejar de ser pixel art. `PlateStretched` es la misma placa en
+        // nueve cortes, hecha para esto (ver `AbilityHudArt`).
+        Image plate = face.AddComponent<Image>();
+        plate.sprite = AbilityHudArt.PlateStretched;
         plate.type = Image.Type.Sliced;
-        plate.color = Color.white;
+        plate.pixelsPerUnitMultiplier = PlateSliceMultiplier;
+        plate.color = AbilityHudArt.PlateOn;
 
-        Button expand = gameObject.AddComponent<Button>();
+        Button expand = face.AddComponent<Button>();
         expand.targetGraphic = plate;
         expand.onClick.AddListener(() => WalkieTalkiePanel.Toggle(root));
 
@@ -129,7 +186,7 @@ internal sealed class WalkieTalkieMini : MonoBehaviour
         BuildTransport();
         BuildTitle();
 
-        Paint();
+        RefreshVisibility();
     }
 
     /// <summary>El cuadrito de la esquina, con un dibujo cualquiera adentro.
@@ -155,10 +212,13 @@ internal sealed class WalkieTalkieMini : MonoBehaviour
         rect.anchoredPosition = new Vector2(-Pad, -Pad);
         rect.sizeDelta = new Vector2(ThumbSize, ThumbSize);
 
+        // SIN CORTAR: la caratula es cuadrada y la placa tambien, asi que se
+        // escala entera igual que un boton de habilidad y el marco sale
+        // proporcional solo. Cortada en nueve, su marco se dibujaria a 16.7
+        // puntos sobre un cuadro de 42 y no quedaria hueco para el dibujo.
         Image backing = obj.AddComponent<Image>();
-        backing.sprite = MedievalMenuArt.Slot;
-        backing.type = Image.Type.Sliced;
-        backing.color = Lavender;
+        backing.sprite = AbilityHudArt.Plate;
+        backing.color = AbilityHudArt.PlateOn;
         backing.raycastTarget = false;
 
         GameObject art = new GameObject("Dibujo", typeof(RectTransform));
@@ -171,7 +231,7 @@ internal sealed class WalkieTalkieMini : MonoBehaviour
         artRect.offsetMax = new Vector2(-5f, -5f);
 
         thumb = art.AddComponent<Image>();
-        thumb.color = Purple;
+        thumb.color = Brass;
         thumb.preserveAspect = true;   // que quepa en el cuadro sin deformarse
         thumb.raycastTarget = false;
     }
@@ -215,7 +275,7 @@ internal sealed class WalkieTalkieMini : MonoBehaviour
         rect.sizeDelta = new Vector2(rect.sizeDelta.x, BarHeight);
 
         Image backing = track.AddComponent<Image>();
-        backing.color = Lavender;
+        backing.color = Slot;
         backing.raycastTarget = false;
 
         GameObject fill = new GameObject("Avance", typeof(RectTransform));
@@ -228,7 +288,7 @@ internal sealed class WalkieTalkieMini : MonoBehaviour
         progress.offsetMax = Vector2.zero;
 
         Image bar = fill.AddComponent<Image>();
-        bar.color = Purple;
+        bar.color = Brass;
         bar.raycastTarget = false;
     }
 
@@ -258,10 +318,12 @@ internal sealed class WalkieTalkieMini : MonoBehaviour
         rect.anchoredPosition = position;
         rect.sizeDelta = new Vector2(size, size);
 
+        // La MISMA placa que las habilidades, en chiquito y sin cortar: son
+        // los botones que el jugador ya aprendio a reconocer como "esto se
+        // aprieta", y cuadrados se escalan enteros como alla.
         Image face = obj.AddComponent<Image>();
-        face.sprite = MedievalMenuArt.Button;
-        face.type = Image.Type.Sliced;
-        face.color = Lavender;
+        face.sprite = AbilityHudArt.Plate;
+        face.color = AbilityHudArt.PlateOn;
 
         Button button = obj.AddComponent<Button>();
         button.targetGraphic = face;
@@ -345,6 +407,11 @@ internal sealed class WalkieTalkieMini : MonoBehaviour
 
     private void Update()
     {
+        RefreshVisibility();
+    }
+
+    private void RefreshVisibility()
+    {
         if (root == null) return;
 
         // ====================== CUANDO NO ESTA ======================
@@ -352,7 +419,32 @@ internal sealed class WalkieTalkieMini : MonoBehaviour
         // Con un cartel arriba —que es de quien es esta franja—, con el
         // aparato grande abierto (seria la misma radio dos veces), y con
         // cualquier ventana que ocupe la pantalla.
-        bool show = music.TrackCount > 0
+        //
+        // ====================== Y NO ANTES DE EMPEZAR A JUGAR ======================
+        //
+        // Pedido: "debe ser visible hasta que ya acabo la animacion cam y se
+        // quito el ultimo cuadro de mensaje (explicando que el camino es hacia
+        // abajo)". Los carteles de la presentacion del nivel se dibujan arriba
+        // al centro, que es exactamente donde vive esta miniatura.
+        //
+        // SE PREGUNTA POR `BlocksGameplay` Y NO SE LLEVA UNA BANDERA PROPIA.
+        // Una bandera habria que prenderla al empezar la presentacion y
+        // apagarla al terminar, y la presentacion tiene cuatro salidas
+        // distintas (ver `LevelIntroSequence`): la que se olvide de apagarla
+        // deja la miniatura escondida para siempre. Preguntando por el estado,
+        // no hay nada que apagar.
+        //
+        // Y CUBRE HASTA DESPUES DEL ULTIMO CARTEL: la presentacion destruye su
+        // cartel —el de "EL CAMINO HACIA ABAJO"— y recien despues pregunta la
+        // dificultad, que tambien entra en `BlocksGameplay`. Asi que la
+        // miniatura aparece con el primer cuadro en que el jugador de verdad
+        // esta jugando.
+        //
+        // `BannerStack.AnyLive` no alcanzaba para esto: el cartel de la
+        // presentacion no pasa por esa pila, se arma con
+        // `ScreenBannerFactory.Build` y lo maneja ella misma.
+        bool show = TutorialProgress.WalkieTalkieAvailable && music.TrackCount > 0
+            && !LevelIntroSequence.BlocksGameplay
             && !BannerStack.AnyLive
             && !WalkieTalkiePanel.IsOpen
             && !FullScreenPanels.AnyOpen

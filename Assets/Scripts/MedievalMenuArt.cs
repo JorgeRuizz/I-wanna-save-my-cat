@@ -115,47 +115,21 @@ internal static class MedievalMenuArt
     // Con el texel al tamaño del juego son 11 puntos de marco por lado en vez
     // de 20.
 
-    // ====================== LA PLACA DE LA MINIATURA DE LA RADIO ======================
+    // ====================== ACA VIVIA LA PLACA DE LA MINIATURA DE LA RADIO ======================
     //
-    // Pedido: "la interfaz sera blanca pero manteniendo siempre el estilo
-    // pixel magico morado".
+    // Un recuadro blanco con anillo morado, pedido en su momento como
+    // "la interfaz sera blanca pero manteniendo siempre el estilo pixel
+    // magico morado". Era la unica pieza clara del HUD.
     //
-    // Blanca por dentro y morada por fuera: un anillo de DOS texels —
-    // contorno oscuro y morado— y el relleno en blanco. Dos y no mas: a
-    // 2.81 puntos el texel, cada texel de mas son casi seis puntos que le
-    // sobran de marco a una pieza que mide 56 de alto.
+    // Y ese blanco fue justamente lo que se reporto despues: entre un HUD
+    // de placas rusticas oscuras, la miniatura se leia como una ventana de
+    // otro juego pegada arriba de este. Ahora usa la misma placa que el
+    // resto (ver `AbilityHudArt.PlateStretched`).
     //
-    // Es la unica pieza clara del HUD a proposito: la miniatura tiene que
-    // leerse como un aparato encendido entre cosas oscuras.
-    //
-    // Al mismo tamaño de pixel que el resto del juego (ver
-    // `SpeechPixelsPerUnit`): la miniatura es chica y cualquier
-    // desalineacion con la rejilla se ve enseguida.
-
-    private const int MiniSize = 12;
-
-    /// <summary>Los nueve cortes, en texels. DOS, los mismos que mide el
-    /// anillo dibujado: puesto en tres, el corte se quedaba con un texel de
-    /// relleno blanco y la pieza se comportaba como si tuviera 8.4 puntos de
-    /// marco en vez de 5.6 — lo justo para que la barra de avance y la
-    /// caratula se salieran del area util.</summary>
-    private static readonly Vector4 MiniBorder = new Vector4(2f, 2f, 2f, 2f);
-
-    private static Sprite radioMini;
-
-    /// <summary>El recuadro blanco de la miniatura de la radio.</summary>
-    internal static Sprite RadioMini => radioMini ?? (radioMini = BuildRadioMini());
-
-    private static Sprite BuildRadioMini()
-    {
-        Color32[] pixels = new Color32[MiniSize * MiniSize];
-        InsetIn(pixels, MiniSize, 0, 1, Rgb(0x2E1A46));   // contorno
-        InsetIn(pixels, MiniSize, 1, 1, Rgb(0x7B4FB0));   // morado
-        InsetIn(pixels, MiniSize, 2, MiniSize / 2, Rgb(0xFBF8FF));  // el blanco
-
-        return CreateSized("MedievalRadioMini", pixels, MiniSize, MiniBorder,
-            SpeechPixelsPerUnit);
-    }
+    // Se borra en vez de dejarlo sin dueño: un sprite que ya no dibuja
+    // nada igual se genera en cuanto alguien toque su propiedad, y el
+    // proximo que busque "el fondo de la radio" lo encontraria y volveria
+    // a poner el blanco.
 
     /// <summary>Lado de la textura del globo y ancho de sus nueve cortes.</summary>
     private const int SpeechSize = 12;

@@ -22,7 +22,7 @@ QUE SE REVISA
      controles de transporte NO expandan.
   5. Que le deje la franja de arriba a los carteles.
   6. Que la barra de avance sea de verdad.
-  7. Que la placa sea blanca con borde morado, a la rejilla del juego.
+  7. Que NO tenga placa propia: la misma del resto del HUD.
   8. Que la caratula se sortee una vez por cancion y no por cuadro.
 
 LOS CONTROLES, QUE TIENEN QUE FALLAR
@@ -105,10 +105,17 @@ THUMB = numero(MINI, r'ThumbSize = ([\d.]+)f', 'la caratula')
 TB = numero(MINI, r'TitleBottom = ([\d.]+)f', 'el apoyo del nombre')
 TH = numero(MINI, r'TitleHeight = ([\d.]+)f', 'el alto del nombre')
 
-# El anillo de la placa, en puntos: texels por 2.8125.
-TEXELS = numero(ARTE, r'MiniBorder = new Vector4\(([\d.]+)f', 'el borde')
-PPU = numero(ARTE, r'SpeechPixelsPerUnit = ([\d.]+)f', 'su ppu')
-marco = TEXELS * (100.0 / PPU)
+# EL MARCO CAMBIO DE PLACA. Era el anillo morado de `MedievalMenuArt`, que
+# se borro con el rediseño: la miniatura ahora usa la placa rustica del resto
+# del HUD. Lo que mide el marco se revisa en `sim_miniatura_oxidada`; aca solo
+# hace falta su tamaño para comprobar que el contenido no lo pise.
+PLACA = io.open(os.path.join(SRC, 'AbilityHudArt.cs'), encoding='utf-8').read()
+BORDE = numero(PLACA, r'RenderSliced\("AbilityHudPlateWide", PlateArt, ([\d.]+)f\)',
+               'el borde de la placa')
+BOTON = numero(io.open(os.path.join(SRC, 'SwitchableAbilityButtons.cs'),
+                       encoding='utf-8').read(),
+               r'const float ButtonSize = ([\d.]+)f;', 'el boton de habilidad')
+marco = BORDE * (BOTON / 24.0)
 
 botones_y = (PAD + BAR + 5.0, PAD + BAR + 5.0 + BTN)
 titulo_y = (H - TB - TH, H - TB)
@@ -290,19 +297,24 @@ print("   sale de la posicion real de la pista   OK")
 
 print("")
 print("-" * 74)
-print("7. Blanca con borde morado")
+print("7. La placa, la del HUD")
 
-chequear('MedievalMenuArt.RadioMini' in MINI,
-         "la miniatura no usa su placa")
-chequear('RadioMini' in ARTE and '0xFBF8FF' in ARTE,
-         "la placa no tiene relleno blanco")
-chequear('0x7B4FB0' in ARTE and '0x2E1A46' in ARTE,
-         "la placa perdio el borde morado")
-chequear('SpeechPixelsPerUnit' in
-         re.search(r'BuildRadioMini\(\)\s*\{(.*?)\n    \}', ARTE, re.S).group(1),
-         "la placa no se dibuja a la rejilla del juego")
+# ESTE PUNTO SE DIO VUELTA. Pedia que la placa fuera BLANCA con borde morado,
+# porque asi se habia pedido en su momento ("la interfaz sera blanca pero
+# manteniendo siempre el estilo pixel magico morado"). Despues se reporto lo
+# contrario: entre un HUD de placas rusticas oscuras, esa pieza clara se leia
+# como una ventana de otro juego.
+#
+# Lo que se exige ahora es que NO tenga placa propia. El detalle de escala y
+# color vive en `sim_miniatura_oxidada`.
+chequear('AbilityHudArt.PlateStretched' in MINI,
+         "la miniatura no usa la placa del HUD")
+chequear('MedievalMenuArt.RadioMini' not in MINI,
+         "volvio la placa blanca propia")
+chequear('RadioMini' not in ARTE,
+         "quedo el recuadro blanco en `MedievalMenuArt`, sin dueño")
 
-print("   blanca por dentro, morada por fuera, al pixel del juego   OK")
+print("   la misma placa que el resto del HUD   OK")
 
 print("")
 print("-" * 74)
@@ -327,5 +339,5 @@ if fallos:
         print("FALLA: " + f)
     sys.exit(1)
 
-print("TODO OK - miniatura blanca arriba al centro, que se aparta de los")
-print("carteles y se expande al tocarla")
+print("TODO OK - miniatura arriba al centro, con la placa del HUD, que se")
+print("aparta de los carteles y se expande al tocarla")
