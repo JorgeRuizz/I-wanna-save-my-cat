@@ -89,6 +89,15 @@ public class CurseStatusWindow : MonoBehaviour
     /// de este color es lo que la ata a su causa sin explicarla.</summary>
     private static readonly Color Curse = new Color(0.52f, 0.28f, 0.78f);
 
+    /// <summary>El rosa de las bendiciones. Sale de la magia que cura (ver
+    /// `BlessingIconFactory.Pink`), que es de donde nacen.</summary>
+    private static readonly Color Blessing = BlessingIconFactory.Pink;
+
+    /// <summary>La barra de una bendición, de llena a por terminarse. El
+    /// mismo par que la maldición, en rosa: el naranja del final avisa igual
+    /// de bien que se está acabando algo bueno.</summary>
+    private static readonly Color BlessingFull = new Color(1f, 0.62f, 0.82f);
+
     private static readonly Color BarFull = new Color(0.72f, 0.42f, 1f);
     private static readonly Color BarLow = new Color(1f, 0.52f, 0.35f);
 
@@ -138,9 +147,72 @@ public class CurseStatusWindow : MonoBehaviour
     /// <summary>Prende (o actualiza) la carta de la maldición en curso.
     /// Idempotente: llamarla con otra maldición reemplaza el contenido en vez
     /// de abrir una segunda carta.</summary>
+    /// <summary>Si lo que hay en pantalla ahora es una bendición y no una
+    /// maldición. Las dos comparten carta, carril y posición: la que llega
+    /// pisa a la que estaba.</summary>
+    private static bool showingBlessing;
+
+    /// <summary>Pone una bendición en la carta.
+    ///
+    /// ====================== LA MISMA VENTANA, A PROPÓSITO ======================
+    ///
+    /// Pedido: "debe salir esta carta en la misma posición que la maldición,
+    /// donde la última que llega es la que cancela la carta anterior".
+    ///
+    /// Con una sola ventana eso no hay que programarlo: no hay lugar para
+    /// dos. Dos ventanas habrían necesitado un acuerdo sobre quién se corre,
+    /// y ese acuerdo es exactamente el bug que el pedido quiere evitar.
+    ///
+    /// Lo único que hace falta escribir es apagar el EFECTO de la otra, y eso
+    /// vive donde vive cada efecto (ver `BlessingCard.Roll` y
+    /// `RiftCurse.Begin`).</summary>
+    public static void ShowBlessing(string headline, string detail, float seconds)
+    {
+        if (current == null) current = Build();
+        if (current == null) return;
+
+        current.total = Mathf.Max(0.01f, seconds);
+        current.curseActive = true;
+        showingBlessing = true;
+        if (AbilityBookWindow.IsOpen) miniGameBookSuppressed = true;
+
+        AbilityCardFactory.FillPlain(current.card, "BENDICIÓN", headline, detail,
+            BlessingCard.Art(), Blessing);
+
+        // LA BANDA VUELVE A SER UN COLOR PLANO. La maldición le pone encima el
+        // fondo en penumbra de la Grieta (ver `Show`), y ese sprite se queda
+        // puesto: sin esto, la primera bendición después de una maldición
+        // saldría con la ventana a la Grieta de fondo.
+        if (current.card != null && current.card.ArtBand != null)
+        {
+            current.card.ArtBand.sprite = null;
+            current.card.ArtBand.color = Blessing;
+        }
+
+        current.RefreshVisibility();
+        current.ApplyPosition();
+
+        // Los rombos de la cola son de las maldiciones que esperan turno: una
+        // bendición no hace cola con nada.
+        waitingCount = 0;
+        current.RefreshWaitingPips();
+    }
+
+    /// <summary>La bendición terminó sola. No toca nada si lo que hay en
+    /// pantalla ya es otra cosa — eso pasa cuando una maldición llegó en el
+    /// medio y se quedó con la carta.</summary>
+    public static void HideBlessing()
+    {
+        if (!showingBlessing) return;
+
+        showingBlessing = false;
+        Hide();
+    }
+
     public static void Show(RiftCurseKind kind, string headline, string detail,
         float seconds)
     {
+        showingBlessing = false;
         if (current == null) current = Build();
         if (current == null) return;
 
@@ -273,7 +345,8 @@ public class CurseStatusWindow : MonoBehaviour
             // medir la barra con la vista.
             current.barFill.color = fraction <= 0.2f
                 ? BarLow
-                : Color.Lerp(BarLow, BarFull, Mathf.InverseLerp(0.2f, 0.45f, fraction));
+                : Color.Lerp(BarLow, showingBlessing ? BlessingFull : BarFull,
+                    Mathf.InverseLerp(0.2f, 0.45f, fraction));
 
             // La punta se esconde cuando ya no queda nada: una punta
             // encendida sobre una barra vacia se lee como que todavia pasa

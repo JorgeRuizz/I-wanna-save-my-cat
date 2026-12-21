@@ -683,6 +683,13 @@ public static class RiftCurse
         // (ver `CurseStatusWindow`). El cartel de arriba se lee y se va; la
         // maldicion sigue puesta medio minuto mas, y sin nada en pantalla eso
         // se siente como que el juego se rompio.
+        // LA QUE LLEGA SE QUEDA CON LA CARTA, y la otra se apaga entera. Es
+        // la misma regla que aplica la bendición cuando llega ella (ver
+        // `BlessingCard.Roll`): comparten ventana, así que compartir la carta
+        // sin apagar el efecto dejaría una ventaja corriendo sin nada en
+        // pantalla que la explique.
+        BlessingCard.EndNow();
+
         CurseStatusWindow.Show(Kind, HeadlineOf(Kind), DetailOf(Kind), phaseTimer);
 
         Transform player = Player();

@@ -15,6 +15,36 @@ public class EasterRabbit : MonoBehaviour, IFreezable, IVortexSuckable, IKnockba
     private const float MinimumWebHopSpeed = 0.15f;
     private const float HopHeight = 0.32f;
     private const float MinHopPause = 0.14f;
+
+    // ====================== EL MODO HUIDA ======================
+    //
+    // Pedido: "cuando esta reciba de forma consecutiva + de 3 golpes de daño,
+    // debe poder brincar saltándose hasta 1 losa del piso (...) si la coneja
+    // recibe esos 3 golpes de manera muy rápida, significa que está en
+    // peligro y ella toma modo huida (...) por si es atrapada en una horda de
+    // escarabajos o es acorralada".
+    //
+    // MÁS DE 3, y seguidos: el cuarto golpe dentro de la ventana es el que la
+    // dispara. Sin ventana, cuatro golpes repartidos en toda la partida la
+    // pondrían a huir de nada.
+
+    /// <summary>Cuántos golpes seguidos hacen falta.</summary>
+    private const int PanicHits = 4;
+
+    /// <summary>Cuánto puede pasar entre un golpe y el siguiente para que
+    /// cuenten como seguidos. Más que eso y la cuenta vuelve a cero: dos
+    /// golpes separados por dos segundos son dos accidentes, no una paliza.</summary>
+    private const float PanicWindow = 1.6f;
+
+    /// <summary>Cuánto dura la huida. Lo suficiente para cruzar una horda y
+    /// no tanto como para que la coneja deje de hacer lo suyo.</summary>
+    private const float PanicSeconds = 3.5f;
+
+    /// <summary>El salto de huida: más alto y más rápido que el de siempre.
+    /// Lo alto es lo que lo hace leerse como un brinco de verdad y no como la
+    /// misma coneja caminando apurada.</summary>
+    private const float PanicHopHeight = 0.72f;
+    private const float PanicHopSpeed = 1.9f;
     private const float MaxHopPause = 0.32f;
     private const float MinEggPause = 0.45f;
     private const float MaxEggPause = 0.9f;
@@ -42,6 +72,21 @@ public class EasterRabbit : MonoBehaviour, IFreezable, IVortexSuckable, IKnockba
     private float waitTimer;
     private bool waitingForNextDecision;
     private bool hopping;
+
+    /// <summary>Lo que queda de huida, los golpes seguidos que lleva y cuándo
+    /// fue el último.</summary>
+    private float panicRemaining;
+    private int consecutiveHits;
+    private float lastHitAt = -99f;
+
+    /// <summary>La invulnerabilidad que tenía antes del brinco, para
+    /// devolverla tal cual. Es el mismo recaudo que toma el vórtice (ver
+    /// `vortexWasInvulnerable`): pisarla con un `false` fijo le sacaría al
+    /// vórtice la suya.</summary>
+    private bool panicWasInvulnerable;
+
+    /// <summary>Si está huyendo. Es lo que leen el paso y el salto.</summary>
+    private bool Panicking => panicRemaining > 0f;
     private Health health;
     private Collider2D damageCollider;
     private Color artColor = Color.white;
@@ -399,6 +444,10 @@ public class EasterRabbit : MonoBehaviour, IFreezable, IVortexSuckable, IKnockba
 
     private void Update()
     {
+        // La huida se vence sola. Va antes que nada: un cuadro de huida de
+        // mas la dejaria dando un brinco grande cuando el peligro ya paso.
+        if (panicRemaining > 0f) panicRemaining -= Time.deltaTime;
+
         if (freezeProcCooldown > 0f) freezeProcCooldown -= Time.deltaTime;
         if (frozenSeconds > 0f)
         {
@@ -484,6 +533,27 @@ public class EasterRabbit : MonoBehaviour, IFreezable, IVortexSuckable, IKnockba
         }
 
         Vector2 next = route[routeIndex++];
+
+        // ====================== HUYENDO SE SALTEA UNA LOSA ======================
+        //
+        // Y la que se saltea no se mira: ese es el punto. Acorralada por una
+        // horda, las celdas de alrededor están todas ocupadas, así que una
+        // coneja que solo pisa celdas libres no tiene a dónde ir. El brinco
+        // pasa POR ENCIMA de la de en medio y aterriza dos más allá.
+        //
+        // LA DE ATERRIZAJE SÍ SE MIRA, siempre: saltearse la comprobación
+        // entera la dejaría cayendo dentro de una pared.
+        if (Panicking && routeIndex < route.Count)
+        {
+            Vector2 beyond = route[routeIndex];
+            if (GridPathfinder.IsWalkableWorld(beyond, obstacleTilemaps)
+                && !FirePatch.BurnsAt(beyond))
+            {
+                next = beyond;
+                routeIndex++;
+            }
+        }
+
         if (!GridPathfinder.IsWalkableWorld(next, obstacleTilemaps))
         {
             routeIndex = route.Count;
@@ -517,6 +587,21 @@ public class EasterRabbit : MonoBehaviour, IFreezable, IVortexSuckable, IKnockba
 
     private void HandleDamaged(int amount, Vector2 sourcePosition)
     {
+        // ====================== ¿ESTO YA ES UNA PALIZA? ======================
+        //
+        // La cuenta se reinicia sola si pasó demasiado desde el golpe
+        // anterior: lo que dispara la huida no es el total de golpes sino el
+        // RITMO. Tres flechazos en toda la ronda no la asustan; cuatro
+        // mordiscos en un segundo y medio, sí.
+        consecutiveHits = Time.time - lastHitAt <= PanicWindow ? consecutiveHits + 1 : 1;
+        lastHitAt = Time.time;
+
+        if (consecutiveHits >= PanicHits)
+        {
+            consecutiveHits = 0;
+            panicRemaining = PanicSeconds;
+        }
+
         if (art != null)
         {
             art.color = new Color(1f, 0.35f, 0.35f, 1f);
@@ -1019,8 +1104,13 @@ public class EasterRabbit : MonoBehaviour, IFreezable, IVortexSuckable, IKnockba
         return false;
     }
 
+    private float nextCoinSpeechAttempt;
+
     private void SpeakMirrorCoinGuide()
     {
+        if (Time.time < nextCoinSpeechAttempt) return;
+        nextCoinSpeechAttempt = Time.time + Random.Range(6f, 12f);
+        if (Random.value > 0.38f) return;
         if (Time.time < nextScoldAt || guideBubble != null || scoldBubble != null
             || AbilityBookWindow.IsOpen || BookshelfArchiveWindow.IsOpen)
             return;
@@ -1033,7 +1123,7 @@ public class EasterRabbit : MonoBehaviour, IFreezable, IVortexSuckable, IKnockba
         nextScoldAt = Time.time + Random.Range(
             EasterRabbitHitPhrases.GapSeconds.x,
             EasterRabbitHitPhrases.GapSeconds.y);
-        guideBubble = OverlaySpeechBubble.Show(transform, phrase, RabbitGuideInk);
+        guideBubble = OverlaySpeechBubble.ShowAboveMirror(transform, phrase, RabbitGuideInk);
     }
 
     private bool TryPickKind(RabbitHelpKind kind, Vector2 player, out Vector2 target)
@@ -1665,6 +1755,30 @@ public class EasterRabbit : MonoBehaviour, IFreezable, IVortexSuckable, IKnockba
         hopping = true;
         Vector3 start = transform.position;
         float elapsed = 0f;
+
+        // ====================== EN EL AIRE NO LA PARA NADIE ======================
+        //
+        // Pedido: "si es necesario actívale algún tipo de inmunidad mientras
+        // realice el brinco para que no haya más colisiones en esos momentos y
+        // que sigan bloqueando a la coneja de pasar y seguir su huida".
+        //
+        // Es inmunidad al DAÑO, que es lo que `Health` sabe dar, y alcanza
+        // para lo que el pedido busca: la coneja se mueve escribiendo su
+        // posición (no empujando un cuerpo físico), así que cruzar por encima
+        // de un escarabajo ya le salía — lo que la frenaba era llegar al otro
+        // lado con la vida gastada por el camino.
+        //
+        // Se guarda lo que había y se devuelve al aterrizar: el vórtice usa
+        // esta misma bandera (ver `vortexWasInvulnerable`), y dejarla en false
+        // a lo bruto le sacaría la suya.
+        bool panicHop = Panicking && health != null;
+        if (panicHop)
+        {
+            panicWasInvulnerable = health.IsInvulnerable;
+            health.IsInvulnerable = true;
+        }
+
+        float hopHeight = panicHop ? PanicHopHeight : HopHeight;
         frame = (frame + 1) % RabbitSpriteFactory.RunFrames.Length;
         if (art != null)
         {
@@ -1682,16 +1796,19 @@ public class EasterRabbit : MonoBehaviour, IFreezable, IVortexSuckable, IKnockba
                 WebField.GetStick(transform.position, gameObject),
                 WebField.GetStick(destination, gameObject));
             float hopSpeed = Mathf.Max(MinimumWebHopSpeed, 1f - stick);
+            if (panicHop) hopSpeed *= PanicHopSpeed;
             elapsed += Time.deltaTime * hopSpeed;
             float t = Mathf.Clamp01(elapsed / HopDuration);
             float eased = t * t * (3f - 2f * t);
             Vector3 end = new Vector3(destination.x, destination.y, start.z);
             transform.position = Vector3.Lerp(start, end, eased);
-            float height = Mathf.Sin(t * Mathf.PI) * HopHeight;
+            float height = Mathf.Sin(t * Mathf.PI) * hopHeight;
             if (visual != null) visual.localPosition = Vector3.up * height;
             ApplyShadowHeight(height);
             yield return null;
         }
+
+        if (panicHop && health != null) health.IsInvulnerable = panicWasInvulnerable;
 
         transform.position = new Vector3(destination.x, destination.y, start.z);
         if (visual != null) visual.localPosition = Vector3.zero;

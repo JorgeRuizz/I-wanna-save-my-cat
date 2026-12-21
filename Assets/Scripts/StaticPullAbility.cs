@@ -573,6 +573,17 @@ public class StaticPullAbility : MonoBehaviour
 
         ApplyHeal(playerHealth, amount, center, true);
 
+        // ====================== Y DEJA UNA BENDICIÓN ======================
+        //
+        // Acá y no en `Health.Heal`: por ese método pasan la Varita, el
+        // respawn, el minijuego y la curación de un aliado, y ninguna de esas
+        // es "tuviste el Centro atado un minuto entero". La bendición premia
+        // ESE minuto, así que cuelga del único sitio que lo sabe.
+        //
+        // Una por pulso, aunque el mismo pulso cure además al Centro, a la
+        // coneja y a los aliados: ver `BlessingCard`.
+        BlessingCard.Grant();
+
         for (int i = 0; i < pulled.Count; i++)
         {
             if (pulled[i] == null) continue;

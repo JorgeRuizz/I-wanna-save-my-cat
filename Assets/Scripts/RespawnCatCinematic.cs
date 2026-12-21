@@ -185,6 +185,9 @@ public class RespawnCatCinematic : MonoBehaviour
         CompleteRabbitRescuePickup();
         if (!string.IsNullOrEmpty(rabbitRescuePhrase))
         {
+            // Ver `OverlaySpeechBubble.DismissForCinematic`: una frase
+            // ambiental se puede perder, esta no.
+            OverlaySpeechBubble.DismissForCinematic();
             phraseBubble = OverlaySpeechBubble.Show(catRoot, rabbitRescuePhrase,
                 OverlaySpeechBubble.Gold, 1.4f);
             float phraseTime = 0f;
@@ -344,7 +347,10 @@ public class RespawnCatCinematic : MonoBehaviour
         }
 
         if (!string.IsNullOrEmpty(phrase))
+        {
+            OverlaySpeechBubble.DismissForCinematic();
             phraseBubble = OverlaySpeechBubble.Show(catRoot, phrase, OverlaySpeechBubble.Gold, 1.5f);
+        }
 
         // La protección compartida cubre como mínimo la gracia normal y
         // también la salida del gato después de cualquier frase más larga.

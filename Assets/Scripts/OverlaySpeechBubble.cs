@@ -147,18 +147,81 @@ public class OverlaySpeechBubble : MonoBehaviour
         return Show(follow, phrase, ink, DefaultHeight);
     }
 
+    public static OverlaySpeechBubble ShowAboveMirror(Transform follow, string phrase, Color ink)
+    {
+        return ShowInternal(follow, phrase, ink, DefaultHeight, true);
+    }
+
     /// <summary>Igual, eligiendo a qué altura cuelga. El gato de reaparición
     /// es más alto que el reflejo y su globo tiene que despegarse más.</summary>
     public static OverlaySpeechBubble Show(Transform follow, string phrase,
         Color ink, float height)
     {
+        return ShowInternal(follow, phrase, ink, height, false);
+    }
+
+    /// <summary>Si hay alguna frase en pantalla ahora mismo.
+    ///
+    /// La lista se limpia sola cuando un globo se va (ver `OnDestroy`), pero
+    /// puede quedar con huecos de un cuadro: por eso se recorre en vez de
+    /// mirar `Count`.</summary>
+    internal static bool AnyLive
+    {
+        get
+        {
+            for (int i = activeBubbles.Count - 1; i >= 0; i--)
+            {
+                if (activeBubbles[i] != null) return true;
+
+                activeBubbles.RemoveAt(i);
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>Saca lo que haya para dejarle la pantalla a una cinemática.
+    ///
+    /// Existe por la regla de "una sola frase a la vez" de más abajo: con esa
+    /// regla, la frase del Gato que te revive se perdería si justo había un
+    /// globo de la coneja flotando. Una frase ambiental se puede perder; una
+    /// cinemática, no — así que ella sí pisa.</summary>
+    internal static void DismissForCinematic()
+    {
+        DismissForShop();
+    }
+
+    private static OverlaySpeechBubble ShowInternal(Transform follow, string phrase,
+        Color ink, float height, bool aboveMirror)
+    {
         if (suppressedForGameOver || IsBlockingPanelOpen()
             || follow == null || string.IsNullOrEmpty(phrase)) return null;
+
+        // ====================== UNA SOLA FRASE A LA VEZ ======================
+        //
+        // Pedido: "solo podrá aparecer 1 mensaje de motivación
+        // (independientemente si es de la coneja, el gato, la araña, la
+        // sombra, etc): si ya existe en escena una motivación en curso de
+        // cualquier tipo la nueva motivación que iba a generarse debe ser
+        // olvidada y no generarla; pues no se siente bien cuando hay 2 o más
+        // mensajes al mismo tiempo aunque vengan de diferentes actores".
+        //
+        // SE DESCARTA LA NUEVA, no se encola ni se pisa la vieja. Encolarla
+        // la haría aparecer tarde, cuando ya no viene a cuento de nada —
+        // estas frases comentan lo que está pasando AHORA—. Y pisar a la que
+        // está deja al jugador leyendo media frase.
+        //
+        // VA EN ESTE EMBUDO y no en cada actor: la coneja, la araña, el
+        // reflejo y el Gato pasan todos por acá, y una regla repetida en
+        // cuatro lados es una regla que el quinto actor no va a tener.
+        if (AnyLive) return null;
 
         // NO INTERACTIVO: es un cartel, no un botón. Pidiéndole raycaster se
         // comería los clics de los pedazos del cristal, que están justo
         // debajo en la escala de órdenes.
-        Canvas canvas = GameCanvas();
+        Canvas canvas = aboveMirror && MirrorShatterEffect.Active
+            ? TopmostCanvas.Get("CanvasDialogoEncima", TopmostCanvas.Order.Speech, false)
+            : GameCanvas();
         if (canvas == null) return null;
 
         GameObject obj = new GameObject("GloboEncima", typeof(RectTransform), typeof(Image), typeof(CanvasGroup));
