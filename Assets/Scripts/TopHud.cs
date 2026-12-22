@@ -22,6 +22,15 @@ using UnityEngine.UI;
 public class TopHud : MonoBehaviour
 {
     internal static RectTransform ShopButtonRect { get; private set; }
+
+    /// <summary>El recuadro del panel de arriba a la izquierda: los botones,
+    /// los corazones y las flechas.
+    ///
+    /// Lo expone para quien tenga que ponerse al lado. Se da el RECTANGULO y
+    /// no su posicion porque el panel se mide solo —tiene un
+    /// `ContentSizeFitter`, asi que crece con sus filas— y quien se le cuelgue
+    /// necesita saber tambien cuanto mide.</summary>
+    internal static RectTransform PanelRect { get; private set; }
     [Header("Referencias (se autocompletan solas si las dejás en None)")]
     [SerializeField] private Shop shop;
     [SerializeField] private RoundManager roundManager;
@@ -214,6 +223,8 @@ public class TopHud : MonoBehaviour
         panelRect.anchorMax = new Vector2(0f, 1f);
         panelRect.pivot = new Vector2(0f, 1f);
         panelRect.anchoredPosition = anchoredPosition;
+
+        PanelRect = panelRect;
 
         Image background = panelRoot.AddComponent<Image>();
         background.color = panelBackgroundColor;

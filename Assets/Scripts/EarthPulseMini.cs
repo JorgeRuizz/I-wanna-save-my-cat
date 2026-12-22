@@ -44,24 +44,56 @@ public sealed class EarthPulseMini : MonoBehaviour
 
     // ====================== LA FORMA ======================
 
-    /// <summary>De pico a pico. Con 80 puntos entran diente y medio en la
-    /// ventana, que es lo que hace que se lea "una montaña" y no una rampa
-    /// infinita ni una sierra de juguete.</summary>
-    internal const float ToothWidth = 80f;
-
     private const float Width = 120f;
 
-    /// <summary>Cuanto sube la cima sobre el valle.</summary>
-    internal const float Amplitude = 22f;
+    /// <summary>Alto de la ventana.
+    ///
+    /// ERA EL DEL WALKIE TALKIE, cuando se colgaba de el. Ahora que vive al
+    /// lado de los corazones es suyo: el panel de arriba se mide solo segun
+    /// cuantas filas tenga, y atarle el alto a eso haria que el pulso cambiara
+    /// de forma cada vez que al jugador le crece el HUD.</summary>
+    private const float Height = 56f;
 
-    /// <summary>A que altura del recuadro queda el valle.</summary>
-    internal const float ValleyY = 5f;
+    private const float EarthRadius = 9f;
 
     /// <summary>Donde se queda el planeta, en fraccion del ancho. Un poco a
     /// la izquierda del centro: deja ver hacia donde va.</summary>
     private const float EarthX = 0.42f;
 
-    private const float EarthRadius = 9f;
+    // ====================== LA MONTAÑA LLENA LA VENTANA ======================
+    //
+    // Reportado: "sobra mucho espacio por arriba, quiero que abarque todo de
+    // arriba abajo la montaña", y "se pueden hacer mas picudas, con una cuesta
+    // mas empinada".
+    //
+    // LO QUE TIENE QUE ENTRAR ENTERO ES EL PLANETA, que ahora va CENTRADO en
+    // la linea y no apoyado encima. Entonces el valle no puede estar mas abajo
+    // que su radio —o el planeta se saldria por abajo en el valle— ni la cima
+    // mas arriba que el alto menos su radio. Entre esas dos, toda la que haya:
+    // de ahi salen estos numeros en vez de elegirse.
+    //
+    // Con eso el dibujo entero va de 1 a 55 sobre 56: el planeta es el que
+    // toca arriba y abajo, que es lo que se pidio.
+
+    /// <summary>A que altura del recuadro queda el valle: el radio del
+    /// planeta, mas un punto de aire.</summary>
+    internal const float ValleyY = EarthRadius + 1f;
+
+    /// <summary>Cuanto sube la cima sobre el valle: todo lo que queda.</summary>
+    internal const float Amplitude = Height - 2f * EarthRadius - 2f;
+
+    /// <summary>De pico a pico.
+    ///
+    /// SALE DE LA PENDIENTE QUE SE QUIERE, no al reves. Un diente sube
+    /// `Amplitude` en media vuelta, asi que para que la ladera vaya a 45
+    /// grados —la del dibujo de referencia, y lo mas picudo que se lee bien a
+    /// este tamaño— el diente tiene que medir dos amplitudes.
+    ///
+    /// Y no toca el ritmo: la montaña corre `ToothWidth / 12` por segundo, asi
+    /// que el planeta sigue subiendo `Amplitude / 6` por segundo pase lo que
+    /// pase con el ancho. El diente decide lo picudo; la amplitud, la
+    /// velocidad.</summary>
+    internal const float ToothWidth = Amplitude * 2f;
 
     /// <summary>Grosor de la linea de la montaña.</summary>
     internal const float LineThickness = 2.5f;
@@ -77,8 +109,8 @@ public sealed class EarthPulseMini : MonoBehaviour
 
     internal const int StarCount = 22;
 
-    /// <summary>Separacion con el walkie talkie.</summary>
-    private const float GapFromRadio = 8f;
+    /// <summary>Separacion con el panel de los corazones.</summary>
+    private const float GapFromHud = 8f;
 
     internal static readonly Color LineColor = new Color(0.56f, 0.66f, 0.91f);
     internal static readonly Color SnowColor = new Color(0.97f, 0.99f, 1f);
@@ -197,39 +229,43 @@ public sealed class EarthPulseMini : MonoBehaviour
 
     private void LateUpdate()
     {
-        RectTransform radio = WalkieTalkieMini.MiniRect;
-
-        // SE PREGUNTA, NO SE CALCULA: la miniatura se mueve sola segun cuanto
-        // crezca el selector de flechas y cuanto estorbe la torre (ver
-        // `WalkieTalkieMini.FollowArrowHud`). Repetir esa cuenta aca seria
-        // tener dos versiones de la misma medida esperando a desacomodarse.
+        // ====================== AL LADO DE LOS CORAZONES ======================
         //
-        // PERO NO SE APAGA CON ELLA. La miniatura se esconde por motivos que
-        // son suyos —que el tutorial todavia no la entrego, que no haya
-        // canciones cargadas, que el aparato grande este abierto— y el pulso
-        // de la Tierra no tiene nada que ver con ninguno. Se le copia DONDE
-        // esta, no SI esta.
+        // Pedido: "no me gusta donde esta, mejor que este a la derecha de los
+        // hp bar".
         //
-        // Y SI LA RADIO NO ESTA ARMADA, se usa el lugar que ella misma
-        // reserva. Antes esto se iba sin hacer nada en ese caso, y el pulso
-        // se quedaba en el origen del Canvas con tamaño cero: invisible y sin
-        // una sola linea de error que lo explicara.
-        Vector2 at = radio != null
-            ? radio.anchoredPosition
-            : WalkieTalkieMini.MiniFallbackSpot;
+        // SE LE PREGUNTA AL PANEL, no se calcula: lo arma `TopHud` con un
+        // `ContentSizeFitter`, asi que su ancho y su alto cambian con lo que
+        // tenga adentro —una fila mas de flechas, un corazon mas— y repetir
+        // esa cuenta aca serian dos medidas esperando a desacomodarse.
+        //
+        // SE ALINEA POR ABAJO. Las barras de vida son las filas de ABAJO del
+        // panel (arriba estan los botones de pausa, tienda y guardado), asi
+        // que pegando los dos bordes de abajo el pulso queda al lado de lo que
+        // se pidio y no al lado de los botones.
+        RectTransform panel = TopHud.PanelRect;
+        if (panel == null) return;
 
-        Vector2 size = radio != null ? radio.sizeDelta : WalkieTalkieMini.MiniSize;
+        Vector2 at = panel.anchoredPosition;
+        float panelHeight = panel.rect.height;
 
-        root.sizeDelta = new Vector2(Width, size.y);
-        root.anchoredPosition = new Vector2(at.x + size.x + GapFromRadio, at.y);
+        root.sizeDelta = new Vector2(Width, Height);
+        root.anchoredPosition = new Vector2(
+            at.x + panel.rect.width + GapFromHud,
+            at.y - panelHeight + Height);
 
         float scroll = ScrollNow();
         float x = Width * EarthX;
 
-        // EL PLANETA SE APOYA, NO SE ANIMA. Su altura es la de la montaña
-        // debajo de el, mas su radio: el punto de contacto es el dibujo.
-        earth.anchoredPosition =
-            new Vector2(x, SurfaceAt(x, scroll) + EarthRadius);
+        // EL PLANETA VA CENTRADO EN LA LINEA, no apoyado encima.
+        //
+        // Reportado: "el centro no esta alineado con las montañas, deberia ir
+        // centrado a las lineas, no por encima". Es ademas lo que muestra el
+        // dibujo de referencia: la linea cruza el circulo por el medio.
+        //
+        // Y sigue sin animarse: su altura ES la de la montaña debajo de el,
+        // leida de la misma funcion que la dibuja.
+        earth.anchoredPosition = new Vector2(x, SurfaceAt(x, scroll));
     }
 
     // ====================== EL AGUA ======================

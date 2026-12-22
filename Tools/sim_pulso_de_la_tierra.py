@@ -82,19 +82,35 @@ print('EL PULSO DEL CENTRO DE LA TIERRA')
 print('=' * 74)
 
 SUBIDA = numero('RiseSeconds')
-DIENTE = numero('ToothWidth')
-AMPLITUD = numero('Amplitude')
-VALLE = numero('ValleyY')
 RADIO_TIERRA = numero('EarthRadius')
 EQUIS = numero('EarthX')
 ANCHO = numero('Width')
+ALTO = numero('Height')
 NIEVE = numero('SnowFrom')
-ALTO_RADIO = numero('Height', RADIO)
 
-if None in (SUBIDA, DIENTE, AMPLITUD, VALLE, RADIO_TIERRA, EQUIS, ANCHO,
-            NIEVE, ALTO_RADIO):
+if None in (SUBIDA, RADIO_TIERRA, EQUIS, ANCHO, ALTO, NIEVE):
     print('faltan numeros: no hay nada que medir')
     sys.exit(1)
+
+# ====================== LA FORMA NO SE ELIGE, SE DEDUCE ======================
+#
+# Los tres numeros de la montaña salen del alto de la ventana y del radio del
+# planeta, que ahora va CENTRADO en la linea: el valle no puede estar mas
+# abajo que el radio ni la cima mas arriba que el alto menos el radio, y el
+# diente mide dos amplitudes para que la ladera vaya a 45 grados.
+#
+# Se recalculan aca con las mismas cuentas y se comprueba que el codigo las
+# diga igual: asi un cambio de alto o de radio mueve las dos cosas juntas.
+VALLE = RADIO_TIERRA + 1.0
+AMPLITUD = ALTO - 2.0 * RADIO_TIERRA - 2.0
+DIENTE = AMPLITUD * 2.0
+
+chequear('ValleyY = EarthRadius + 1f;' in CODIGO,
+         'el valle dejo de salir del radio del planeta')
+chequear('Amplitude = Height - 2f * EarthRadius - 2f;' in CODIGO,
+         'la amplitud dejo de ser todo lo que entra en la ventana')
+chequear('ToothWidth = Amplitude * 2f;' in CODIGO,
+         'el diente dejo de salir de la amplitud: la ladera ya no va a 45')
 
 CICLO = SUBIDA * 2.0
 
@@ -114,12 +130,13 @@ def corrimiento_en(t, velocidad=None):
 
 
 def altura_del_planeta(t, modo='apoyado', velocidad=None):
+    """El CENTRO del planeta, que va sobre la linea misma."""
     x = ANCHO * EQUIS
     if modo == 'apoyado':
-        return superficie(x, corrimiento_en(t, velocidad)) + RADIO_TIERRA
+        return superficie(x, corrimiento_en(t, velocidad))
 
     # CONTROL A: animado por su cuenta, que es lo que se hace normalmente.
-    centro = VALLE + AMPLITUD * 0.5 + RADIO_TIERRA
+    centro = VALLE + AMPLITUD * 0.5
     return centro + (AMPLITUD * 0.5) * math.sin(2.0 * math.pi * t / CICLO)
 
 
@@ -179,7 +196,7 @@ peor = 0.0
 for i in range(int(CICLO / PASO) + 1):
     t = i * PASO
     x = ANCHO * EQUIS
-    hueco = altura_del_planeta(t) - RADIO_TIERRA - superficie(x, corrimiento_en(t))
+    hueco = altura_del_planeta(t) - superficie(x, corrimiento_en(t))
     peor = max(peor, abs(hueco))
 
 chequear(peor < 1e-6,
@@ -191,7 +208,7 @@ peor_suelto = 0.0
 for i in range(int(CICLO / PASO) + 1):
     t = i * PASO
     x = ANCHO * EQUIS
-    hueco = (altura_del_planeta(t, 'suelto') - RADIO_TIERRA
+    hueco = (altura_del_planeta(t, 'suelto')
              - superficie(x, corrimiento_en(t)))
     peor_suelto = max(peor_suelto, abs(hueco))
 
@@ -201,9 +218,9 @@ chequear(peor_suelto > 2.0,
 print('   CONTROL A: animado por su cuenta con un seno se despega %.1f puntos'
       % peor_suelto)
 
-chequear('SurfaceAt(x, scroll) + EarthRadius' in CODIGO,
-         'la altura del planeta no sale de la superficie: seria una segunda '
-         'animacion que puede desfasarse')
+chequear('new Vector2(x, SurfaceAt(x, scroll));' in CODIGO,
+         'el planeta no esta centrado en la linea: o se anima aparte, o volvio '
+         'a apoyarse encima')
 
 
 print('')
@@ -232,36 +249,75 @@ chequear(not re.search(r'ScrollSpeed\s*=\s*[\d.]+f', CODIGO),
          'hay una velocidad de montaña escrita a mano: puede contradecir a '
          'los seis segundos')
 
-# --- CONTROL B: con la velocidad escrita a mano, el ciclo se desarma.
+def subida_seguida(velocidad=None):
+    """Cuanto dura UNA subida de punta a punta.
+
+    No alcanza con sumar los cuadros en que sube: un diente simetrico sube la
+    mitad del tiempo SIEMPRE, corra rapido o lento, asi que esa cuenta da seis
+    segundos en una ventana de doce aunque el ciclo este roto. Lo que cambia
+    con la velocidad es el largo de cada subida seguida."""
+    alturas_v = [altura_del_planeta(i * PASO, velocidad=velocidad)
+                 for i in range(int(CICLO * 3 / PASO) + 1)]
+
+    mejor, actual = 0, 0
+    for i in range(1, len(alturas_v)):
+        if alturas_v[i] > alturas_v[i - 1]:
+            actual += 1
+            mejor = max(mejor, actual)
+        else:
+            actual = 0
+
+    return mejor * PASO
+
+
+# --- CONTROL B: con la velocidad escrita a mano, la subida cambia de largo.
 A_MANO = 10.0
-alturas_b = [altura_del_planeta(i * PASO, velocidad=A_MANO)
-             for i in range(int(CICLO / PASO) + 1)]
-sube_b = sum(1 for i in range(1, len(alturas_b))
-             if alturas_b[i] > alturas_b[i - 1]) * PASO
+sube_b = subida_seguida(A_MANO)
+
+chequear(abs(subida_seguida() - SUBIDA) < 0.05,
+         'una subida seguida dura %.2f s en vez de %.0f'
+         % (subida_seguida(), SUBIDA))
 chequear(abs(sube_b - SUBIDA) > 0.5,
          'CONTROL B: con la velocidad a mano la subida tendria que dejar de '
          'durar %.0f s y duro %.2f' % (SUBIDA, sube_b))
-print('   CONTROL B: con %.0f puntos por segundo a mano, la subida pasa a '
-      'durar %.2f s' % (A_MANO, sube_b))
+print('   CONTROL B: con %.0f puntos por segundo a mano, cada subida pasa a '
+      'durar %.1f s' % (A_MANO, sube_b))
 
 
 print('')
-print('4. Todo entra en la ventana')
+print('4. La montaña llena la ventana')
 
-tope = VALLE + AMPLITUD + RADIO_TIERRA * 2.0
+arriba = VALLE + AMPLITUD + RADIO_TIERRA
+abajo = VALLE - RADIO_TIERRA
 
-print('   la ventana mide %.0f de alto (la del walkie talkie)' % ALTO_RADIO)
-print('   valle %.0f + amplitud %.0f + diametro %.0f = %.0f'
-      % (VALLE, AMPLITUD, RADIO_TIERRA * 2.0, tope))
+print('   la ventana mide %.0f de alto' % ALTO)
+print('   la linea va de %.0f a %.0f; con el planeta, de %.0f a %.0f'
+      % (VALLE, VALLE + AMPLITUD, abajo, arriba))
 
-chequear(tope <= ALTO_RADIO,
+chequear(arriba <= ALTO,
          'en la cima el planeta llega a %.0f y la ventana mide %.0f: se sale '
-         'por arriba' % (tope, ALTO_RADIO))
-chequear(VALLE >= 2.0,
-         'el valle queda pegado al borde de abajo')
+         'por arriba' % (arriba, ALTO))
+chequear(abajo >= 0.0,
+         'en el valle el planeta baja hasta %.0f: se sale por abajo' % abajo)
 
-# --- CONTROL C: con mas amplitud no entra.
-chequear(VALLE + (AMPLITUD + 12.0) + RADIO_TIERRA * 2.0 > ALTO_RADIO,
+# NO SOBRA ESPACIO, que es lo que se reporto. El dibujo tiene que llegar a
+# los dos bordes, y el que llega es el planeta.
+chequear(ALTO - arriba <= 2.0,
+         'sobran %.0f puntos por arriba' % (ALTO - arriba))
+chequear(abajo <= 2.0,
+         'sobran %.0f puntos por abajo' % abajo)
+print('   sobran %.0f puntos arriba y %.0f abajo' % (ALTO - arriba, abajo))
+
+# Y LA LADERA VA A 45 GRADOS, que es lo picudo que se pidio.
+pendiente = (AMPLITUD * 2.0) / DIENTE
+grados = math.degrees(math.atan(pendiente))
+print('   la ladera sube %.2f por cada punto que corre: %.0f grados'
+      % (pendiente, grados))
+chequear(abs(grados - 45.0) < 1.0,
+         'la ladera va a %.0f grados y no a 45' % grados)
+
+# --- CONTROL C: con mas amplitud el planeta se sale.
+chequear(VALLE + (AMPLITUD + 12.0) + RADIO_TIERRA > ALTO,
          'CONTROL C: con doce puntos mas de amplitud tendria que no entrar, '
          'y entra: la ventana esta de sobra y la prueba no mide nada')
 print('   CONTROL C: con doce puntos mas de amplitud el planeta se saldria')
@@ -274,20 +330,22 @@ print('   la nieve empieza al %.0f%% de la altura   OK' % (NIEVE * 100))
 
 
 print('')
-print('5. Se cuelga del walkie talkie, preguntandole')
+print('5. Al lado de los corazones, preguntandole al panel')
 
-chequear('WalkieTalkieMini.MiniRect' in CODIGO,
-         'el pulso no le pregunta su recuadro al walkie talkie')
-chequear('at.x + size.x + GapFromRadio' in CODIGO,
-         'la posicion horizontal no sale del ancho de la miniatura')
-chequear('WalkieTalkieMini.MiniFallbackSpot' in CODIGO,
-         'sin la radio armada el pulso se quedaria en el origen del Canvas, '
-         'invisible y sin un error que lo explique')
-chequear('at.y)' in CODIGO,
-         'no se cuelga a la misma altura que la miniatura')
-chequear('new Vector2(Width, size.y)' in CODIGO,
-         'el alto no se copia del de la miniatura: "justo de la misma altura" '
-         'es tambien el alto')
+chequear('TopHud.PanelRect' in CODIGO,
+         'el pulso no le pregunta su recuadro al panel de los corazones')
+chequear('panel.rect.width + GapFromHud' in CODIGO,
+         'la posicion horizontal no sale del ancho del panel, que cambia con '
+         'lo que tenga adentro')
+
+# SE ALINEA POR ABAJO: las barras de vida son las filas de abajo del panel, y
+# arriba estan los botones. Pegando los bordes de abajo, el pulso queda al
+# lado de lo que se pidio.
+chequear('at.y - panelHeight + Height' in CODIGO,
+         'no se alinea por abajo con el panel: quedaria al lado de los '
+         'botones en vez de al lado de las barras de vida')
+chequear('WalkieTalkieMini' not in CODIGO,
+         'el pulso sigue colgado del walkie talkie')
 # NO SE APAGA CON LA RADIO, y esa fue la causa de que no apareciera: la
 # miniatura se esconde por motivos que son suyos —que el tutorial todavia no
 # la entrego, que no haya canciones cargadas, que el aparato grande este
