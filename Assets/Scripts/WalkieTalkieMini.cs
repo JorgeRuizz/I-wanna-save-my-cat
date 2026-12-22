@@ -142,6 +142,15 @@ internal sealed class WalkieTalkieMini : MonoBehaviour
     internal static RectTransform MiniRect =>
         instance != null ? instance.root : null;
 
+    /// <summary>Donde y de que tamaño iria la miniatura aunque no exista.
+    ///
+    /// Es para quien tenga que ponerse al lado y no pueda esperarla: sin
+    /// esto, si la radio no llegara a armarse, el vecino se quedaria en el
+    /// origen del Canvas —o sea, invisible— sin que nadie se entere.</summary>
+    internal static Vector2 MiniFallbackSpot => Fallback;
+
+    internal static Vector2 MiniSize => new Vector2(Width, Height);
+
     private PlayerHeadphoneMusic music;
     private RectTransform root;
     private RectTransform progress;

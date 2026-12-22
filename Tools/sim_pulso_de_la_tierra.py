@@ -278,25 +278,49 @@ print('5. Se cuelga del walkie talkie, preguntandole')
 
 chequear('WalkieTalkieMini.MiniRect' in CODIGO,
          'el pulso no le pregunta su recuadro al walkie talkie')
-chequear('radio.sizeDelta.x + GapFromRadio' in CODIGO,
+chequear('at.x + size.x + GapFromRadio' in CODIGO,
          'la posicion horizontal no sale del ancho de la miniatura')
+chequear('WalkieTalkieMini.MiniFallbackSpot' in CODIGO,
+         'sin la radio armada el pulso se quedaria en el origen del Canvas, '
+         'invisible y sin un error que lo explique')
 chequear('at.y)' in CODIGO,
          'no se cuelga a la misma altura que la miniatura')
-chequear('radio.sizeDelta.y' in CODIGO,
+chequear('new Vector2(Width, size.y)' in CODIGO,
          'el alto no se copia del de la miniatura: "justo de la misma altura" '
          'es tambien el alto')
-chequear('root.gameObject.SetActive(visible)' in CODIGO,
-         'el pulso no se apaga con la miniatura: quedaria flotando solo')
+# NO SE APAGA CON LA RADIO, y esa fue la causa de que no apareciera: la
+# miniatura se esconde por motivos que son suyos —que el tutorial todavia no
+# la entrego, que no haya canciones cargadas, que el aparato grande este
+# abierto— y ninguno tiene que ver con el pulso de la Tierra. Se le copia
+# DONDE esta, no SI esta.
+chequear('radio.gameObject.activeInHierarchy' not in CODIGO,
+         'el pulso vuelve a apagarse con la miniatura: desaparece por motivos '
+         'que no son suyos')
+
+# Y se arma sin depender de que la radio ya exista: `Ensure` se llama una sola
+# vez, asi que un "todavia no" ahi se convierte en "nunca".
+chequear('UiFind.InCanvas("Player HUD")' in CODIGO,
+         'el pulso no busca su padre por su cuenta: si la radio no esta armada '
+         'todavia, no se arma nunca')
+chequear('WalkieTalkieMini.MiniRect' not in
+         CODIGO[CODIGO.index('static void Ensure'):CODIGO.index('private void Build')],
+         '`Ensure` sigue dependiendo del recuadro de la radio')
 chequear('RectMask2D' in CODIGO,
          'sin recorte, la montaña asomaria fuera de la ventana')
 
+# Y la escena no es una clase anidada: en todo el proyecto no hay un solo
+# `MonoBehaviour` adentro de otro, y `AddComponent` sobre uno anidado es
+# justo lo que no se puede verificar sin abrir Unity.
+chequear('\ninternal sealed class PulseScene' in CODIGO,
+         'la malla del pulso volvio a ser una clase anidada')
+
 # --- CONTROL D: las estrellas tienen que estar POR ENCIMA de la montaña.
-chequear('ValleyY + Amplitude * 0.55f' in CODIGO,
+chequear('EarthPulseMini.ValleyY + EarthPulseMini.Amplitude * 0.55f' in CODIGO,
          'CONTROL D: las estrellas se reparten por todo el alto y algunas '
          'quedarian debajo de la linea, o sea bajo tierra')
 chequear('new System.Random(' in CODIGO,
          'el cielo se sortea con `Random` a secas: cambiaria en cada nivel')
-print('   cuelga de su recuadro, se apaga con el y recorta lo que sale   OK')
+print('   cuelga de su recuadro sin apagarse con el, y recorta lo que sale   OK')
 
 
 print('')
