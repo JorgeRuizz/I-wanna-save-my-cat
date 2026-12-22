@@ -55,6 +55,55 @@ public class TutorialCat : MonoBehaviour
     private const float AimTurnTime = 0.14f;
     private const float AimTurnSpeed = 360f;
 
+    // ====================== SOLO SE APARTA SI LE APUNTAN ======================
+    //
+    // Pedido: "cuando esta colocado ya de espaldas al player y el player
+    // activa carga de bow, que no haga el movimiento tan brusco buscando
+    // moverse hacia el centro de la espalda donde ya esta; si ya esta de
+    // espaldas que se mantenga ahi (...) a menos que player mueva suficiente
+    // la direccion de ataque como para estar cerca de su rango de nuevo. Y si
+    // si esta apuntando hacia donde el gato, que si se mueva rapido pero
+    // tampoco instantaneo, para que se sienta mas natural el reflejo de un
+    // gato".
+    //
+    // ANTES SE APARTABA SIEMPRE. Al empezar la carga, el destino pasaba a ser
+    // el punto exacto opuesto a la mira, estuviera el gato donde estuviera:
+    // parado tranquilo a la espalda, igual se deslizaba hasta el centro de
+    // esa espalda. Moverse sin motivo es lo que se leia brusco.
+    //
+    // ====================== LOS DOS ANGULOS SALEN DEL GATO ======================
+    //
+    // Se mide cuanto se aparta la mira de la direccion en la que esta el gato
+    // (0 = le apunta justo; 180 = esta a la espalda).
+    //
+    // El gato mide 0.42 de ancho (`shadowWidth`, que es su huella) y ronda a
+    // 1.35 (`followOffset.x`). Visto desde el jugador ocupa entonces
+    // atan(0.21 / 1.35) = 9 grados a cada lado.
+    //
+    // SE APARTA cuando la linea pasaria a menos de un ancho suyo de distancia
+    // —atan((0.21 + 0.42) / 1.35) = 25 grados—, que es cuando un humano ya
+    // dice "le esta apuntando".
+    //
+    // Y DEJA DE APARTARSE con dos anchos de aire: atan((0.21 + 0.84) / 1.35)
+    // = 38. Los dos numeros distintos son a proposito: con uno solo, el gato
+    // se frenaria justo en el borde y cualquier temblor de la mira lo haria
+    // salir y entrar sin parar.
+    //
+    // De paso, terminar en 38 y no en 180 es lo que convierte el esquive en
+    // un paso al costado —que es lo que hace un gato— en vez de una vuelta
+    // entera hasta la espalda.
+    private const float DangerAngle = 25f;
+    private const float SafeAngle = 38f;
+
+    private bool dodging;
+
+    /// <summary>Cuanto lleva la mira encima sin que el gato haya reaccionado
+    /// todavia. Lo que espera es `reactionTime`, el mismo retraso con el que
+    /// sigue al jugador (0.055 a 0.1 s): un gato nota y DESPUES salta, y
+    /// reusarlo hace que las dos reacciones tengan el mismo pulso en vez de
+    /// dos numeros que ajustar por separado.</summary>
+    private float noticeTimer;
+
     /// <summary>Los lugares que ronda, en múltiplos de `followOffset`: a los
     /// costados, las diagonales de arriba y las de abajo. Las diagonales van con
     /// la X recortada porque a lo ancho Y a lo alto a la vez quedaría más lejos
@@ -214,13 +263,31 @@ public class TutorialCat : MonoBehaviour
         UpdateFollowCenter(dt);
 
         Vector2? aim = playerAttack != null ? playerAttack.ChargeFacing : null;
-        bool makingRoom = aim.HasValue && aim.Value.sqrMagnitude > 0.001f;
+        bool charging = aim.HasValue && aim.Value.sqrMagnitude > 0.001f;
 
-        if (!makingRoom) TickSpot(dt);
+        bool makingRoom = charging && ShouldDodge(aim.Value, dt);
 
-        Vector2 targetOffset = makingRoom
-            ? -aim.Value * Mathf.Max(0.9f, Mathf.Abs(followOffset.x))
-            : SpotOffset(spot);
+        if (!charging) TickSpot(dt);
+
+        Vector2 targetOffset;
+        if (makingRoom)
+        {
+            targetOffset = -aim.Value * Mathf.Max(0.9f, Mathf.Abs(followOffset.x));
+        }
+        else if (charging)
+        {
+            // SE QUEDA DONDE ESTA. Pidiendose a si mismo como destino, los dos
+            // suavizados de abajo no tienen nada que hacer — ni el angulo ni
+            // el radio se mueven— y el gato se queda quieto sin que haya que
+            // saltearse el codigo que los mueve.
+            float holdRadians = orbitAngle * Mathf.Deg2Rad;
+            targetOffset = new Vector2(Mathf.Cos(holdRadians),
+                Mathf.Sin(holdRadians)) * orbitRadius;
+        }
+        else
+        {
+            targetOffset = SpotOffset(spot);
+        }
 
         // El radio se conserva durante el giro. Así, al ir al otro lado el
         // gato rodea al jugador sin cruzar por el centro del personaje.
@@ -241,6 +308,37 @@ public class TutorialCat : MonoBehaviour
         return new Vector2(
             Mathf.Sin(hoverPhase * idleSwaySpeed) * idleSway,
             Mathf.Sin(hoverPhase) * (hoverHeight + idleSway));
+    }
+
+    /// <summary>Si la mira esta lo bastante encima como para apartarse.
+    ///
+    /// Las dos puertas tienen angulo distinto a proposito (ver `DangerAngle`),
+    /// y la de entrada ademas espera a que el gato REACCIONE: se mueve rapido,
+    /// pero no en el mismo cuadro en que el jugador movio el mouse.</summary>
+    private bool ShouldDodge(Vector2 aim, float dt)
+    {
+        float aimAngle = Mathf.Atan2(aim.y, aim.x) * Mathf.Rad2Deg;
+        float offLine = Mathf.Abs(Mathf.DeltaAngle(aimAngle, orbitAngle));
+
+        if (dodging)
+        {
+            if (offLine > SafeAngle) dodging = false;
+            return dodging;
+        }
+
+        if (offLine >= DangerAngle)
+        {
+            noticeTimer = 0f;
+            return false;
+        }
+
+        noticeTimer += dt;
+        if (noticeTimer < reactionTime) return false;
+
+        noticeTimer = 0f;
+        dodging = true;
+
+        return true;
     }
 
     private void UpdateFollowCenter(float dt)
