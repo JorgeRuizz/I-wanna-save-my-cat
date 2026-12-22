@@ -46,7 +46,18 @@ internal sealed class WalkieTalkieMini : MonoBehaviour
 
     private const float Width = 190f;
     private const float Height = 56f;
-    private const float TopMargin = 10f;
+
+    /// <summary>El aire entre el selector de flechas y la miniatura.</summary>
+    private const float GapUnderArrows = 8f;
+
+    /// <summary>Y el que se le deja a la torre del minimapa cuando la
+    /// miniatura baja tanto que la alcanza.</summary>
+    private const float GapOverTower = 6f;
+
+    /// <summary>Dónde se pone si todavía no hay selector de flechas con el
+    /// que alinearse. Es el mismo sitio que ocupa el selector, así que la
+    /// miniatura nunca aparece flotando en un lugar que no le toca.</summary>
+    private static readonly Vector2 Fallback = new Vector2(10f, -200f);
 
     /// <summary>El aire entre el borde dibujado y el contenido. El marco de
     /// la placa ocupa 5 puntos (ver `PlateTexelScale`): con menos de eso, la
@@ -140,9 +151,25 @@ internal sealed class WalkieTalkieMini : MonoBehaviour
         GameObject canvasObject = GameObject.Find("Canvas");
         if (canvasObject == null) return;
 
+        // ====================== CUELGA DEL MISMO PADRE QUE LAS FLECHAS ======================
+        //
+        // Y TIENE QUE SER EL MISMO, no uno equivalente. La miniatura se
+        // acomoda debajo del selector de flechas leyendo su borde de abajo
+        // (ver `FollowArrowHud`), y ese borde está en coordenadas de "Player
+        // HUD" — que NO es un marco de pantalla completa: está anclado arriba
+        // a la izquierda, mide 100x100 y tiene el pivote al centro, así que su
+        // origen está corrido respecto del Canvas.
+        //
+        // Colgando del Canvas, la cuenta salía desplazada por ese corrimiento
+        // y la miniatura aparecía lejos del selector. Compartiendo padre, las
+        // dos medidas son la misma medida.
+        Transform parent = canvasObject.transform;
+        GameObject playerHud = UiFind.InCanvas("Player HUD");
+        if (playerHud != null) parent = playerHud.transform;
+
         GameObject host = new GameObject("MiniaturaWalkieTalkie", typeof(RectTransform));
         var hostRect = (RectTransform)host.transform;
-        hostRect.SetParent(canvasObject.transform, false);
+        hostRect.SetParent(parent, false);
         hostRect.anchorMin = Vector2.zero;
         hostRect.anchorMax = Vector2.one;
         hostRect.offsetMin = hostRect.offsetMax = Vector2.zero;
@@ -158,9 +185,18 @@ internal sealed class WalkieTalkieMini : MonoBehaviour
         GameObject face = new GameObject("Reproductor", typeof(RectTransform));
         root = (RectTransform)face.transform;
         root.SetParent(transform, false);
-        root.anchorMin = root.anchorMax = new Vector2(0.5f, 1f);
-        root.pivot = new Vector2(0.5f, 1f);
-        root.anchoredPosition = new Vector2(0f, -TopMargin);
+        // ====================== DEBAJO DEL SELECTOR DE FLECHAS ======================
+        //
+        // Pedido: "ahora debe estar abajo del hud de selector de flechas que
+        // está a la izquierda abajo de los hp bar, y reajustándose si dicho
+        // container de flechas crece 1 fila".
+        //
+        // Arriba al centro era el carril de los carteles, y por eso la
+        // miniatura tenía que apartarse cada vez que salía uno. Acá abajo a la
+        // izquierda no compite con nadie — y por eso sigue sin pedir carril.
+        root.anchorMin = root.anchorMax = new Vector2(0f, 1f);
+        root.pivot = new Vector2(0f, 1f);
+        root.anchoredPosition = Fallback;
         root.sizeDelta = new Vector2(Width, Height);
 
         // EL FONDO ES EL BOTON DE EXPANDIR. Pedido: "la miniatura podra
@@ -443,9 +479,12 @@ internal sealed class WalkieTalkieMini : MonoBehaviour
         // `BannerStack.AnyLive` no alcanzaba para esto: el cartel de la
         // presentacion no pasa por esa pila, se arma con
         // `ScreenBannerFactory.Build` y lo maneja ella misma.
+        // YA NO SE APARTA DE LOS CARTELES. Se apartaba porque vivía arriba al
+        // centro, que es el carril de ellos; abajo a la izquierda no se cruzan,
+        // y seguir escondiéndose por eso haría desaparecer la radio cada vez
+        // que empieza una ronda, sin motivo visible para el jugador.
         bool show = TutorialProgress.WalkieTalkieAvailable && music.TrackCount > 0
             && !LevelIntroSequence.BlocksGameplay
-            && !BannerStack.AnyLive
             && !WalkieTalkiePanel.IsOpen
             && !FullScreenPanels.AnyOpen
             && !FullScreenPanels.ContentWindowOpen;
@@ -453,8 +492,69 @@ internal sealed class WalkieTalkieMini : MonoBehaviour
         if (root.gameObject.activeSelf != show) root.gameObject.SetActive(show);
         if (!show) return;
 
+        FollowArrowHud();
         Paint();
     }
+
+    /// <summary>Se cuelga del borde de abajo del selector de flechas, y se
+    /// corre con él.
+    ///
+    /// ====================== SE PREGUNTA, NO SE CALCULA ======================
+    ///
+    /// El selector crece y se achica según cuántos tipos de flecha tenga el
+    /// jugador, y desde esta sesión además se queda clavado en tres filas con
+    /// una barra (ver `ArrowTypeHud.FitViewport`). Repetir acá esa cuenta
+    /// —filas por alto de celda, más el relleno, más el tope— sería tener dos
+    /// versiones de la misma medida esperando a desincronizarse. Se le
+    /// pregunta su borde de abajo y listo.
+    ///
+    /// ====================== Y NO SE LE SUBE A LA TORRE ======================
+    ///
+    /// Pedido: "cuidar que al haber 3 o más filas, que el walkie talkie no
+    /// choque con la posición más alta del sprite de la torre que está arriba
+    /// del minimapa".
+    ///
+    /// La torre se apoya sobre el minimapa, que se ancla ABAJO a la
+    /// izquierda, mientras que esto cuelga de ARRIBA: las dos alturas no son
+    /// comparables tal cual. Se comparan en coordenadas de mundo, que es lo
+    /// único que las dos tienen en común — y de paso vale aunque mañana
+    /// alguno se re-ancle distinto.</summary>
+    private void FollowArrowHud()
+    {
+        float y = ArrowTypeHud.HasPanel
+            ? ArrowTypeHud.BottomEdgeY - GapUnderArrows
+            : Fallback.y;
+
+        root.anchoredPosition = new Vector2(Fallback.x, y);
+
+        RectTransform tower = TowerProgressHud.TowerRect;
+        if (tower == null) return;
+
+        tower.GetWorldCorners(towerCorners);
+        root.GetWorldCorners(miniCorners);
+
+        // Esquina 1 = arriba a la izquierda; esquina 0 = abajo a la izquierda.
+        float towerTop = towerCorners[1].y;
+        float miniBottom = miniCorners[0].y;
+
+        float overlap = towerTop + WorldGapOverTower() - miniBottom;
+        if (overlap <= 0f) return;
+
+        // Se sube lo justo. En puntos de interfaz, que es en lo que está
+        // `anchoredPosition`: el mundo y la interfaz no miden igual.
+        float scale = root.lossyScale.y;
+        if (scale <= 0.0001f) return;
+
+        root.anchoredPosition = new Vector2(Fallback.x, y + overlap / scale);
+    }
+
+    private float WorldGapOverTower()
+    {
+        return GapOverTower * Mathf.Max(0.0001f, root.lossyScale.y);
+    }
+
+    private static readonly Vector3[] towerCorners = new Vector3[4];
+    private static readonly Vector3[] miniCorners = new Vector3[4];
 
     private void Paint()
     {

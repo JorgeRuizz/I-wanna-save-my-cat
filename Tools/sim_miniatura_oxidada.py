@@ -286,13 +286,112 @@ if bloquea:
              "`BlocksGameplay` no cubre el cartel de dificultad, que sale "
              "DESPUES del ultimo cuadro de la presentacion")
 
-# Y sigue escondiendose por lo de siempre.
-for razon in ('BannerStack.AnyLive', 'WalkieTalkiePanel.IsOpen',
-              'FullScreenPanels.AnyOpen'):
+# Y sigue escondiendose por lo que todavia la tapa.
+for razon in ('WalkieTalkiePanel.IsOpen', 'FullScreenPanels.AnyOpen'):
     chequear(razon in CODIGO, "se perdio una razon de esconderse: %s" % razon)
+
+# YA NO SE APARTA DE LOS CARTELES, y es a proposito: se apartaba porque vivia
+# arriba al centro, que es el carril de ellos. Abajo a la izquierda no se
+# cruzan, y seguir escondiendose por eso haria desaparecer la radio cada vez
+# que empieza una ronda sin motivo visible.
+chequear('BannerStack.AnyLive' not in CODIGO,
+         "la miniatura sigue apartandose de los carteles, y ya no comparte "
+         "carril con ellos")
 
 print("   espera a la presentacion entera, cartel final incluido   OK")
 
+
+# ====================================================================
+# 6. Debajo del selector de flechas
+# ====================================================================
+print("")
+print("-" * 74)
+print("6. Donde se para ahora")
+
+FLECHAS = leer('ArrowTypeHud.cs')
+TORRE = leer('TowerProgressHud.cs')
+
+# Mismo padre que el selector, o la cuenta sale corrida.
+chequear('UiFind.InCanvas("Player HUD")' in MINI,
+         "la miniatura no cuelga del mismo padre que el selector de "
+         "flechas: `Player HUD` esta anclado arriba a la izquierda con "
+         "pivote al centro, asi que su origen NO es el del Canvas y la "
+         "cuenta saldria desplazada")
+chequear('hudParentName = "Player HUD"' in FLECHAS,
+         "el selector de flechas cambio de padre")
+
+chequear('ArrowTypeHud.BottomEdgeY' in MINI,
+         "la miniatura no se cuelga del borde de abajo del selector")
+chequear('ArrowTypeHud.HasPanel' in MINI,
+         "no distingue si el selector todavia no se armo")
+
+# La cuenta del alto NO se repite en la miniatura.
+chequear('cellSize' not in MINI and 'maxVisibleRows' not in MINI,
+         "la miniatura recalcula el alto del selector por su cuenta: dos "
+         "versiones de la misma medida esperando a desincronizarse")
+
+
+def alto_del_panel(filas, celda, sep, relleno):
+    return relleno + filas * celda + max(0, filas - 1) * sep
+
+
+CELDA = numero(FLECHAS, r'cellSize = (\d+);', 'cellSize')
+SEP = numero(FLECHAS, r'cellSpacing = ([\d.]+)f;', 'cellSpacing')
+TOPE_FILAS = numero(FLECHAS, r'maxVisibleRows = (\d+);', 'maxVisibleRows')
+RELLENO = 12.0
+ARRIBA = numero(FLECHAS, r'anchoredPosition = new Vector2\([\d.]+f, (-[\d.]+)f\)',
+                'la posicion del selector')
+HUECO = numero(MINI, r'GapUnderArrows = ([\d.]+)f;', 'GapUnderArrows')
+
+print("   celda %.0f, separacion %.0f, tope %d filas, selector en y=%.0f"
+      % (CELDA, SEP, TOPE_FILAS, ARRIBA))
+
+anterior = None
+for filas in (1, 2, 3, 4, 6):
+    visible = min(alto_del_panel(filas, CELDA, SEP, RELLENO),
+                  alto_del_panel(TOPE_FILAS, CELDA, SEP, RELLENO))
+    y = ARRIBA - visible - HUECO
+
+    print("      %d fila(s): el selector mide %.0f y la radio baja a y=%.0f"
+          % (filas, visible, y))
+
+    if anterior is not None:
+        chequear(y <= anterior,
+                 "con %d filas la radio SUBIO en vez de bajar" % filas)
+    anterior = y
+
+    if filas > TOPE_FILAS:
+        tope = alto_del_panel(TOPE_FILAS, CELDA, SEP, RELLENO)
+        chequear(abs(visible - tope) < 0.01,
+                 "con %d filas el selector mide %.0f y tendria que "
+                 "quedarse en %.0f" % (filas, visible, tope))
+
+# CONTROL E: sin tope, el panel sigue creciendo y empuja la radio fuera.
+sin_tope = alto_del_panel(6, CELDA, SEP, RELLENO)
+con_tope = alto_del_panel(TOPE_FILAS, CELDA, SEP, RELLENO)
+print("   CONTROL E (sin tope de filas): con 6 filas mediria %.0f contra "
+      "%.0f -> tiene que fallar" % (sin_tope, con_tope))
+chequear(sin_tope > con_tope,
+         "CONTROL E NO FALLO: sin tope el panel tendria que crecer mas")
+
+# La barra sale solo cuando hace falta.
+chequear('ShopRowListBuilder.BuildScrollbar' in FLECHAS,
+         "el selector no arma barra de desplazamiento")
+chequear('RectMask2D' in FLECHAS,
+         "sin mascara, las filas de mas se dibujarian fuera del recuadro")
+chequear('scrollbar.gameObject.SetActive(needsBar)' in FLECHAS,
+         "la barra no se apaga cuando todas las filas entran")
+
+# Y no se le sube a la torre.
+chequear('TowerProgressHud.TowerRect' in MINI,
+         "la miniatura no mira donde esta la torre del minimapa")
+chequear('GetWorldCorners' in MINI,
+         "compara alturas de dos cosas ancladas distinto sin pasar por "
+         "coordenadas de mundo")
+chequear('internal static RectTransform TowerRect' in TORRE,
+         "la torre no expone su rectangulo")
+
+print("   baja con el selector, se frena en 3 filas y respeta la torre   OK")
 
 # ====================================================================
 print("")

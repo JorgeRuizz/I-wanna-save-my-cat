@@ -32,6 +32,8 @@ public class ArrowTypeHud : MonoBehaviour
     [SerializeField] private Vector2 anchoredPosition = new Vector2(10f, -200f);
 
     [Header("Tamaños")]
+    [Tooltip("Cuántas filas se ven de una. Pasadas esas, el panel se queda de ese alto y las demás se alcanzan con la barra de desplazamiento. Tres: con la lista completa de flechas el panel llegaba casi al minimapa.")]
+    [SerializeField] private int maxVisibleRows = 3;
     [SerializeField] private int iconSize = 22;
     [SerializeField] private int cellSize = 38;
     [SerializeField] private float cellSpacing = 5f;
@@ -201,6 +203,7 @@ public class ArrowTypeHud : MonoBehaviour
         if (parent == null) return;
 
         HideOldRows();
+        FitViewport();
         BuildEntries();
         BuildUI(parent);
     }
@@ -324,18 +327,78 @@ public class ArrowTypeHud : MonoBehaviour
     /// `PurpleFreeze`).</summary>
     private GameObject hudRoot;
 
+    /// <summary>La ventanilla por la que se ven las filas, y el panel que
+    /// scrollea adentro. Con pocas filas la ventanilla mide lo mismo que el
+    /// panel y no se nota que existe.</summary>
+    private RectTransform viewport;
+    private RectTransform panelRect;
+    private Scrollbar scrollbar;
+
+    /// <summary>Alto de una fila con su separación. El alto del panel sale de
+    /// acá y del relleno del grid, que es lo que hace que esta cuenta no se
+    /// despegue del dibujo real.</summary>
+    private float RowHeight => cellSize + cellSpacing;
+
+    private const float GridPadding = 12f;
+
+    /// <summary>Hasta dónde baja el selector, en coordenadas del HUD (negativo
+    /// hacia abajo, como todo lo que cuelga de arriba a la izquierda).
+    ///
+    /// Lo pregunta la miniatura de la radio, que se acomoda justo debajo (ver
+    /// `WalkieTalkieMini`). Se expone el BORDE y no el alto: el que se
+    /// acomoda debajo no tiene por qué saber dónde empieza este panel.</summary>
+    internal static float BottomEdgeY { get; private set; }
+
+    /// <summary>Si existe en pantalla. Sin esto, la miniatura no sabría
+    /// distinguir "el selector todavía no se armó" de "el selector está
+    /// arriba del todo".</summary>
+    internal static bool HasPanel { get; private set; }
+
     private void BuildUI(Transform parent)
     {
-        GameObject panelRoot = CreateUIObject("ArrowTypeHud", parent);
-        hudRoot = panelRoot;
-        RectTransform panelRect = panelRoot.GetComponent<RectTransform>();
+        // ====================== LA VENTANILLA Y EL PANEL ======================
+        //
+        // Pedido: "hay que poner scrollbar visible cuando el container de
+        // flechas supere las 3 filas de altura, debe lockearse la altura a 3
+        // filas máximo y dejar scrollbar para scrollear hacia las demás".
+        //
+        // El panel con el grid sigue creciendo todo lo que quiera —su
+        // `ContentSizeFitter` es el que sabe cuántas filas hay—, y lo que se
+        // le pone es una ventanilla que lo recorta. Limitar el panel en vez de
+        // recortarlo habría peleado con el fitter: uno estirando y el otro
+        // achicando, cada cuadro.
+        GameObject viewportRoot = CreateUIObject("ArrowTypeHudViewport", parent);
+        viewport = viewportRoot.GetComponent<RectTransform>();
+        viewport.anchorMin = new Vector2(0f, 1f);
+        viewport.anchorMax = new Vector2(0f, 1f);
+        viewport.pivot = new Vector2(0f, 1f);
+        viewport.anchoredPosition = anchoredPosition;
+
+        // EL FONDO VA EN LA VENTANILLA y no en el panel: es el recuadro que
+        // el jugador ve, y tiene que medir lo que se ve, no lo que hay.
+        Image background = viewportRoot.AddComponent<Image>();
+        background.color = panelBackgroundColor;
+
+        viewportRoot.AddComponent<RectMask2D>();
+
+        GameObject panelRoot = CreateUIObject("ArrowTypeHud", viewportRoot.transform);
+        hudRoot = viewportRoot;
+        panelRect = panelRoot.GetComponent<RectTransform>();
         panelRect.anchorMin = new Vector2(0f, 1f);
         panelRect.anchorMax = new Vector2(0f, 1f);
         panelRect.pivot = new Vector2(0f, 1f);
-        panelRect.anchoredPosition = anchoredPosition;
+        panelRect.anchoredPosition = Vector2.zero;
 
-        Image background = panelRoot.AddComponent<Image>();
-        background.color = panelBackgroundColor;
+        ScrollRect scroll = viewportRoot.AddComponent<ScrollRect>();
+        scroll.content = panelRect;
+        scroll.viewport = viewport;
+        scroll.horizontal = false;
+        scroll.movementType = ScrollRect.MovementType.Clamped;
+        scroll.scrollSensitivity = 25f;
+
+        scrollbar = ShopRowListBuilder.BuildScrollbar(viewport);
+        scroll.verticalScrollbar = scrollbar;
+        scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.Permanent;
 
         GridLayoutGroup grid = panelRoot.AddComponent<GridLayoutGroup>();
         grid.padding = new RectOffset(6, 6, 6, 6);
@@ -356,6 +419,37 @@ public class ArrowTypeHud : MonoBehaviour
         {
             buttons[i] = BuildButton(panelRoot.transform, i);
         }
+
+        FitViewport();
+    }
+
+    /// <summary>Le da a la ventanilla el alto que corresponde y prende la
+    /// barra solo si hace falta.
+    ///
+    /// Se llama cada vez que cambia qué filas se ven (ver `HideOldRows`), que
+    /// es cuando el panel cambia de alto — no cada cuadro: el `ContentSizeFitter`
+    /// ya hace su trabajo solo y preguntarle sesenta veces por segundo sería
+    /// recalcular un layout para no cambiar nada.</summary>
+    private void FitViewport()
+    {
+        if (viewport == null || panelRect == null) return;
+
+        LayoutRebuilder.ForceRebuildLayoutImmediate(panelRect);
+
+        float content = panelRect.rect.height;
+        float cap = GridPadding + maxVisibleRows * cellSize
+            + Mathf.Max(0, maxVisibleRows - 1) * cellSpacing;
+        float visible = Mathf.Min(content, cap);
+
+        viewport.sizeDelta = new Vector2(panelRect.rect.width, visible);
+
+        bool needsBar = content > visible + 0.5f;
+        if (scrollbar != null && scrollbar.gameObject.activeSelf != needsBar)
+            scrollbar.gameObject.SetActive(needsBar);
+
+        // Y lo que la miniatura de la radio necesita para acomodarse debajo.
+        BottomEdgeY = viewport.anchoredPosition.y - visible;
+        HasPanel = true;
     }
 
     private ButtonRefs BuildButton(Transform parent, int index)

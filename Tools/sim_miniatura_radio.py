@@ -20,7 +20,9 @@ QUE SE REVISA
   3. Que el nombre se corte en tres palabras y solo entonces ponga puntos.
   4. Que expandir funcione desde la placa y desde el nombre, y que los
      controles de transporte NO expandan.
-  5. Que le deje la franja de arriba a los carteles.
+  5. (RETIRADO) Le dejaba la franja de arriba a los carteles. Se mudo abajo
+     a la izquierda, debajo del selector de flechas, asi que ya no comparte
+     carril con ellos — ver `sim_miniatura_oxidada`.
   6. Que la barra de avance sea de verdad.
   7. Que NO tenga placa propia: la misma del resto del HUD.
   8. Que la caratula se sortee una vez por cancion y no por cuadro.

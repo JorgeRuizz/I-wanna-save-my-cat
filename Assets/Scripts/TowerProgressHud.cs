@@ -71,6 +71,17 @@ public class TowerProgressHud : MonoBehaviour
 
     private GameObject root;
     private RectTransform rootRect;
+
+    /// <summary>El rectángulo de la torre, para quien tenga que no chocarse
+    /// con ella.
+    ///
+    /// Lo pregunta la miniatura de la radio, que baja por la izquierda a
+    /// medida que crece el selector de flechas y tiene a la torre esperándola
+    /// abajo (ver `WalkieTalkieMini`). Se expone el RECTÁNGULO y no una
+    /// altura: la torre se apoya sobre el minimapa, que se ancla abajo, y
+    /// convertir esa altura a las coordenadas del que pregunta es cuenta
+    /// suya.</summary>
+    internal static RectTransform TowerRect { get; private set; }
     private TowerGround ground;
     private Image[] windowLights;
     private Image[] windowGlows;
@@ -123,6 +134,7 @@ public class TowerProgressHud : MonoBehaviour
         ground = TowerGround.Create(canvas, pixelScale);
 
         root = CreateUIObject("TorreDeProgreso", canvas);
+        TowerRect = root.GetComponent<RectTransform>();
         rootRect = root.GetComponent<RectTransform>();
 
         // Mismo anclaje que el minimapa (abajo a la izquierda) para que los
