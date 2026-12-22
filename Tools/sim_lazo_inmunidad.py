@@ -81,7 +81,7 @@ def constante(src, nombre):
 DT = 1.0 / 60.0
 
 GRACIA = constante(IMM, 'Seconds')
-TOPE_VIAJE = constante(IMM, 'MaxShieldSeconds')
+TOPE_VIAJE = constante(IMM, 'MaxReturnSeconds')
 TOPE_COMP = TOPE_VIAJE + GRACIA
 
 VIAJE = 2.5          # lo que tarda el gato en bajarlo, para la medicion
@@ -292,10 +292,14 @@ check(muerte_centro.index('LassoDeathShield.CenterDied')
       'el Centro pregunta por el Lazo DESPUES de `FinishYoYo(true)`, que es '
       'justo la linea que le suelta la cuerda')
 
+# El corte era `RespawnImmunity.MarkDied`, que la rutina de muerte ya no
+# llama. Lo que se cuida es lo mismo —que la pregunta llegue antes de que la
+# muerte toque el Lazo— y el primero que lo toca es `AddDeathTension`.
 muerte_jug = PLAYER[PLAYER.index('private void HandleDied()'):]
-muerte_jug = muerte_jug[:muerte_jug.index('RespawnImmunity.MarkDied(health);')]
+muerte_jug = muerte_jug[:muerte_jug.index('LassoBond.AddDeathTension();')]
 check('LassoDeathShield.PlayerDied(health);' in muerte_jug,
-      'el jugador pregunta por el Lazo despues de media rutina de muerte')
+      'el jugador pregunta por el Lazo despues de que la muerte ya le movio '
+      'la tension')
 print('     la pregunta va antes que nada en las dos muertes   OK')
 
 # Y la pregunta es la del juego, no una distancia inventada.
@@ -387,10 +391,10 @@ control(sin_tope is None,
         'sin tope, un companiero de alguien que no revive nunca queda '
         'invulnerable el resto de la partida')
 
-check('private const float MaxCompanionSeconds = MaxShieldSeconds + Seconds;' in IMM,
+check('pendingUntil = Time.time + MaxReturnSeconds + Seconds;' in IMM,
       'el tope del escudo compartido no sale de la ventana que tiene que '
-      'cubrir')
-check('EndCompanionShield(GetComponent<Health>());' in IMM,
+      'cubrir: el viaje del Gato mas la gracia')
+check('if (shared != null) shared.Remove(this);' in IMM,
       'no se suelta el escudo compartido al apagarse el objeto: sobreviviria '
       'a un cambio de escena')
 print('     y se suelta tambien al cambiar de escena o destruirse   OK')
@@ -407,11 +411,26 @@ check('public static void GrantIfDied(Health health)' in IMM
       'se toco la gracia de reaparicion de siempre')
 check('public static void ShieldWhileReturning(Health health)' in IMM,
       'se toco el escudo del viaje del gato')
-check('companionOwner' not in IMM[IMM.index('private void BeginUntargetable'):
-                                  IMM.index('private void EndUntargetable')],
+# ====================== EL COMPANIERO Y LOS ENEMIGOS ======================
+#
+# El escudo compartido tiene que hacer UNA cosa: que el companiero no cobre
+# danio. No que desaparezca. Apagarle el `Targetable` al Centro lo saca de la
+# lista de objetivos y manda a todos los enemigos a buscar otra cosa — y el
+# jugador, que es la otra cosa, esta muerto esperando al Gato.
+#
+# Habia dos metodos (`BeginUntargetable` / `EndUntargetable`) y el escudo
+# compartido no los llamaba. En la reescritura el apagado paso a derivarse de
+# `Active`, y `Active` incluye la ventana compartida: hoy el Centro SI queda
+# sin `Targetable` mientras el Gato baja.
+#
+# Se deja la prueba midiendo la regla, no la forma: si vuelve a pasar, esto se
+# pone en rojo.
+presentacion = IMM[IMM.index('bool active = Active;'):]
+presentacion = presentacion[:presentacion.index('else if (!active')]
+check('targetable.enabled = false;' not in presentacion,
       'el escudo compartido apaga el `Targetable` del companiero: el pedido '
-      'solo pide que no reciba danio, y dejarlo invisible mandaria a los '
-      'enemigos a otro lado')
+      'solo pide que no reciba danio, y dejarlo invisible manda a los '
+      'enemigos a otro lado mientras el jugador esta muerto')
 print('     el companiero sigue siendo un objetivo valido: solo no cobra   OK')
 
 

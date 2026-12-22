@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.UI;
 
 /// <summary>Arte pixelado de las tiras de habilidades del HUD.</summary>
 internal static class AbilityHudArt
@@ -64,6 +65,24 @@ internal static class AbilityHudArt
         ?? (plateStretched = RenderSliced("AbilityHudPlateWide", PlateArt, 4f));
 
     private static Sprite plateStretched;
+    /// <summary>Le pone a un recuadro la placa del HUD.
+    ///
+    /// Son cuatro lineas siempre iguales —la placa, en nueve cortes, sin
+    /// deformar, con su tinte— y estaban copiadas en cada sitio que la usaba.
+    /// Puestas aca, homologar una pantalla nueva es una llamada.
+    ///
+    /// El tinte normal es `PlateOn`, que es no teñir: la placa ya viene
+    /// dibujada del color que tiene que ser.</summary>
+    internal static void StylePlate(Image image, Color tint)
+    {
+        if (image == null) return;
+
+        image.sprite = PlateStretched;
+        image.type = Image.Type.Sliced;
+        image.preserveAspect = false;
+        image.color = tint;
+    }
+
     internal static Sprite Charge => charge ?? (charge = Render("AbilityHudCharge", ChargeArt));
 
     private static readonly Dictionary<string, Sprite> SystemIcons = new Dictionary<string, Sprite>();

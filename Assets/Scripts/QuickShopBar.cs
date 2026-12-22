@@ -934,7 +934,7 @@ public class QuickShopBar : MonoBehaviour
         int level = purchase.row.getPurchases();
         if (level > purchase.level)
         {
-            EggConfetti.Burst(purchase.player.transform.position);
+            EggConfetti.BurstLotus(purchase.player.transform.position);
             ShowPurchaseConfirmation($"¡{purchase.row.label} · Nv. {level} comprado!");
         }
 

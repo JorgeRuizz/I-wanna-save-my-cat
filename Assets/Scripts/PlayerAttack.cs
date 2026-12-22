@@ -344,7 +344,10 @@ public class PlayerAttack : MonoBehaviour
         // APUNTA. No existe una pantalla en la que el tiempo este en cero y
         // igual haya que poder disparar, y preguntarlo asi hace que la proxima
         // pantalla que alguien agregue ya venga arreglada.
-        if (LevelIntroSequence.BlocksGameplay || PlayerInputLock.IsLocked || CatDialogue.BlocksGameplay || DialogueBox.IsOpen || Time.timeScale <= 0f)
+        // `RooftopArrival.IsFalling` entra en la misma lista: colgado del
+        // paracaidas del tutorial se puede dar dagazos, pero no tensar un arco
+        // con las dos manos en el arnes.
+        if (LevelIntroSequence.BlocksGameplay || PlayerInputLock.IsLocked || CatDialogue.BlocksGameplay || DialogueBox.IsOpen || RooftopArrival.IsFalling || Time.timeScale <= 0f)
         {
             isHoldingAimClick = false;
             if (aimArc != null) aimArc.enabled = false;

@@ -9,7 +9,17 @@
 
 set -u
 
-PROJ="C:/Users/EdsonPc/Desktop/Catito/Space Cat/wizards vs goblins"
+# EL PROYECTO ES EL QUE CUELGA DE ESTE SCRIPT, no una ruta escrita a mano.
+#
+# Estaba clavada a la copia del Escritorio, y el repo se mudo: durante un lote
+# entero este script dijo "OK: compila" sin haber leido ni uno de los archivos
+# que se acababan de tocar —compilaba la copia vieja, que por supuesto
+# compilaba—. Un verificador que no mira lo que verificas es peor que no
+# tenerlo, porque da permiso para seguir.
+#
+# Derivada del propio script no puede volver a desincronizarse: Tools/ vive al
+# lado de Assets/.
+PROJ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 UNITY="C:/Program Files/Unity/Hub/Editor/2019.2.17f1/Editor/Data"
 CSC="$UNITY/Tools/Roslyn/csc.exe"
 MONO="$UNITY/MonoBleedingEdge/lib/mono/4.5"
@@ -39,8 +49,10 @@ RSP="$OUT_DIR/args.rsp"
     echo "/reference:\"$(cygpath -w "$dll" 2>/dev/null || echo "$dll")\""
   done
 
-  # UnityEngine.UI no viene con el Editor: esta en el propio proyecto.
-  for dll in "$PROJ/Library/ScriptAssemblies/UnityEngine.UI.dll"; do
+  # UnityEngine.UI y TextMeshPro no vienen con el Editor: estan compilados en
+  # el propio proyecto. Si falta alguno, los scripts que los usan tiran CS0246
+  # y el lote entero se lee como roto sin estarlo.
+  for dll in "$PROJ/Library/ScriptAssemblies/UnityEngine.UI.dll"              "$PROJ/Library/ScriptAssemblies/Unity.TextMeshPro.dll"; do
     [ -f "$dll" ] && echo "/reference:\"$(cygpath -w "$dll" 2>/dev/null || echo "$dll")\""
   done
 

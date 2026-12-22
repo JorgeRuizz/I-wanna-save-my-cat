@@ -79,8 +79,10 @@ public sealed class ProjectReviewsMenu : MonoBehaviour
         rect.pivot = original.pivot;
         rect.sizeDelta = original.sizeDelta;
         rect.anchoredPosition = center + Vector2.right * ((halfWidth + gap) * 0.5f);
+        // La misma placa que el resto del panel que lo contiene (ver
+        // `MenuPanelUI`): este boton vive adentro del resumen de partida.
         Image image = root.GetComponent<Image>();
-        MedievalMenuArt.Style(image, MedievalMenuArt.Button, MedievalMenuArt.Magic);
+        AbilityHudArt.StylePlate(image, AbilityHudArt.PlateOn);
         Button button = root.GetComponent<Button>();
         button.targetGraphic = image;
         button.onClick.AddListener(OpenFromMenu);

@@ -195,8 +195,8 @@ public class MenuPanelUI : MonoBehaviour
         panelRect.anchorMin = panelRect.anchorMax = panelRect.pivot = new Vector2(0.5f, 0.5f);
         panelRect.anchoredPosition = Vector2.zero;
         Image old = panel.GetComponent<Image>();
-        Image frame = AddImage(panel.transform, "PanelFrame", MedievalMenuArt.Panel);
-        MedievalMenuArt.Style(frame, MedievalMenuArt.Panel, Color.white);
+        Image frame = AddImage(panel.transform, "PanelFrame", AbilityHudArt.PlateStretched);
+        AbilityHudArt.StylePlate(frame, AbilityHudArt.PlateOn);
         frame.preserveAspect = false;
         frame.raycastTarget = old != null && old.raycastTarget;
         if (old != null) old.enabled = false;
@@ -778,8 +778,10 @@ public class MenuPanelUI : MonoBehaviour
         barRect.anchoredPosition = new Vector2(0f, titleRect.anchoredPosition.y);
         barRect.sizeDelta = new Vector2(-16f, titleRect.sizeDelta.y + 10f);
 
+        // LA BARRA DEL TITULO, LA MISMA PLACA. Se distingue del panel por estar
+        // encima y por el dorado del texto, no por ser de otro material.
         Image barImg = bar.AddComponent<Image>();
-        MedievalMenuArt.Style(barImg, MedievalMenuArt.Header, Color.white);
+        AbilityHudArt.StylePlate(barImg, AbilityHudArt.PlateOn);
         barImg.raycastTarget = false;
 
         // Justo detrás del título, pero encima del fondo del panel.
@@ -808,7 +810,8 @@ public class MenuPanelUI : MonoBehaviour
                 case "Exit": tint = MedievalMenuArt.Danger; icon = PauseMenuGlyphs.Exit; break;
             }
 
-            MedievalMenuArt.Style(image, MedievalMenuArt.Button, tint);
+            // La placa va SIN teñir y el acento viaja con el icono.
+            AbilityHudArt.StylePlate(image, AbilityHudArt.PlateOn);
             if (name == buyRespawnButtonName) continue;
 
             Text label = rect.Find("Texto")?.GetComponent<Text>();
@@ -823,11 +826,11 @@ public class MenuPanelUI : MonoBehaviour
                 label.rectTransform.offsetMax = new Vector2(-14f, 0f);
             }
 
-            if (icon != null) AddButtonIcon(rect, icon);
+            if (icon != null) AddButtonIcon(rect, icon, tint);
         }
     }
 
-    private static void AddButtonIcon(RectTransform button, Sprite sprite)
+    private static void AddButtonIcon(RectTransform button, Sprite sprite, Color tint)
     {
         Image old = button.Find("Image")?.GetComponent<Image>();
         if (old != null) old.enabled = false;
@@ -836,11 +839,34 @@ public class MenuPanelUI : MonoBehaviour
         PinLeft(socket.rectTransform, 13f, 29f);
 
         Image icon = AddImage(socket.transform, "Icono", sprite);
+        icon.color = tint;
         icon.rectTransform.anchorMin = Vector2.zero;
         icon.rectTransform.anchorMax = Vector2.one;
         icon.rectTransform.offsetMin = new Vector2(3f, 3f);
         icon.rectTransform.offsetMax = new Vector2(-3f, -3f);
     }
+
+    // ====================== TODO EL MENU, LA MISMA PLACA ======================
+    //
+    // Pedido: "homologar estilo del menu resumen de partida y game over —que
+    // son los mismos— con todos sus containers dentro al mismo color y estilo
+    // rustico como oxidado que se tiene en los botones pausa y tienda de
+    // habilidades, ademas del timer y contador de muertes".
+    //
+    // Esa placa es `AbilityHudArt.PlateStretched`, y ya la comparten el
+    // contenedor de habilidades, el HUD del dado, el de la coneja, el Timer y
+    // el boton de pantalla completa. El menu era el ultimo que seguia con los
+    // marcos `MedievalMenuArt`, que son de otro lenguaje: borde de laton con
+    // remaches contra la chapa oxidada del resto.
+    //
+    // ====================== Y EL COLOR DEJA DE SER DEL RECUADRO ======================
+    //
+    // Los botones se teñian cada uno de un color —celeste "continuar", verde
+    // "siguiente nivel", rojo "salir"— y eso es justo lo contrario de "todos
+    // al mismo color". El acento no se pierde: se muda al ICONO y al texto,
+    // que es como lo resuelve el HUD (placa sin teñir, simbolo de color).
+    // Asi el menu se lee como una fila de chapas iguales, y el rojo del
+    // "salir" sigue estando donde el ojo lo busca.
 
     private static Image AddImage(Transform parent, string name, Sprite sprite)
     {
@@ -868,8 +894,8 @@ public class MenuPanelUI : MonoBehaviour
         Image old = statsRect.GetComponent<Image>();
         if (old != null) old.enabled = false;
 
-        Image backdrop = AddImage(statsRect, BackdropName, MedievalMenuArt.Slot);
-        MedievalMenuArt.Style(backdrop, MedievalMenuArt.Slot, Color.white);
+        Image backdrop = AddImage(statsRect, BackdropName, AbilityHudArt.PlateStretched);
+        AbilityHudArt.StylePlate(backdrop, AbilityHudArt.PlateOn);
         statsBackdrop = backdrop.rectTransform;
         // Las esquinas medidas en FitStatsBackdrop son relativas al pivote de arriba.
         statsBackdrop.anchorMin = statsBackdrop.anchorMax = new Vector2(0.5f, 1f);
@@ -1237,8 +1263,10 @@ public class MenuPanelUI : MonoBehaviour
         RectTransform rect = (RectTransform)root.transform;
         rect.SetParent(menuPanel.transform, false);
         rect.sizeDelta = new Vector2(32f, 32f);
+        // El boton de la radio tambien vive adentro del panel, asi que lleva
+        // la misma chapa que el resto. Su color lo pone el simbolo.
         Image plate = root.GetComponent<Image>();
-        MedievalMenuArt.Style(plate, MedievalMenuArt.Slot, MedievalMenuArt.Primary);
+        AbilityHudArt.StylePlate(plate, AbilityHudArt.PlateOn);
         Button button = root.GetComponent<Button>();
         button.targetGraphic = plate;
         button.onClick.AddListener(() => { PlayerHeadphoneMusic.ToggleRadioMute(); RefreshRadioMute(); });

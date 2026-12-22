@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -592,6 +593,11 @@ public class BookshelfInfinity : MonoBehaviour
 
     private void Update()
     {
+        // YA SE FUE. Y `EnsureRing` reconstruye el anillo si no lo encuentra,
+        // asi que sin esta linea el simbolo volveria a aparecer apenas se
+        // apague el que se fue volando.
+        if (flewAway) return;
+
         if (!EnsureRing()) return;
 
         if (keyInTransfer != null)
@@ -887,6 +893,111 @@ public class BookshelfInfinity : MonoBehaviour
 
         ArrowFx.Burst(ring.position, 26, Spark, 0.12f, 0.6f, 1.4f);
         lockBolt.enabled = true;
+
+        // Y SE VA VOLANDO. Una sola vez por librero: el circuito puede volver
+        // a cerrarse si alguien saca y repone un libro, y el simbolo no puede
+        // despedirse dos veces.
+        if (!sentOff)
+        {
+            sentOff = true;
+            StartCoroutine(FlyAway());
+        }
+    }
+
+    // ====================== EL INFINITO SE VA VOLANDO ======================
+    //
+    // Pedido: "cuando se complete el infinito del nivel hay que agregar a la
+    // animacion justo al abrir los candados, que al infinito le salgan las
+    // mismas alas que las del gato y que se vaya volando una vez ya prendido
+    // en electricidad azul continua, con efecto como de movimiento (asi como
+    // si fuera un infinito hecho de la habilidad lazo electrico)".
+    //
+    // ====================== LAS ALAS SON LAS DEL GATO, NO UNAS PARECIDAS ======================
+    //
+    // `CatElectricWings` ya dibuja alas de arcos electricos azules, y no sabe
+    // nada de gatos: se le pasa un `SpriteRenderer` para copiarle la capa y la
+    // transparencia, y un padre al que seguir. Era reusarlas o escribir unas
+    // segundas que se verian igual hasta que alguien tocara una de las dos.
+    //
+    // Les toca de cuerpo una de las luces del ocho, asi que las alas quedan
+    // una capa detras del simbolo y —esto es lo que importa— se DESVANECEN
+    // con el, porque copian su alfa (ver `FollowBodyDepth`).
+    //
+    // ====================== EL EFECTO DE MOVIMIENTO SALE SOLO ======================
+    //
+    // Las alas miden cuanto se movio su transform entre cuadros y aletean mas
+    // rapido cuanto mas rapido va. No hay que pedirle el efecto: alcanza con
+    // que el vuelo ACELERE —que es lo que hace el despegue— para que el
+    // aleteo se acelere con el.
+    //
+    // ====================== Y PRIMERO SE QUEDA PRENDIDO ======================
+    //
+    // El pedido dice "una vez ya prendido en electricidad azul continua": el
+    // cable fijo a los candados (`lockBolt`) es justamente esa corriente. Se
+    // respeta un respiro quieto con todo encendido antes de despegar, para
+    // que se lea el orden —cerro, prendio, se fue— en vez de las tres cosas
+    // encimadas.
+    private const float LitBeatSeconds = 0.9f;
+    private const float FlightSeconds = 1.9f;
+
+    /// <summary>Cuanto sube, en anchos del propio simbolo. Lo suficiente para
+    /// salir de la pantalla por arriba desde la altura de una puerta.</summary>
+    private const float FlightRise = 7f;
+
+    /// <summary>El ancho de las alas dibujadas es de 1.09 unidades a escala 1
+    /// (60 de los 88 pixeles de la textura, a 55 por unidad). El simbolo mide
+    /// `lobeWidth * 2`, asi que esto las deja alrededor de un tercio mas
+    /// anchas que el ocho — como las de un bicho, que asoman del cuerpo.</summary>
+    private float WingScale => lobeWidth * 2f * 1.35f / 1.09f;
+
+    private bool sentOff;
+    private bool flewAway;
+
+    private IEnumerator FlyAway()
+    {
+        yield return new WaitForSeconds(LitBeatSeconds);
+
+        if (ring == null || dots.Count == 0) yield break;
+
+        CatElectricWings.Attach(ring, dots[0], WingScale);
+
+        Vector3 from = ring.position;
+
+        // Una pizca de costado, hacia afuera del librero: subir en linea recta
+        // se lee como un ascensor, y lo que se va volando no va derecho.
+        float drift = (ring.position.x >= transform.position.x ? 1f : -1f)
+            * lobeWidth * 1.5f;
+
+        float t = 0f;
+        while (t < 1f && ring != null)
+        {
+            t += Time.deltaTime / FlightSeconds;
+            float eased = Mathf.Clamp01(t);
+
+            // ACELERA. Al cuadrado el arranque es lento y la salida rapida,
+            // que es lo que hace que el aleteo se acelere con el vuelo.
+            ring.position = from + new Vector3(
+                drift * eased,
+                FlightRise * lobeWidth * 2f * eased * eased,
+                0f);
+
+            // Se apaga sobre el final y no desde el principio: lo que se va
+            // tiene que verse irse.
+            float fade = Mathf.Clamp01(1f - (eased - 0.55f) / 0.45f);
+            for (int i = 0; i < dots.Count; i++)
+            {
+                Color color = dots[i].color;
+                color.a = fade;
+                dots[i].color = color;
+            }
+
+            yield return null;
+        }
+
+        flewAway = true;
+
+        if (lockBolt != null) lockBolt.enabled = false;
+        if (ring != null) ring.gameObject.SetActive(false);
     }
 
     private void BackToWaiting()

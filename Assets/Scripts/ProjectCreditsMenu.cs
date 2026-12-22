@@ -61,8 +61,11 @@ public class ProjectCreditsMenu : MonoBehaviour
         rect.anchoredPosition = new Vector2(0f, -157f);
         rect.sizeDelta = new Vector2(271.5f, 53.2f);
 
+        // La misma placa que el resto del panel que lo contiene (ver
+        // `MenuPanelUI`): este boton vive adentro del resumen de partida, no
+        // en una pantalla propia.
         Image background = root.GetComponent<Image>();
-        MedievalMenuArt.Style(background, MedievalMenuArt.Button, MedievalMenuArt.Neutral);
+        AbilityHudArt.StylePlate(background, AbilityHudArt.PlateOn);
 
         Button button = root.GetComponent<Button>();
         button.targetGraphic = background;

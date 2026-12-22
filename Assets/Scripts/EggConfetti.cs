@@ -119,16 +119,60 @@ public class EggConfetti : MonoBehaviour
     private Vector3[] vertices;
     private Color[] colors;
 
-    private static Material sharedMaterial;
+    // UN MATERIAL POR FORMA, los dos compartidos. La textura es lo unico que
+    // los distingue, pero `Material.mainTexture` es por material: con uno
+    // solo, la ultima explosion le cambiaria el dibujo a las que ya estan en
+    // el aire.
+    private static Material sharedCatMaterial;
+    private static Material sharedLotusMaterial;
 
     /// <summary>Revienta el confeti en ese punto. Se limpia solo.</summary>
     public static void Burst(Vector2 at)
     {
-        GameObject obj = new GameObject("ConfetiDeHuevo");
+        Spawn(at, "ConfetiDeHuevo", false);
+    }
+
+    /// <summary>Lo mismo, pero de flores de loto.
+    ///
+    /// ====================== POR QUE DOS FORMAS Y NO DOS CONFETIS ======================
+    ///
+    /// Pedido: "cuando player libera una habilidad y explota en confetti de
+    /// gatos de colores: cambiar mejor esos gatitos a flores de loto de
+    /// colores, asi como los gatos, estilo sencillo dibujado por codigo".
+    ///
+    /// Lo que cambia es el DIBUJO, nada mas: la misma fisica, los mismos
+    /// colores, la misma cantidad, la misma vida. Copiar el sistema entero
+    /// para cambiarle la textura habria dejado dos confetis que se separan en
+    /// cuanto alguien toque uno.
+    ///
+    /// Y los gatos se quedan donde son a proposito: el huevo secreto y la
+    /// despedida del Gato del tutorial estallan en gatos PORQUE son del gato.
+    /// La compra de una habilidad no, y ahi el gato no decia nada.</summary>
+    public static void BurstLotus(Vector2 at)
+    {
+        Spawn(at, "ConfetiDeLotos", true);
+    }
+
+    private static void Spawn(Vector2 at, string name, bool lotus)
+    {
+        GameObject obj = new GameObject(name);
+
+        // APAGADO HASTA TENER LA FORMA PUESTA. `Awake` corre DENTRO de
+        // `AddComponent` y es el que arma la malla y pide el material, asi
+        // que una bandera escrita despues llega tarde: saldrian gatos. Sobre
+        // un objeto apagado, `Awake` espera al `SetActive(true)`.
+        obj.SetActive(false);
         obj.transform.position = new Vector3(at.x, at.y, 0f);
 
-        obj.AddComponent<EggConfetti>();
+        obj.AddComponent<EggConfetti>().lotus = lotus;
+
+        obj.SetActive(true);
     }
+
+    /// <summary>Si estas particulas son flores en vez de caritas. Se escribe
+    /// en el mismo cuadro en que se crea el objeto, antes de que `Start`
+    /// pida el material.</summary>
+    private bool lotus;
 
     private void Awake()
     {
@@ -208,7 +252,7 @@ public class EggConfetti : MonoBehaviour
         filter.mesh = mesh;
 
         MeshRenderer renderer = gameObject.AddComponent<MeshRenderer>();
-        renderer.sharedMaterial = Material();
+        renderer.sharedMaterial = Material(lotus);
 
         // Por encima del piso y por debajo de lo que camina: el confeti es
         // celebración, no tiene que taparle la cara a nadie.
@@ -226,9 +270,22 @@ public class EggConfetti : MonoBehaviour
         return white;
     }
 
-    private static Material Material()
+    private static Material Material(bool lotus)
     {
-        if (sharedMaterial != null) return sharedMaterial;
+        if (lotus)
+        {
+            if (sharedLotusMaterial != null) return sharedLotusMaterial;
+
+            sharedLotusMaterial = new Material(Shader.Find("Sprites/Default"));
+
+            Sprite petals = LotusSpriteFactory.Flower;
+            sharedLotusMaterial.mainTexture =
+                petals != null ? petals.texture : WhitePixel();
+
+            return sharedLotusMaterial;
+        }
+
+        if (sharedCatMaterial != null) return sharedCatMaterial;
 
         // ====================== SON CARITAS DE GATO ======================
         //
@@ -244,12 +301,12 @@ public class EggConfetti : MonoBehaviour
         //
         // Los UV de cada cuadrito ya iban de 0 a 1, así que cambiar la
         // textura alcanzó: no hubo que tocar la malla.
-        sharedMaterial = new Material(Shader.Find("Sprites/Default"));
+        sharedCatMaterial = new Material(Shader.Find("Sprites/Default"));
 
         Sprite head = CatSpriteFactory.HeadIcon;
-        sharedMaterial.mainTexture = head != null ? head.texture : WhitePixel();
+        sharedCatMaterial.mainTexture = head != null ? head.texture : WhitePixel();
 
-        return sharedMaterial;
+        return sharedCatMaterial;
     }
 
     private void Update()

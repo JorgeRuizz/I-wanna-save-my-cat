@@ -61,9 +61,34 @@ public static class RooftopArrival
     private const float CatLandingDuration = 0.45f;
     private const float CatProgressAtPlayerLanding = 0.88f;
 
+    // ====================== COLGADO DEL PARACAIDAS NO SE DISPARA ======================
+    //
+    // Pedido: "en tutorial no poder disparar flechas mientras player viene
+    // cayendo al piso, solo dagazos".
+    //
+    // Y tiene sentido de escena: el jugador baja colgado de un arnes, con las
+    // dos manos ocupadas. Tensar un arco ahi no se puede, pero una pataleta
+    // con la daga si — por eso se bloquean las flechas y no el cuerpo a
+    // cuerpo.
+    //
+    // Lo pregunta `PlayerAttack`, que ya tiene UN solo lugar donde decide si
+    // se puede apuntar. Se suma ahi y no en un segundo candado nuevo.
+    private static bool falling;
+
+    /// <summary>Si el jugador viene bajando en paracaidas.
+    ///
+    /// SE APAGA SOLO AL SALIR DEL TUTORIAL. Esto es una clase estatica: si la
+    /// corrutina se cortara a mitad de la caida —una recarga de escena, por
+    /// ejemplo— la bandera se quedaria prendida y el jugador no podria volver
+    /// a disparar en toda la partida. Colgarla ademas del tutorial hace que
+    /// ese caso se arregle solo.</summary>
+    public static bool IsFalling => falling && TutorialLevel.IsActive;
+
     public static IEnumerator Play(Transform player, Vector2 landingPoint)
     {
         if (player == null) yield break;
+
+        falling = true;
 
         Vector2 catLanding = landingPoint + Vector2.right * 1.6f;
 
@@ -159,6 +184,12 @@ public static class RooftopArrival
         // El paracaídas se suelta al tocar el piso, no se desvanece: el tirón
         // hacia arriba es lo que hace leer el aterrizaje como un aterrizaje.
         if (playerCanopy != null) ReleaseCanopy(playerCanopy);
+
+        // Y SE DESBLOQUEA EL ARCO ACA, con el jugador ya en el piso. Lo que
+        // sigue es la caida del GATO, que tarda otro tanto: esperar a que
+        // termine seria dejar al jugador plantado sin poder disparar mirando
+        // bajar a otro.
+        falling = false;
 
         elapsed = 0f;
         while (elapsed < CatLandingDuration)
