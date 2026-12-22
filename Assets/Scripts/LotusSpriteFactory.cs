@@ -59,7 +59,11 @@ public static class LotusSpriteFactory
             }
         }
 
-        texture.Apply(false, true);
+        // SE QUEDA LEGIBLE (`Apply()` a secas y no `Apply(false, true)`):
+        // `EggConfetti` copia este dibujo a su atlas con `GetPixels`, y una
+        // textura marcada como no legible ahi tira excepcion — la casilla
+        // quedaria vacia y esta forma no saldria nunca.
+        texture.Apply();
 
         Sprite sprite = Sprite.Create(texture, new Rect(0f, 0f, Size, Size),
             new Vector2(0.5f, 0.5f), Size, 0, SpriteMeshType.FullRect);

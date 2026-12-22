@@ -119,12 +119,20 @@ public class EggConfetti : MonoBehaviour
     private Vector3[] vertices;
     private Color[] colors;
 
-    // UN MATERIAL POR FORMA, los dos compartidos. La textura es lo unico que
-    // los distingue, pero `Material.mainTexture` es por material: con uno
-    // solo, la ultima explosion le cambiaria el dibujo a las que ya estan en
-    // el aire.
-    private static Material sharedCatMaterial;
-    private static Material sharedLotusMaterial;
+    // ====================== UN SOLO MATERIAL, CON LAS CUATRO FORMAS ======================
+    //
+    // Hubo un momento con un material por forma, y no escala: desde que una
+    // misma explosion mezcla tres dibujos, eso serian tres mallas o tres
+    // objetos para una sola celebracion.
+    //
+    // Con las cuatro piezas en una textura, lo que elige la forma de cada
+    // particula son sus UV — un dato por vertice, que es justo lo que una
+    // malla sabe hacer. Y siguen siendo blancas, asi que el color se lo sigue
+    // poniendo cada particula desde sus vertices.
+    private static Material sharedMaterial;
+
+    /// <summary>Lado de cada casilla del atlas, en pixeles.</summary>
+    private const int Cell = 16;
 
     /// <summary>Revienta el confeti en ese punto. Se limpia solo.</summary>
     public static void Burst(Vector2 at)
@@ -150,10 +158,10 @@ public class EggConfetti : MonoBehaviour
     /// La compra de una habilidad no, y ahi el gato no decia nada.</summary>
     public static void BurstLotus(Vector2 at)
     {
-        Spawn(at, "ConfetiDeLotos", true);
+        Spawn(at, "ConfetiDeCelebracion", true);
     }
 
-    private static void Spawn(Vector2 at, string name, bool lotus)
+    private static void Spawn(Vector2 at, string name, bool mixed)
     {
         GameObject obj = new GameObject(name);
 
@@ -164,15 +172,22 @@ public class EggConfetti : MonoBehaviour
         obj.SetActive(false);
         obj.transform.position = new Vector3(at.x, at.y, 0f);
 
-        obj.AddComponent<EggConfetti>().lotus = lotus;
+        obj.AddComponent<EggConfetti>().mixed = mixed;
 
         obj.SetActive(true);
     }
 
-    /// <summary>Si estas particulas son flores en vez de caritas. Se escribe
-    /// en el mismo cuadro en que se crea el objeto, antes de que `Start`
-    /// pida el material.</summary>
-    private bool lotus;
+    /// <summary>Si esta explosion mezcla los tres dibujos o es solo de
+    /// gatos. Se escribe en el mismo cuadro en que se crea el objeto, antes
+    /// de que `Awake` reparta las formas.</summary>
+    private bool mixed;
+
+    /// <summary>Que dibuja cada particula. Ver `Kind`.</summary>
+    private int[] kind;
+
+    private const int KindCat = 0;
+    private const int KindLotus = 1;
+    private const int KindHeart = 2;
 
     private void Awake()
     {
@@ -184,6 +199,7 @@ public class EggConfetti : MonoBehaviour
         life = new float[Count];
         age = new float[Count];
         tint = new Color[Count];
+        kind = new int[Count];
 
         for (int i = 0; i < Count; i++)
         {
@@ -205,35 +221,70 @@ public class EggConfetti : MonoBehaviour
 
             life[i] = Random.Range(MinLife, MaxLife);
             tint[i] = Palette[Random.Range(0, Palette.Length)];
+
+            // ====================== UN TERCIO DE CADA UNO ======================
+            //
+            // Pedido: "que el 33% de los confettis sean flores de loto, otro
+            // 33% los gatos confettis que ya tenemos y un 3er tipo de icono".
+            //
+            // POR TURNOS Y NO AL AZAR. Sorteando la forma de cada una, un
+            // tercio es solo el promedio: una explosion concreta puede salir
+            // con el doble de gatos que de flores y se ve desparejo. Por
+            // turnos son exactamente cincuenta de cada una, siempre — y como
+            // la posicion, la velocidad y el giro si son al azar, no se nota
+            // ningun orden.
+            kind[i] = mixed ? i % 3 : KindCat;
         }
 
         BuildMesh();
     }
 
+    // ====================== DOS CUADROS POR PARTICULA ======================
+    //
+    // El corazon con ala necesita DOS tintes sobre el mismo dibujo (ver
+    // `HeartWingSpriteFactory`), y un cuadro de malla lleva un color por
+    // vertice: con uno solo no hay forma de que el ala quede blanca mientras
+    // el corazon cambia de color.
+    //
+    // Asi que cada particula reserva dos. Las que son gato o flor usan el
+    // primero y dejan el segundo con sus cuatro vertices en el mismo punto —
+    // sin area, sin pixeles, sin costo—; las de corazon dibujan el ala en el
+    // segundo, en la misma posicion y con el mismo giro, y la unica
+    // diferencia entre los dos son sus UV y su color.
+    private const int VertsPerParticle = 8;
+
     private void BuildMesh()
     {
-        vertices = new Vector3[Count * 4];
-        colors = new Color[Count * 4];
+        vertices = new Vector3[Count * VertsPerParticle];
+        colors = new Color[Count * VertsPerParticle];
 
-        int[] triangles = new int[Count * 6];
-        Vector2[] uv = new Vector2[Count * 4];
+        int[] triangles = new int[Count * 12];
+        Vector2[] uv = new Vector2[Count * VertsPerParticle];
 
         for (int i = 0; i < Count; i++)
         {
-            int v = i * 4;
-            int t = i * 6;
+            int v = i * VertsPerParticle;
+            int t = i * 12;
 
-            triangles[t] = v;
-            triangles[t + 1] = v + 1;
-            triangles[t + 2] = v + 2;
-            triangles[t + 3] = v;
-            triangles[t + 4] = v + 2;
-            triangles[t + 5] = v + 3;
+            for (int quad = 0; quad < 2; quad++)
+            {
+                int qv = v + quad * 4;
+                int qt = t + quad * 6;
 
-            uv[v] = Vector2.zero;
-            uv[v + 1] = Vector2.up;
-            uv[v + 2] = Vector2.one;
-            uv[v + 3] = Vector2.right;
+                triangles[qt] = qv;
+                triangles[qt + 1] = qv + 1;
+                triangles[qt + 2] = qv + 2;
+                triangles[qt + 3] = qv;
+                triangles[qt + 4] = qv + 2;
+                triangles[qt + 5] = qv + 3;
+
+                Vector2 origin = quad == 0 ? CellOrigin(kind[i]) : WingOrigin;
+
+                uv[qv] = origin;
+                uv[qv + 1] = origin + new Vector2(0f, 0.5f);
+                uv[qv + 2] = origin + new Vector2(0.5f, 0.5f);
+                uv[qv + 3] = origin + new Vector2(0.5f, 0f);
+            }
         }
 
         mesh = new Mesh { name = "Confeti" };
@@ -252,7 +303,7 @@ public class EggConfetti : MonoBehaviour
         filter.mesh = mesh;
 
         MeshRenderer renderer = gameObject.AddComponent<MeshRenderer>();
-        renderer.sharedMaterial = Material(lotus);
+        renderer.sharedMaterial = Material();
 
         // Por encima del piso y por debajo de lo que camina: el confeti es
         // celebración, no tiene que taparle la cara a nadie.
@@ -270,22 +321,9 @@ public class EggConfetti : MonoBehaviour
         return white;
     }
 
-    private static Material Material(bool lotus)
+    private static Material Material()
     {
-        if (lotus)
-        {
-            if (sharedLotusMaterial != null) return sharedLotusMaterial;
-
-            sharedLotusMaterial = new Material(Shader.Find("Sprites/Default"));
-
-            Sprite petals = LotusSpriteFactory.Flower;
-            sharedLotusMaterial.mainTexture =
-                petals != null ? petals.texture : WhitePixel();
-
-            return sharedLotusMaterial;
-        }
-
-        if (sharedCatMaterial != null) return sharedCatMaterial;
+        if (sharedMaterial != null) return sharedMaterial;
 
         // ====================== SON CARITAS DE GATO ======================
         //
@@ -301,13 +339,79 @@ public class EggConfetti : MonoBehaviour
         //
         // Los UV de cada cuadrito ya iban de 0 a 1, así que cambiar la
         // textura alcanzó: no hubo que tocar la malla.
-        sharedCatMaterial = new Material(Shader.Find("Sprites/Default"));
+        sharedMaterial = new Material(Shader.Find("Sprites/Default"));
+        sharedMaterial.mainTexture = Atlas();
 
-        Sprite head = CatSpriteFactory.HeadIcon;
-        sharedCatMaterial.mainTexture = head != null ? head.texture : WhitePixel();
-
-        return sharedCatMaterial;
+        return sharedMaterial;
     }
+
+    /// <summary>Las cuatro piezas en una textura de dos por dos casillas.
+    ///
+    /// Se COPIAN de las fabricas que ya las dibujan —la cabecita de gato que
+    /// tambien llueve en pantalla, el loto, y el corazon con su ala—, asi que
+    /// no hay una segunda version de ningun dibujo esperando a quedar
+    /// desactualizada.
+    ///
+    /// EN PUNTO Y SIN MIPMAPS: con filtrado suave, los bordes de una casilla
+    /// se mezclarian con los de la de al lado y cada particula saldria con un
+    /// fantasma de la forma vecina.</summary>
+    private static Texture2D Atlas()
+    {
+        Texture2D atlas = new Texture2D(Cell * 2, Cell * 2,
+            TextureFormat.RGBA32, false)
+        {
+            name = "AtlasDeConfeti",
+            filterMode = FilterMode.Point,
+            wrapMode = TextureWrapMode.Clamp
+        };
+
+        Color[] vacio = new Color[Cell * Cell * 4];
+        for (int i = 0; i < vacio.Length; i++) vacio[i] = Color.clear;
+        atlas.SetPixels(vacio);
+
+        Stamp(atlas, CatSpriteFactory.HeadIcon, 0, 0);
+        Stamp(atlas, LotusSpriteFactory.Flower, Cell, 0);
+        Stamp(atlas, HeartWingSpriteFactory.Heart, 0, Cell);
+        Stamp(atlas, HeartWingSpriteFactory.Wing, Cell, Cell);
+
+        atlas.Apply();
+
+        return atlas;
+    }
+
+    private static void Stamp(Texture2D atlas, Sprite piece, int x, int y)
+    {
+        if (piece == null || piece.texture == null) return;
+
+        Rect r = piece.rect;
+        int w = Mathf.Min(Cell, (int)r.width);
+        int h = Mathf.Min(Cell, (int)r.height);
+
+        try
+        {
+            atlas.SetPixels(x, y, w, h,
+                piece.texture.GetPixels((int)r.x, (int)r.y, w, h));
+        }
+        catch (UnityException)
+        {
+            // Una textura que no se puede leer deja su casilla vacia: esa
+            // forma no sale, el resto del confeti si.
+        }
+    }
+
+    /// <summary>La esquina de abajo a la izquierda de la casilla de cada
+    /// forma, en coordenadas de textura.</summary>
+    private static Vector2 CellOrigin(int kindIndex)
+    {
+        switch (kindIndex)
+        {
+            case KindLotus: return new Vector2(0.5f, 0f);
+            case KindHeart: return new Vector2(0f, 0.5f);
+            default: return Vector2.zero;
+        }
+    }
+
+    private static readonly Vector2 WingOrigin = new Vector2(0.5f, 0.5f);
 
     private void Update()
     {
@@ -316,14 +420,19 @@ public class EggConfetti : MonoBehaviour
 
         for (int i = 0; i < Count; i++)
         {
-            int v = i * 4;
+            int v = i * VertsPerParticle;
 
             if (age[i] >= life[i])
             {
-                // Muerta: se le clavan los cuatro vértices en el mismo punto,
-                // que es la forma más barata de no dibujarla.
-                vertices[v] = vertices[v + 1] = vertices[v + 2] = vertices[v + 3] = Vector3.zero;
-                colors[v] = colors[v + 1] = colors[v + 2] = colors[v + 3] = Color.clear;
+                // Muerta: se le clavan los vértices en el mismo punto, que es
+                // la forma más barata de no dibujarla. Los ocho, porque el ala
+                // del corazón vive en los cuatro de atrás.
+                for (int k = 0; k < VertsPerParticle; k++)
+                {
+                    vertices[v + k] = Vector3.zero;
+                    colors[v + k] = Color.clear;
+                }
+
                 continue;
             }
 
@@ -370,6 +479,27 @@ public class EggConfetti : MonoBehaviour
             c.a = alpha;
 
             colors[v] = colors[v + 1] = colors[v + 2] = colors[v + 3] = c;
+
+            if (kind[i] != KindHeart) continue;
+
+            // EL ALA, ENCIMA Y SIEMPRE BLANCA. Mismos cuatro puntos que el
+            // corazón —misma posición, mismo tamaño, mismo giro— así que no
+            // hay nada que alinear acá: las dos piezas ya vienen alineadas
+            // desde su fábrica. Lo único que cambia es el color, que es
+            // exactamente lo que se pidió.
+            //
+            // Se dibuja DESPUÉS porque sus triángulos vienen después en la
+            // malla, y con el material transparente de siempre eso es lo que
+            // decide quién tapa a quién.
+            vertices[v + 4] = vertices[v];
+            vertices[v + 5] = vertices[v + 1];
+            vertices[v + 6] = vertices[v + 2];
+            vertices[v + 7] = vertices[v + 3];
+
+            Color white = Color.white;
+            white.a = alpha;
+
+            colors[v + 4] = colors[v + 5] = colors[v + 6] = colors[v + 7] = white;
         }
 
         mesh.vertices = vertices;

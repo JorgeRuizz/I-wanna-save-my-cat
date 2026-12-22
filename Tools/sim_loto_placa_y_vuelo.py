@@ -270,10 +270,14 @@ chequear('Color.white' in LOTO,
          'el loto no se dibuja en blanco: no se podria teñir de colores')
 
 CODIGO_CONFETI = sin_comentarios(CONFETI)
-chequear('sharedLotusMaterial' in CODIGO_CONFETI
-         and 'sharedCatMaterial' in CODIGO_CONFETI,
-         'los dos dibujos comparten un material: la ultima explosion le '
-         'cambiaria la forma a las particulas que ya estan en el aire')
+# EL MATERIAL POR FORMA SE FUE, y esta bien: desde que una misma explosion
+# mezcla tres dibujos (ver `Tools/sim_confeti_de_tres.py`), las cuatro piezas
+# viven en un atlas y lo que elige la forma de cada particula son sus UV. Un
+# material por forma habria sido tres mallas para una sola celebracion.
+chequear('AtlasDeConfeti' in CODIGO_CONFETI,
+         'las formas del confeti no comparten un atlas')
+chequear('uv[qv] = origin;' in CODIGO_CONFETI,
+         'la forma de cada particula no sale de sus UV')
 chequear('obj.SetActive(false);' in CODIGO_CONFETI,
          'el objeto se crea encendido, asi que `Awake` pide el material antes '
          'de que le digan si es flor: saldrian gatos siempre')
