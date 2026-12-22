@@ -451,6 +451,10 @@ public class SwitchableAbilityButtons : MonoBehaviour
         // un solo dueño en vez de dos (ver `WalkieTalkieMini`).
         WalkieTalkieMini.Ensure();
 
+        // Y el pulso de la Tierra, que se cuelga a su derecha. Se arma desde
+        // el mismo sitio por el mismo motivo: un solo dueño que recordar.
+        EarthPulseMini.Ensure();
+
         GameObject obj = new GameObject("WalkieTalkieHudButton", typeof(RectTransform), typeof(Image), typeof(Button));
         RectTransform rect = (RectTransform)obj.transform;
         rect.SetParent(stripRect, false);

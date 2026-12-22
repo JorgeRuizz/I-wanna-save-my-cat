@@ -119,23 +119,54 @@ REFERENCIA_CANVAS = 100.0  # `referencePixelsPerUnit` por defecto
 puntos_por_unidad = ALTO_PANTALLA / (2.0 * ORTO)
 pixel_del_juego = puntos_por_unidad / PPU_ARTE
 
-LADO = numero(ARTE, r'SpeechSize = (\d+)', 'el lado del marco')
-BORDE = numero(ARTE, r'SpeechBorder = new Vector4\(([\d.]+)f', 'el borde')
-PPU = numero(ARTE, r'SpeechPixelsPerUnit = ([\d.]+)f', 'su ppu')
+# EL MARCO ES AHORA LA PLACA DEL HUD. Era `MedievalMenuArt.Speech`, un
+# recuadro propio del globo; se homologo con la chapa oxidada que usan el
+# contenedor de habilidades, el Timer, el contador de muertes y el menu.
+#
+# La prueba no cambia de criterio: sigue midiendo que el texel del marco mida
+# lo mismo que un pixel del arte del juego. Lo que cambia es de donde sale el
+# numero — de la rejilla que `StylePlate` recibe.
+PLACA = leer('AbilityHudArt.cs')
+GLOBO_LIMPIO = re.sub(r'//[^\r\n]*', '', GLOBO)
 
-texel = REFERENCIA_CANVAS / PPU
+BORDE = numero(PLACA, r'RenderSliced\("AbilityHudPlateWide", PlateArt, ([\d.]+)f',
+               'el borde de la placa')
+texel = numero(PLACA, r'GamePixelPoints = ([\d.]+)f', 'la rejilla del juego')
 
 print("   camara ortografica de %.0f  ->  %.0f puntos por unidad" % (ORTO, puntos_por_unidad))
 print("   tileset a %.0f ppu          ->  el pixel del juego mide %.2f puntos"
       % (PPU_ARTE, pixel_del_juego))
-print("   marco a %.2f ppu           ->  su texel mide %.2f puntos" % (PPU, texel))
+print("   la placa se dibuja a         %.2f puntos por texel" % texel)
 print("   diferencia: %.1f%%" % (100.0 * abs(texel - pixel_del_juego) / pixel_del_juego))
 
 chequear(abs(texel - pixel_del_juego) / pixel_del_juego < 0.03,
          "el texel del marco mide %.2f y el pixel del juego %.2f: se nota "
          "que son dos rejillas distintas" % (texel, pixel_del_juego))
 
-print("   la rejilla del marco es la del juego   OK")
+# Y la rejilla hay que PASARSELA: sin ese argumento el `Image` dibuja el borde
+# a `texels / ppu * referencia` = 4/24*100 = 16.7 puntos por lado, mas que el
+# relleno del texto, y la letra quedaria pintada adentro del marco.
+chequear('AbilityHudArt.StylePlate(frame, AbilityHudArt.PlateOn,'
+         in GLOBO_LIMPIO and 'AbilityHudArt.GamePixelPoints' in GLOBO_LIMPIO,
+         "el globo no le pasa la rejilla del juego a la placa: el marco "
+         "saldria de %.1f puntos por lado" % (REFERENCIA_CANVAS * BORDE / 24.0))
+
+# --- CONTROL C: sin rejilla, el marco se come el relleno.
+sin_rejilla = REFERENCIA_CANVAS * BORDE / 24.0
+chequear(sin_rejilla > 14.0,
+         "CONTROL C: sin la rejilla el marco tendria que pasarse del relleno "
+         "de 14 puntos y mide %.1f: la prueba no esta midiendo nada"
+         % sin_rejilla)
+
+# Y el color del que habla no puede estar en el marco: eso es lo contrario de
+# homologar.
+chequear('MedievalMenuArt.Style(frame' not in GLOBO_LIMPIO,
+         "el marco del globo sigue teñido del color de cada actor")
+chequear('label.color = ink;' in GLOBO_LIMPIO,
+         "la tinta del que habla no quedo en la letra: con el marco sin teñir "
+         "no quedaria forma de saber quien habla")
+
+print("   la rejilla del marco es la del juego, y es la placa del HUD   OK")
 
 
 # ====================================================================

@@ -247,8 +247,37 @@ public class OverlaySpeechBubble : MonoBehaviour
         bubble.rect.anchorMin = new Vector2(0.5f, 0.5f);
         bubble.rect.anchorMax = new Vector2(0.5f, 0.5f);
         bubble.rect.pivot = new Vector2(0.5f, 0.5f);
+        // ====================== LA MISMA CHAPA QUE TODO LO DEMAS ======================
+        //
+        // Pedido: "los cuadros de dialogo de motivaciones quiero que tengan
+        // tambien el mismo estilo metalico rustico oxidado que se ha estado
+        // usando homologado".
+        //
+        // Es la placa de `AbilityHudArt`, la que ya comparten el contenedor de
+        // habilidades, el Timer, el contador de muertes y —desde el lote
+        // pasado— el menu entero.
+        //
+        // ====================== Y NO SE MUEVE NI UN PUNTO ======================
+        //
+        // El marco viejo medidor 11.25 puntos por lado (4 texels a 2.81), y
+        // esos numeros son los que `HorizontalPadding` acompaña. Dibujada a la
+        // rejilla del juego, la placa da EXACTAMENTE el mismo borde: 4 texels
+        // a 2.81. Asi que la ventana compacta que se pidio en su momento —"es
+        // muy grande la ventana para tan poquito dialogo"— queda igual de
+        // compacta, y no hay que retocar ningun relleno.
+        //
+        // Sin pasarle la rejilla, el mismo recuadro saldria de 16.7 puntos por
+        // lado: mas que el relleno, o sea el texto pintado adentro del marco.
+        //
+        // ====================== EL COLOR DEL QUE HABLA SE QUEDA EN LA LETRA ======================
+        //
+        // El marco se teñia del color de cada actor. Teñirlo es lo contrario
+        // de homologar —cada globo seria de otro color— y el dato no se
+        // pierde: la letra ya va con esa misma tinta (ver `label.color`), que
+        // es como lo resuelve el HUD y como quedo el menu.
         Image frame = obj.GetComponent<Image>();
-        MedievalMenuArt.Style(frame, MedievalMenuArt.Speech, Color.Lerp(Color.white, ink, 0.8f));
+        AbilityHudArt.StylePlate(frame, AbilityHudArt.PlateOn,
+            AbilityHudArt.GamePixelPoints);
         frame.raycastTarget = false;
 
         GameObject labelObject = new GameObject("Texto", typeof(RectTransform));

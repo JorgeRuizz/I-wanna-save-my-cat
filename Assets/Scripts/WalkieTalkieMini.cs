@@ -131,6 +131,17 @@ internal sealed class WalkieTalkieMini : MonoBehaviour
 
     private static WalkieTalkieMini instance;
 
+    /// <summary>El recuadro de la miniatura, para quien tenga que ponerse al
+    /// lado.
+    ///
+    /// Se expone el RECTANGULO y no su posicion: quien lo lea se entera de
+    /// una sola vez de donde esta, cuanto mide y si esta prendida — y esas
+    /// tres cosas cambian solas (ver `FollowArrowHud` y `Refresh`). Devolver
+    /// solo la posicion obligaria a repetir el resto. Lo usa
+    /// `EarthPulseMini`.</summary>
+    internal static RectTransform MiniRect =>
+        instance != null ? instance.root : null;
+
     private PlayerHeadphoneMusic music;
     private RectTransform root;
     private RectTransform progress;

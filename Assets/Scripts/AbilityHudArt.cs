@@ -73,7 +73,8 @@ internal static class AbilityHudArt
     ///
     /// El tinte normal es `PlateOn`, que es no teñir: la placa ya viene
     /// dibujada del color que tiene que ser.</summary>
-    internal static void StylePlate(Image image, Color tint)
+    internal static void StylePlate(Image image, Color tint,
+        float pointsPerTexel = 0f)
     {
         if (image == null) return;
 
@@ -81,7 +82,38 @@ internal static class AbilityHudArt
         image.type = Image.Type.Sliced;
         image.preserveAspect = false;
         image.color = tint;
+
+        if (pointsPerTexel > 0f)
+        {
+            image.pixelsPerUnitMultiplier =
+                CanvasReferencePixels / (PlateTexels * pointsPerTexel);
+        }
     }
+
+    /// <summary>Cuanto mide EN PUNTOS un pixel del arte del juego.
+    ///
+    /// ====================== DE DONDE SALE ======================
+    ///
+    /// La camara es ortografica de 8, asi que las 720 lineas de pantalla
+    /// cubren 16 unidades: 45 puntos por unidad. El tileset esta a 16 pixeles
+    /// por unidad, asi que cada pixel dibujado mide 45/16 = 2.8125 puntos.
+    ///
+    /// SIRVE PARA QUE UNA PLACA NO SE VEA DE OTRA REJILLA. Un `Image` en nueve
+    /// cortes dibuja su borde a `texels / pixelsPerUnit * referencePixelsPerUnit`
+    /// puntos: con la placa (24 de lado, 24 de ppu) eso da 4.17 puntos por
+    /// texel, o sea un marco pintado en una cuadricula mas gruesa que el
+    /// juego. Pasando esto como `pointsPerTexel`, el texel de la placa vuelve
+    /// a medir lo mismo que un pixel del mapa.
+    ///
+    /// Esta escrito y no calculado porque los dos numeros de los que sale
+    /// —la camara y el ppu del tileset— viven en la escena y en los sprites,
+    /// no en el codigo. `Tools/sim_globos_motivacionales.py` los lee de ahi y
+    /// verifica que este valor siga siendo el correcto.</summary>
+    internal const float GamePixelPoints = 2.8125f;
+
+    private const float CanvasReferencePixels = 100f;
+    private const float PlateTexels = 24f;
+
 
     internal static Sprite Charge => charge ?? (charge = Render("AbilityHudCharge", ChargeArt));
 
