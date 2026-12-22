@@ -248,7 +248,7 @@ public class ProjectCreditsMenu : MonoBehaviour
         DrawPixelSpan(texture, 13 + offsetY, 14 + offsetX, 16 + offsetX, color);
     }
 
-    private static Sprite YouTubePixelSprite()
+    internal static Sprite YouTubePixelSprite()
     {
         if (youTubePixelSprite != null) return youTubePixelSprite;
 

@@ -100,7 +100,7 @@ internal sealed class RiftSnakeRainAttack : MonoBehaviour, IRiftAttack
             SpriteRenderer marker = CreateSprite("AvisoSerpiente", MeteorVisualFactory.Ring,
                 candidate, GroundDepth.FlameOrder, 1.15f);
             marker.color = new Color32(175, 225, 126, 195);
-            SpriteRenderer snake = CreateSprite("SerpienteEnCaida", SnakeSpriteFactory.VerticalFrames[0],
+            SpriteRenderer snake = CreateSprite("SerpienteEnCaida", SnakeSegmentArt.RainFrame(0),
                 candidate, GroundDepth.FloatingRiftOrder + 1, 0.5f);
             snake.enabled = false;
             drops.Add(new Drop
@@ -111,12 +111,23 @@ internal sealed class RiftSnakeRainAttack : MonoBehaviour, IRiftAttack
                 Sprite = snake,
                 Time = -Random.Range(0.22f, 0.42f),
                 Duration = Random.Range(0.36f, 0.55f),
-                Height = Random.Range(3.3f, 5.8f),
+                Height = DropHeight(candidate),
                 Drift = Random.Range(-0.85f, 0.85f)
             });
             return true;
         }
         return false;
+    }
+
+    private static float DropHeight(Vector2 landing)
+    {
+        Camera cam = Camera.main;
+        if (cam == null) return 12f;
+        Vector3 viewport = cam.WorldToViewportPoint(landing);
+        Vector3 top = cam.ViewportToWorldPoint(new Vector3(viewport.x, 1.15f, viewport.z));
+        float viewHeight = Mathf.Abs(cam.ViewportToWorldPoint(new Vector3(0.5f, 1f, viewport.z)).y
+            - cam.ViewportToWorldPoint(new Vector3(0.5f, 0f, viewport.z)).y);
+        return Mathf.Max(1f, Mathf.Max(top.y - landing.y, viewHeight));
     }
 
     private void UpdateDrops(float dt)
@@ -128,11 +139,16 @@ internal sealed class RiftSnakeRainAttack : MonoBehaviour, IRiftAttack
             if (drop.Time < 0f) continue;
 
             float t = Mathf.Clamp01(drop.Time / drop.Duration);
+            if (!drop.Sprite.enabled)
+            {
+                drop.Height = Mathf.Max(drop.Height, DropHeight(drop.Landing));
+                drop.Duration = Mathf.Max(drop.Duration, drop.Height / 12f);
+                t = Mathf.Clamp01(drop.Time / drop.Duration);
+            }
             drop.Sprite.enabled = true;
             drop.Sprite.transform.position = drop.Landing + new Vector2(drop.Drift, drop.Height) * (1f - t * t);
             drop.Sprite.transform.rotation = Quaternion.Euler(0f, 0f, drop.Drift * 32f * (1f - t));
-            Sprite[] frames = SnakeSpriteFactory.VerticalFrames;
-            drop.Sprite.sprite = frames[(int)(drop.Time * 17f) % frames.Length];
+            drop.Sprite.sprite = SnakeSegmentArt.RainFrame((int)(drop.Time * 12f));
             if (t < 1f) continue;
 
             if (CanLand(drop.Landing) && ((Vector2)player.position - drop.Landing).sqrMagnitude > 0.16f)

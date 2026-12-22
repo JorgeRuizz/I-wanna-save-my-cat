@@ -51,6 +51,7 @@ public class ProceduralSpriteAnimator : MonoBehaviour, IEnemyAnimator
     public void ForceKind(ProceduralEnemyKind newKind)
     {
         kind = newKind;
+        if (snakeVisual != null) snakeVisual.Suspend();
 
         // Y SE OLVIDA DEL ESTADO QUE TENIA. `Play` corta en seco si le piden el
         // mismo estado que ya estaba mostrando, asi que sin esto el enemigo se
@@ -68,6 +69,7 @@ public class ProceduralSpriteAnimator : MonoBehaviour, IEnemyAnimator
     private int frameIndex;
     private float timer;
     private float speed = 1f;
+    private SnakeBodyVisual snakeVisual;
 
     public float Speed { set => speed = value; }
 
@@ -83,6 +85,16 @@ public class ProceduralSpriteAnimator : MonoBehaviour, IEnemyAnimator
         frameIndex = 0;
         timer = 0f;
 
+        if (kind == ProceduralEnemyKind.Snake && spriteRenderer != null)
+        {
+            if (snakeVisual == null) snakeVisual = GetComponent<SnakeBodyVisual>();
+            if (snakeVisual == null) snakeVisual = gameObject.AddComponent<SnakeBodyVisual>();
+            snakeVisual.SetPose(spriteRenderer, state);
+            currentFrames = null;
+            return;
+        }
+
+        if (snakeVisual != null) snakeVisual.Suspend();
         currentFrames = GetFramesForState(kind, state);
 
         if (spriteRenderer != null)

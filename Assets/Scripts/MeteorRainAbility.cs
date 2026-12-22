@@ -37,7 +37,7 @@ public class MeteorRainAbility : MonoBehaviour
     [SerializeField] private KeyCode activationKey = KeyCode.Q;
     [SerializeField] private float cooldown = 12f;
 
-    [Header("Cuántos meteoritos y en qué radio (centrado en el jugador, fijo al activar)")]
+    [Header("Cantidad y radio de concentración de la lluvia")]
     [SerializeField] private int minMeteors = 8;
     [SerializeField] private int maxMeteors = 12;
     [SerializeField] private float radius = 6.5f;
@@ -83,11 +83,20 @@ public class MeteorRainAbility : MonoBehaviour
     [Header("Referencias (se autocompletan solas si las dejás en None)")]
     [SerializeField] private CameraFollow cameraFollow;
 
+    private const int LandingAttempts = 40;
+    private const float ViewportMargin = 0.025f;
+    private const float SafetyMargin = 0.05f;
+
     private float cooldownTimer;
+    private Camera worldCamera;
+    private Collider2D casterCollider;
 
     private void Awake()
     {
-        if (cameraFollow == null && Camera.main != null) cameraFollow = Camera.main.GetComponent<CameraFollow>();
+        worldCamera = Camera.main;
+        casterCollider = GetComponent<Collider2D>();
+        if (cameraFollow == null && worldCamera != null)
+            cameraFollow = worldCamera.GetComponent<CameraFollow>();
     }
 
     private void Update()
@@ -179,31 +188,86 @@ public class MeteorRainAbility : MonoBehaviour
     /// Button ahí, apuntando a este método).</summary>
     public void TryActivate()
     {
-        if (!PlayerProgress.MeteorRainUnlocked || cooldownTimer > 0f) return;
+        if (!isActiveAndEnabled || !PlayerProgress.MeteorRainUnlocked || cooldownTimer > 0f
+            || AbilityAutoFire.Paused || Time.timeScale <= 0f || !PlayerInputLock.Allows) return;
+
+        float effectiveImpactRadius = GetImpactRadius();
+        List<Vector2> landingPoints = ChooseLandingPoints(effectiveImpactRadius);
+        if (landingPoints.Count == 0) return;
 
         cooldownTimer = GetEffectiveCooldown();
-        StartCoroutine(RainRoutine(transform.position));
+        StartCoroutine(RainRoutine(landingPoints, effectiveImpactRadius, GetFallDuration(), GetGapMultiplier()));
     }
 
-    private IEnumerator RainRoutine(Vector2 center)
+    private List<Vector2> ChooseLandingPoints(float effectiveImpactRadius)
     {
+        Vector2 origin = transform.position;
+        Vector3Int cell = LavaTerrain.ToCell(origin);
+        Vector2 safeCenter = LavaTerrain.CellCenter(cell);
+        Vector2 nextX = LavaTerrain.CellCenter(cell + Vector3Int.right);
+        Vector2 nextY = LavaTerrain.CellCenter(cell + Vector3Int.up);
+        Vector2 halfArea = new Vector2(Mathf.Abs(nextX.x - safeCenter.x),
+            Mathf.Abs(nextY.y - safeCenter.y)) * 1.5f;
+        if (casterCollider != null)
+        {
+            Bounds body = casterCollider.bounds;
+            Vector2 offset = (Vector2)body.center - origin;
+            halfArea += (Vector2)body.extents + new Vector2(Mathf.Abs(offset.x), Mathf.Abs(offset.y));
+        }
+
+        float safeDistance = effectiveImpactRadius + SafetyMargin;
+        float safeDistanceSquared = safeDistance * safeDistance;
+        float areaRadius = GetAreaRadius();
+        float areaRadiusSquared = areaRadius * areaRadius;
+        if (worldCamera == null) worldCamera = Camera.main;
+        float depth = worldCamera != null
+            ? Vector3.Dot(transform.position - worldCamera.transform.position, worldCamera.transform.forward)
+            : 0f;
+
         int bonus = GetMeteorCountBonus();
         int count = Random.Range(minMeteors + bonus, maxMeteors + bonus + 1);
-        float areaRadius = GetAreaRadius();
-        float gapMultiplier = GetGapMultiplier();
+        var points = new List<Vector2>(count);
 
         for (int i = 0; i < count; i++)
         {
-            Vector2 landingPoint = center + Random.insideUnitCircle * areaRadius;
-            StartCoroutine(SingleMeteorRoutine(landingPoint));
+            for (int attempt = 0; attempt < LandingAttempts; attempt++)
+            {
+                Vector2 point = worldCamera != null && depth > 0f
+                    ? (Vector2)worldCamera.ViewportToWorldPoint(new Vector3(
+                        Random.Range(ViewportMargin, 1f - ViewportMargin),
+                        Random.Range(ViewportMargin, 1f - ViewportMargin), depth))
+                    : origin + Random.insideUnitCircle * areaRadius;
+
+                // Se mide contra el borde de las nueve celdas, no solo contra
+                // sus centros. El círculo de daño tampoco puede invadirlas.
+                Vector2 delta = point - safeCenter;
+                float dx = Mathf.Max(0f, Mathf.Abs(delta.x) - halfArea.x);
+                float dy = Mathf.Max(0f, Mathf.Abs(delta.y) - halfArea.y);
+                if (dx * dx + dy * dy <= safeDistanceSquared || !LavaTerrain.IsLandable(point)) continue;
+
+                // Toda la vista es elegible. La mejora de área extiende la
+                // zona de mayor concentración sin cortar los bordes visibles.
+                if ((point - origin).sqrMagnitude > areaRadiusSquared && Random.value < 0.35f) continue;
+
+                points.Add(point);
+                break;
+            }
+        }
+
+        return points;
+    }
+
+    private IEnumerator RainRoutine(List<Vector2> points, float impact, float fall, float gapMultiplier)
+    {
+        foreach (Vector2 landingPoint in points)
+        {
+            StartCoroutine(SingleMeteorRoutine(landingPoint, impact, fall));
             yield return new WaitForSeconds(Random.Range(minGapBetweenMeteors, maxGapBetweenMeteors) * gapMultiplier);
         }
     }
 
-    private IEnumerator SingleMeteorRoutine(Vector2 landingPoint)
+    private IEnumerator SingleMeteorRoutine(Vector2 landingPoint, float effImpactRadius, float effFallDuration)
     {
-        float effImpactRadius = GetImpactRadius();
-        float effFallDuration = GetFallDuration();
 
         GameObject warning = CreateWarningRing(effImpactRadius);
         warning.transform.position = landingPoint;
@@ -231,7 +295,7 @@ public class MeteorRainAbility : MonoBehaviour
             meteor.transform.localScale = Vector3.one * Mathf.Lerp(meteorScale * 0.5f, meteorScale, frac);
             meteor.transform.Rotate(0f, 0f, 480f * Time.deltaTime);
 
-            if (Random.value < 0.55f)
+            if (Time.deltaTime > 0f && Random.value < 0.55f)
             {
                 ArrowFx.Burst(meteor.transform.position, 1, new Color(1f, 0.55f, 0.1f), 0.1f, 0.22f, 0.04f);
             }
@@ -255,6 +319,8 @@ public class MeteorRainAbility : MonoBehaviour
 
         foreach (Collider2D hit in hits)
         {
+            if (hit.transform.IsChildOf(transform)) continue;
+
             // Y LAS CAJAS DE BOTIN TAMBIEN, a pedido. Va solo en el golpe:
             // la punteria sigue preguntando por `GetHealth`, porque un
             // meteorito que persigue cajas en vez de enemigos no es lo

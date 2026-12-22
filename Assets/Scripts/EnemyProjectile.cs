@@ -192,6 +192,7 @@ public class EnemyProjectile : MonoBehaviour
     // siguen volando exactamente como antes. Un proyectil que no llamó a
     // `ConfigureFloating` no paga ni una cuenta de esto.
     private bool floating;
+    private float floatingOrientationTime;
     private float waveAmplitude;
     private float waveFrequency;
     private float ghostAlpha = 1f;
@@ -244,8 +245,9 @@ public class EnemyProjectile : MonoBehaviour
 
         // El sprite de calavera tiene la coronilla hacia arriba en su eje
         // local +Y. Oriéntala hacia el rumbo sin girar el vector de viaje.
-        float angle = Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg - 90f;
-        transform.rotation = Quaternion.Euler(0f, 0f, angle);
+        // El cráneo sale erguido y se orienta al empezar el vuelo.
+        transform.rotation = Quaternion.identity;
+        floatingOrientationTime = 0f;
     }
 
     /// <summary>Da vuelta a quien le pega este proyectil: pasa a dañar enemigos
@@ -407,7 +409,8 @@ public class EnemyProjectile : MonoBehaviour
                 transform.position = pos;
             }
 
-            transform.Rotate(0f, 0f, spinDegreesPerSecond * Time.deltaTime);
+            if (!floating)
+                transform.Rotate(0f, 0f, spinDegreesPerSecond * Time.deltaTime);
 
             if (floating)
             {
@@ -505,7 +508,9 @@ public class EnemyProjectile : MonoBehaviour
     {
         if (heading.sqrMagnitude < 0.0001f) heading = direction;
         float angle = Mathf.Atan2(heading.y, heading.x) * Mathf.Rad2Deg - 90f;
-        transform.rotation = Quaternion.Euler(0f, 0f, angle);
+        floatingOrientationTime += Time.deltaTime;
+        transform.rotation = Quaternion.Slerp(Quaternion.identity,
+            Quaternion.Euler(0f, 0f, angle), Mathf.Clamp01(floatingOrientationTime / 0.12f));
     }
 
     // Estático (ver el mismo criterio en GoblinAI.separationBuffer) — esto

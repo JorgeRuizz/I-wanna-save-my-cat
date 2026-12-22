@@ -157,6 +157,7 @@ MonoBehaviour:
   pathRecalcInterval: 0.4
   failedPathRetryDelay: 2
   waypointReachedDistance: 0.15
+  avoidsSpikeTraps: 1
   barricadeDetourCostMultiplier: 2.5
   barricadeAttackRange: 1.1
   aggroDuration: 5

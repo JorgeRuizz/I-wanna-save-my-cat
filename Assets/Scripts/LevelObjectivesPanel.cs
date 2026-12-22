@@ -107,11 +107,6 @@ public class LevelObjectivesPanel : MonoBehaviour
     /// de la interfaz.</summary>
     private static readonly Color Edge = new Color(0.33f, 0.27f, 0.17f, 0.8f);
 
-    /// <summary>El cuero de la pestaña del ojo. Oscuro a proposito: es lo
-    /// unico que NO es papel, y asi se lee como una lengueta cosida encima en
-    /// vez de como un agujero.</summary>
-    private static readonly Color Tab = new Color(0.24f, 0.15f, 0.09f, 0.96f);
-
     private RectTransform rect;
 
     /// <summary>El contenedor de las rayas del cuaderno, y las rayas mismas.
@@ -163,7 +158,6 @@ public class LevelObjectivesPanel : MonoBehaviour
     private int visibleChars;
     private Text title;
     private Text body;
-    private Button toggleButton;
     private Image toggleIcon;
     private Sprite eyeOpen;
     private Sprite eyeClosed;
@@ -925,22 +919,24 @@ public class LevelObjectivesPanel : MonoBehaviour
         buttonRect.anchorMin = new Vector2(1f, 1f);
         buttonRect.anchorMax = new Vector2(1f, 1f);
         buttonRect.pivot = new Vector2(1f, 1f);
-        buttonRect.anchoredPosition = new Vector2(-4f, -4f);
-        buttonRect.sizeDelta = new Vector2(28f, 24f);
+        buttonRect.anchoredPosition = new Vector2(-4f, 0f);
+        buttonRect.sizeDelta = new Vector2(28f, RowHeight + 2f);
         Image buttonBackground = buttonObject.GetComponent<Image>();
-        buttonBackground.color = Tab;
-        toggleButton = buttonObject.GetComponent<Button>();
+        buttonBackground.color = Color.clear;
+        buttonBackground.canvasRenderer.cullTransparentMesh = false;
+        Button toggleButton = buttonObject.GetComponent<Button>();
         toggleButton.targetGraphic = buttonBackground;
+        toggleButton.transition = Selectable.Transition.None;
         toggleButton.onClick.AddListener(ToggleExpanded);
         eyeOpen = BuildEyeSprite(false);
         eyeClosed = BuildEyeSprite(true);
         GameObject iconObject = new GameObject("IconoEstado", typeof(RectTransform), typeof(Image));
         iconObject.transform.SetParent(buttonObject.transform, false);
         RectTransform iconRect = iconObject.GetComponent<RectTransform>();
-        iconRect.anchorMin = Vector2.zero;
-        iconRect.anchorMax = Vector2.one;
-        iconRect.offsetMin = new Vector2(5f, 4f);
-        iconRect.offsetMax = new Vector2(-5f, -4f);
+        iconRect.anchorMin = new Vector2(0.5f, 0.5f);
+        iconRect.anchorMax = iconRect.anchorMin;
+        iconRect.anchoredPosition = Vector2.zero;
+        iconRect.sizeDelta = new Vector2(16f, 16f);
         toggleIcon = iconObject.GetComponent<Image>();
         toggleIcon.raycastTarget = false;
 
@@ -1071,7 +1067,7 @@ public class LevelObjectivesPanel : MonoBehaviour
         Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
         texture.filterMode = FilterMode.Point;
         Color clear = new Color(0f, 0f, 0f, 0f);
-        Color ink = new Color(0.95f, 0.88f, 0.62f, 1f);
+        Color ink = Pending;
         for (int y = 0; y < size; y++)
         for (int x = 0; x < size; x++) texture.SetPixel(x, y, clear);
         for (int x = 2; x <= 13; x++)
@@ -1085,12 +1081,12 @@ public class LevelObjectivesPanel : MonoBehaviour
             for (int y = 5; y <= 10; y++)
             for (int x = 5; x <= 10; x++)
                 if ((x - 7.5f) * (x - 7.5f) + (y - 7.5f) * (y - 7.5f) <= 7f) texture.SetPixel(x, y, ink);
-            texture.SetPixel(7, 7, new Color(0.12f, 0.16f, 0.24f, 1f));
-            texture.SetPixel(8, 7, new Color(0.12f, 0.16f, 0.24f, 1f));
+            texture.SetPixel(7, 7, TitleInk);
+            texture.SetPixel(8, 7, TitleInk);
         }
         else
         {
-            for (int i = 3; i <= 12; i++) texture.SetPixel(i, i, new Color(1f, 0.38f, 0.34f, 1f));
+            for (int i = 3; i <= 12; i++) texture.SetPixel(i, i, TitleInk);
         }
         texture.Apply();
         return Sprite.Create(texture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size);

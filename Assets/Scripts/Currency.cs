@@ -7,6 +7,31 @@ public static class Currency
 {
     public static int Amount { get; private set; }
 
+    private static object reservationOwner;
+    private static int reservedAmount;
+
+    internal static int SpendableAmount => Amount - reservedAmount;
+
+    internal static bool TryReserve(object owner, int amount)
+    {
+        if (owner == null || reservationOwner != null || amount <= 0 || amount > Amount) return false;
+        reservationOwner = owner;
+        reservedAmount = amount;
+        return true;
+    }
+
+    internal static bool HasReservation(object owner)
+    {
+        return owner != null && ReferenceEquals(reservationOwner, owner);
+    }
+
+    internal static void ReleaseReservation(object owner)
+    {
+        if (!HasReservation(owner)) return;
+        reservationOwner = null;
+        reservedAmount = 0;
+    }
+
     public static CurrencyChangedEvent OnChanged = new CurrencyChangedEvent();
 
     /// <summary>Suma energia. Y RESTA, si el numero viene en negativo.
@@ -46,12 +71,13 @@ public static class Currency
         // Nunca por debajo de cero. Un saldo negativo no significa nada en
         // este juego y se arrastraria a todas las compras siguientes.
         Amount = Mathf.Max(0, Amount + amount);
+        if (Amount < reservedAmount) ReleaseReservation(reservationOwner);
         OnChanged?.Invoke(Amount);
     }
 
     public static bool TrySpend(int amount)
     {
-        if (amount <= 0 || Amount < amount) return false;
+        if (amount <= 0 || SpendableAmount < amount) return false;
 
         Amount -= amount;
         OnChanged?.Invoke(Amount);
@@ -70,12 +96,14 @@ public static class Currency
     /// usa la carga de una partida guardada.</summary>
     public static void Import(int amount)
     {
+        ReleaseReservation(reservationOwner);
         Amount = Mathf.Max(0, amount);
         OnChanged?.Invoke(Amount);
     }
 
     public static void ResetAll()
     {
+        ReleaseReservation(reservationOwner);
         Amount = 0;
         OnChanged?.Invoke(Amount);
     }

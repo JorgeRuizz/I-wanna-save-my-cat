@@ -215,9 +215,15 @@ public class MobileMoveStick : MonoBehaviour, IPointerDownHandler, IDragHandler,
     /// UN solo lugar que lo decide (ver `Minimap`). Si la palanca no lo
     /// siguiera, quedaría dibujada encima del menú de pausa comiéndose los
     /// toques de esa esquina.</summary>
+    private static readonly Vector3[] FollowCorners = new Vector3[4];
+
     public static bool Follow(GameObject stick, Canvas canvas)
     {
         if (stick == null || canvas == null) return false;
+
+        // Durante la reparación la palanca puede estar en otro Canvas.
+        Canvas actualCanvas = stick.GetComponentInParent<Canvas>();
+        if (actualCanvas != null) canvas = actualCanvas;
 
         RectTransform source = Minimap.FrameRect;
         RectTransform rect = stick.transform as RectTransform;
@@ -247,7 +253,7 @@ public class MobileMoveStick : MonoBehaviour, IPointerDownHandler, IDragHandler,
             ? null
             : sourceCanvas.worldCamera;
 
-        Vector3[] corners = new Vector3[4];
+        Vector3[] corners = FollowCorners;
         source.GetWorldCorners(corners);
 
         Vector2 bottomLeft = RectTransformUtility.WorldToScreenPoint(sourceCamera, corners[0]);

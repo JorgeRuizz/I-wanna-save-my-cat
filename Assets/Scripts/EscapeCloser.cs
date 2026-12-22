@@ -72,6 +72,8 @@ public class EscapeCloser : MonoBehaviour
     /// <summary>Cierra lo de más arriba. Devuelve true si cerró algo.</summary>
     private static bool TryClose()
     {
+        if (WalkieTalkiePanel.CloseIfOpen()) return true;
+
         ProjectReviewsMenu reviews = FindObjectOfType<ProjectReviewsMenu>();
         if (reviews != null && reviews.CloseIfOpen()) return true;
         if (ProjectReviewsMenu.BlocksEscape) return true;

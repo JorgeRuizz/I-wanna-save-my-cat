@@ -79,8 +79,19 @@ public class MenuShopButtonGate : MonoBehaviour
     {
         if (!ready && !Capture()) return;
 
-        // El cristal roto es la única razón para esconderla.
-        Apply(MirrorShatterEffect.Active);
+        // La tienda vuelve a estar disponible al reparar su zona del HUD.
+        // Si el HUD aún no se construyó, conservamos el bloqueo.
+        bool hide = MirrorShatterEffect.Active;
+        RectTransform button = TopHud.ShopButtonRect;
+        if (hide && button != null)
+        {
+            Canvas canvas = button.GetComponentInParent<Canvas>();
+            Camera camera = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay
+                ? canvas.worldCamera : null;
+            Vector2 screen = RectTransformUtility.WorldToScreenPoint(camera, button.TransformPoint(button.rect.center));
+            hide = MirrorShardBlockers.IsUnrepairedAt(screen);
+        }
+        Apply(hide);
     }
 
     /// <summary>Guarda dónde está todo, tal como quedó en el Editor.
@@ -93,7 +104,7 @@ public class MenuShopButtonGate : MonoBehaviour
         Transform menu = FindDeep(canvasObject.transform, "MenuPanel");
         if (menu == null) return false;
 
-        Transform button = menu.Find(ShopButtonName);
+        Transform button = FindDeep(menu, ShopButtonName);
         if (button == null)
         {
             // No está en esta escena: nada que hacer, y no hay por qué seguir
@@ -104,7 +115,13 @@ public class MenuShopButtonGate : MonoBehaviour
 
         shopButton = (RectTransform)button;
         panelOwner = FindObjectOfType<MenuPanelUI>();
+        if (panelOwner != null)
+        {
+            ready = true;
+            return true;
+        }
 
+        menu = button.parent;
         // Todos los hermanos que sean botones, con su posición de origen.
         for (int i = 0; i < menu.childCount; i++)
         {
@@ -152,6 +169,7 @@ public class MenuShopButtonGate : MonoBehaviour
 
         hidden = hide;
         shopButton.gameObject.SetActive(!hide);
+        if (panelOwner != null) return;
 
         float mine = shopButton.anchoredPosition.y;
 
@@ -172,10 +190,6 @@ public class MenuShopButtonGate : MonoBehaviour
                 ? originalPositions[i] + Vector2.up * gap
                 : originalPositions[i];
         }
-
-        // Y el panel se achica lo mismo que ocupaba el botón, así no queda
-        // un margen muerto abajo.
-        if (panelOwner != null) panelOwner.SetExtraShrink(hide ? gap : 0f);
     }
 
     /// <summary>Busca por nombre incluso si el objeto está apagado — el menú

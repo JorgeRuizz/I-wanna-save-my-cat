@@ -49,6 +49,8 @@ public class MirrorRepairHud : MonoBehaviour
 
     private Text coinsLabel;
     private Text remainingLabel;
+    private int lastCoinAmount = int.MinValue;
+    private int lastRemainingAmount = int.MinValue;
 
     /// <summary>Los dos bloques de lectura, para prenderlos y apagarlos
     /// enteros (icono incluido) en vez de solo el texto.</summary>
@@ -68,7 +70,7 @@ public class MirrorRepairHud : MonoBehaviour
     /// algo que sigue pulsando después de obedecerle se vuelve ruido.</summary>
     /// <summary>Las medidas de la barra, nombradas porque las usa tambien el
     /// margen que se les deja a los avisos. Ver donde se arma el rect.</summary>
-    private const float BarWidth = 210f;
+    private const float BarWidth = 240f;
     private const float BarHeight = 30f;
     private const float BarTop = 8f;
 
@@ -79,18 +81,36 @@ public class MirrorRepairHud : MonoBehaviour
     private const float CallPulseSpeed = 3.4f;
     private const float CallPulseAmount = 0.16f;
     private Image pauseIcon;
+    private Image muteIcon;
+    private bool lastMuted;
+
+    private void ToggleRadioMute()
+    {
+        PlayerHeadphoneMusic.ToggleRadioMute();
+        RefreshMuteIcon();
+    }
+
+    private void RefreshMuteIcon()
+    {
+        bool muted = PlayerHeadphoneMusic.RadioMuted;
+        if (muteIcon == null || muted == lastMuted) return;
+        lastMuted = muted;
+        muteIcon.sprite = QuickShopIconFactory.Speaker(20, Color.white, muted);
+    }
     private Image repairModeBackground;
     private Image repairModeIcon;
     private Outline repairModeOutline;
     private GameObject repairModeButtonRoot;
     private bool paused;
+    private bool lastGameplayPaused;
 
     /// <summary>Por defecto el jugador permanece en combate y puede reunir
     /// las monedas que necesita. Los carteles de reparación solo aparecen
     /// cuando activa explícitamente este modo.</summary>
     public static bool RepairModeActive => repairModeActive;
     public static bool GameplayPaused => GameplayTimeScale.EffectiveMultiplier <= 0.01f || Time.timeScale <= 0.01f;
-    public static bool CanRepair => RepairModeActive && !GameplayPaused;
+    public static bool RepairSuspended => GameplayPaused || RespawnCatCinematic.IsPlaying;
+    public static bool CanRepair => RepairModeActive && !RepairSuspended;
 
     public static void Show()
     {
@@ -206,13 +226,15 @@ public class MirrorRepairHud : MonoBehaviour
         remainingLabel = BuildReadout(rect, 72f, 46f,
             MirrorRepairIconFactory.Build(), Pending, out remainingReadout);
 
-        BuildRepairModeButton(rect, new Vector2(-68f, 0f));
+        BuildRepairModeButton(rect, new Vector2(-96f, 0f));
 
-        pauseIcon = BuildButton(rect, new Vector2(-40f, 0f),
+        pauseIcon = BuildButton(rect, new Vector2(-68f, 0f),
             QuickShopIconFactory.Pause(20, Color.white), TogglePause);
 
-        BuildButton(rect, new Vector2(-12f, 0f),
+        BuildButton(rect, new Vector2(-40f, 0f),
             QuickShopIconFactory.Close(20, new Color(1f, 0.6f, 0.55f)), Quit);
+        muteIcon = BuildButton(rect, new Vector2(-12f, 0f),
+            QuickShopIconFactory.Speaker(20, Color.white, PlayerHeadphoneMusic.RadioMuted), ToggleRadioMute);
 
         RefreshRepairModeVisual();
     }
@@ -222,7 +244,7 @@ public class MirrorRepairHud : MonoBehaviour
     /// fragmentos pendientes para ellos.</summary>
     public static void SetRepairMode(bool active)
     {
-        if (active && GameplayPaused) active = false;
+        if (active && RepairSuspended) active = false;
 
         bool cambio = repairModeActive != active;
         repairModeActive = active;
@@ -558,21 +580,38 @@ public class MirrorRepairHud : MonoBehaviour
     private void Update()
     {
         UpdateCursor();
+        RefreshMuteIcon();
 
         TickCallPulse();
 
-        bool gameplayPaused = GameplayPaused;
-        if (gameplayPaused && RepairModeActive) SetRepairMode(false);
+        bool gameplayPaused = RepairSuspended;
+        if (gameplayPaused != lastGameplayPaused)
+        {
+            lastGameplayPaused = gameplayPaused;
+            MirrorShardBlockers.Refresh();
+        }
+        // La pausa y la reaparición suspenden los controles, conservando la
+        // elección de reparación hasta que el jugador vuelva a jugar.
         if (repairModeButtonRoot != null && repairModeButtonRoot.activeSelf == gameplayPaused)
             repairModeButtonRoot.SetActive(!gameplayPaused);
 
-        if (coinsLabel != null) coinsLabel.text = Currency.Amount.ToString();
+        int coins = Currency.Amount;
+        if (coinsLabel != null && coins != lastCoinAmount)
+        {
+            lastCoinAmount = coins;
+            coinsLabel.text = coins.ToString();
+        }
 
         if (remainingLabel != null)
         {
             MirrorShardGrid grid = MirrorShatterEffect.Grid;
 
-            remainingLabel.text = grid != null ? grid.RemainingPrice.ToString() : "0";
+            int remaining = grid != null ? grid.RemainingPrice : 0;
+            if (remaining != lastRemainingAmount)
+            {
+                lastRemainingAmount = remaining;
+                remainingLabel.text = remaining.ToString();
+            }
 
             // En rojo cuando no alcanza ni para el cristal entero: es la
             // señal de "andá a juntar monedas antes de seguir".

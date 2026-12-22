@@ -2,8 +2,8 @@ using System.Collections;
 using UnityEngine;
 
 /// <summary>
-/// La llegada al techo: el jugador y el gato que lo trajo bajan de las nubes
-/// en paracaídas, los dos con cara feliz, y aterrizan.
+/// La llegada al techo: el jugador baja de las nubes en paracaídas y el
+/// gato que lo acompaña desciende con sus alas.
 ///
 /// NO ES EL GATO DEL JUGADOR. El del jugador es el rehén: está encerrado en el
 /// fondo de la torre, y llegar hasta él es la misión entera. Este es el gato
@@ -21,7 +21,7 @@ using UnityEngine;
 /// abajo y los dos caen desde fuera de cuadro.
 ///
 /// POR QUÉ ES TAN BARATO. No hay física: los dos bajan interpolados desde arriba
-/// de la pantalla hasta el piso, con el paracaídas bamboleándose. A esta escala
+/// de la pantalla hasta el piso, con sus respectivos efectos. A esta escala
 /// de píxeles eso es indistinguible de una caída "de verdad", y una caída con
 /// rigidbody traería todo lo que un rigidbody trae — rebotes, colisiones con el
 /// borde del techo, el jugador pudiendo moverse a mitad de vuelo.
@@ -45,7 +45,6 @@ public static class RooftopArrival
     /// hubiera pedido. Ahora es un objeto suelto que se coloca encima cada
     /// cuadro, con su propio tamaño.</summary>
     private const float PlayerCanopyScale = 1.3f;
-    private const float CatCanopyScale = 0.62f;
 
     /// <summary>Nombre del hijo del jugador que hace de sombra en el piso.</summary>
     private const string PlayerShadowName = "Shadow";
@@ -59,7 +58,8 @@ public static class RooftopArrival
     /// `ParachuteSpriteFactory`), así que esto es literalmente "dónde se
     /// engancha".</summary>
     private const float PlayerHarnessHeight = 0.7f;
-    private const float CatHarnessHeight = 0.32f;
+    private const float CatLandingDuration = 0.45f;
+    private const float CatProgressAtPlayerLanding = 0.88f;
 
     public static IEnumerator Play(Transform player, Vector2 landingPoint)
     {
@@ -76,7 +76,6 @@ public static class RooftopArrival
         GameObject cat = SpawnFallingCat(catLanding + Vector2.up * FallHeight);
 
         GameObject playerCanopy = SpawnCanopy(PlayerCanopyScale);
-        GameObject catCanopy = SpawnCanopy(CatCanopyScale);
 
         // LA SOMBRA DEL JUGADOR SE QUEDA EN EL PISO.
         //
@@ -138,10 +137,9 @@ public static class RooftopArrival
             float t = Mathf.Clamp01(elapsed / FallDuration);
 
             PlaceFalling(player, landingPoint, t, playerPhase);
-            if (cat != null) PlaceFalling(cat.transform, catLanding, Mathf.Clamp01(t * 0.88f), catPhase);
+            if (cat != null) PlaceFalling(cat.transform, catLanding, t * CatProgressAtPlayerLanding, catPhase);
 
             PlaceCanopy(playerCanopy, player, PlayerHarnessHeight);
-            if (cat != null) PlaceCanopy(catCanopy, cat.transform, CatHarnessHeight);
 
             PlaceGroundShadow(playerShadow, player, shadowGroundPoint, shadowLocalPosition, shadowLocalScale, t);
 
@@ -162,10 +160,16 @@ public static class RooftopArrival
         // hacia arriba es lo que hace leer el aterrizaje como un aterrizaje.
         if (playerCanopy != null) ReleaseCanopy(playerCanopy);
 
-        yield return new WaitForSeconds(0.45f);
+        elapsed = 0f;
+        while (elapsed < CatLandingDuration)
+        {
+            elapsed += Time.deltaTime;
+            float t = Mathf.Lerp(CatProgressAtPlayerLanding, 1f, elapsed / CatLandingDuration);
+            if (cat != null) PlaceFalling(cat.transform, catLanding, t, catPhase);
+            yield return null;
+        }
 
         if (cat != null) cat.transform.position = new Vector3(catLanding.x, catLanding.y, 0f);
-        if (catCanopy != null) ReleaseCanopy(catCanopy);
 
         ArrowFx.Burst(landingPoint, 12, new Color(0.8f, 0.8f, 0.85f), 0.12f, 0.35f, 0.5f);
 

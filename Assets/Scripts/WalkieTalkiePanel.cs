@@ -64,7 +64,7 @@ internal sealed class WalkieTalkiePanel : MonoBehaviour
     /// a la vez serian dos.</summary>
     internal static bool IsOpen => instance != null;
 
-    internal static bool CanOpen => !LevelIntroSequence.BlocksGameplay
+    internal static bool CanOpen => TutorialProgress.WalkieTalkieAvailable && !LevelIntroSequence.BlocksGameplay
         && ScreenBannerFactory.IsLivePlay && PlayerInputLock.Allows
         && !FullScreenPanels.AnyOpen && !FullScreenPanels.ContentWindowOpen
         && !CatCodexWindow.IsOpen && !CatDialogue.IsActive && !DialogueBox.IsOpen;
@@ -230,7 +230,7 @@ internal sealed class WalkieTalkiePanel : MonoBehaviour
         volume.handleRect = handle;
         volume.targetGraphic = handle.GetComponent<Image>();
         volume.direction = Slider.Direction.LeftToRight;
-        volume.value = music.Volume;
+        volume.value = music.RadioVolumeDisplay;
 
         // SE ESCRIBE AL REPRODUCTOR Y NO AL REVES: el `Slider` es el que
         // manda mientras el dedo esta encima, y `Refresh` no le reescribe el
@@ -405,8 +405,8 @@ internal sealed class WalkieTalkiePanel : MonoBehaviour
         // El valor solo se reescribe si de verdad cambio por otro lado: si
         // no, cada refresco pisaria la palanca mientras el jugador la
         // arrastra.
-        if (!Mathf.Approximately(volume.value, music.Volume))
-            volume.SetValueWithoutNotify(music.Volume);
+        if (!Mathf.Approximately(volume.value, music.RadioVolumeDisplay))
+            volume.SetValueWithoutNotify(music.RadioVolumeDisplay);
     }
 
     private void PlaceWindow()

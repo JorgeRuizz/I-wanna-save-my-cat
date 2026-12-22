@@ -27,6 +27,7 @@ using UnityEngine.UI;
 public class MobileTouchHud : MonoBehaviour
 {
     private GameObject pad;
+    internal static GameObject MirrorPad { get; private set; }
     private GameObject daggerButton;
     private Canvas canvas;
     private bool built;
@@ -112,6 +113,7 @@ public class MobileTouchHud : MonoBehaviour
         if (canvas == null) return;
 
         pad = MobileMoveStick.Build(canvas.transform);
+        MirrorPad = pad;
         daggerButton = MobileDaggerButton.Build(canvas.transform, canvas);
 
         MobileMoveInput.PadVisible = true;
@@ -164,6 +166,7 @@ public class MobileTouchHud : MonoBehaviour
         if (pad != null) Destroy(pad);
         if (daggerButton != null) Destroy(daggerButton);
 
+        if (MirrorPad == pad) MirrorPad = null;
         pad = null;
         daggerButton = null;
         built = false;

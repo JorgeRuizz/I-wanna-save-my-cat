@@ -864,9 +864,9 @@ public class RooftopTutorial : MonoBehaviour
             LevelObjectivesPanel.CompleteTutorialObjective((int)TutorialGoal.PushCenterIntoExit);
 
         yield return Say(CatName, CatPortrait(),
-            "Con el walkie-talkie de tu cinturón podremos hablar a distancia. Aunque no me veas, te guiaré por la torre. Al bajar pondremos música tranquila para que te concentres.");
+            "Con el walkie-talkie de tu cinturón podré guiarte aunque no me veas. Al cerrar este mensaje verás el botón de la radio y empezará a sonar música tranquila. Puedes probarlo aquí antes de bajar.");
         if (skipped) yield break;
-        PlayerHeadphoneMusic.StartAfterTutorial();
+        PlayerHeadphoneMusic.UnlockFromTutorial();
 
         yield return StartCoroutine(WaitForPlayerAtHole(fallPoint));
         if (skipped) yield break;
@@ -1262,7 +1262,6 @@ public class RooftopTutorial : MonoBehaviour
     private void Finish()
     {
         ReleaseFirstKillHold();
-        PlayerHeadphoneMusic.StartAfterTutorial();
         LevelObjectivesPanel.ClearTutorialObjectives();
         ArrowTypeHud.ClearTypeHighlight();
         SwitchableAbilityButtons.ClearAbilityButtonHighlight();
@@ -1271,6 +1270,7 @@ public class RooftopTutorial : MonoBehaviour
         if (cat != null) Destroy(cat.gameObject);
 
         TutorialLevel.Finish();
+        PlayerHeadphoneMusic.StartAfterTutorial();
         LevelIntroState.Request();
 
         UnityEngine.SceneManagement.SceneManager.LoadScene(

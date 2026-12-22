@@ -868,8 +868,8 @@ public static class GameLanguage
                 "Not enough for a single gift. It beats, and that already counts.");
 
         Add(map,
-            "Con el walkie-talkie de tu cinturón podremos hablar a distancia. Aunque no me veas, te guiaré por la torre. Al bajar pondremos música tranquila para que te concentres.",
-            "We can stay in touch with the walkie-talkie on your belt. Even when you can't see me, I'll guide you through the tower. Once you head down, we'll put on some relaxing music to help you focus.");
+            "Con el walkie-talkie de tu cinturón podré guiarte aunque no me veas. Al cerrar este mensaje verás el botón de la radio y empezará a sonar música tranquila. Puedes probarlo aquí antes de bajar.",
+            "I can guide you through the walkie-talkie on your belt, even when you can't see me. Close this message to reveal the radio button and start some relaxing music. You can try it here before heading down.");
         return map;
     }
 

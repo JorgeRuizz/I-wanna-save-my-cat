@@ -369,7 +369,7 @@ public class HoleFallHazard : MonoBehaviour
     // Sombra (el clon que pelea, y que camina — que es lo que el reporte
     // describe) y el óvalo que el cuerpo proyecta en el suelo. Se apagan las
     // dos.
-    private void HideBothShadows()
+    internal void HideBothShadows()
     {
         if (shadowClone == null) shadowClone = GetComponent<ShadowCloneAbility>();
         if (shadowClone != null) shadowClone.BeginHoleFallFade();

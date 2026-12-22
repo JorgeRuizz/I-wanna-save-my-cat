@@ -178,7 +178,7 @@ public sealed class ProjectReviewsMenu : MonoBehaviour
         pageFrame = NewRect("Marco de lectura", inside);
         MedievalMenuArt.Style(pageFrame.gameObject.AddComponent<Image>(), MedievalMenuArt.Slot, MedievalMenuArt.Neutral);
         RectTransform viewport = NewRect("Página", pageFrame);
-        Stretch(viewport, 9, 9, 9, 9);
+        Stretch(viewport, 9, 9, 25, 9);
         Image paper = viewport.gameObject.AddComponent<Image>();
         paper.color = Paper;
         viewport.gameObject.AddComponent<RectMask2D>();
@@ -188,6 +188,8 @@ public sealed class ProjectReviewsMenu : MonoBehaviour
         scroll.movementType = ScrollRect.MovementType.Clamped;
         scroll.scrollSensitivity = 35f;
         scroll.viewport = viewport;
+        scroll.verticalScrollbar = ShopRowListBuilder.BuildScrollbar(pageFrame);
+        scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
 
         content = NewRect("Texto", viewport);
         content.anchorMin = new Vector2(0, 1);
@@ -203,6 +205,9 @@ public sealed class ProjectReviewsMenu : MonoBehaviour
         bodyText.alignment = TextAlignmentOptions.TopLeft;
         bodyText.margin = new Vector4(16, 14, 16, 14);
         bodyText.enableWordWrapping = true;
+        bodyText.overflowMode = TextOverflowModes.Overflow;
+        bodyText.maxVisibleCharacters = int.MaxValue;
+        bodyText.maxVisibleLines = int.MaxValue;
         bodyText.richText = true;
         bodyText.raycastTarget = true;
         linkHandler = content.gameObject.AddComponent<ReviewLinkHandler>();
@@ -265,11 +270,15 @@ public sealed class ProjectReviewsMenu : MonoBehaviour
             bodyText.text = Format((GameLanguage.IsEnglish && !string.IsNullOrEmpty(review.bodyEn)) ? review.bodyEn : (review.body ?? ""));
         }
 
-        Canvas.ForceUpdateCanvases();
-        float width = Mathf.Max(100f, content.rect.width);
-        float height = bodyText.GetPreferredValues(bodyText.text, width, 100000f).y;
-        content.sizeDelta = new Vector2(0, Mathf.Max(32f, height + 8f));
+        // Medir el texto ya compuesto a su ancho real incluye los saltos,
+        // glifos y sprites que terminan ocupando espacio en la página.
+        bodyText.ComputeMarginSize();
         bodyText.ForceMeshUpdate();
+        float textBottom = bodyText.textInfo.lineCount > 0 ? bodyText.textBounds.min.y : 0f;
+        float height = content.rect.yMax - textBottom + bodyText.margin.w;
+        content.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, Mathf.Max(32f, height));
+        bodyText.ForceMeshUpdate();
+        scroll.StopMovement();
         scroll.verticalNormalizedPosition = 1f;
     }
 

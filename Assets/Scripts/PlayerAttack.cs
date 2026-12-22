@@ -169,6 +169,8 @@ public class PlayerAttack : MonoBehaviour
     /// por el simple hecho de que el jugador mire hacia él.</summary>
     public bool IsCharging => isCharging;
 
+    internal Vector2? ChargeFacing { get; private set; }
+
     /// <summary>Hacia dónde está apuntando ahora mismo (ya normalizado).</summary>
     public Vector2 AimDirection => GetAimDirection();
 
@@ -238,6 +240,7 @@ public class PlayerAttack : MonoBehaviour
     /// </summary>
     private void OnDisable()
     {
+        ChargeFacing = null;
         isHoldingAimClick = false;
         if (aimArc != null) aimArc.enabled = false;
         if (bowVisual != null) bowVisual.Hide();
@@ -267,6 +270,8 @@ public class PlayerAttack : MonoBehaviour
 
     private void Update()
     {
+        ChargeFacing = null;
+
         // Mientras se está colocando una Barricada o una trampa de Pinchos
         // comprada, el mouse lo usa el Placer correspondiente (posición +
         // click para confirmar) — el arco no debe cargarse ni dispararse por
@@ -291,7 +296,6 @@ public class PlayerAttack : MonoBehaviour
             isHoldingAimClick = false;
             nockedArrowHiddenAfterShot = true;
             bowVisibleUntil = 0f;
-            if (playerController != null) playerController.SetFacingOverride(null);
             HideAimVisuals();
             return;
         }
@@ -401,6 +405,7 @@ public class PlayerAttack : MonoBehaviour
             ? UpdateCrossbowMode(aim, clickStartedOnUI)
             : UpdateBowChargeMode(aim, clickStartedOnUI);
 
+        if (isCharging) ChargeFacing = aim;
         UpdateAimArc(aim, chargeT);
     }
 
@@ -422,11 +427,7 @@ public class PlayerAttack : MonoBehaviour
     {
         // Si cambió el tipo equipado mientras se cargaba, no suelta un tiro
         // vacío ni conserva una carga que ahora pertenece a otro tipo.
-        if (isCharging && GetAmmo(EquippedType) <= 0)
-        {
-            CancelCharge();
-            if (playerController != null) playerController.SetFacingOverride(null);
-        }
+        if (isCharging && GetAmmo(EquippedType) <= 0) CancelCharge();
 
         if (PlayerPointer.PressedThisFrame && GetAmmo(EquippedType) > 0 && !clickStartedOnUI)
         {
@@ -441,7 +442,6 @@ public class PlayerAttack : MonoBehaviour
             chargeTimer = Mathf.Min(chargeTimer + Time.deltaTime, maxChargeTime);
             chargeT = Mathf.Clamp01(chargeTimer / maxChargeTime);
 
-            playerController.SetFacingOverride(aim);
             UpdatePowerBar(chargeT);
 
             if (PlayerPointer.ReleasedThisFrame)
@@ -449,7 +449,6 @@ public class PlayerAttack : MonoBehaviour
                 Fire(chargeT, aim);
                 isCharging = false;
                 chargeT = 0f;
-                playerController.SetFacingOverride(null);
                 if (powerBarFill != null) powerBarFill.gameObject.SetActive(false);
             }
         }
@@ -1181,6 +1180,22 @@ public class PlayerAttack : MonoBehaviour
         if (windSelectedHighlight != null) windSelectedHighlight.SetActive(EquippedType == ArrowType.Viento && IsRowVisible(ArrowType.Viento));
         if (vortexSelectedHighlight != null) vortexSelectedHighlight.SetActive(EquippedType == ArrowType.Vortice && IsRowVisible(ArrowType.Vortice));
     }
+
+    /// <summary>El daño máximo de una flecha normal cargada al tope, con
+    /// las mejoras ya puestas.
+    ///
+    /// ====================== POR QUÉ SE EXPONE ======================
+    ///
+    /// Lo pide el Ninja del Sol, cuyas estrellas pegan alrededor de este
+    /// número (ver `SunNinjaAbility.RollDamage`). Se devuelve el campo tal
+    /// cual, que es la parte importante: `IncreaseDamage` —lo que llama la
+    /// tienda al comprar "Daño Distancia"— ya se lo sumó acá adentro. Quien
+    /// lea esto y ADEMÁS le sume `PlayerProgress.DamagePurchases` estaría
+    /// cobrando dos veces la misma mejora.
+    ///
+    /// Es el máximo de la flecha NORMAL: no mira críticos, ni el tipo de
+    /// flecha equipado, ni el disparo triple, ni la Sombra.</summary>
+    public float MaxDamageAtFullCharge => maxDamageAtFullCharge;
 
     public void IncreaseDamage(float amount)
     {

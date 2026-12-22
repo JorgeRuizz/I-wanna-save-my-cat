@@ -13,6 +13,10 @@ public sealed class PlayerBeltRadioVisual : MonoBehaviour
     private const float FrontOffsetPixels = 3f;
     private const float DepthToHeight = 0.25f;
 
+    private static Sprite hudIcon;
+
+    internal static Sprite HudIcon => hudIcon != null ? hudIcon : (hudIcon = BuildView(0));
+
     private PlayerController player;
     private SpriteRenderer body;
     private SpriteRenderer radio;

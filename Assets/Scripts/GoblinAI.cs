@@ -43,7 +43,7 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
     [SerializeField] private float barricadeDetourCostMultiplier = 2.5f;
     [Tooltip("Rango de ataque especial contra una barrera — un poco más largo que Attack Range normal para que el goblin le pegue parado en la celda de al lado, sin tener que encimarse a su collider sólido.")]
     [SerializeField] private float barricadeAttackRange = 1.1f;
-    [Tooltip("Si está prendido, el pathfinding le saca la vuelta a las Trampas de Pinchos como si fueran casi una pared (mismo mecanismo que rodear una Barricada) — pensado SOLO para la Serpiente (repta pegada al piso, tiene sentido que las evite). El resto de los enemigos las pisa sin problema, así que esto va apagado en todos los demás Prefabs.")]
+    [Tooltip("Prefiere rodear los pinchos si hay otro camino. Puede cruzarlos si bloquean la única ruta.")]
     [SerializeField] private bool avoidsSpikeTraps = false;
 
     [Header("Ronda de Asalto — cómo vienen de \"enojados\" los enemigos de esa ronda")]
@@ -68,7 +68,7 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
     [Header("Aggro (al recibir daño, te persigue a la fuerza un rato)")]
     [SerializeField] private float aggroDuration = 5f;
 
-    [Header("Anti-atascamiento (si no avanza, empuja random y recalcula)")]
+    [Header("Anti-atascamiento (recentrar y recalcular ruta)")]
     [SerializeField] private float stuckCheckInterval = 0.5f;
     [SerializeField] private float stuckDistanceThreshold = 0.1f;
     [SerializeField] private float unstuckNudgeDuration = 0.25f;
@@ -321,6 +321,7 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
     private float attackTimer;
     private string currentState = "";
     private string lastDirection = "Down";
+    private Vector2 lastFacing = Vector2.down;
 
     /// <summary>Las pasadas de "me pegaron" y "pego", si este goblin las
     /// tiene (ver `GoblinReactionSheets`). Puede no estar: la mayoría de los
@@ -728,8 +729,9 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
 
     private Vector2 stuckCheckPosition;
     private float stuckCheckTimer;
-    private Vector2 unstuckNudgeDir;
-    private float unstuckNudgeTimer;
+    private float unstuckRecoveryTimer;
+    private Vector2 lastPhysicsPosition;
+    private float actualMovementSpeed;
 
     /// <summary>Por debajo de esta fuerza, a un jefe no lo mueve nada. Ver
     /// `ApplyKnockback` para de donde sale el numero.</summary>
@@ -2143,9 +2145,7 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
     {
         if (!AcceptsSunNinjaMovement || seconds <= 0f) return;
 
-        Vector2 facing = lastMoveDirection.sqrMagnitude > 0.0001f
-            ? lastMoveDirection.normalized
-            : Vector2.right;
+        Vector2 facing = lastFacing;
 
         Vector2 left = new Vector2(-facing.y, facing.x);
         bool preferLeft = Random.value < 0.5f;
@@ -2440,8 +2440,9 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
         col = GetComponent<Collider2D>();
         hitFeedback = GetComponent<HitFeedback>();
 
-        stuckCheckPosition = transform.position;
+        stuckCheckPosition = rb.position;
         stuckCheckTimer = stuckCheckInterval;
+        lastPhysicsPosition = rb.position;
 
         rb.gravityScale = 0f;
         rb.freezeRotation = true;
@@ -2952,6 +2953,15 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
         hasApproachSlot = false;
     }
 
+    private void FixedUpdate()
+    {
+        if (!syncWalkAnimationToMovement || isDead || rb == null) return;
+
+        Vector2 position = rb.position;
+        actualMovementSpeed = Vector2.Distance(lastPhysicsPosition, position) / Time.fixedDeltaTime;
+        lastPhysicsPosition = position;
+    }
+
     private void LateUpdate()
     {
         if (!syncWalkAnimationToMovement || isDead || rb == null)
@@ -2960,7 +2970,7 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
         if (currentState != "Walk_Down" && currentState != "Walk_Up" && currentState != "Walk_Side")
             return;
 
-        float movementSpeed = rb.velocity.magnitude;
+        float movementSpeed = Mathf.Min(actualMovementSpeed, rb.velocity.magnitude);
         float animationCycleDuration = GetCurrentWalkAnimationCycleDuration();
 
         // Un ciclo de caminata por unidad recorrida: los enemigos que van más
@@ -4444,20 +4454,14 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
     {
         hasHoverAnchor = false;
         float speedMultiplier = (1f - GetFreezeProgress()) * externalSlowFactor;
+        Vector2 myPos = rb.position;
 
-        if (unstuckNudgeTimer > 0f)
+        if (path == null || pathIndex >= path.Count)
         {
-            unstuckNudgeTimer -= Time.deltaTime;
-            rb.velocity = unstuckNudgeDir * moveSpeed * speedMultiplier;
-            SetAnimSpeed(1f);
-            UpdateAnimation(unstuckNudgeDir);
-            return;
-        }
+            stuckCheckPosition = myPos;
+            stuckCheckTimer = stuckCheckInterval;
+            unstuckRecoveryTimer = 0f;
 
-        UpdateStuckDetection();
-
-        if (path == null || path.Count == 0)
-        {
             // SIN CAMINO NO AVANZAN, PERO SI SE APARTAN. Antes esto era
             // `velocity = Vector2.zero` a secas, y eso devolvia ANTES de la
             // fuerza de separacion: cuatro enemigos sin camino quedaban
@@ -4478,7 +4482,6 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
             return;
         }
 
-        Vector2 myPos = transform.position;
         Vector2 waypoint = path[pathIndex];
         Vector2 toWaypoint = waypoint - myPos;
 
@@ -4488,10 +4491,30 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
             if (pathIndex >= path.Count)
             {
                 rb.velocity = Vector2.zero;
+                SetAnimSpeed(0f);
                 return;
             }
             waypoint = path[pathIndex];
             toWaypoint = waypoint - myPos;
+        }
+
+        float movementSpeed = moveSpeed * speedMultiplier * WebSlowdown();
+        UpdateStuckDetection(myPos, movementSpeed);
+
+        bool recovering = unstuckRecoveryTimer > 0f;
+        if (recovering)
+        {
+            unstuckRecoveryTimer -= Time.deltaTime;
+            Vector2 center = GridPathfinder.SnapToCellCenter(myPos, obstacleTilemaps);
+            Vector2 toCenter = center - myPos;
+            if (toCenter.sqrMagnitude > 0.0064f &&
+                GridPathfinder.IsWalkableWorld(center, obstacleTilemaps))
+            {
+                rb.velocity = Vector2.ClampMagnitude(toCenter / Time.fixedDeltaTime, movementSpeed);
+                SetAnimSpeed(1f);
+                UpdateAnimation(toCenter.normalized);
+                return;
+            }
         }
 
         bool onRails = GridMovementMode.OnRails && GridRails.Ready;
@@ -4520,7 +4543,8 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
         //
         // Sigue sin haber ocupacion exclusiva: la separacion es una fuerza
         // blanda, asi que cuando el lugar escasea igual comparten casilla.
-        Vector2 moveDir = ApplySeparation(toWaypoint.normalized);
+        Vector2 moveDir = toWaypoint.normalized;
+        if (!recovering) moveDir = ApplySeparation(moveDir);
 
         if (onRails) moveDir = SnapToFreeRail(myPos, moveDir, toWaypoint);
 
@@ -4550,7 +4574,7 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
             // El acelerón si se queda: una rata rapida sigue siendo una rata
             // rapida sobre rieles. Lo que se pierde es la imprevisibilidad, y
             // eso queda anotado como rediseño pendiente en PLAN 10.6.
-            if (!onRails) moveDir = agility.Steer(moveDir);
+            if (!onRails && !recovering) moveDir = agility.Steer(moveDir);
 
             agilityBoost = agility.SpeedMultiplier;
         }
@@ -4579,7 +4603,7 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
         // si del otro lado viene la horda.
         //
         // La Araña se sigue excluyendo sola porque no pregunta (ver `WebField`).
-        Vector2 velocity = moveDir * moveSpeed * speedMultiplier * agilityBoost * WebSlowdown();
+        Vector2 velocity = moveDir * movementSpeed * agilityBoost;
 
         // Ver `RailRecentering`: va SUMADO y no mezclado, para que volver al
         // carril no le cueste velocidad de avance.
@@ -4814,32 +4838,24 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
     /// <summary>Techo del recentrado, como fraccion de su velocidad.</summary>
     private const float RailRecenterMax = 0.5f;
 
-    private void UpdateStuckDetection()
+    private void UpdateStuckDetection(Vector2 position, float intendedSpeed)
     {
         stuckCheckTimer -= Time.deltaTime;
         if (stuckCheckTimer > 0f) return;
 
-        float moved = Vector2.Distance(transform.position, stuckCheckPosition);
-        stuckCheckPosition = transform.position;
+        float moved = Vector2.Distance(position, stuckCheckPosition);
+        stuckCheckPosition = position;
         stuckCheckTimer = stuckCheckInterval;
 
-        // Si se está retirando y ya sabemos que NO hay ninguna ruta real
-        // (ver lastPathFindFailed en RecomputeRetreatPath — mapa sellado,
-        // ninguna Grieta alcanzable), un empujón al azar no arregla nada:
-        // solo lo hace ir dando tumbos sin sentido cada vez que se dispara
-        // este chequeo, mientras dura el backoff de Failed Path Retry Delay.
-        // Antes esto se notaba menos porque el bug de rendimiento de esa
-        // época (ver 5.83-5.85) tenía todo en cámara lenta — arreglado eso,
-        // quedó al descubierto este segundo problema. Mejor quedarse
-        // quieto en paz y esperar el próximo reintento.
-        if (isRetreating && lastPathFindFailed) return;
+        // Una telaraña o el hielo pueden reducir mucho el avance sin que
+        // haya un obstáculo. Compara con el avance posible en este intervalo.
+        float threshold = Mathf.Min(stuckDistanceThreshold, intendedSpeed * stuckCheckInterval * 0.4f);
+        if (moved >= threshold) return;
 
-        if (moved < stuckDistanceThreshold)
-        {
-            unstuckNudgeDir = Random.insideUnitCircle.normalized;
-            unstuckNudgeTimer = unstuckNudgeDuration;
-            path = null;
-        }
+        // Deja de empujar en la dirección elegida por la separación. Busca
+        // un rodeo con la grilla actual y vuelve al centro del carril si hace falta.
+        unstuckRecoveryTimer = unstuckNudgeDuration;
+        pathRecalcTimer = 0f;
     }
 
     private void SetFacing(Vector2 facing)
@@ -4848,6 +4864,8 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
         if (proceduralAnimator is SpriteSheetAnimator activeSheet
             && activeSheet.IsPlayingOneShot)
             return;
+
+        lastFacing = facing.normalized;
 
         if (Mathf.Abs(facing.y) >= Mathf.Abs(facing.x))
         {

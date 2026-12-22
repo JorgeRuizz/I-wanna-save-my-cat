@@ -62,6 +62,7 @@ public class EnemyHoleFall : MonoBehaviour
     /// algo con ese tiempo, no tanto como para olvidarse de que va a
     /// volver.</summary>
     private const float ClimbBackDelay = 2f;
+    private const float TutorialAllyLandingBeat = 0.2f;
 
     private const float FallDuration = 0.7f;
     private const float RiseDuration = 0.35f;
@@ -193,39 +194,11 @@ public class EnemyHoleFall : MonoBehaviour
 
         bool ladder = HasLadderNear(cell);
 
-        // ====================== AL ALIADO LA CAIDA LE CUESTA ======================
-        //
-        // Pedido: "en el tutorial, corrige la caida en huecos de los goblins
-        // convertidos en aliados con flechas de luz; aplica exactamente 3 HP
-        // de daño por cada caida normal, una sola vez, usando el sistema de
-        // daño existente para mostrar el -3 HP".
-        //
-        // Antes no le costaba nada: el aliado que se caia volvia a subir
-        // intacto por `FallAndClimbBack`, que es la misma rutina del jefe y
-        // no toca la vida. Caerse salia gratis.
-        //
-        // VA ACA Y NO ADENTRO DE `FallAndClimbBack` porque esa rutina la
-        // comparten tres casos —el jefe, el aliado del tutorial y cualquier
-        // enemigo que caiga al lado de una escalera— y solo uno de los tres
-        // paga. Metido ahi dentro habria que preguntar lo mismo otra vez.
-        if (ladder && IsTutorialAlly())
-        {
-            ApplyFallBruise();
-
-            // Y SI LOS 3 LO MATAN, no sube: se hunde como cualquier otro. La
-            // vuelta es para el que sobrevive, que es lo que se pidio.
-            if (health == null || health.CurrentHealth <= 0)
-            {
-                StartCoroutine(SinkAndDie(impact, false));
-                return;
-            }
-        }
-
         // Sin escalera no hay vuelta: el mismo final que la lava, pero con el
         // polvo violeta del vacio en vez del chapoteo naranja, y muriendo "al
         // vacio" en vez de "a la lava".
         StartCoroutine(ladder
-            ? FallAndClimbBack(impact)
+            ? FallAndClimbBack(impact, IsTutorialAlly())
             : SinkAndDie(impact, false));
     }
 
@@ -248,27 +221,6 @@ public class EnemyHoleFall : MonoBehaviour
     private bool IsTutorialAlly()
     {
         return TutorialLevel.IsActive && ai != null && ai.IsConvertedAlly;
-    }
-
-    /// <summary>Le cobra la caida con el sistema de dano de siempre.
-    ///
-    /// POR `TakeDamage` Y NO RESTANDO LA VIDA A MANO: es lo que hace salir el
-    /// "-3" flotante que se pidio ver, y de paso el parpadeo y la barra, que
-    /// son los mismos de cualquier golpe. Restar el numero por dentro dejaria
-    /// al aliado volviendo con menos vida y sin que nada lo contara.
-    ///
-    /// SIN SONIDO DE GOLPE: el hueco ya tiene el suyo, y los dos juntos
-    /// suenan a doble impacto.
-    ///
-    /// UNA SOLA VEZ POR CAIDA, y eso no necesita bandera propia: `Update` se
-    /// va temprano mientras `busy`, y `busy` lo prende la corrutina que
-    /// arranca inmediatamente despues de esto.</summary>
-    private void ApplyFallBruise()
-    {
-        if (health == null) return;
-
-        health.TakeDamage(FallDamage, transform.position, FallSourceName,
-            playHitSound: false);
     }
 
     /// <summary>Cuanto tiempo despues de un dagazo sigue contando que la
@@ -369,7 +321,7 @@ public class EnemyHoleFall : MonoBehaviour
     }
 
     /// <summary>El hueco común: se cae, espera abajo, y vuelve a subir.</summary>
-    private IEnumerator FallAndClimbBack(Vector3 impact)
+    private IEnumerator FallAndClimbBack(Vector3 impact, bool applyFallDamage = false)
     {
         busy = true;
 
@@ -382,12 +334,23 @@ public class EnemyHoleFall : MonoBehaviour
 
         HoleFall.SpawnImpact(impact, false);
 
-        // Se esconde del todo mientras espera abajo. Dejarlo a escala 0.05 lo
-        // volvia un punto diminuto temblando en el fondo del pozo: casi
-        // invisible no es invisible, y ese puntito se lee como un error.
-        SetVisible(false);
+        if (applyFallDamage && health != null)
+        {
+            // El número sale en el fondo, junto al impacto, mientras la caída
+            // sigue siendo dueña del cuerpo. El hueco ya reproduce su sonido.
+            health.TakeDamage(FallDamage, impact, FallSourceName, playHitSound: false);
+            if (health.CurrentHealth <= 0)
+            {
+                SetVisible(false);
+                yield break;
+            }
 
-        yield return new WaitForSeconds(ClimbBackDelay);
+            // El feedback de daño pide un empujón. Al subir no queda pendiente.
+            if (ai != null) ai.ApplyKnockback(Vector2.zero, 0f);
+        }
+
+        SetVisible(false);
+        yield return new WaitForSeconds(applyFallDamage ? TutorialAllyLandingBeat : ClimbBackDelay);
 
         SetVisible(true);
 

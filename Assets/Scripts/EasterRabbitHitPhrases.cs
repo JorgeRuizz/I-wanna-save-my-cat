@@ -133,11 +133,11 @@ public static class EasterRabbitHitPhrases
 
     private static readonly string[,] MirrorCoinGuideLines =
     {
-        { "Sé dónde duermen las monedas, cerca y lejos. Sígueme a la más próxima: con ella empezamos a reparar el espejo.", "I know where the coins sleep, near and far. Follow me to the closest one; we can start mending the mirror with it." },
-        { "Hay oro más allá, pero tomemos esta moneda cercana; cada chispa ayuda a recomponer el espejo.", "There is gold farther away, but let us take this nearby coin. Every spark helps piece the mirror back together." },
-        { "Conozco el camino a las monedas lejanas. Esta está más cerca y nos dará energía para reparar el cristal.", "I know the way to distant coins. This one is closer and will give us energy to mend the glass." },
-        { "Cada moneda es una estrella caída. Sígueme a la más próxima y llevaremos su luz al espejo.", "Every coin is a fallen star. Follow me to the nearest one, and we will carry its light to the mirror." },
-        { "Oigo monedas cerca y lejos. Ven conmigo por la más cercana; aún necesitamos energía para unir los fragmentos.", "I can hear coins near and far. Come with me to the closest one; we still need energy to join the fragments." }
+        { "¡Sígueme, oigo una moneda!", "Follow me, I hear a coin!" },
+        { "¡Por aquí brilla el oro!", "Gold is shining this way!" },
+        { "Conozco un camino dorado.", "I know a golden path." },
+        { "¡Una estrella cayó aquí!", "A little star fell here!" },
+        { "Ven, hay monedas cerca.", "Come, there are coins nearby." }
     };
 
     private static readonly List<int> mirrorCoinGuideBag = new List<int>();

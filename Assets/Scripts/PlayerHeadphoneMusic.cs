@@ -37,6 +37,7 @@ using UnityEngine;
 public sealed class PlayerHeadphoneMusic : MonoBehaviour
 {
     private const float CrossfadeSeconds = 0.9f;
+    private const float TutorialFadeSeconds = 12f;
 
     // ====================== EL VOLUMEN LO PONE EL JUGADOR ======================
     //
@@ -71,6 +72,8 @@ public sealed class PlayerHeadphoneMusic : MonoBehaviour
     private bool catPlaying;
     private bool radioHeldForCat;
     private bool autoStartPending;
+    private bool tutorialStartPending;
+    private float tutorialFadeRemaining;
     private float catFadeSeconds = CrossfadeSeconds;
     private float volume = DefaultVolume;
 
@@ -82,22 +85,33 @@ public sealed class PlayerHeadphoneMusic : MonoBehaviour
     internal float Volume
     {
         get { return volume; }
-        set { volume = Mathf.Clamp01(value); }
+        set
+        {
+            volume = Mathf.Clamp01(value);
+            tutorialFadeRemaining = 0f;
+        }
     }
+
+    internal float RadioVolumeDisplay => volume * (1f - tutorialFadeRemaining / TutorialFadeSeconds);
 
     /// <summary>Silencio, sin parar la cancion. Al quitarlo vuelve al mismo
     /// volumen que habia: el silencio no mueve la palanca.</summary>
     internal bool Muted { get; set; }
 
+    internal static bool RadioMuted => instance != null && instance.Muted;
+    internal static void ToggleRadioMute()
+    {
+        PlayerHeadphoneMusic radio = GetOrCreate();
+        radio.Muted = !radio.Muted;
+    }
+
     /// <summary>Si al terminar una cancion sigue otra al azar en vez de la
     /// siguiente de la lista.</summary>
     internal bool Shuffle { get; set; }
 
-    /// <summary>Lo que de verdad sale por el altavoz.</summary>
-    private float TargetVolume
-    {
-        get { return Muted ? 0f : volume * FullVolume; }
-    }
+    // El silencio del walkie afecta solo a la radio. La canción del gato
+    // conserva el volumen elegido aunque la radio esté silenciada.
+    private float CatTargetVolume => volume * FullVolume;
 
     internal int TrackCount => tracks.Length;
     internal int TrackIndex => trackIndex;
@@ -106,6 +120,25 @@ public sealed class PlayerHeadphoneMusic : MonoBehaviour
     internal AudioClip CurrentTrack => trackIndex >= 0 ? tracks[trackIndex] : null;
     internal float TrackPosition => radio.clip == null ? 0f
         : (CatSongActive ? bookmarkSamples : radio.timeSamples) / (float)radio.clip.frequency;
+
+    internal static void UnlockFromTutorial()
+    {
+        if (TutorialProgress.WalkieTalkieAvailable) return;
+
+        TutorialProgress.MarkWalkieTalkieIntroduced();
+        PlayerHeadphoneMusic music = GetOrCreate();
+        if (music.TrackCount == 0) return;
+
+        if (music.CatSongActive)
+        {
+            music.autoStartPending = true;
+            music.tutorialStartPending = true;
+        }
+        else
+        {
+            music.StartTrack(music.RandomTrack(), true);
+        }
+    }
 
     public static void StartAfterTutorial()
     {
@@ -206,8 +239,15 @@ public sealed class PlayerHeadphoneMusic : MonoBehaviour
         SyncTransport();
     }
 
-    private void StartTrack(int index)
+    private void StartTrack(int index, bool tutorialFade = false)
     {
+        tutorialFadeRemaining = tutorialFade ? TutorialFadeSeconds : 0f;
+        if (tutorialFade)
+        {
+            volume = 1f;
+            RadioPaused = false;
+        }
+
         trackIndex = index;
         radio.Stop();
         radio.clip = CurrentTrack;
@@ -257,7 +297,10 @@ public sealed class PlayerHeadphoneMusic : MonoBehaviour
         if (autoStartPending)
         {
             autoStartPending = false;
-            if (CurrentTrack == null && TrackCount > 0) StartTrack(0);
+            bool tutorialFade = tutorialStartPending;
+            tutorialStartPending = false;
+            if (TrackCount > 0 && (tutorialFade || CurrentTrack == null))
+                StartTrack(RandomTrack(), tutorialFade);
         }
         SyncTransport();
     }
@@ -272,14 +315,23 @@ public sealed class PlayerHeadphoneMusic : MonoBehaviour
         // moveria nunca — la radio se quedaria muda incluso al volver a
         // subirla. Con el tope como referencia, un fundido siempre tarda lo
         // mismo.
-        float step = Time.unscaledDeltaTime * FullVolume;
-        float radioTarget = CatSongActive || RadioPaused ? 0f : TargetVolume;
+        float dt = Time.unscaledDeltaTime;
+        float step = dt * FullVolume;
+        bool radioAvailable = TutorialProgress.WalkieTalkieAvailable;
+        SyncSource(radio, radioAvailable && !RadioPaused && !radioHeldForCat, ref radioPlaying);
+
+        if (tutorialFadeRemaining > 0f && radioAvailable && radio.isPlaying && !CatSongActive)
+            tutorialFadeRemaining = Mathf.Max(0f, tutorialFadeRemaining - dt);
+
+        float radioTarget = radioAvailable && !CatSongActive && !RadioPaused && !Muted
+            ? RadioVolumeDisplay * FullVolume
+            : 0f;
         radio.volume = Mathf.MoveTowards(radio.volume, radioTarget, step / CrossfadeSeconds);
         if (CatSongActive && radio.volume <= 0f) HoldRadioAtBookmark();
 
         if (cat.clip != null)
         {
-            cat.volume = Mathf.MoveTowards(cat.volume, CatSongActive ? TargetVolume : 0f,
+            cat.volume = Mathf.MoveTowards(cat.volume, CatSongActive ? CatTargetVolume : 0f,
                 step / catFadeSeconds);
             if (!CatSongActive && cat.volume <= 0f) StopCatSource();
         }
@@ -287,7 +339,7 @@ public sealed class PlayerHeadphoneMusic : MonoBehaviour
         // ====================== LA QUE SIGUE, O UNA AL AZAR ======================
         //
         // Con el azar apagado, la siguiente de la lista como siempre.
-        if (!CatSongActive && !RadioPaused && CurrentTrack != null &&
+        if (radioAvailable && !CatSongActive && !RadioPaused && CurrentTrack != null &&
             radio.clip.loadState != AudioDataLoadState.Loading && !radio.isPlaying)
         {
             if (Shuffle) StartTrack(RandomTrack());
@@ -312,7 +364,7 @@ public sealed class PlayerHeadphoneMusic : MonoBehaviour
     /// comentario de la clase.</summary>
     private void SyncTransport()
     {
-        SyncSource(radio, !RadioPaused && !radioHeldForCat, ref radioPlaying);
+        SyncSource(radio, TutorialProgress.WalkieTalkieAvailable && !RadioPaused && !radioHeldForCat, ref radioPlaying);
         SyncSource(cat, true, ref catPlaying);
     }
 

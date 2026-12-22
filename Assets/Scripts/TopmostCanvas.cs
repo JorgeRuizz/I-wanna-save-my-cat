@@ -127,6 +127,11 @@ public static class TopmostCanvas
         CanvasScaler mine = canvas.GetComponent<CanvasScaler>();
         if (source == null || mine == null) return canvas;
 
+        // CanvasScaler aplicará su cálculo en Update. Igualar también la
+        // escala actual evita un salto al reubicar un panel en este mismo frame.
+        Canvas sourceCanvas = gameCanvasObject.GetComponent<Canvas>();
+        if (sourceCanvas != null) canvas.scaleFactor = sourceCanvas.scaleFactor;
+
         mine.uiScaleMode = source.uiScaleMode;
         mine.scaleFactor = source.scaleFactor;
         mine.referencePixelsPerUnit = source.referencePixelsPerUnit;

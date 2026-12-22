@@ -75,20 +75,19 @@ public static class PointerOverUi
         // un fragmento ya reparado el combate sí vuelve a estar disponible.
         if (MirrorShardBlockers.BlocksCombatAt(screenPosition)) return true;
 
-        if (EventSystem.current == null) return false;
-        if (!EventSystem.current.IsPointerOverGameObject(pointerId)) return false;
+        EventSystem eventSystem = EventSystem.current;
+        if (eventSystem == null) return false;
 
-        PointerEventData data = new PointerEventData(EventSystem.current)
+        // El puntero puede haber bajado antes del Update del EventSystem.
+        // Consultar aquí la posición actual evita reutilizar el hit anterior.
+        PointerEventData data = new PointerEventData(eventSystem)
         {
             position = screenPosition,
             pointerId = pointerId,
         };
 
         results.Clear();
-        EventSystem.current.RaycastAll(data, results);
-
-        // Sin nada concreto debajo, se confía en la respuesta corta.
-        if (results.Count == 0) return true;
+        eventSystem.RaycastAll(data, results);
 
         // Solo manda el objetivo más alto. Los raycasts también devuelven
         // controles ocultos debajo del cristal; contarlos bloquearía ataques

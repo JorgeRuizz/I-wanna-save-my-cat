@@ -141,9 +141,7 @@ public class SwitchableAbilityButtons : MonoBehaviour
         }
 
         hoveredSlot = over;
-        hoverTip.SetMessage(isRadio ? "Walkie-talkie" : MirrorShatterEffect.Active
-            ? slot.entry.DisplayName + (GameLanguage.IsEnglish ? " · Locked" : " · Bloqueada")
-            : slot.entry.Hint);
+        hoverTip.SetMessage(isRadio ? "Walkie-talkie" : slot.entry.Hint);
         hoverTip.Show((RectTransform)over.transform);
     }
 
@@ -482,6 +480,7 @@ public class SwitchableAbilityButtons : MonoBehaviour
         SwitchHoverRelay relay = obj.AddComponent<SwitchHoverRelay>();
         relay.panel = this;
         relay.slotRoot = obj;
+        obj.SetActive(TutorialProgress.WalkieTalkieAvailable);
     }
 
     private static void OpenRabbitCodexFromHud()
@@ -566,7 +565,12 @@ public class SwitchableAbilityButtons : MonoBehaviour
         button.colors = colors;
         button.onClick.AddListener(() =>
         {
-            if (MirrorShatterEffect.Active) return;
+            RectTransform rect = (RectTransform)obj.transform;
+            Canvas canvas = obj.GetComponentInParent<Canvas>();
+            Camera cam = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay
+                ? canvas.worldCamera : null;
+            Vector2 point = RectTransformUtility.WorldToScreenPoint(cam, rect.TransformPoint(rect.rect.center));
+            if (MirrorShardBlockers.IsUnrepairedAt(point)) return;
             if (entry.toggle != null) entry.toggle();
             if (hoveredSlot == obj) ShowSwitchHint(obj);
         });
@@ -657,11 +661,19 @@ public class SwitchableAbilityButtons : MonoBehaviour
         // con los botones desbloqueados gracias al HorizontalLayoutGroup.
         PlaceStrip();
 
-        if (radioButton != null) radioButton.interactable = WalkieTalkiePanel.CanOpen;
+        if (radioButton != null)
+        {
+            bool available = TutorialProgress.WalkieTalkieAvailable;
+            if (radioButton.gameObject.activeSelf != available)
+                radioButton.gameObject.SetActive(available);
+            radioButton.interactable = WalkieTalkiePanel.CanOpen
+                && !MirrorShardBlockers.IsUnrepairedUnder(radioButton.transform as RectTransform);
+        }
 
         if (diceButton != null)
         {
-            bool canOpen = LuckyDiceAbility.CanOpenTable;
+            bool canOpen = LuckyDiceAbility.CanOpenTable
+                && !MirrorShardBlockers.IsUnrepairedUnder(diceButtonRect);
             diceButton.interactable = canOpen;
             if (diceButtonBackground != null)
                 diceButtonBackground.color = canOpen ? OnBackground : OffBackground;
@@ -684,7 +696,8 @@ public class SwitchableAbilityButtons : MonoBehaviour
                 && PlayerInputLock.Allows
                 && !FullScreenPanels.AnyOpen
                 && !FullScreenPanels.ContentWindowOpen
-                && !CatCodexWindow.IsOpen;
+                && !CatCodexWindow.IsOpen
+                && !MirrorShardBlockers.IsUnrepairedUnder(rabbitCodexButtonRoot.transform as RectTransform);
 
             if (rabbitCodexButton != null) rabbitCodexButton.interactable = canOpen;
             if (rabbitCodexButtonBackground != null)
@@ -694,14 +707,16 @@ public class SwitchableAbilityButtons : MonoBehaviour
         }
 
         bool layoutChanged = false;
-        bool canToggleAbilities = !MirrorShatterEffect.Active;
         for (int i = 0; i < slots.Count; i++)
         {
             Slot slot = slots[i];
             if (slot.root == null) continue;
 
             if (slot.button != null)
-                slot.button.interactable = canToggleAbilities;
+            {
+                RectTransform rect = slot.root.transform as RectTransform;
+                slot.button.interactable = !MirrorShardBlockers.IsUnrepairedUnder(rect);
+            }
 
             // Sin desbloquear no se muestra: un botón apagado que NUNCA se
             // puede prender no informa, estorba.

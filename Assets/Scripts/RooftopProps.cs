@@ -491,6 +491,7 @@ public static class RooftopProps
         PlayerController controller = player.GetComponent<PlayerController>();
         if (controller != null) controller.enabled = false;
 
+        HoleFallHazard holeFall = player.GetComponent<HoleFallHazard>();
         Rigidbody2D body = player.GetComponent<Rigidbody2D>();
         if (body != null) body.velocity = Vector2.zero;
 
@@ -508,6 +509,10 @@ public static class RooftopProps
             // Primera mitad: caminar al hueco. Segunda mitad: caer.
             float walk = Mathf.Clamp01(t / 0.45f);
             float fall = Mathf.Clamp01((t - 0.45f) / 0.55f);
+
+            // La bajada guionada se encarga de ocultarlas porque el controlador
+            // apagado impide que HoleFallHazard arranque su propia caída.
+            if (fall > 0f && holeFall != null) holeFall.HideBothShadows();
 
             player.position = Vector2.Lerp(start, hole, walk);
             player.localScale = startScale * (1f - fall);

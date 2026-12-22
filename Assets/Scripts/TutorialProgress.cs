@@ -13,6 +13,14 @@ public static class TutorialProgress
 {
     /// <summary>True cuando ya no hay que mostrarlo más en esta partida.</summary>
     public static bool Done { get; private set; }
+    private static bool walkieTalkieIntroduced;
+
+    internal static bool WalkieTalkieAvailable => Done || walkieTalkieIntroduced;
+
+    internal static void MarkWalkieTalkieIntroduced()
+    {
+        walkieTalkieIntroduced = true;
+    }
 
     public static void MarkDone()
     {
@@ -61,12 +69,14 @@ public static class TutorialProgress
     public static void Import(bool done, bool allyGoblinRescued = false)
     {
         Done = done;
+        walkieTalkieIntroduced = false;
         AllyGoblinRescued = allyGoblinRescued;
     }
 
     public static void ResetAll()
     {
         Done = false;
+        walkieTalkieIntroduced = false;
         AllyGoblinRescued = false;
     }
 }

@@ -101,6 +101,11 @@ public static class PlayerPointer
         }
     }
 
+    public static void CaptureBeforeUiChanges()
+    {
+        Refresh();
+    }
+
     private static void Refresh()
     {
         if (frame == Time.frameCount) return;
@@ -131,7 +136,8 @@ public static class PlayerPointer
         held = Input.GetMouseButton(0);
 
         if (pressed) startedOnUi = PointerOverUi.BlocksAttack();
-        if (!held) startedOnUi = false;
+        if (released && startedOnUi) released = false;
+        if (!held && !pressed) startedOnUi = false;
     }
 
     private static void RefreshTouch()

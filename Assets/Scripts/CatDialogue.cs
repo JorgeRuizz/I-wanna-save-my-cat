@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 /// <summary>
@@ -25,7 +26,7 @@ using UnityEngine.UI;
 /// se contradice con la escena. Y de paso evita que el jugador gaste flechas
 /// contra nada.
 /// </summary>
-public class CatDialogue : MonoBehaviour
+public class CatDialogue : MonoBehaviour, IPointerDownHandler
 {
     // 112 y no 92: con dos parrafos, la segunda linea se salia por abajo del
     // recuadro. El alto de la franja de texto estaba calculado para una linea y
@@ -458,7 +459,7 @@ public class CatDialogue : MonoBehaviour
 
         Image background = root.AddComponent<Image>();
         background.color = new Color(0.04f, 0.04f, 0.07f, 0.82f);
-        background.raycastTarget = false;
+        background.raycastTarget = true;
 
         CatDialogue dialogue = root.AddComponent<CatDialogue>();
 
@@ -661,59 +662,32 @@ public class CatDialogue : MonoBehaviour
             ApplyReveal();
         }
 
-        // Espacio o Enter. NO el clic: el clic es disparar, y aunque durante la
-        // charla no se dispare, acostumbrar al jugador a hacer clic para avanzar
-        // texto haría que al cerrarse el último diálogo soltara un flechazo sin
-        // querer.
-        // Varias teclas, no una sola. La pista dice "Espacio" porque hay que
-        // decir UNA, pero quien instintivamente apriete E (la de interactuar en
-        // este juego) o Enter tambien avanza: una barra de dialogo que no
-        // responde a la tecla que el jugador probo primero se siente trabada,
-        // que es exactamente como se sintio.
-        //
-        // Y TAMBIEN CON CLIC, a pedido. El clic es gratis mientras hay dialogo
-        // porque justamente durante el dialogo no se dispara — pero hay que
-        // cuidar que ESE MISMO clic no termine soltando un flechazo al cerrarse
-        // la linea, y de eso se encarga la gracia de abajo.
         if (SaveSlotPanel.IsNamingRun) return;
 
-        bool advanceKey = Input.GetKeyDown(KeyCode.Space)
-            || Input.GetKeyDown(KeyCode.Return)
-            || Input.GetKeyDown(KeyCode.KeypadEnter)
-            || Input.GetKeyDown(KeyCode.E)
-            || Input.GetMouseButtonDown(0);
+        if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return) ||
+            Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.E))
+            Advance();
 
-        // MIENTRAS HAY PREGUNTA, LA TECLA SOLO COMPLETA LA ESCRITURA. Pasar
-        // de largo cerraria la barra sin respuesta, y quien llamo se quedaria
-        // esperando una eleccion que nunca llega.
-        if (onChosen != null)
+        if (onChosen != null && !IsTyping && choiceRoot != null && !choiceRoot.activeSelf)
         {
-            if (advanceKey && IsTyping)
-            {
-                revealedChars = fullBody.Length;
-                ApplyReveal();
-            }
-
-            if (!IsTyping && choiceRoot != null && !choiceRoot.activeSelf)
-            {
-                choiceRoot.SetActive(true);
-                if (hintText != null) hintText.text = "Elige una respuesta";
-            }
-
-            return;
+            choiceRoot.SetActive(true);
+            if (hintText != null) hintText.text = "Elige una respuesta";
         }
+    }
 
-        if (!advanceKey) return;
+    public void OnPointerDown(PointerEventData eventData)
+    {
+        if (eventData.button != PointerEventData.InputButton.Left ||
+            !waiting || SaveSlotPanel.IsNamingRun) return;
 
-        // MIENTRAS ESCRIBE, LA TECLA COMPLETA LA LINEA EN VEZ DE PASARLA.
-        //
-        // Es la unica forma de que la maquina de escribir no sea un impuesto.
-        // Si la tecla pasara de largo, el jugador apurado se saltearia frases
-        // sin terminar de verlas —justo lo que `MinimumReadTime` existe para
-        // evitar— y el que quiere leer rapido no tendria forma de adelantar.
-        // Asi, la misma tecla significa siempre "ya", y lo que cambia es que
-        // hay para dar: primero el resto de la frase, despues la frase que
-        // sigue.
+        // El panel puede desaparecer en este mismo cuadro. El arco debe
+        // clasificar el clic mientras aún está debajo del puntero.
+        PlayerPointer.CaptureBeforeUiChanges();
+        Advance();
+    }
+
+    private void Advance()
+    {
         if (IsTyping)
         {
             revealedChars = fullBody.Length;
@@ -721,11 +695,7 @@ public class CatDialogue : MonoBehaviour
             return;
         }
 
-        // El minimo de lectura se mira DESPUES de completar, no antes: terminar
-        // de escribir lo que ya esta en pantalla no es saltearse nada, asi que
-        // no hay por que hacerlo esperar. Lo que el minimo frena es PASAR de
-        // linea, y eso sigue frenado igual.
-        if (shownFor < MinimumReadTime) return;
+        if (onChosen != null || shownFor < MinimumReadTime) return;
 
         Action next = onAdvance;
         onAdvance = null;

@@ -834,7 +834,7 @@ public class ShadowCloneAbility : MonoBehaviour
 
     public void Toggle()
     {
-        if (!PlayerProgress.ShadowCloneUnlocked) return;
+        if (suppressedForHoleFall || !PlayerProgress.ShadowCloneUnlocked) return;
 
         switchedOn = !switchedOn;
         AnnounceToggle();

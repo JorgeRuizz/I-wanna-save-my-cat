@@ -12,21 +12,9 @@ using UnityEngine;
 /// la energía y para lo valioso, y además recorta al gato contra el piso
 /// oscuro, donde un gato negro sin contorno sería una mancha.
 ///
-/// ACOMPAÑA AL JUGADOR CON MOVIMIENTO PROPIO. No se pega a un puesto fijo a la
-/// izquierda ni lo sigue al instante: ronda distintos lugares a su alrededor
-/// —izquierda, derecha y las diagonales—, se queda un rato en cada uno y vuela
-/// de uno a otro. Y cuando el jugador arranca, el gato tarda un instante en
-/// reaccionar y después lo alcanza, en vez de salir pegado como si estuviera
-/// atornillado.
-///
-/// ESTO REVIERTE UNA DECISIÓN ANTERIOR, a pedido expreso. La versión previa lo
-/// clavaba a un solo puesto, y el motivo escrito era bueno: está HABLANDO, y un
-/// personaje que cruza la pantalla mientras te explica algo obliga a
-/// perseguirlo con la vista en vez de escucharlo. Ese motivo no desapareció, así
-/// que la vuelta al rondeo viene medida para no repetir el problema — los
-/// lugares salen del MISMO `followOffset` de antes (nadie se va más lejos de lo
-/// que ya estaba) y cada uno se mantiene varios segundos, no fracciones: es un
-/// gato que se reacomoda, no uno que orbita.
+/// Acompaña al jugador con un pequeño retraso amortiguado y cambia de lugar
+/// de vez en cuando. Si el jugador tensa el arco, rodea al mago hasta quedar
+/// del lado opuesto al disparo.
 ///
 /// Flota de frente, con un balanceo suave, alas eléctricas y su sombra.
 /// </summary>
@@ -35,8 +23,6 @@ public class TutorialCat : MonoBehaviour
     [Header("Puesto al lado del jugador")]
     [Tooltip("Qué tan lejos del jugador se para, y a qué altura. Es la MEDIDA de la que salen todos los lugares que ronda: ninguno queda más lejos que esto.")]
     [SerializeField] private Vector2 followOffset = new Vector2(-1.35f, 0.45f);
-    [Tooltip("Qué tan rápido corrige su posición. Suave: lo sigue, no lo persigue.")]
-    [SerializeField] private float followLerpSpeed = 6.5f;
     [Tooltip("Cuánto se mueve sobre su propio sitio, en unidades de mundo. Chico a propósito: es un balanceo, no un paseo.")]
     [SerializeField] private float idleSway = 0.1f;
     [SerializeField] private float idleSwaySpeed = 1.3f;
@@ -53,41 +39,21 @@ public class TutorialCat : MonoBehaviour
     [SerializeField] private Color shadowColor = new Color(0f, 0f, 0f, 0.42f);
 
     private Transform player;
+    private PlayerAttack playerAttack;
     private float hoverPhase;
 
-    /// <summary>Cuánto tarda en reaccionar cuando el jugador arranca. Breve: es
-    /// un gato que estaba distraído, no uno que se quedó atrás.</summary>
-    private const float StartDelayMin = 0.14f;
-    private const float StartDelayMax = 0.42f;
-
-    /// <summary>A partir de qué velocidad del jugador cuenta como "arrancó", en
-    /// unidades por segundo. Tiene que estar por encima del temblor de un
-    /// jugador quieto y bien por debajo de su caminata.</summary>
+    private const float MinReactionTime = 0.055f;
+    private const float MaxReactionTime = 0.1f;
     private const float MovingSpeed = 0.35f;
-
-    /// <summary>Cuánto se queda en cada lugar antes de cambiarse. SEGUNDOS, no
-    /// fracciones: ver el encabezado de la clase.</summary>
+    private const float StillTimeForNewReaction = 0.24f;
+    private const float MaxFollowSpeed = 5.5f;
     private const float SpotHoldMin = 2.2f;
     private const float SpotHoldMax = 3.8f;
 
-    /// <summary>Cuánto se apura cuando quedó lejos, y a partir de qué distancia
-    /// cuenta como lejos. Esto es lo que hace que ALCANCE al jugador después de
-    /// la espera en vez de quedarse rezagado para siempre.</summary>
-    private const float CatchUpBoost = 1.7f;
-    private const float CatchUpGap = 2f;
-
-    /// <summary>Lo más rápido que puede volar, en unidades por segundo.
-    ///
-    /// ES EL TOPE QUE IMPIDE EL TIRÓN, y hace falta porque un lerp no tiene
-    /// velocidad máxima: acercarse un tanto por ciento fijo de la distancia
-    /// significa que a más distancia, más rápido, sin techo. Medido, el gato
-    /// salía de la espera con 2.1 unidades de rezago y el primer cuadro se lo
-    /// comía a 36 u/s — una aparición, no un vuelo.
-    ///
-    /// EL NÚMERO sale del jugador: camina a 3 (`PlayerController.moveSpeed`),
-    /// así que el doble es lo que le alcanza para recuperar el rezago de la
-    /// espera en poco más de medio segundo, y nada más que eso.</summary>
-    private const float MaxFlightSpeed = 6f;
+    private const float WanderTurnTime = 0.35f;
+    private const float WanderTurnSpeed = 95f;
+    private const float AimTurnTime = 0.14f;
+    private const float AimTurnSpeed = 360f;
 
     /// <summary>Los lugares que ronda, en múltiplos de `followOffset`: a los
     /// costados, las diagonales de arriba y las de abajo. Las diagonales van con
@@ -103,38 +69,17 @@ public class TutorialCat : MonoBehaviour
         new Vector2(0.72f, 0.2f),
     };
 
-    /// <summary>Qué tan rápido vuela de un lugar al otro.
-    ///
-    /// HACE FALTA Y NO ES ADORNO. Sin esto, cambiar de lugar mueve el blanco
-    /// de golpe —de un costado al otro son 2.7 unidades— y el gato sale
-    /// disparado detrás: medido, un solo cuadro lo movía 1.22 unidades, o sea
-    /// dieciséis veces lo que camina el jugador en ese mismo cuadro. Eso es
-    /// exactamente el salto brusco que se pidió no tener. Con el planeo el
-    /// blanco nunca se teletransporta: se muda caminando, y el gato lo sigue
-    /// como sigue a cualquier otra cosa.
-    ///
-    /// EL NÚMERO tiene un techo claro: de un costado al otro hay 2.7 unidades,
-    /// así que el lugar se muda a lo sumo a 2.7 × esto. Sumado a los 3 que
-    /// camina el jugador, eso tiene que quedar por debajo de `MaxFlightSpeed`
-    /// — un lugar que se muda más rápido de lo que el gato puede volar es un
-    /// lugar al que el gato nunca llega, y el vuelo se convierte en una
-    /// persecución pegada al tope.</summary>
-    private const float SpotGlideSpeed = 1f;
-
     private int spot;
     private float spotRemaining;
-
-    /// <summary>Dónde está parado el lugar AHORA MISMO, en camino al que le
-    /// toca. Es el blanco de verdad; `spot` es nada más el destino.</summary>
-    private Vector2 glideOffset;
-
-    private Vector2 playerWas;
-    private bool playerWasMoving;
-
-    /// <summary>Lo que queda de la espera. Mientras corre, el gato NO sigue al
-    /// jugador: se queda en `heldPoint`.</summary>
-    private float startDelay;
-    private Vector2 heldPoint;
+    private Vector2 previousPlayerPosition;
+    private Vector2 followCenter;
+    private Vector2 followVelocity;
+    private float reactionTime;
+    private float stillTime;
+    private float orbitAngle;
+    private float angularVelocity;
+    private float orbitRadius;
+    private float radialVelocity;
 
     private Transform shadow;
 
@@ -144,31 +89,45 @@ public class TutorialCat : MonoBehaviour
         obj.transform.position = new Vector3(position.x, position.y, 0f);
 
         TutorialCat cat = obj.AddComponent<TutorialCat>();
-        cat.player = player;
+        cat.hoverPhase = Random.Range(0f, Mathf.PI * 2f);
+        if (player != null) cat.BindPlayer(player);
 
         SpriteRenderer renderer = obj.AddComponent<SpriteRenderer>();
         renderer.sprite = CatSpriteFactory.PlayerCat;
         renderer.sortingOrder = 6;
         CatElectricWings.Attach(obj.transform, renderer);
 
-        // Empieza en el puesto de toda la vida, a la izquierda, y de ahí se
-        // va mudando. Sin esto el primer cambio de lugar saldría desde el
-        // centro del jugador.
-        cat.glideOffset = cat.followOffset;
-
-        cat.hoverPhase = Random.Range(0f, Mathf.PI * 2f);
         cat.BuildShadow();
 
         return cat;
     }
 
-    private void Update()
+    private void BindPlayer(Transform target)
+    {
+        player = target;
+        playerAttack = target.GetComponent<PlayerAttack>();
+        followCenter = previousPlayerPosition = target.position;
+        followVelocity = Vector2.zero;
+        reactionTime = Random.Range(MinReactionTime, MaxReactionTime);
+        stillTime = 0f;
+
+        Vector2 startOffset = (Vector2)transform.position - followCenter - HoverOffset();
+        spot = startOffset.x > 0f ? 1 : 0;
+        spotRemaining = Random.Range(SpotHoldMin, SpotHoldMax);
+        if (startOffset.sqrMagnitude < 0.01f) startOffset = SpotOffset(spot);
+        orbitAngle = Mathf.Atan2(startOffset.y, startOffset.x) * Mathf.Rad2Deg;
+        orbitRadius = startOffset.magnitude;
+        angularVelocity = 0f;
+        radialVelocity = 0f;
+    }
+
+    private void LateUpdate()
     {
         if (player == null)
         {
             GameObject found = GameObject.FindWithTag("Player");
-            if (found != null) player = found.transform;
-            if (player == null) return;
+            if (found == null) return;
+            BindPlayer(found.transform);
         }
 
         UpdateMovement();
@@ -252,74 +211,60 @@ public class TutorialCat : MonoBehaviour
 
         hoverPhase += dt * hoverSpeed;
 
-        // El balanceo se suma encima de todo lo demás, en los dos ejes y a
-        // frecuencias distintas, para que no sea un sube y baja mecánico. Sigue
-        // andando aunque el gato esté esperando: eso es lo que hace que la
-        // espera se lea como un gato distraído y no como uno congelado.
-        Vector2 sway = new Vector2(
-            Mathf.Sin(hoverPhase * idleSwaySpeed) * idleSway,
-            Mathf.Sin(hoverPhase) * (hoverHeight + idleSway));
+        UpdateFollowCenter(dt);
 
-        TickStartDelay(dt, sway);
-        TickSpot(dt);
+        Vector2? aim = playerAttack != null ? playerAttack.ChargeFacing : null;
+        bool makingRoom = aim.HasValue && aim.Value.sqrMagnitude > 0.001f;
 
-        // El lugar se muda despacio hacia el que le toca, y el gato persigue
-        // esa mudanza en vez del destino pelado. Dos interpolaciones
-        // encadenadas: la de afuera no puede dar un tirón porque la de adentro
-        // no le da nunca un blanco que se haya movido de golpe.
-        glideOffset = Vector2.Lerp(glideOffset, SpotOffset(spot),
-            Mathf.Min(SpotGlideSpeed * dt, 1f));
+        if (!makingRoom) TickSpot(dt);
 
-        // Durante la espera el blanco es el punto donde estaba, así que el
-        // jugador se le va. Pasada la espera vuelve a ser el lugar que le toca
-        // al lado del jugador, recalculado contra dónde está AHORA.
-        Vector2 target = startDelay > 0f
-            ? heldPoint
-            : (Vector2)player.position + glideOffset;
+        Vector2 targetOffset = makingRoom
+            ? -aim.Value * Mathf.Max(0.9f, Mathf.Abs(followOffset.x))
+            : SpotOffset(spot);
 
-        target += sway;
+        // El radio se conserva durante el giro. Así, al ir al otro lado el
+        // gato rodea al jugador sin cruzar por el centro del personaje.
+        float targetAngle = Mathf.Atan2(targetOffset.y, targetOffset.x) * Mathf.Rad2Deg;
+        orbitAngle = Mathf.SmoothDampAngle(orbitAngle, targetAngle, ref angularVelocity,
+            makingRoom ? AimTurnTime : WanderTurnTime,
+            makingRoom ? AimTurnSpeed : WanderTurnSpeed, dt);
+        orbitRadius = Mathf.SmoothDamp(orbitRadius, targetOffset.magnitude, ref radialVelocity,
+            0.24f, 2f, dt);
 
-        // Siempre un lerp DESDE donde está, nunca una asignación: por eso no
-        // hay saltos bruscos al arrancar, al frenar ni al cambiar de lugar. Lo
-        // único que cambia es qué tan rápido se acerca.
-        float speed = followLerpSpeed * (1f + CatchUpBoost *
-            Mathf.Clamp01(Vector2.Distance(transform.position, target) / CatchUpGap));
-
-        Vector2 next = Vector2.Lerp(transform.position, target, Mathf.Min(speed * dt, 1f));
-
-        // Y con el tope encima, que es lo único que le pone velocidad máxima
-        // a un lerp. Ver `MaxFlightSpeed`.
-        transform.position = Vector2.MoveTowards(transform.position, next,
-            MaxFlightSpeed * dt);
+        float radians = orbitAngle * Mathf.Deg2Rad;
+        Vector2 offset = new Vector2(Mathf.Cos(radians), Mathf.Sin(radians)) * orbitRadius;
+        transform.position = followCenter + offset + HoverOffset();
     }
 
-    /// <summary>Lleva la cuenta de la espera y, sobre todo, decide CUÁNDO se
-    /// sortea.
-    ///
-    /// SE SORTEA UNA SOLA VEZ POR ARRANQUE, en el flanco: el cuadro en que el
-    /// jugador pasa de quieto a moverse. Sortearlo mientras se mueve daría un
-    /// número nuevo cada cuadro, y un promedio de muchos sorteos es siempre el
-    /// mismo valor — la espera dejaría de sentirse aleatoria y pasaría a ser un
-    /// rezago constante.</summary>
-    private void TickStartDelay(float dt, Vector2 sway)
+    private Vector2 HoverOffset()
+    {
+        return new Vector2(
+            Mathf.Sin(hoverPhase * idleSwaySpeed) * idleSway,
+            Mathf.Sin(hoverPhase) * (hoverHeight + idleSway));
+    }
+
+    private void UpdateFollowCenter(float dt)
     {
         Vector2 now = player.position;
-        bool moving = Vector2.Distance(now, playerWas) / dt > MovingSpeed;
-        playerWas = now;
+        float threshold = MovingSpeed * dt;
+        bool moving = (now - previousPlayerPosition).sqrMagnitude > threshold * threshold;
+        previousPlayerPosition = now;
 
-        if (moving && !playerWasMoving)
+        // Las pausas entre pasos de cuadrícula y los cambios de dirección
+        // pertenecen al mismo tramo. Solo un reposo sostenido cambia el retraso.
+        if (moving)
         {
-            startDelay = Random.Range(StartDelayMin, StartDelayMax);
-
-            // Lo que mira mientras espera. Se le resta el balanceo porque
-            // después se vuelve a sumar: sin esto el balanceo del cuadro del
-            // arranque se quedaría clavado adentro del punto, al doble.
-            heldPoint = (Vector2)transform.position - sway;
+            if (stillTime >= StillTimeForNewReaction)
+                reactionTime = Random.Range(MinReactionTime, MaxReactionTime);
+            stillTime = 0f;
+        }
+        else
+        {
+            stillTime += dt;
         }
 
-        playerWasMoving = moving;
-
-        if (startDelay > 0f) startDelay -= dt;
+        followCenter = Vector2.SmoothDamp(followCenter, now, ref followVelocity,
+            reactionTime, MaxFollowSpeed, dt);
     }
 
     /// <summary>Cambia de lugar cada tantos segundos. Nunca repite el que ya

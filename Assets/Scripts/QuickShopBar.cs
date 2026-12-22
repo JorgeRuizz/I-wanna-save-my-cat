@@ -92,6 +92,21 @@ public class QuickShopBar : MonoBehaviour
     private GridLayoutGroup specialGrid;
     private Text coinText;
 
+    private Image balanceCoin;
+    private QuickShopCoinStream coinStream;
+    private PendingUpgrade pendingUpgrade;
+    private int displayedCoins = -1;
+
+    private sealed class PendingUpgrade
+    {
+        public ShopRowData row;
+        public int level;
+        public int cost;
+        public Health player;
+        public HitFeedback feedback;
+        public Camera camera;
+    }
+
     private int hoveredIndex = -1;
     private int hoveredSpecialIndex = -1;
     private string clickRevealText;
@@ -121,6 +136,11 @@ public class QuickShopBar : MonoBehaviour
         Currency.OnChanged.AddListener(OnCurrencyChanged);
     }
 
+    private void OnDisable()
+    {
+        CancelPendingUpgrade();
+    }
+
     private void OnDestroy()
     {
         Currency.OnChanged.RemoveListener(OnCurrencyChanged);
@@ -128,6 +148,9 @@ public class QuickShopBar : MonoBehaviour
 
     private void OnCurrencyChanged(int amount)
     {
+        if (pendingUpgrade != null && !Currency.HasReservation(pendingUpgrade))
+            CancelPendingUpgrade();
+
         RefreshAll();
     }
 
@@ -459,7 +482,8 @@ public class QuickShopBar : MonoBehaviour
         coinText.fontSize = 13;
         coinText.alignment = TextAnchor.MiddleCenter;
         coinText.color = coinColor;
-        coinText.text = Currency.Amount.ToString();
+        balanceCoin = iconImg;
+        RefreshCoinText();
     }
 
     private ButtonRefs BuildButton(Transform parent, int index)
@@ -747,57 +771,167 @@ public class QuickShopBar : MonoBehaviour
     {
         if (shop == null || index < 0 || index >= entries.Length) return;
 
-        shop.BuyQuickUpgrade(entries[index].type);
-        clickRevealText = entries[index].label;
-        clickRevealTarget = buttons[index].root.transform as RectTransform;
-        clickRevealForce = false;
-        clickRevealTimer = clickRevealDuration;
-        RefreshAll();
+        Entry entry = entries[index];
+        StartUpgrade(new ShopRowData
+        {
+            label = entry.label,
+            getCost = () => shop.GetQuickUpgradeCost(entry.type),
+            getPurchases = () => shop.GetQuickUpgradePurchases(entry.type),
+            maxLevel = shop.QuickUpgradeMaxLevel,
+            buy = () => shop.BuyQuickUpgrade(entry.type),
+        });
     }
 
     private void OnSpecialButtonClicked(int index)
     {
         if (specialRows == null || specialButtons == null || index < 0 || index >= specialRows.Count) return;
 
-        ShopRowData data = specialRows[index];
-        if (!IsSpecialUpgradeAffordable(data))
+        ShopRowData row = specialRows[index];
+        if (!IsAvailable(row) || Currency.SpendableAmount < row.getCost() || pendingUpgrade != null)
         {
             RefreshSpecialUpgrades();
             return;
         }
 
-        int previousLevel = data.getPurchases();
-        int previousCurrency = Currency.Amount;
-        data.buy?.Invoke();
-        int currentLevel = data.getPurchases();
-        if (currentLevel > previousLevel)
+        if (row.maxLevel > 0)
         {
-            clickRevealText = $"¡{data.label} · Nv. {currentLevel} comprado!";
-            clickRevealTarget = null;
-            clickRevealForce = true;
-            clickRevealTimer = clickRevealDuration;
+            StartUpgrade(row);
+            return;
         }
-        else if (data.maxLevel == 0 && Currency.Amount < previousCurrency)
+
+        int previousCurrency = Currency.Amount;
+        row.buy();
+        if (Currency.Amount < previousCurrency)
+            ShowPurchaseConfirmation($"¡{row.label} comprada!");
+
+        RefreshAll();
+    }
+
+    private void StartUpgrade(ShopRowData row)
+    {
+        if (pendingUpgrade != null || !IsAvailable(row) || !panelRoot.activeInHierarchy
+            || Time.timeScale <= 0f || shop.IsAnyPanelOpen || FullScreenPanels.ContentWindowOpen) return;
+
+        GameObject player = GameObject.FindWithTag("Player");
+        Health health = player != null ? player.GetComponent<Health>() : null;
+        Camera worldCamera = Camera.main;
+        if (health == null || health.CurrentHealth <= 0 || worldCamera == null) return;
+
+        var purchase = new PendingUpgrade
         {
-            clickRevealText = $"¡{data.label} comprada!";
-            clickRevealTarget = null;
-            clickRevealForce = true;
-            clickRevealTimer = clickRevealDuration;
+            row = row,
+            level = row.getPurchases(),
+            cost = row.getCost(),
+            player = health,
+            feedback = player.GetComponent<HitFeedback>(),
+            camera = worldCamera,
+        };
+
+        if (!Currency.TryReserve(purchase, purchase.cost)) return;
+        pendingUpgrade = purchase;
+
+        if (coinStream == null)
+        {
+            GameObject streamObject = CreateUIObject("Monedas de mejora", panelRoot.transform);
+            streamObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            var rect = (RectTransform)streamObject.transform;
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
+            coinStream = streamObject.AddComponent<QuickShopCoinStream>();
+            coinStream.raycastTarget = false;
+        }
+
+        coinStream.Begin(balanceCoin.sprite, purchase.cost);
+        RefreshAll();
+    }
+
+    private void LateUpdate()
+    {
+        PendingUpgrade purchase = pendingUpgrade;
+        if (purchase == null) return;
+
+        if (purchase.player == null || !purchase.player.isActiveAndEnabled || purchase.player.CurrentHealth <= 0
+            || purchase.camera == null || !Currency.HasReservation(purchase) || !IsAvailable(purchase.row)
+            || purchase.row.getPurchases() != purchase.level || purchase.row.getCost() != purchase.cost)
+        {
+            CancelPendingUpgrade();
+            RefreshAll();
+            return;
+        }
+
+        if (!panelRoot.activeInHierarchy || Time.deltaTime <= 0f) return;
+
+        Camera uiCamera = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
+        Vector2 from = RectTransformUtility.WorldToScreenPoint(uiCamera, balanceCoin.rectTransform.position);
+        Vector2 to = purchase.camera.WorldToScreenPoint(purchase.player.transform.position + Vector3.up * 0.25f);
+        int previousArrivals = coinStream.CoinsArrived;
+        coinStream.Advance(Time.deltaTime, from, to, uiCamera);
+        RefreshCoinText();
+
+        if (purchase.feedback != null)
+        {
+            for (int i = previousArrivals; i < coinStream.CoinsArrived; i++)
+                purchase.feedback.PlayPurchaseFlash();
+        }
+
+        if (coinStream.CoinsArrived < purchase.cost) return;
+
+        // Liberar y cobrar en la misma llamada mantiene el saldo reservado
+        // hasta que el método habitual pueda entregar la mejora.
+        pendingUpgrade = null;
+        coinStream.End();
+        Currency.ReleaseReservation(purchase);
+        purchase.row.buy();
+        int level = purchase.row.getPurchases();
+        if (level > purchase.level)
+        {
+            EggConfetti.Burst(purchase.player.transform.position);
+            ShowPurchaseConfirmation($"¡{purchase.row.label} · Nv. {level} comprado!");
         }
 
         RefreshAll();
     }
 
-    private bool IsSpecialUpgradeAffordable(ShopRowData data)
+    private void CancelPendingUpgrade()
     {
-        if (data == null || data.buy == null || data.IsLocked || data.getCost == null || data.getPurchases == null)
+        PendingUpgrade purchase = pendingUpgrade;
+        if (purchase == null) return;
+
+        pendingUpgrade = null;
+        Currency.ReleaseReservation(purchase);
+        if (coinStream != null) coinStream.End();
+        if (purchase.feedback != null) purchase.feedback.ClearPurchaseFlash();
+    }
+
+    private void RefreshCoinText()
+    {
+        if (coinText == null) return;
+
+        int sent = pendingUpgrade != null && coinStream != null ? coinStream.CoinsSent : 0;
+        int amount = Mathf.Max(0, Currency.Amount - sent);
+        if (amount == displayedCoins) return;
+
+        displayedCoins = amount;
+        coinText.text = amount.ToString();
+    }
+
+    private void ShowPurchaseConfirmation(string text)
+    {
+        clickRevealText = text;
+        clickRevealTarget = null;
+        clickRevealForce = true;
+        clickRevealTimer = clickRevealDuration;
+    }
+
+    private static bool IsAvailable(ShopRowData row)
+    {
+        if (row == null || row.buy == null || row.IsLocked || row.getCost == null || row.getPurchases == null)
             return false;
 
-        if (data.isVisible != null && !data.isVisible()) return false;
+        if (row.isVisible != null && !row.isVisible()) return false;
 
-        int purchases = data.getPurchases();
-        bool hasStock = data.maxLevel == 0 || purchases < data.maxLevel;
-        return hasStock && Currency.Amount >= data.getCost();
+        return row.maxLevel == 0 || row.getPurchases() < row.maxLevel;
     }
 
     private void Update()
@@ -877,7 +1011,7 @@ public class QuickShopBar : MonoBehaviour
     {
         if (buttons == null || shop == null) return;
 
-        if (coinText != null) coinText.text = Currency.Amount.ToString();
+        RefreshCoinText();
 
         int maxLevel = shop.QuickUpgradeMaxLevel;
 
@@ -887,12 +1021,12 @@ public class QuickShopBar : MonoBehaviour
             int purchases = shop.GetQuickUpgradePurchases(type);
             int cost = shop.GetQuickUpgradeCost(type);
             bool maxed = purchases >= maxLevel;
-            bool affordable = !maxed && Currency.Amount >= cost;
+            bool affordable = !maxed && Currency.SpendableAmount >= cost;
 
             ButtonRefs refs = buttons[i];
             refs.costText.text = maxed ? "MAX" : cost.ToString();
             refs.border.color = maxed ? maxedBorderColor : (affordable ? affordableBorderColor : lockedBorderColor);
-            refs.button.interactable = affordable;
+            refs.button.interactable = affordable && pendingUpgrade == null;
         }
 
         RefreshSpecialUpgrades();
@@ -908,7 +1042,7 @@ public class QuickShopBar : MonoBehaviour
         for (int i = 0; i < specialButtons.Length; i++)
         {
             ShopRowData data = specialRows[i];
-            bool affordable = IsSpecialUpgradeAffordable(data);
+            bool affordable = IsAvailable(data) && Currency.SpendableAmount >= data.getCost();
             SpecialButtonRefs refs = specialButtons[i];
 
             // LO QUE NO ENTRA NO SE DIBUJA. Las primeras diez compras que se
@@ -924,7 +1058,7 @@ public class QuickShopBar : MonoBehaviour
                 refs.root.SetActive(shown);
                 layoutChanged = true;
             }
-            refs.button.interactable = shown;
+            refs.button.interactable = shown && pendingUpgrade == null;
             if (shown)
             {
                 if (data.maxLevel > 0)

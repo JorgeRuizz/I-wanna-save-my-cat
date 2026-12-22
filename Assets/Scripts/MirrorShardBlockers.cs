@@ -180,6 +180,7 @@ public class MirrorShardBlockers : MonoBehaviour
 
     public static void Clear()
     {
+        MobileMirrorHudLayer.Restore();
         if (instance == null) return;
 
         // Se borra la raiz de los pedazos y el componente, pero NO el Canvas:
@@ -198,6 +199,26 @@ public class MirrorShardBlockers : MonoBehaviour
     /// <summary>En modo reparación, una sección pendiente consume los clics
     /// del mundo para evitar que un intento de pagar lance una flecha o un
     /// ataque. Las secciones ya reparadas dejan volver al combate.</summary>
+    public static bool IsUnrepairedUnder(RectTransform rect)
+    {
+        if (!MirrorShatterEffect.Active || rect == null) return false;
+        Canvas canvas = rect.GetComponentInParent<Canvas>();
+        Camera camera = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay
+            ? canvas.worldCamera : null;
+        Vector2 point = RectTransformUtility.WorldToScreenPoint(
+            camera, rect.TransformPoint(rect.rect.center));
+        return IsUnrepairedAt(point);
+    }
+
+    public static bool IsUnrepairedAt(Vector2 screenPosition)
+    {
+        MirrorShardGrid current = MirrorShatterEffect.Grid;
+        if (current == null || Screen.width <= 0 || Screen.height <= 0) return false;
+        int index = current.IndexAt(new Vector2(screenPosition.x / Screen.width,
+            screenPosition.y / Screen.height));
+        return index >= 0 && index < current.Count && !current.Shards[index].Repaired;
+    }
+
     public static bool BlocksCombatAt(Vector2 screenPosition)
     {
         if (!MirrorRepairHud.CanRepair) return false;
@@ -231,6 +252,7 @@ public class MirrorShardBlockers : MonoBehaviour
         // Se apagan enteros, pastillas incluidas — reparar es algo que se
         // hace jugando, no desde el menu de muerte, y veinte pastillas
         // flotando sobre el resumen de la partida serian ruido.
+        MobileMirrorHudLayer.Refresh();
         if (self == null) return;
 
         bool hidden = FullScreenPanels.AnyOpen;
@@ -409,6 +431,13 @@ public class MirrorShardBlockers : MonoBehaviour
         rect.anchorMax = new Vector2(0.5f, 0.5f);
         rect.pivot = new Vector2(0.5f, 0.5f);
         rect.sizeDelta = new Vector2(width, BadgeHeight);
+        // El minimapa y la palanca ocupan la esquina inferior izquierda en móvil.
+        if (InputMode.IsTouch && index == 0)
+        {
+            rect.anchorMin = rect.anchorMax = new Vector2(1f, 0.5f);
+            rect.pivot = new Vector2(1f, 0.5f);
+            rect.anchoredPosition = new Vector2(-4f, 0f);
+        }
 
         // LA PASTILLA ES EL BOTÓN, y la única parte que paga. Su fondo recibe
         // el clic; el ícono y los pips no, así toda la pastilla se comporta

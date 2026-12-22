@@ -39,6 +39,8 @@ public class HitFeedback : MonoBehaviour
 
     private Color originalColor;
     private float flashTimer;
+    private float purchaseFlashTimer;
+    private static readonly Color PurchaseGold = new Color(1f, 0.78f, 0.23f);
     private float freezeAmount;
     private bool fireContact;
 
@@ -231,7 +233,7 @@ public class HitFeedback : MonoBehaviour
     public void SetFireContact(bool active)
     {
         fireContact = active;
-        if (spriteRenderer != null && flashTimer <= 0f)
+        if (spriteRenderer != null && flashTimer <= 0f && purchaseFlashTimer <= 0f)
             spriteRenderer.color = GetRestingColor();
     }
 
@@ -245,21 +247,40 @@ public class HitFeedback : MonoBehaviour
             : resting;
     }
 
+    internal void PlayPurchaseFlash()
+    {
+        purchaseFlashTimer = 0.13f;
+        if (flashTimer <= 0f) PaintPurchaseFlash();
+    }
+
+    internal void ClearPurchaseFlash()
+    {
+        if (purchaseFlashTimer <= 0f) return;
+        purchaseFlashTimer = 0f;
+        if (flashTimer <= 0f && spriteRenderer != null) spriteRenderer.color = GetRestingColor();
+    }
+
+    private void PaintPurchaseFlash()
+    {
+        if (spriteRenderer == null) return;
+        Color resting = GetRestingColor();
+        Color gold = PurchaseGold;
+        gold.a = resting.a;
+        float flicker = 0.43f + 0.38f * Mathf.Cos(Time.time * 58f);
+        spriteRenderer.color = Color.Lerp(resting, gold, flicker);
+    }
+
     private void Update()
     {
-        if (flashTimer > 0f)
-        {
-            flashTimer -= Time.deltaTime;
-            if (flashTimer <= 0f)
-            {
-                spriteRenderer.color = GetRestingColor();
-            }
-            return;
-        }
+        bool wasGold = purchaseFlashTimer > 0f;
+        bool hadDamageFlash = flashTimer > 0f;
+        if (wasGold) purchaseFlashTimer -= Time.deltaTime;
+        if (hadDamageFlash) flashTimer -= Time.deltaTime;
+        if (flashTimer > 0f || spriteRenderer == null) return;
 
-        if (freezeAmount > 0f)
-        {
+        if (purchaseFlashTimer > 0f)
+            PaintPurchaseFlash();
+        else if (hadDamageFlash || wasGold || freezeAmount > 0f)
             spriteRenderer.color = GetRestingColor();
-        }
     }
 }

@@ -46,6 +46,7 @@ public class Spike : MonoBehaviour
     private readonly List<Health> targetsInside = new List<Health>();
     private readonly HashSet<Health> hitThisActivation = new HashSet<Health>();
     private Tilemap pathfindingGrid;
+    private Vector2Int? registeredHazardCell;
 
     private void Awake()
     {
@@ -58,18 +59,25 @@ public class Spike : MonoBehaviour
         ShowFrame(0);
         RollNextActivation();
 
-        // Cualquier trampa (puesta a mano, soltada, o comprada) se anota acá
-        // para que GridPathfinder la vea como "caminable pero cara" — ver
-        // HazardGrid. No bloquea nada (a diferencia de DynamicObstacles/
-        // BarricadeGrid), solo hace que los enemigos prefieran rodearla.
         GameObject wallsObj = GameObject.Find("Tilemap");
         pathfindingGrid = wallsObj != null ? wallsObj.GetComponent<Tilemap>() : null;
-        HazardGrid.Register(transform.position, pathfindingGrid);
     }
 
-    private void OnDestroy()
+    private void OnEnable()
     {
-        HazardGrid.Unregister(transform.position, pathfindingGrid);
+        // Durante la colocación o la caída, Spike está deshabilitado. Al
+        // activarse, registra la loseta en la que realmente aterrizó.
+        if (pathfindingGrid == null) return;
+        Vector3Int cell = pathfindingGrid.WorldToCell(transform.position);
+        registeredHazardCell = new Vector2Int(cell.x, cell.y);
+        HazardGrid.Register(registeredHazardCell.Value);
+    }
+
+    private void OnDisable()
+    {
+        if (!registeredHazardCell.HasValue) return;
+        HazardGrid.Unregister(registeredHazardCell.Value);
+        registeredHazardCell = null;
     }
 
     private void Update()

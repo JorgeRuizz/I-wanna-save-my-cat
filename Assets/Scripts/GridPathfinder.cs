@@ -108,10 +108,9 @@ public static class GridPathfinder
     /// con el rodeo real — así `GoblinAI` decide si le conviene rodear o
     /// romper el objeto (ver `GoblinAI` y `BarricadeGrid`). El costo es 0 cuando ya
     /// estás en la celda destino o no hay grilla.
-    /// `avoidHazards` prende el rodeo de trampas de Pinchos (ver
-    /// `HazardStepPenalty`) — solo la Serpiente lo pide
-    /// (`GoblinAI.avoidsSpikeTraps`); el resto de los enemigos las pisa sin
-    /// problema, así que por default queda apagado.</summary>
+    /// `avoidHazards` añade un costo a los pinchos (ver `HazardStepPenalty`)
+    /// para que los enemigos que los esquivan puedan rodearlos o cruzarlos
+    /// si son el único paso.</summary>
     public static List<Vector2> FindPath(Vector2 startWorld, Vector2 endWorld, Tilemap[] obstacleTilemaps, bool treatBarricadesAsWalkable, out int cost, bool avoidHazards = false, Vector2? extraBlockedWorld = null)
     {
         cost = 0;

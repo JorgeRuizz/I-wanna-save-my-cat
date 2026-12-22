@@ -157,7 +157,7 @@ MonoBehaviour:
   waypointReachedDistance: 0.15
   barricadeDetourCostMultiplier: 2.5
   barricadeAttackRange: 1.1
-  avoidsSpikeTraps: 0
+  avoidsSpikeTraps: 1
   assaultMoveSpeedMultiplier: 1.5
   assaultDamageMultiplier: 2
   assaultTint: {r: 1, g: 0.42, b: 0.38, a: 1}

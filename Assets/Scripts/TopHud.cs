@@ -21,6 +21,7 @@ using UnityEngine.UI;
 /// </summary>
 public class TopHud : MonoBehaviour
 {
+    internal static RectTransform ShopButtonRect { get; private set; }
     [Header("Referencias (se autocompletan solas si las dejás en None)")]
     [SerializeField] private Shop shop;
     [SerializeField] private RoundManager roundManager;
@@ -283,15 +284,16 @@ public class TopHud : MonoBehaviour
         rowGroup.childForceExpandWidth = false;
         rowGroup.childForceExpandHeight = false;
 
-        BuildIconButton(row.transform, QuickShopIconFactory.Pause(28, pauseIconColor), () =>
+        BuildIconButton(row.transform, AbilityHudArt.SystemIcon("Pause"), () =>
         {
             if (shop != null) shop.Open();
         });
 
-        BuildIconButton(row.transform, QuickShopIconFactory.Bag(28, shopIconColor), () =>
+        GameObject shopButton = BuildIconButton(row.transform, AbilityHudArt.SystemIcon("Shop"), () =>
         {
             if (shop != null) shop.OpenShop();
         });
+        ShopButtonRect = shopButton != null ? shopButton.GetComponent<RectTransform>() : null;
 
         BuildCrtButton(row.transform);
     }
@@ -310,7 +312,7 @@ public class TopHud : MonoBehaviour
     /// fondo que compita con el resto de la fila.</summary>
     private void BuildCrtButton(Transform parent)
     {
-        GameObject buttonObj = BuildIconButton(parent, QuickShopIconFactory.RetroTv(28, crtIconColor),
+        GameObject buttonObj = BuildIconButton(parent, AbilityHudArt.SystemIcon("CRT"),
             CRTEffect.Toggle);
 
         if (buttonObj == null) return;
@@ -339,7 +341,8 @@ public class TopHud : MonoBehaviour
         layoutElement.preferredHeight = buttonSize;
 
         Image bg = buttonObj.AddComponent<Image>();
-        bg.color = buttonBackgroundColor;
+        bg.sprite = AbilityHudArt.Plate;
+        bg.color = Color.white;
 
         Button button = buttonObj.AddComponent<Button>();
         button.targetGraphic = bg;

@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.Tilemaps;
 
 /// <summary>
 /// Celdas donde hay una trampa de Pinchos activa — puesta a mano en el
@@ -21,25 +20,20 @@ using UnityEngine.Tilemaps;
 /// </summary>
 public static class HazardGrid
 {
-    private static readonly HashSet<Vector2Int> cells = new HashSet<Vector2Int>();
+    private static readonly Dictionary<Vector2Int, int> cells = new Dictionary<Vector2Int, int>();
 
-    public static void Register(Vector2 worldPosition, Tilemap referenceGrid)
+    public static void Register(Vector2Int cell)
     {
-        if (referenceGrid == null) return;
-        cells.Add(ToCell(referenceGrid, worldPosition));
+        cells.TryGetValue(cell, out int count);
+        cells[cell] = count + 1;
     }
 
-    public static void Unregister(Vector2 worldPosition, Tilemap referenceGrid)
+    public static void Unregister(Vector2Int cell)
     {
-        if (referenceGrid == null) return;
-        cells.Remove(ToCell(referenceGrid, worldPosition));
+        if (!cells.TryGetValue(cell, out int count)) return;
+        if (count == 1) cells.Remove(cell);
+        else cells[cell] = count - 1;
     }
 
-    public static bool IsHazardous(Vector2Int cell) => cells.Contains(cell);
-
-    private static Vector2Int ToCell(Tilemap grid, Vector2 world)
-    {
-        Vector3Int cell = grid.WorldToCell(world);
-        return new Vector2Int(cell.x, cell.y);
-    }
+    public static bool IsHazardous(Vector2Int cell) => cells.ContainsKey(cell);
 }

@@ -162,7 +162,7 @@ public static class ShopRowListBuilder
         return root;
     }
 
-    private static Scrollbar BuildScrollbar(Transform parent)
+    internal static Scrollbar BuildScrollbar(Transform parent)
     {
         GameObject track = CreateUIObject("ScrollTrack", parent);
         RectTransform trackRect = (RectTransform)track.transform;

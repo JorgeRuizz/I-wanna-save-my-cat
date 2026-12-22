@@ -248,8 +248,32 @@ public static class QuickShopIconFactory
         });
     }
 
-    /// <summary>Martillo de reparación, para alternar entre combate y
-    /// reparación del espejo roto.</summary>
+    private static Sprite speakerOn;
+    private static Sprite speakerOff;
+
+    public static Sprite Speaker(int size, Color color, bool muted)
+    {
+        bool cache = size == 20 && color == Color.white;
+        Sprite cached = muted ? speakerOff : speakerOn;
+        if (cache && cached != null) return cached;
+        Sprite result = Render(size, color, (x, y) =>
+        {
+            bool box = x >= -0.76f && x <= -0.28f && Mathf.Abs(y) <= 0.32f;
+            bool cone = x >= -0.30f && x <= 0.16f && Mathf.Abs(y) <= 0.32f + (x + 0.30f) * 0.65f;
+            bool wave = !muted && x > 0.28f && x < 0.83f
+                && Mathf.Abs(Mathf.Sqrt((x - 0.12f) * (x - 0.12f) + y * y) - 0.58f) < 0.09f;
+            bool slash = muted && x > -0.02f && Mathf.Abs(y - x + 0.12f) < 0.14f;
+            return box || cone || wave || slash;
+        });
+        result.texture.filterMode = FilterMode.Point;
+        if (cache)
+        {
+            if (muted) speakerOff = result;
+            else speakerOn = result;
+        }
+        return result;
+    }
+
     public static Sprite Repair(int size, Color color)
     {
         Vector2 handleStart = new Vector2(-0.62f, -0.78f);
