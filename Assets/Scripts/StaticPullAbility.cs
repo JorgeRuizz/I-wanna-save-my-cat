@@ -326,6 +326,26 @@ public class StaticPullAbility : MonoBehaviour
             return;
         }
 
+        // ====================== UN MUERTO NO TIRA DE NADA ======================
+        //
+        // Pedido: "cuando player ya esta muerto o en animacion de muerte hay
+        // que desenchufar en ese momento el lazo electrico (no desactivar la
+        // habilidad solo que ya no se enlacen porque player murio)".
+        //
+        // Se SUELTA pero no se apaga: `StaticPullUnlocked` y el interruptor
+        // quedan como estaban, asi que al reaparecer el lazo vuelve a
+        // engancharse solo sin que el jugador tenga que prenderlo de nuevo.
+        // Apagar la habilidad habria sido castigarlo por morirse.
+        //
+        // Y la cuenta de la tension sigue corriendo como "desconectado", que
+        // es lo que de verdad esta pasando: el cadaver no esta atado a nada.
+        if (PlayerIsDead())
+        {
+            ReleaseAll();
+            LassoBond.Tick(false, Time.deltaTime);
+            return;
+        }
+
         if (toggleKey != KeyCode.None && ScreenBannerFactory.IsLivePlay
             && PlayerInputLock.Allows && Input.GetKeyDown(toggleKey))
         {
@@ -526,6 +546,22 @@ public class StaticPullAbility : MonoBehaviour
         }
 
         return riftsAliveCached;
+    }
+
+    /// <summary>Si el jugador esta muerto o muriendose.
+    ///
+    /// Se mira la VIDA y no una bandera de "esta muriendo": la vida llega a
+    /// cero en el instante del golpe mortal, que es cuando el pedido quiere
+    /// que se suelte la cuerda — antes de la animacion, no despues. Cualquier
+    /// bandera que se prenda mas tarde dejaria al Centro arrastrado durante
+    /// toda la caida del cuerpo.</summary>
+    private bool PlayerIsDead()
+    {
+        if (player == null) return true;
+
+        Health health = player.GetComponent<Health>();
+
+        return health != null && health.CurrentHealth <= 0;
     }
 
     private void HealBoth()

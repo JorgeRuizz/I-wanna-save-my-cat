@@ -707,7 +707,22 @@ public class PlayerDeathHandler : MonoBehaviour
         if (shop != null && PlayerProgress.AutoRespawnUnlocked
             && PlayerProgress.AutoRespawnEnabled)
         {
-            yield return FloatCorpseAway();
+            // ====================== DEL HUECO NO SE SUBE ======================
+            //
+            // Pedido: "cuando player muere por caer en hueco, player no debe
+            // ascender hacia arriba con el gato (...) porque no da buen
+            // feeling".
+            //
+            // Y el motivo se ve solo: el cuerpo YA se fue por el agujero —la
+            // caida tiene su propia animacion completa, gira, se achica y
+            // desaparece (ver `HoleFallHazard`)—. Flotarlo hacia arriba
+            // despues es sacar de abajo del piso un cuerpo que el jugador vio
+            // desaparecer, y eso deshace el golpe de la caida.
+            //
+            // Sin el vuelo, el Gato aparece y lo revive igual: lo unico que se
+            // saltea son los segundos de ascenso.
+            if (health.LastDamageSourceName != HoleFallHazard.SourceName)
+                yield return FloatCorpseAway();
 
             shop.ConfirmRetryWithoutMenu();
             yield break;

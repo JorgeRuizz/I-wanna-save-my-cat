@@ -204,6 +204,28 @@ public class ArrowPickup : PickupBase
         }
         playerAttack.AddSpecialAmmo(arrowType, amount);
 
+        // ====================== EN EL TUTORIAL, LA DE LUZ SE EQUIPA SOLA ======================
+        //
+        // Pedido: "cuando player recoge las flechas de luz del tutorial
+        // siempre deben seleccionarse como las que se usan actualmente, para
+        // que player tenga mas probabilidad de probarlas con el goblin".
+        //
+        // Y es el unico sitio del juego donde recoger algo cambia lo
+        // equipado, a proposito: en una partida normal, cambiarle el arma al
+        // jugador porque paso por encima de una municion seria quitarle una
+        // decision que el ya tomo. En el tutorial no hay decision todavia —
+        // la flecha de Luz esta puesta ahi JUSTO para que la pruebe con el
+        // goblin que tiene enfrente, y si se queda en las normales el tutorial
+        // le enseña a ignorarla.
+        //
+        // SIEMPRE, no solo la primera vez: en el techo se recoge mas de una
+        // tanda, y si la segunda no reequipa, un jugador que cambio a normales
+        // en el medio se queda sin la de Luz cuando mas la necesita.
+        if (arrowType == ArrowType.Luz && TutorialLevel.IsActive)
+        {
+            playerAttack.SelectArrowType((int)ArrowType.Luz);
+        }
+
         if (firstTime) ShowUnlockMessage();
     }
 

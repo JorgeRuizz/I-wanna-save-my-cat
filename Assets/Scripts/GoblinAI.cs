@@ -287,6 +287,44 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
     /// objetivo, y ahi es donde se planta a pegar. Falso en modo libre, para
     /// los enemigos a distancia y cuando no quedo ninguna casilla.</summary>
     private bool hasApproachSlot;
+
+    // ====================== EL BAILE EN LA MISMA LOSA ======================
+    //
+    // Reportado en el tutorial: un goblin "se quedo atorado caminando hacia
+    // abajo y hacia arriba cuando player estaba por debajo y sin poder salir
+    // de ese bucle, se quedaba en la misma losa del piso".
+    //
+    // EL MECANISMO. Ya en alcance de ataque, el goblin sigue caminando para
+    // terminar de meterse en la casilla que le toca (ver `IsSettlingIntoSlot`:
+    // existe para que el segundo que llega no frene encima del primero). Pero
+    // ese acomodarse no tiene salida propia: mientras no llegue a
+    // `approachStand` sigue diciendo que si, y el camino hacia esa casilla se
+    // recalcula cada tanto.
+    //
+    // Si la casilla no se puede alcanzar —en el techo del tutorial hay bordes
+    // y huecos, y el A* no siempre tiene por donde— el ciclo se cierra solo:
+    // camina hacia la ranura, el camino se le acaba antes de llegar, se
+    // detiene, se recalcula, vuelve a caminar. Arriba y abajo, en la misma
+    // losa, para siempre.
+    //
+    // LA SALIDA ES SOLTAR LA RANURA. No hace falta adivinar por que no se
+    // llega: alcanza con notar que no se avanza. Y soltarla no le cuesta nada
+    // al goblin, porque para atacar ya esta donde tiene que estar — lo unico
+    // que pierde es el acomodo, que es un lujo.
+
+    /// <summary>Cuanto puede quedarse acomodandose sin moverse de su sitio
+    /// antes de que se le de por imposible. Un acomodo de verdad es de una
+    /// casilla y se resuelve en menos de medio segundo; esto le deja el
+    /// doble.</summary>
+    private const float SettleGiveUpSeconds = 1.2f;
+
+    /// <summary>Cuanto tiene que haberse movido para que cuente como avance.
+    /// Media casilla: el baile reportado pasa dentro de una.</summary>
+    private const float SettleProgressDistance = 0.5f;
+
+    private float settleStuckTimer;
+    private Vector2 settleStuckOrigin;
+    private bool settleStuckTracking;
     private Vector2 approachStand;
     private float aggroTimer;
 
@@ -3444,7 +3482,7 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
                 hasHoverAnchor = false;
                 Retreat(myPos, realTargetPos);
             }
-            else if (IsSettlingIntoSlot(myPos))
+            else if (IsSettlingIntoSlot(myPos) && !SettleWentNowhere(myPos))
             {
                 // YA ESTA EN ALCANCE PERO TODAVIA NO EN SU LUGAR, y sigue
                 // caminando igual. Este `else` era `velocity = Vector2.zero` a
@@ -3460,8 +3498,16 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
                 // termina de llegar a donde le toca.
                 MoveAlongPath();
             }
-            else if (animateWhileStationary) HoverInPlace();
-            else rb.velocity = Vector2.zero;
+            else
+            {
+                // No se esta acomodando: la vigilancia del bucle arranca de
+                // cero la proxima vez. Sin esto, dos acomodos cortos separados
+                // por un rato quieto se sumarian como si fueran uno solo.
+                ClearSettleWatch();
+
+                if (animateWhileStationary) HoverInPlace();
+                else rb.velocity = Vector2.zero;
+            }
 
             Vector2 attackFacing = (realTargetPos - myPos).normalized;
             SetFacing(attackFacing);
@@ -3817,6 +3863,53 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
 
     /// <summary>True si ya puede pegar pero todavia no llego al lugar que le
     /// tocaba. Ver el comentario de donde se usa.</summary>
+    /// <summary>True cuando lleva demasiado acomodandose sin moverse de
+    /// lugar — y en ese caso suelta la ranura, que es lo que corta el bucle.
+    ///
+    /// SE MIDE EL AVANCE, NO EL TIEMPO A SECAS: un goblin que esta dando la
+    /// vuelta a una pared para llegar a su casilla tarda, pero se mueve. El
+    /// que esta en el bucle no sale de su propia losa, y eso es lo unico que
+    /// los distingue sin tener que adivinar la forma del mapa.
+    ///
+    /// Al soltar la ranura, `IsSettlingIntoSlot` pasa a devolver false sola
+    /// —mira `hasApproachSlot`— asi que el goblin se planta y pelea desde
+    /// donde esta. Y la ranura queda libre para otro, que es mejor que
+    /// tenerla reservada por alguien que no puede ocuparla.</summary>
+    private bool SettleWentNowhere(Vector2 myPos)
+    {
+        if (!settleStuckTracking)
+        {
+            settleStuckTracking = true;
+            settleStuckOrigin = myPos;
+            settleStuckTimer = 0f;
+            return false;
+        }
+
+        if ((myPos - settleStuckOrigin).sqrMagnitude
+            > SettleProgressDistance * SettleProgressDistance)
+        {
+            settleStuckOrigin = myPos;
+            settleStuckTimer = 0f;
+            return false;
+        }
+
+        settleStuckTimer += Time.deltaTime;
+        if (settleStuckTimer < SettleGiveUpSeconds) return false;
+
+        GridCrowding.Release(this);
+        hasApproachSlot = false;
+        path = null;
+        ClearSettleWatch();
+
+        return true;
+    }
+
+    private void ClearSettleWatch()
+    {
+        settleStuckTracking = false;
+        settleStuckTimer = 0f;
+    }
+
     private bool IsSettlingIntoSlot(Vector2 myPos)
     {
         if (!hasApproachSlot) return false;

@@ -213,12 +213,30 @@ print("3. Por donde se cobra")
 chequear('private const int FallDamage = 3;' in HUECO,
          "`FallDamage` no esta en 3")
 
-bruise = re.search(r'private void ApplyFallBruise\(\)\s*\{(.*?)\n    \}',
+# EL COBRO SE MUDO ADENTRO DE LA VUELTA, con una bandera.
+#
+# Estaba en un metodo aparte llamado antes de elegir la vuelta, y se movio a
+# `FallAndClimbBack(impact, applyFallDamage)`. El cambio es mejor y por eso se
+# acompaña en vez de revertirse: asi el numero flotante sale en el FONDO del
+# hueco, mientras la caida todavia es dueña del cuerpo, en vez de salir en el
+# borde antes de caer.
+#
+# Lo que esta prueba cuida sigue siendo lo mismo: que cobre una vez, que lo
+# cobre por el sistema de daño, y que solo lo pague el aliado del tutorial.
+bruise = re.search(r'private IEnumerator FallAndClimbBack\(Vector3 impact, bool applyFallDamage[^)]*\)\s*\{(.*?)\n    \}',
                    HUECO, re.S)
-chequear(bruise is not None, "`ApplyFallBruise` no existe")
+chequear(bruise is not None,
+         "`FallAndClimbBack` ya no recibe si hay que cobrar la caida")
 
 if bruise:
     cuerpo = bruise.group(1)
+
+    # Y el cobro queda detras de la bandera, no suelto.
+    chequear('if (applyFallDamage' in cuerpo,
+             "el cobro no esta detras de la bandera: lo pagaria tambien el "
+             "jefe y cualquier enemigo que caiga al lado de una escalera")
+    chequear('CurrentHealth <= 0' in cuerpo and 'yield break' in cuerpo,
+             "si los 3 lo matan igual sube por la escalera")
     chequear('health.TakeDamage(FallDamage' in cuerpo,
              "no cobra por `Health.TakeDamage`: sin eso no sale el -3 "
              "flotante que se pidio ver")
@@ -268,13 +286,19 @@ chequear(correr(Goblin(vida=20, aliado=True, tutorial=True,
                        dagazo=True, escalera=True)).traslado,
          "el traslado especial de `LeaveForNextFloor` se perdio")
 
-# Y la prueba de forma: el cobro NO esta adentro de la rutina compartida.
-climb = re.search(r'private IEnumerator FallAndClimbBack\(.*?\n    \}',
-                  HUECO, re.S)
-chequear(climb is not None, "`FallAndClimbBack` no existe")
-chequear(climb is None or 'ApplyFallBruise' not in climb.group(0),
-         "CONTROL A: el cobro quedo adentro de `FallAndClimbBack`, que "
-         "comparten el jefe y cualquier enemigo con escalera al lado")
+# CONTROL A: la bandera tiene que decidirse en el DESPACHO, que es el unico
+# sitio que sabe quien se esta cayendo. Puesta adentro de la rutina, el jefe y
+# cualquier enemigo con escalera al lado pagarian igual.
+chequear('FallAndClimbBack(impact, IsTutorialAlly())' in HUECO,
+         "CONTROL A: la bandera del cobro no sale de `IsTutorialAlly()` en el "
+         "despacho")
+# El jefe la llama sin la bandera (linea del `LastStandBossIdentity`), y eso
+# esta bien PORQUE el valor por defecto es no cobrar. Lo que se vigila es
+# justamente ese defecto: puesto en true, el jefe empezaria a pagar sin que
+# nadie lo haya pedido.
+chequear('bool applyFallDamage = false' in HUECO,
+         "la bandera del cobro no viene en false por defecto: quien llame a "
+         "la vuelta sin decir nada —el jefe— empezaria a pagar")
 
 # El jefe sigue entrando por ahi.
 chequear('LastStandBossIdentity' in HUECO and 'FallAndClimbBack' in HUECO,
@@ -302,12 +326,11 @@ if puerta:
     chequear('IsConvertedAlly' in cuerpo,
              "no pregunta si se convirtio con la flecha de luz")
 
-# Y se consulta antes de elegir la vuelta, no despues.
-orden = HUECO.find('IsTutorialAlly()')
-eleccion = HUECO.find('StartCoroutine(ladder')
-chequear(orden != -1 and eleccion != -1 and orden < eleccion,
-         "la puerta se consulta despues de haber arrancado la vuelta: el "
-         "dano llegaria tarde")
+# La puerta se consulta al ELEGIR la vuelta, en la misma linea: el valor se
+# calcula antes de que la corrutina arranque, asi que no hay forma de que
+# llegue tarde.
+chequear('StartCoroutine(ladder' in HUECO,
+         "cambio la forma de elegir entre subir y hundirse")
 
 print("   tutorial + convertido, y antes de elegir la vuelta   OK")
 

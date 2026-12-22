@@ -179,10 +179,27 @@ public static class HitSound
     private const float FleshFrom = 0.27f;
     private const float FleshTo = 0.66f;
 
-    /// <summary>El golpe en madera. La grabacion trae antes el vuelo de la
-    /// flecha, y el golpe entra a los 0.204 s: arrancar ahi es la diferencia
-    /// entre que el impacto suene cuando pega o dos decimas despues.</summary>
-    private const float WoodFrom = 0.185f;
+    /// <summary>El golpe en madera.
+    ///
+    /// ====================== EMPIEZA EN EL GOLPE, NO ANTES ======================
+    ///
+    /// Se reporto que el golpe de la caja "empieza despues de haber recibido
+    /// el golpe". Vuelto a medir con `Tools/mp3_envelope.py`, granulo por
+    /// granulo (12 ms cada uno): la grabacion trae primero el vuelo de la
+    /// flecha —ganancia 135 subiendo a 164— y el impacto entra entre 0.192 y
+    /// 0.204, cuando la ganancia salta a 181.
+    ///
+    /// El corte arrancaba en 0.185, o sea hasta 19 ms ANTES del impacto. En un
+    /// juego a 60 cuadros eso es mas de un cuadro de vuelo de flecha sonando
+    /// antes del golpe, y para un sonido percusivo cualquier arranque previo
+    /// se oye como retraso: el oido marca el momento en el pico, no en el
+    /// primer sample.
+    ///
+    /// 0.196 cae en medio de la ventana donde esta el transitorio, asi que el
+    /// error maximo es de 6 ms en cualquier direccion — por debajo de lo que
+    /// se nota. Mas tarde empezaria a comerse el ataque, que suena peor que
+    /// llegar tarde: sin el golpe seco no queda madera, queda un golpe sordo.</summary>
+    private const float WoodFrom = 0.196f;
     private const float WoodTo = 0.58f;
 
     private static AudioClip FleshClip()

@@ -214,6 +214,8 @@ public class ArrowTypeHud : MonoBehaviour
         // `PurpleFreeze`).
         PurpleFreeze.Apply(hudRoot);
 
+        UpdateScrollbarFade();
+
         RefreshAll();
 
         // DESPUES de `RefreshAll` y no antes: ese metodo repinta el borde de
@@ -333,6 +335,16 @@ public class ArrowTypeHud : MonoBehaviour
     private RectTransform viewport;
     private RectTransform panelRect;
     private Scrollbar scrollbar;
+    private CanvasGroup scrollbarFade;
+
+    /// <summary>Cuanto se ve la barra cuando nadie la mira, y a que distancia
+    /// del puntero se enciende.
+    ///
+    /// La distancia se mide en puntos de interfaz y es generosa a proposito:
+    /// apuntar a una barra de seis puntos de ancho es incomodo, asi que se
+    /// enciende bastante antes de que el puntero la toque.</summary>
+    private const float IdleScrollbarAlpha = 0.35f;
+    private const float NearScrollbarDistance = 48f;
 
     /// <summary>Alto de una fila con su separación. El alto del panel sale de
     /// acá y del relleno del grid, que es lo que hace que esta cuenta no se
@@ -400,6 +412,19 @@ public class ArrowTypeHud : MonoBehaviour
         scroll.verticalScrollbar = scrollbar;
         scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.Permanent;
 
+        // ====================== LA BARRA SE APARTA HASTA QUE LA BUSCAN ======================
+        //
+        // Pedido: "semitransparente y que se vuelva visible al detectar el
+        // mouse cerca, porque va a tapar las 3 habilidades hud de la derecha".
+        //
+        // `ScrollbarVisibility.Permanent` y no `AutoHide`: el auto de Unity la
+        // esconde segun quepa o no el contenido, que es una decision que acá
+        // ya se toma a mano (ver `FitViewport`). Lo que se le agrega encima es
+        // la transparencia, que es cosa aparte: la barra EXISTE —se puede
+        // arrastrar— pero no compite por la mirada mientras nadie la busque.
+        scrollbarFade = scrollbar.gameObject.AddComponent<CanvasGroup>();
+        scrollbarFade.alpha = IdleScrollbarAlpha;
+
         GridLayoutGroup grid = panelRoot.AddComponent<GridLayoutGroup>();
         grid.padding = new RectOffset(6, 6, 6, 6);
         grid.cellSize = new Vector2(cellSize, cellSize);
@@ -430,11 +455,79 @@ public class ArrowTypeHud : MonoBehaviour
     /// es cuando el panel cambia de alto — no cada cuadro: el `ContentSizeFitter`
     /// ya hace su trabajo solo y preguntarle sesenta veces por segundo sería
     /// recalcular un layout para no cambiar nada.</summary>
+    /// <summary>Enciende la barra cuando el puntero se le acerca.
+    ///
+    /// EN TACTIL SE QUEDA ENCENDIDA: no hay puntero que detectar, y una barra
+    /// al 35% que ademas hay que adivinar donde esta no se puede arrastrar.</summary>
+    private void UpdateScrollbarFade()
+    {
+        if (scrollbarFade == null || scrollbar == null) return;
+        if (!scrollbar.gameObject.activeInHierarchy) return;
+
+        if (InputMode.IsTouch)
+        {
+            if (scrollbarFade.alpha < 1f) scrollbarFade.alpha = 1f;
+            return;
+        }
+
+        RectTransform bar = scrollbar.transform as RectTransform;
+        if (bar == null) return;
+
+        Canvas canvas = bar.GetComponentInParent<Canvas>();
+        Camera camera = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay
+            ? canvas.worldCamera
+            : null;
+
+        Vector2 local;
+        if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(
+            bar, Input.mousePosition, camera, out local)) return;
+
+        // Distancia del puntero al rectangulo de la barra, cero si esta
+        // adentro: asi "cerca" significa lo mismo por los cuatro lados.
+        Rect rect = bar.rect;
+        float dx = Mathf.Max(rect.xMin - local.x, 0f, local.x - rect.xMax);
+        float dy = Mathf.Max(rect.yMin - local.y, 0f, local.y - rect.yMax);
+        float distance = Mathf.Sqrt(dx * dx + dy * dy);
+
+        float wanted = distance <= NearScrollbarDistance ? 1f : IdleScrollbarAlpha;
+        scrollbarFade.alpha = Mathf.MoveTowards(scrollbarFade.alpha, wanted,
+            6f * Time.unscaledDeltaTime);
+    }
+
     private void FitViewport()
     {
         if (viewport == null || panelRect == null) return;
 
         LayoutRebuilder.ForceRebuildLayoutImmediate(panelRect);
+
+        // ====================== TANTAS COLUMNAS COMO FLECHAS HAYA ======================
+        //
+        // Pedido: "el scroll y el tamaño completo de 3x3 solo debe crearse
+        // conforme se van llenando los tipos de flechas".
+        //
+        // El `GridLayoutGroup` con tres columnas fijas reserva SIEMPRE el
+        // ancho de las tres, tenga un hijo o nueve: su ancho preferido es el
+        // de la restriccion, no el de lo que hay. Por eso el recuadro salia
+        // de 3x3 desde la primera flecha, con dos huecos vacios al lado.
+        //
+        // Bajando la restriccion a lo que hay, el recuadro crece de a una
+        // celda hasta llegar a tres y recien ahi empieza a hacer filas.
+        int visibleButtons = 0;
+        for (int i = 0; i < buttons.Length; i++)
+        {
+            if (buttons[i].root != null && buttons[i].root.activeSelf) visibleButtons++;
+        }
+
+        GridLayoutGroup grid = panelRect.GetComponent<GridLayoutGroup>();
+        if (grid != null)
+        {
+            int wanted = Mathf.Clamp(visibleButtons, 1, columns);
+            if (grid.constraintCount != wanted)
+            {
+                grid.constraintCount = wanted;
+                LayoutRebuilder.ForceRebuildLayoutImmediate(panelRect);
+            }
+        }
 
         float content = panelRect.rect.height;
         float cap = GridPadding + maxVisibleRows * cellSize
