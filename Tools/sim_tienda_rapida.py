@@ -204,7 +204,9 @@ chequear(not sin_candado,
          "%d mejoras de habilidad no preguntan si el jugador la tiene"
          % len(sin_candado))
 
-chequear('data.IsLocked' in BARRA,
+# La fila se llamaba `data` y ahora se llama `row`: lo que importa es que el
+# candado se consulte, no con que nombre.
+chequear('.IsLocked' in BARRA,
          "la barra dejo de mirar el candado de cada fila")
 
 

@@ -247,14 +247,32 @@ public class HitFeedback : MonoBehaviour
             : resting;
     }
 
+    /// <summary>El destello dorado de cada moneda que llega de la tienda
+    /// rapida.
+    ///
+    /// ====================== LA SILUETA PRIMERO, EL TEÑIDO DESPUES ======================
+    ///
+    /// Teñir fue lo primero que hubo y resulto "casi no se nota": el color de
+    /// un `SpriteRenderer` multiplica la textura, y sobre el morado del mago
+    /// el dorado da morado sucio (ver `PurchaseGoldOverlay`). Asi que primero
+    /// se intenta la silueta dorada encima, que si lo tapa entero.
+    ///
+    /// El teñido se queda igual, de reserva: si faltara el shader, un dorado
+    /// flojo es mejor que ninguna señal de que la moneda llego.</summary>
     internal void PlayPurchaseFlash()
     {
-        purchaseFlashTimer = 0.13f;
+        if (PurchaseGoldOverlay.Pulse(gameObject)) return;
+
+        purchaseFlashTimer = PurchaseGoldOverlay.PulseSeconds;
         if (flashTimer <= 0f) PaintPurchaseFlash();
     }
 
     internal void ClearPurchaseFlash()
     {
+        // La silueta se apaga aunque el teñido ni haya corrido: el que esta
+        // puesto es uno u otro, y de aca no se sabe cual.
+        PurchaseGoldOverlay.Stop(gameObject);
+
         if (purchaseFlashTimer <= 0f) return;
         purchaseFlashTimer = 0f;
         if (flashTimer <= 0f && spriteRenderer != null) spriteRenderer.color = GetRestingColor();

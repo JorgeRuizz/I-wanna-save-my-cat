@@ -36,6 +36,7 @@ GraphicsSettings:
   - {fileID: 17000, guid: 0000000000000000f000000000000000, type: 0}
   - {fileID: 4800000, guid: 3e39c8a66897d0c4ea30bae02ddb9ee4, type: 3}
   - {fileID: 4800000, guid: 7b1d2ae23cc7c484b93b489f8823471d, type: 3}
+  - {fileID: 4800000, guid: c4b7e3a92f8d4e6ab51d07c9fa3e6b48, type: 3}
   m_PreloadedShaders: []
   m_SpritesDefaultMaterial: {fileID: 10754, guid: 0000000000000000f000000000000000,
     type: 0}

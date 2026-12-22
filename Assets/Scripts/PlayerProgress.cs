@@ -246,11 +246,10 @@ public static class PlayerProgress
 
     /// <summary>Si ya se explico que mide la barra morada de tension.
     ///
-    /// SE EXPLICA UNA SOLA VEZ POR PARTIDA, la primera vez que el Lazo se
-    /// engancha a un Centro. El jugador cae al piso 1 con una barra morada
-    /// encima que no pidio y que nadie le presento; el momento en que el
-    /// lazo se conecta es el unico en que la explicacion tiene con que
-    /// compararse — ve la barra Y ve que baja.
+    /// SE EXPLICA UNA SOLA VEZ POR PARTIDA, la primera vez que la barra
+    /// aparece en pantalla — o sea la primera vez que el jugador se suelta
+    /// del Centro y la tension empieza a subir. Asi la explicacion llega con
+    /// la barra a la vista y con su causa recien hecha.
     ///
     /// Va aca y no en `TutorialProgress` porque no es del tutorial: el
     /// primer enlace puede pasar bastante despues, y una partida importada

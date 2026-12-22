@@ -201,6 +201,12 @@ public class LassoStatusBars : MonoBehaviour
         bool showHeal = lassoOn && LassoBond.Connected;
         bool showTension = lassoOn && LassoBond.Tension > 0.001f;
 
+        // LA BARRA PIDE SU PROPIA EXPLICACION, la primera vez que se prende.
+        // Antes la pedia el enganche del lazo y salia con la barra todavia
+        // invisible, señalando un hueco vacio; colgada de la misma condicion
+        // que la dibuja, eso no puede volver a pasar.
+        if (showTension) StaticPullAbility.ExplainTensionOnce();
+
         SetBar(healRoot, healFill, showHeal, LassoBond.HealProgress,
             healPaint, HealColor);
         SetBar(tensionRoot, tensionFill, showTension, LassoBond.Tension,

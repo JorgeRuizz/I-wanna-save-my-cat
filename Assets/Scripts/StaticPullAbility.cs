@@ -420,7 +420,8 @@ public class StaticPullAbility : MonoBehaviour
     {
         bool connected = pulled.Count > 0;
 
-        if (connected) ExplainTensionOnce();
+        // El aviso de la barra morada NO sale de aca: lo pide la barra cuando
+        // de verdad aparece en pantalla (ver `ExplainTensionOnce`).
 
         // ====================== LA CUENTA CORRE SIEMPRE; LA CURACION NO ======================
         //
@@ -441,24 +442,38 @@ public class StaticPullAbility : MonoBehaviour
         if (healNow && RiftsAlive()) HealBoth();
     }
 
-    /// <summary>La primera vez que el Lazo se engancha, se explica la barra
-    /// morada.
+    /// <summary>Explica la barra morada, la primera vez que la barra morada
+    /// esta en pantalla.
     ///
-    /// ====================== POR QUE JUSTO EN ESE MOMENTO ======================
+    /// ====================== SE EXPLICABA UNA BARRA QUE NO SE VEIA ======================
     ///
-    /// El jugador cae al piso 1 con una barra morada encima de la cabeza que
-    /// no pidio y que nadie le presento. Explicarsela al caer seria texto
-    /// sobre algo que todavia no le pasa; explicarsela cuando ya esta alta es
-    /// llegar tarde.
+    /// Reportado: "al empezar nivel 1 empieza explicando la barra morada
+    /// cuando eso no deberia aparecer hasta que aparezca por primera vez
+    /// dicha barra morada".
     ///
-    /// El instante en que el lazo se conecta es el unico en que la
-    /// explicacion tiene con que compararse: mira la barra mientras se la
-    /// nombran Y la ve empezar a bajar. La frase y el efecto llegan juntos,
-    /// que es lo unico que hace que una regla se entienda sin releerla.
+    /// Y el motivo era que lo disparaba el ENGANCHE del lazo. El enganche
+    /// pasa al llegar al piso 1, cuando la tension todavia esta en cero — y
+    /// con la tension en cero la barra NO SE DIBUJA (ver
+    /// `LassoStatusBars.Refresh`: `lassoOn && Tension > 0.001f`). El cartel
+    /// salia señalando un hueco vacio arriba de la cabeza.
     ///
-    /// UNA VEZ POR PARTIDA (ver `PlayerProgress.LassoTensionExplained`): el
-    /// lazo se engancha y se suelta decenas de veces por nivel.</summary>
-    private static void ExplainTensionOnce()
+    /// Lo pide la propia barra al prenderse, que es la unica forma de que no
+    /// puedan volver a separarse: la condicion que decide si se dibuja es la
+    /// misma que decide si se explica, asi que no hay dos reglas que puedan
+    /// quedar desfasadas.
+    ///
+    /// ====================== Y ES EL MEJOR MOMENTO, NO SOLO EL CORRECTO ======================
+    ///
+    /// La barra aparece la primera vez que el jugador se suelta del Centro y
+    /// la tension empieza a subir. Ahi la explicacion llega con las dos cosas
+    /// que necesita: la barra a la vista Y la causa recien hecha — se solto, y
+    /// algo empezo a llenarse. "Mantén el lazo puesto y baja sola" pasa a ser
+    /// una instruccion sobre lo que esta pasando en ese momento, en vez de
+    /// una regla sobre algo que todavia no ocurrio.
+    ///
+    /// UNA VEZ POR PARTIDA (ver `PlayerProgress.LassoTensionExplained`): la
+    /// barra aparece y desaparece decenas de veces por nivel.</summary>
+    internal static void ExplainTensionOnce()
     {
         if (PlayerProgress.LassoTensionExplained) return;
         if (!LevelHasReallyStarted()) return;

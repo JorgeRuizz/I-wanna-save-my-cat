@@ -102,6 +102,12 @@ public class QuickShopBar : MonoBehaviour
         public ShopRowData row;
         public int level;
         public int cost;
+
+        /// <summary>En cuantos viajes se paga y cuanto lleva cada uno. El
+        /// vuelo se cuenta en PAQUETES y el saldo en MONEDAS, asi que hacen
+        /// falta los dos numeros para pasar de uno a otro (ver `CoinsFor`).</summary>
+        public int packets;
+        public int coinsPerPacket;
         public Health player;
         public HitFeedback feedback;
         public Camera camera;
@@ -807,6 +813,43 @@ public class QuickShopBar : MonoBehaviour
         RefreshAll();
     }
 
+    /// <summary>En cuantos paquetes se parte un precio.
+    ///
+    /// ====================== DE A TRES, DE A CINCO, Y NUNCA MAS DE DIEZ ======================
+    ///
+    /// El pedido: "mejor hay que empaquetarlas de 3 en 3 hasta 30 o de 5 en 5
+    /// despues de 30". Eso da diez viajes en los dos casos —30/3 y 50/5— y
+    /// diez destellos es justo lo que se puede contar con la vista.
+    ///
+    /// El tope de diez es lo que hace que la regla aguante los precios de
+    /// arriba. Las mejoras de stat llegan a 159 y las de habilidad pasan de
+    /// 1300 (`Shop.ComputeCost`, 1.3 y 1.5 elevado a diez niveles); de a cinco
+    /// serian 32 y 270 viajes, o sea mas de un minuto mirando monedas. Pasado
+    /// el tope el paquete engorda en vez de multiplicarse, y la compra sigue
+    /// durando lo mismo que las demas.
+    ///
+    /// LA DIVISION REDONDEA PARA ARRIBA y por eso el ultimo paquete puede
+    /// venir mas flaco: 50 en paquetes de 5 son diez justos, pero 106 en diez
+    /// paquetes de 11 serian 110. Quien cobra es `CoinsFor`, que nunca deja
+    /// pasar mas de lo que costaba.</summary>
+    private const int MaxCoinPackets = 10;
+
+    private static void SplitIntoPackets(int cost, out int packets, out int coinsPerPacket)
+    {
+        int bundle = cost <= 30 ? 3 : 5;
+
+        packets = Mathf.Clamp(Mathf.CeilToInt(cost / (float)bundle), 1, MaxCoinPackets);
+        coinsPerPacket = Mathf.CeilToInt(cost / (float)packets);
+    }
+
+    /// <summary>Cuantas monedas representan los paquetes que ya salieron. El
+    /// tope es el precio: el redondeo para arriba de `SplitIntoPackets` puede
+    /// dar de mas, y el saldo en pantalla no puede bajar de lo que se paga.</summary>
+    private static int CoinsFor(int packets, PendingUpgrade purchase)
+    {
+        return Mathf.Min(purchase.cost, packets * purchase.coinsPerPacket);
+    }
+
     private void StartUpgrade(ShopRowData row)
     {
         if (pendingUpgrade != null || !IsAvailable(row) || !panelRoot.activeInHierarchy
@@ -827,6 +870,8 @@ public class QuickShopBar : MonoBehaviour
             camera = worldCamera,
         };
 
+        SplitIntoPackets(purchase.cost, out purchase.packets, out purchase.coinsPerPacket);
+
         if (!Currency.TryReserve(purchase, purchase.cost)) return;
         pendingUpgrade = purchase;
 
@@ -842,7 +887,7 @@ public class QuickShopBar : MonoBehaviour
             coinStream.raycastTarget = false;
         }
 
-        coinStream.Begin(balanceCoin.sprite, purchase.cost);
+        coinStream.Begin(balanceCoin.sprite, purchase.packets, purchase.coinsPerPacket);
         RefreshAll();
     }
 
@@ -865,17 +910,20 @@ public class QuickShopBar : MonoBehaviour
         Camera uiCamera = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
         Vector2 from = RectTransformUtility.WorldToScreenPoint(uiCamera, balanceCoin.rectTransform.position);
         Vector2 to = purchase.camera.WorldToScreenPoint(purchase.player.transform.position + Vector3.up * 0.25f);
-        int previousArrivals = coinStream.CoinsArrived;
+        int previousArrivals = coinStream.PacketsArrived;
         coinStream.Advance(Time.deltaTime, from, to, uiCamera);
         RefreshCoinText();
 
+        // UN DESTELLO POR PAQUETE. Antes era uno por moneda, y con cincuenta
+        // monedas a treinta por segundo cada destello pisaba al anterior: el
+        // personaje quedaba dorado fijo en vez de parpadeando.
         if (purchase.feedback != null)
         {
-            for (int i = previousArrivals; i < coinStream.CoinsArrived; i++)
+            for (int i = previousArrivals; i < coinStream.PacketsArrived; i++)
                 purchase.feedback.PlayPurchaseFlash();
         }
 
-        if (coinStream.CoinsArrived < purchase.cost) return;
+        if (coinStream.PacketsArrived < purchase.packets) return;
 
         // Liberar y cobrar en la misma llamada mantiene el saldo reservado
         // hasta que el método habitual pueda entregar la mejora.
@@ -908,7 +956,9 @@ public class QuickShopBar : MonoBehaviour
     {
         if (coinText == null) return;
 
-        int sent = pendingUpgrade != null && coinStream != null ? coinStream.CoinsSent : 0;
+        int sent = pendingUpgrade != null && coinStream != null
+            ? CoinsFor(coinStream.PacketsSent, pendingUpgrade)
+            : 0;
         int amount = Mathf.Max(0, Currency.Amount - sent);
         if (amount == displayedCoins) return;
 
