@@ -86,6 +86,7 @@ public sealed class InputModePrompt : MonoBehaviour
             new Vector2(0f, -137f), new Vector2(570f, 28f), 13, new Color(0.62f, 0.68f, 0.8f), FontStyle.Normal);
 
         IsOpen = true;
+        MobileTouchHud.HideForStartupSelection();
         PlayerInputLock.Acquire();
         ownsInputLock = true;
         ownsPause = true;

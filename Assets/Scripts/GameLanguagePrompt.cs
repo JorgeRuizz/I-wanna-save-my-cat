@@ -58,20 +58,30 @@ public sealed class GameLanguagePrompt : MonoBehaviour
         StretchInset(innerRect, 4f);
         inner.AddComponent<Image>().color = new Color(0.065f, 0.075f, 0.12f, 1f);
 
-        AddText(panel.transform, "Titulo", "CHOOSE YOUR LANGUAGE / ELIGE TU IDIOMA",
-            new Vector2(0f, 118f), new Vector2(570f, 45f), 25, new Color(1f, 0.83f, 0.28f), FontStyle.Bold);
-        AddText(panel.transform, "Ayuda", "Select a language to begin / Selecciona un idioma para empezar",
-            new Vector2(0f, 79f), new Vector2(570f, 32f), 15, new Color(0.85f, 0.89f, 0.98f), FontStyle.Normal);
+        Color gold = new Color(1f, 0.83f, 0.28f);
+        Color help = new Color(0.85f, 0.89f, 0.98f);
+        AddText(panel.transform, "TituloES", "ELIGE TU IDIOMA",
+            new Vector2(-145f, 118f), new Vector2(280f, 40f), 19, gold, FontStyle.Bold);
+        AddText(panel.transform, "TituloEN", "CHOOSE YOUR LANGUAGE",
+            new Vector2(145f, 118f), new Vector2(280f, 40f), 19, gold, FontStyle.Bold);
+        AddText(panel.transform, "AyudaES", "Selecciona para empezar",
+            new Vector2(-145f, 79f), new Vector2(270f, 30f), 15, help, FontStyle.Normal);
+        AddText(panel.transform, "AyudaEN", "Select to begin",
+            new Vector2(145f, 79f), new Vector2(270f, 30f), 15, help, FontStyle.Normal);
 
         CreateLanguageButton(panel.transform, "Espanol", "ESPAÑOL", "MÉXICO", BuildMexicoFlag(),
             new Vector2(-145f, -14f), GameLanguageCode.Spanish);
         CreateLanguageButton(panel.transform, "English", "ENGLISH", "UNITED STATES", BuildUsaFlag(),
             new Vector2(145f, -14f), GameLanguageCode.English);
 
-        AddText(panel.transform, "Pie", "You can change this choice the next time you start the game",
-            new Vector2(0f, -137f), new Vector2(570f, 28f), 13, new Color(0.62f, 0.68f, 0.8f), FontStyle.Normal);
+        Color foot = new Color(0.62f, 0.68f, 0.8f);
+        AddText(panel.transform, "PieES", "Cambia al reiniciar",
+            new Vector2(-145f, -137f), new Vector2(270f, 28f), 13, foot, FontStyle.Normal);
+        AddText(panel.transform, "PieEN", "Change on next launch",
+            new Vector2(145f, -137f), new Vector2(270f, 28f), 13, foot, FontStyle.Normal);
 
         IsOpen = true;
+        MobileTouchHud.HideForStartupSelection();
         PlayerInputLock.Acquire();
         ownsInputLock = true;
         ownsPause = true;

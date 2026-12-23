@@ -228,6 +228,7 @@ public class SaveSlotPanel : MonoBehaviour
         current = this;
 
         IsOpen = true;
+        MobileTouchHud.HideForStartupSelection();
 
         RectTransform fullScreen = host.AddComponent<RectTransform>();
         fullScreen.anchorMin = Vector2.zero;

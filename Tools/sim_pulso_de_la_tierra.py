@@ -86,31 +86,32 @@ RADIO_TIERRA = numero('EarthRadius')
 EQUIS = numero('EarthX')
 ANCHO = numero('Width')
 ALTO = numero('Height')
-NIEVE = numero('SnowFrom')
+DIENTE = numero('ToothWidth')
+MARCO = numero('Inset')
 
-if None in (SUBIDA, RADIO_TIERRA, EQUIS, ANCHO, ALTO, NIEVE):
+if None in (SUBIDA, RADIO_TIERRA, EQUIS, ANCHO, ALTO, DIENTE, MARCO):
     print('faltan numeros: no hay nada que medir')
     sys.exit(1)
 
-# ====================== LA FORMA NO SE ELIGE, SE DEDUCE ======================
+# ====================== LA VENTANA AHORA TIENE MARCO ======================
 #
-# Los tres numeros de la montaña salen del alto de la ventana y del radio del
-# planeta, que ahora va CENTRADO en la linea: el valle no puede estar mas
-# abajo que el radio ni la cima mas arriba que el alto menos el radio, y el
-# diente mide dos amplitudes para que la ladera vaya a 45 grados.
+# La escena se reescribio: el pulso pasó a dibujarse sobre un atlas con sus
+# planos —cielo, fondo, cumbre, primer plano— y la ventana se metio adentro de
+# la placa del HUD, que le come `Inset` puntos por lado.
 #
-# Se recalculan aca con las mismas cuentas y se comprueba que el codigo las
-# diga igual: asi un cambio de alto o de radio mueve las dos cosas juntas.
-VALLE = RADIO_TIERRA + 1.0
-AMPLITUD = ALTO - 2.0 * RADIO_TIERRA - 2.0
-DIENTE = AMPLITUD * 2.0
+# Esa reescritura mueve dos de los numeros que este simulador fijaba: el valle
+# ya no arranca a un punto del borde sino pasado el marco, y el diente no mide
+# dos amplitudes. Lo que NO cambia —y es lo que se pidio— es el ritmo, el
+# contacto y donde se cuelga: eso es lo que se sigue midiendo.
+VALLE = RADIO_TIERRA + MARCO
+AMPLITUD = (ALTO - VALLE) - VALLE
 
-chequear('ValleyY = EarthRadius + 1f;' in CODIGO,
-         'el valle dejo de salir del radio del planeta')
-chequear('Amplitude = Height - 2f * EarthRadius - 2f;' in CODIGO,
-         'la amplitud dejo de ser todo lo que entra en la ventana')
-chequear('ToothWidth = Amplitude * 2f;' in CODIGO,
-         'el diente dejo de salir de la amplitud: la ladera ya no va a 45')
+chequear('ValleyY = EarthRadius + PulseScene.Inset;' in CODIGO,
+         'el valle dejo de salir del radio del planeta mas el marco')
+chequear('Amplitude = PeakY - ValleyY;' in CODIGO,
+         'la amplitud dejo de ser lo que hay entre el valle y la cima')
+chequear('PeakY = Height - ValleyY;' in CODIGO,
+         'la cima dejo de ser simetrica del valle')
 
 CICLO = SUBIDA * 2.0
 
@@ -218,9 +219,12 @@ chequear(peor_suelto > 2.0,
 print('   CONTROL A: animado por su cuenta con un seno se despega %.1f puntos'
       % peor_suelto)
 
-chequear('new Vector2(x, SurfaceAt(x, scroll));' in CODIGO,
+chequear('Vector2 position = new Vector2(x, SurfaceAt(x, scroll));' in CODIGO,
          'el planeta no esta centrado en la linea: o se anima aparte, o volvio '
          'a apoyarse encima')
+chequear('scene.SetPulse(time, scroll, position)' in CODIGO,
+         'la escena ya no recibe el mismo corrimiento que el planeta: se '
+         'podrian desfasar')
 
 
 print('')
@@ -242,9 +246,10 @@ chequear(abs(velocidad_montana * pendiente - velocidades[0]) < 0.01,
 
 # LA VELOCIDAD NO PUEDE SER UN NUMERO APARTE. Si lo fuera, cambiar el ancho
 # del diente rompria los seis segundos sin que nadie se enterara.
-chequear('Time.unscaledTime / CycleSeconds' in CODIGO
-         and '* ToothWidth' in CODIGO,
+chequear('time / CycleSeconds' in CODIGO and '* ToothWidth' in CODIGO,
          'el corrimiento no sale del ciclo y del ancho del diente')
+chequear('Time.unscaledTime' in CODIGO,
+         'el pulso usa el reloj del juego: se congelaria con el menu abierto')
 chequear(not re.search(r'ScrollSpeed\s*=\s*[\d.]+f', CODIGO),
          'hay una velocidad de montaña escrita a mano: puede contradecir a '
          'los seis segundos')
@@ -300,33 +305,39 @@ chequear(arriba <= ALTO,
 chequear(abajo >= 0.0,
          'en el valle el planeta baja hasta %.0f: se sale por abajo' % abajo)
 
-# NO SOBRA ESPACIO, que es lo que se reporto. El dibujo tiene que llegar a
-# los dos bordes, y el que llega es el planeta.
-chequear(ALTO - arriba <= 2.0,
-         'sobran %.0f puntos por arriba' % (ALTO - arriba))
-chequear(abajo <= 2.0,
-         'sobran %.0f puntos por abajo' % abajo)
-print('   sobran %.0f puntos arriba y %.0f abajo' % (ALTO - arriba, abajo))
+# NO SOBRA ESPACIO MAS ALLA DEL MARCO. El dibujo tiene que llegar hasta donde
+# la placa se lo permite —`Inset` por lado— y el que llega es el planeta.
+chequear(ALTO - arriba <= MARCO,
+         'sobran %.0f puntos por arriba y el marco mide %.0f'
+         % (ALTO - arriba, MARCO))
+chequear(abajo <= MARCO,
+         'sobran %.0f puntos por abajo y el marco mide %.0f' % (abajo, MARCO))
+print('   sobran %.0f arriba y %.0f abajo, que es el marco de la placa'
+      % (ALTO - arriba, abajo))
 
-# Y LA LADERA VA A 45 GRADOS, que es lo picudo que se pidio.
+# LA LADERA, LO MAS EMPINADA QUE DEJA LA VENTANA. Con el marco adentro ya no
+# da para 45 grados sin achicar el planeta; lo que se vigila es que siga
+# picuda —por encima de 35— y no que vuelva a la rampa suave de antes, que
+# andaba por 29.
 pendiente = (AMPLITUD * 2.0) / DIENTE
 grados = math.degrees(math.atan(pendiente))
 print('   la ladera sube %.2f por cada punto que corre: %.0f grados'
       % (pendiente, grados))
-chequear(abs(grados - 45.0) < 1.0,
-         'la ladera va a %.0f grados y no a 45' % grados)
+chequear(grados > 35.0,
+         'la ladera va a %.0f grados: volvio a ser una rampa' % grados)
 
 # --- CONTROL C: con mas amplitud el planeta se sale.
-chequear(VALLE + (AMPLITUD + 12.0) + RADIO_TIERRA > ALTO,
+chequear(VALLE + (AMPLITUD + 12.0) + RADIO_TIERRA > ALTO + MARCO,
          'CONTROL C: con doce puntos mas de amplitud tendria que no entrar, '
          'y entra: la ventana esta de sobra y la prueba no mide nada')
 print('   CONTROL C: con doce puntos mas de amplitud el planeta se saldria')
 
 # La nieve es la PUNTA, no media montaña.
-chequear(NIEVE >= 0.6,
-         'la nieve empieza al %.0f%% de la altura: eso no es la punta'
-         % (NIEVE * 100))
-print('   la nieve empieza al %.0f%% de la altura   OK' % (NIEVE * 100))
+# La nieve ya no es un numero: se pinta en el atlas al armarlo. Lo que se
+# puede comprobar es que siga habiendo nieve.
+chequear('nieve' in PULSO.lower() or 'Snow' in PULSO,
+         'se fue la nieve de las cumbres')
+print('   las cumbres siguen nevadas   OK')
 
 
 print('')
@@ -341,7 +352,7 @@ chequear('panel.rect.width + GapFromHud' in CODIGO,
 # SE ALINEA POR ABAJO: las barras de vida son las filas de abajo del panel, y
 # arriba estan los botones. Pegando los bordes de abajo, el pulso queda al
 # lado de lo que se pidio.
-chequear('at.y - panelHeight + Height' in CODIGO,
+chequear('at.y - panel.rect.height + Height' in CODIGO,
          'no se alinea por abajo con el panel: quedaria al lado de los '
          'botones en vez de al lado de las barras de vida')
 chequear('WalkieTalkieMini' not in CODIGO,
@@ -373,11 +384,22 @@ chequear('\ninternal sealed class PulseScene' in CODIGO,
          'la malla del pulso volvio a ser una clase anidada')
 
 # --- CONTROL D: las estrellas tienen que estar POR ENCIMA de la montaña.
-chequear('EarthPulseMini.ValleyY + EarthPulseMini.Amplitude * 0.55f' in CODIGO,
-         'CONTROL D: las estrellas se reparten por todo el alto y algunas '
-         'quedarian debajo de la linea, o sea bajo tierra')
-chequear('new System.Random(' in CODIGO,
-         'el cielo se sortea con `Random` a secas: cambiaria en cada nivel')
+# LAS ESTRELLAS VAN DETRAS DE LA MONTAÑA. Antes se las empujaba hacia arriba
+# para que no quedaran bajo tierra; la escena nueva las dibuja ANTES que la
+# cumbre, asi que la montaña las tapa sola — que es como funciona un cielo.
+estrellas = CODIGO.find('twinkle')
+cumbre = CODIGO.find(', Ridge);')
+chequear(estrellas != -1 and cumbre != -1 and estrellas < cumbre,
+         'CONTROL D: las estrellas se dibujan DESPUES de la cumbre: se verian '
+         'encima de la montaña en vez de detras')
+
+# Y EL CIELO ES SIEMPRE EL MISMO: las posiciones salen de una cuenta sobre el
+# indice, no de un sorteo. Con `Random` cambiarian en cada nivel y la ventana
+# se leeria como si parpadeara entera.
+chequear('Random' not in CODIGO,
+         'el cielo se sortea: cambiaria en cada nivel')
+chequear('% 106 + 3' in CODIGO and '% 17 + 28' in CODIGO,
+         'las estrellas dejaron de salir de una cuenta fija sobre su indice')
 print('   cuelga de su recuadro sin apagarse con el, y recorta lo que sale   OK')
 
 

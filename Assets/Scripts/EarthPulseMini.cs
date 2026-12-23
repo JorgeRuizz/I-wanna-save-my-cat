@@ -1,146 +1,26 @@
 using UnityEngine;
 using UnityEngine.UI;
 
-/// <summary>El pulso del Centro de la Tierra: el planeta subiendo y bajando
-/// una montaña que corre, al lado del walkie talkie.
-///
-/// ====================== QUE SE PIDIO ======================
-///
-/// "Una pequeña animacion simulando el pulso del centro de la tierra: ira a
-/// la derecha del walkie talkie justo de la misma altura (...) consiste
-/// solamente en el centro de energia subiendo y bajando en intervalo de 6
-/// segundos para cada subida y para cada bajada otros 6 (...) y al mismo
-/// tiempo unas montañas sencillas, puede ser la pura linea pero que esten
-/// nevadas en la punta, en loop recorriendose hacia la izquierda (...)
-/// manteniendo la linea de la montaña todo el tiempo en contacto con el
-/// centro de energia (...) y el fondo de este tono azulado como si fuera agua
-/// pero al mismo tiempo el universo con estrellas".
-///
-/// ====================== EL CONTACTO NO SE AJUSTA: SE DEDUCE ======================
-///
-/// Lo unico que se anima es un numero, el corrimiento de la montaña. La
-/// altura del planeta NO es una animacion aparte que haya que sincronizar con
-/// ella: es la altura que tiene la montaña justo debajo del planeta, leida de
-/// la misma funcion que dibuja la linea.
-///
-/// Por eso no puede despegarse ni hundirse —ni al cambiar los tiempos, ni al
-/// cambiar el ancho del diente, ni con el juego a 20 cuadros—: no hay dos
-/// animaciones que puedan desfasarse, hay una sola leida dos veces. Y "la
-/// montaña se mueve en proporcion a lo que sube y baja el centro" deja de ser
-/// algo que haya que calibrar, porque es la misma cuenta.
-///
-/// ====================== Y POR ESO EL RITMO SALE DEL ANCHO ======================
-///
-/// Si un diente de sierra mide `ToothWidth` y el ciclo tiene que durar doce
-/// segundos (seis de subida y seis de bajada), entonces la montaña corre a
-/// `ToothWidth / 12` puntos por segundo. No hay una velocidad que elegir.
+/// <summary>El pulso del Centro en el HUD. Cada ladera se recorre en seis segundos.</summary>
 public sealed class EarthPulseMini : MonoBehaviour
 {
-    // ====================== LOS TIEMPOS DEL PEDIDO ======================
-
-    /// <summary>Seis segundos subiendo y seis bajando.</summary>
     private const float RiseSeconds = 6f;
     private const float CycleSeconds = RiseSeconds * 2f;
-
-    // ====================== LA FORMA ======================
-
-    private const float Width = 120f;
-
-    /// <summary>Alto de la ventana.
-    ///
-    /// ERA EL DEL WALKIE TALKIE, cuando se colgaba de el. Ahora que vive al
-    /// lado de los corazones es suyo: el panel de arriba se mide solo segun
-    /// cuantas filas tenga, y atarle el alto a eso haria que el pulso cambiara
-    /// de forma cada vez que al jugador le crece el HUD.</summary>
-    private const float Height = 56f;
-
-    private const float EarthRadius = 9f;
-
-    /// <summary>Donde se queda el planeta, en fraccion del ancho. Un poco a
-    /// la izquierda del centro: deja ver hacia donde va.</summary>
+    internal const int Width = 120;
+    internal const int Height = 56;
+    private const int EarthRadius = 9;
     private const float EarthX = 0.42f;
-
-    // ====================== LA MONTAÑA LLENA LA VENTANA ======================
-    //
-    // Reportado: "sobra mucho espacio por arriba, quiero que abarque todo de
-    // arriba abajo la montaña", y "se pueden hacer mas picudas, con una cuesta
-    // mas empinada".
-    //
-    // LO QUE TIENE QUE ENTRAR ENTERO ES EL PLANETA, que ahora va CENTRADO en
-    // la linea y no apoyado encima. Entonces el valle no puede estar mas abajo
-    // que su radio —o el planeta se saldria por abajo en el valle— ni la cima
-    // mas arriba que el alto menos su radio. Entre esas dos, toda la que haya:
-    // de ahi salen estos numeros en vez de elegirse.
-    //
-    // Con eso el dibujo entero va de 1 a 55 sobre 56: el planeta es el que
-    // toca arriba y abajo, que es lo que se pidio.
-
-    /// <summary>A que altura del recuadro queda el valle: el radio del
-    /// planeta, mas un punto de aire.</summary>
-    internal const float ValleyY = EarthRadius + 1f;
-
-    /// <summary>Cuanto sube la cima sobre el valle: todo lo que queda.</summary>
-    internal const float Amplitude = Height - 2f * EarthRadius - 2f;
-
-    /// <summary>De pico a pico.
-    ///
-    /// SALE DE LA PENDIENTE QUE SE QUIERE, no al reves. Un diente sube
-    /// `Amplitude` en media vuelta, asi que para que la ladera vaya a 45
-    /// grados —la del dibujo de referencia, y lo mas picudo que se lee bien a
-    /// este tamaño— el diente tiene que medir dos amplitudes.
-    ///
-    /// Y no toca el ritmo: la montaña corre `ToothWidth / 12` por segundo, asi
-    /// que el planeta sigue subiendo `Amplitude / 6` por segundo pase lo que
-    /// pase con el ancho. El diente decide lo picudo; la amplitud, la
-    /// velocidad.</summary>
-    internal const float ToothWidth = Amplitude * 2f;
-
-    /// <summary>Grosor de la linea de la montaña.</summary>
-    internal const float LineThickness = 2.5f;
-
-    /// <summary>Desde que altura la punta va nevada, en fraccion de la
-    /// amplitud. Con 0.72 la nieve es la punta y no media montaña.</summary>
-    internal const float SnowFrom = 0.72f;
-
-    /// <summary>Cuanto se corre el cielo respecto de la montaña. Las
-    /// estrellas estan lejisimos: si corrieran igual, el fondo se leeria
-    /// pegado a la montaña como un telon pintado.</summary>
-    internal const float SkyParallax = 0.12f;
-
-    internal const int StarCount = 22;
-
-    /// <summary>Separacion con el panel de los corazones.</summary>
     private const float GapFromHud = 8f;
-
-    internal static readonly Color LineColor = new Color(0.56f, 0.66f, 0.91f);
-    internal static readonly Color SnowColor = new Color(0.97f, 0.99f, 1f);
-
-    /// <summary>El agua de la imagen que mando el usuario, de arriba a abajo.
-    /// Turquesa profundo arriba y mas claro abajo, que es como se ve el fondo
-    /// del mar cuando se acerca.</summary>
-    private static readonly Color WaterTop = new Color(0.07f, 0.44f, 0.50f);
-    private static readonly Color WaterBottom = new Color(0.17f, 0.74f, 0.69f);
+    private const int ValleyY = EarthRadius + PulseScene.Inset;
+    internal const int PeakY = Height - ValleyY;
+    private const int Amplitude = PeakY - ValleyY;
+    internal const int ToothWidth = 72;
 
     private static EarthPulseMini instance;
-
     private RectTransform root;
     private PulseScene scene;
     private RectTransform earth;
 
-    /// <summary>Lo arma si no existe.
-    ///
-    /// ====================== NO DEPENDE DE QUE LA RADIO YA ESTE ======================
-    ///
-    /// La primera version pedia el recuadro del walkie talkie ACA, para
-    /// colgarse de su padre, y si todavia no existia se iba sin armar nada —
-    /// y como esto se llama una sola vez, no volvia a intentarlo nunca. Un
-    /// "todavia no" que se convierte en "nunca" es la peor forma de fallar:
-    /// no hay error, simplemente no aparece.
-    ///
-    /// Ahora busca su padre por su cuenta, igual que lo hace la miniatura
-    /// (`UiFind.InCanvas("Player HUD")`), que ademas es el mismo padre — asi
-    /// que las dos posiciones siguen siendo comparables. Donde pararse se
-    /// resuelve despues, cuadro a cuadro, en `LateUpdate`.</summary>
     internal static void Ensure()
     {
         if (instance != null) return;
@@ -164,23 +44,12 @@ public sealed class EarthPulseMini : MonoBehaviour
         root = (RectTransform)transform;
         root.anchorMin = root.anchorMax = new Vector2(0f, 1f);
         root.pivot = new Vector2(0f, 1f);
-
-        // LO QUE CORRE SE RECORTA EN EL BORDE. La montaña se dibuja mas ancha
-        // que la ventana a proposito —tiene que entrar y salir— y sin esto
-        // asomaria por encima del walkie talkie.
+        root.sizeDelta = new Vector2(Width, Height);
         root.gameObject.AddComponent<RectMask2D>();
 
-        GameObject water = new GameObject("Agua", typeof(RectTransform));
-        water.transform.SetParent(root, false);
-        var waterRect = (RectTransform)water.transform;
-        waterRect.anchorMin = Vector2.zero;
-        waterRect.anchorMax = Vector2.one;
-        waterRect.offsetMin = waterRect.offsetMax = Vector2.zero;
-
-        Image fondo = water.AddComponent<Image>();
-        fondo.sprite = WaterSprite();
-        fondo.type = Image.Type.Simple;
-        fondo.raycastTarget = false;
+        Image frame = root.gameObject.AddComponent<Image>();
+        AbilityHudArt.StylePlate(frame, AbilityHudArt.PlateOn, 1f);
+        frame.raycastTarget = false;
 
         GameObject art = new GameObject("MontañaYEstrellas", typeof(RectTransform));
         art.transform.SetParent(root, false);
@@ -202,240 +71,309 @@ public sealed class EarthPulseMini : MonoBehaviour
         Image planetaArt = planeta.AddComponent<Image>();
         planetaArt.sprite = EarthSpriteFactory.Build(32,
             new Color(0.16f, 0.42f, 0.78f), new Color(0.27f, 0.62f, 0.34f));
+        planetaArt.sprite.texture.filterMode = FilterMode.Point;
         planetaArt.raycastTarget = false;
     }
 
-    /// <summary>La altura de la montaña en un punto del recuadro.
-    ///
-    /// ES LA UNICA DEFINICION DE LA MONTAÑA. La dibuja `PulseScene` y la
-    /// consulta el planeta para saber donde pararse — por eso el contacto es
-    /// exacto siempre y no hay nada que sincronizar.</summary>
+    // Tanto el relieve de la textura como el Centro leen esta misma curva.
     internal static float SurfaceAt(float x, float scroll)
     {
         float t = Mathf.Repeat((x + scroll) / ToothWidth, 1f);
-
-        // Diente de sierra: sube media vuelta y baja la otra media.
         float climb = t < 0.5f ? t * 2f : (1f - t) * 2f;
-
         return ValleyY + Amplitude * climb;
-    }
-
-    /// <summary>Cuanto se corrio la montaña. Sale del reloj y de los tiempos
-    /// pedidos: un diente por ciclo.</summary>
-    internal static float ScrollNow()
-    {
-        return Mathf.Repeat(Time.unscaledTime / CycleSeconds, 1f) * ToothWidth;
     }
 
     private void LateUpdate()
     {
-        // ====================== AL LADO DE LOS CORAZONES ======================
-        //
-        // Pedido: "no me gusta donde esta, mejor que este a la derecha de los
-        // hp bar".
-        //
-        // SE LE PREGUNTA AL PANEL, no se calcula: lo arma `TopHud` con un
-        // `ContentSizeFitter`, asi que su ancho y su alto cambian con lo que
-        // tenga adentro —una fila mas de flechas, un corazon mas— y repetir
-        // esa cuenta aca serian dos medidas esperando a desacomodarse.
-        //
-        // SE ALINEA POR ABAJO. Las barras de vida son las filas de ABAJO del
-        // panel (arriba estan los botones de pausa, tienda y guardado), asi
-        // que pegando los dos bordes de abajo el pulso queda al lado de lo que
-        // se pidio y no al lado de los botones.
         RectTransform panel = TopHud.PanelRect;
         if (panel == null) return;
 
         Vector2 at = panel.anchoredPosition;
-        float panelHeight = panel.rect.height;
-
-        root.sizeDelta = new Vector2(Width, Height);
         root.anchoredPosition = new Vector2(
             at.x + panel.rect.width + GapFromHud,
-            at.y - panelHeight + Height);
+            at.y - panel.rect.height + Height);
 
-        float scroll = ScrollNow();
+        float time = Time.unscaledTime;
+        float scroll = Mathf.Repeat(time / CycleSeconds, 2f) * ToothWidth;
         float x = Width * EarthX;
-
-        // EL PLANETA VA CENTRADO EN LA LINEA, no apoyado encima.
-        //
-        // Reportado: "el centro no esta alineado con las montañas, deberia ir
-        // centrado a las lineas, no por encima". Es ademas lo que muestra el
-        // dibujo de referencia: la linea cruza el circulo por el medio.
-        //
-        // Y sigue sin animarse: su altura ES la de la montaña debajo de el,
-        // leida de la misma funcion que la dibuja.
-        earth.anchoredPosition = new Vector2(x, SurfaceAt(x, scroll));
-    }
-
-    // ====================== EL AGUA ======================
-
-    private static Sprite waterSprite;
-
-    private static Sprite WaterSprite()
-    {
-        if (waterSprite != null) return waterSprite;
-
-        const int alto = 32;
-        Texture2D tex = new Texture2D(1, alto, TextureFormat.RGBA32, false)
-        {
-            name = "AguaDelPulso",
-            filterMode = FilterMode.Bilinear,
-            wrapMode = TextureWrapMode.Clamp
-        };
-
-        for (int y = 0; y < alto; y++)
-        {
-            tex.SetPixel(0, y, Color.Lerp(WaterBottom, WaterTop,
-                y / (float)(alto - 1)));
-        }
-
-        tex.Apply();
-
-        waterSprite = Sprite.Create(tex, new Rect(0f, 0f, 1f, alto),
-            new Vector2(0.5f, 0.5f), 1f, 0, SpriteMeshType.FullRect);
-
-        return waterSprite;
+        Vector2 position = new Vector2(x, SurfaceAt(x, scroll));
+        earth.anchoredPosition = position;
+        scene.SetPulse(time, scroll, position);
     }
 }
 
-/// <summary>La montaña y las estrellas del pulso, en una sola malla.
-///
-/// ====================== AL LADO Y NO ADENTRO ======================
-///
-/// Vivia anidada dentro de `EarthPulseMini`. En todo el proyecto no hay un
-/// solo `MonoBehaviour` anidado —el patron es el de `DashGhostFader`, que es
-/// una clase mas en el mismo archivo— y un comportamiento que solo se puede
-/// probar abriendo Unity no es lugar para averiguar si la excepcion funciona.
-///
-/// Van juntas porque las dos dependen del mismo corrimiento y las dos son
-/// lineas y puntos sueltos: separarlas serian dos `Graphic` recorriendo el
-/// mismo numero.</summary>
+/// <summary>Ventana a la cordillera. El atlas se pinta una vez, después solo
+/// se desplaza la zona visible de cada plano y se anima la luz.</summary>
 internal sealed class PulseScene : MaskableGraphic
 {
-    private readonly Vector2[] stars = new Vector2[EarthPulseMini.StarCount];
-    private readonly float[] starPhase = new float[EarthPulseMini.StarCount];
+    internal const int Inset = 4;
+    private const int ViewWidth = EarthPulseMini.Width - Inset * 2;
+    private const int ViewHeight = EarthPulseMini.Height - Inset * 2;
+    private const int FarPeriod = 64;
+    private const int AtlasSize = ViewWidth + 2 * EarthPulseMini.ToothWidth;
+    private const int Sky = 0;
+    private const int Far = Sky + ViewHeight;
+    private const int Ridge = Far + ViewHeight;
+    private const int Foreground = Ridge + ViewHeight;
+    private const int Halo = Foreground + ViewHeight;
 
-    protected override void Awake()
+    private static Texture2D atlas;
+    private float time, scroll;
+    private Vector2 center;
+
+    public override Texture mainTexture
     {
-        base.Awake();
-
-        // SEMILLA FIJA: el cielo tiene que ser el mismo cada partida. Con
-        // `Random` a secas, las estrellas se reacomodan en cada nivel y la
-        // ventana se lee como si parpadeara entera.
-        System.Random dado = new System.Random(20261222);
-        for (int i = 0; i < EarthPulseMini.StarCount; i++)
+        get
         {
-            stars[i] = new Vector2((float)dado.NextDouble(),
-                (float)dado.NextDouble());
-            starPhase[i] = (float)dado.NextDouble() * Mathf.PI * 2f;
+            if (atlas == null) atlas = BuildAtlas();
+            return atlas;
         }
     }
 
-    private void Update()
+    internal void SetPulse(float time, float scroll, Vector2 position)
     {
+        this.time = time;
+        this.scroll = scroll;
+        center = position;
         SetVerticesDirty();
     }
 
     protected override void OnPopulateMesh(VertexHelper vertices)
     {
         vertices.Clear();
-
         Rect r = rectTransform.rect;
-        float scroll = EarthPulseMini.ScrollNow();
+        float left = r.xMin + Inset, bottom = r.yMin + Inset;
+        Quad(vertices, left, bottom, ViewWidth, ViewHeight, 0, Sky);
+        for (int i = 0; i < 7; i++)
+        {
+            float twinkle = Mathf.Sin(time * (2f * Mathf.PI / 3f) + i * 4.1f);
+            int x = (i * 31 + 8) % 106 + 3;
+            int y = (i * 11 + 12) % 17 + 28;
+            Quad(vertices, left + x, bottom + y, 1, 1, 24, Halo, 0.7f + 0.3f * twinkle);
+            if (twinkle > 0.6f)
+                Quad(vertices, left + x - 1, bottom + y - 1, 3, 3, 26, Halo, twinkle);
+        }
 
-        DrawStars(vertices, r, scroll);
-        DrawMountain(vertices, r, scroll);
+        // Una vuelta del fondo por cada dos cumbres, sin saltos al reiniciar.
+        float farScroll = scroll * FarPeriod / (2f * EarthPulseMini.ToothWidth);
+        Quad(vertices, left, bottom, ViewWidth, ViewHeight, farScroll, Far);
+        Quad(vertices, left, bottom, ViewWidth, ViewHeight, scroll, Ridge);
+        Quad(vertices, left, bottom, ViewWidth, ViewHeight, 0, Foreground);
+        Quad(vertices, r.xMin + center.x - 10, r.yMin + center.y - 10, 20, 20, 0, Halo,
+            0.89f + 0.11f * Mathf.Sin(time * Mathf.PI));
     }
 
-    private void DrawStars(VertexHelper vertices, Rect r, float scroll)
+    private static void Quad(VertexHelper mesh, float x, float y, int w, int h,
+        float u, int v, float opacity = 1f)
     {
-        float corrido = scroll * EarthPulseMini.SkyParallax;
+        float l = u / AtlasSize, b = (float)v / AtlasSize;
+        float r = (u + w) / AtlasSize, t = (float)(v + h) / AtlasSize;
+        int i = mesh.currentVertCount;
+        Color32 tint = new Color32(255, 255, 255, (byte)(255f * opacity));
+        mesh.AddVert(new Vector3(x, y), tint, new Vector2(l, b));
+        mesh.AddVert(new Vector3(x, y + h), tint, new Vector2(l, t));
+        mesh.AddVert(new Vector3(x + w, y + h), tint, new Vector2(r, t));
+        mesh.AddVert(new Vector3(x + w, y), tint, new Vector2(r, b));
+        mesh.AddTriangle(i, i + 1, i + 2);
+        mesh.AddTriangle(i, i + 2, i + 3);
+    }
 
-        for (int i = 0; i < EarthPulseMini.StarCount; i++)
+    private static Color32 Ink(int rgb, byte alpha = 255)
+    {
+        return new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, alpha);
+    }
+
+    private static Texture2D BuildAtlas()
+    {
+        var pixels = new Color32[AtlasSize * AtlasSize];
+        for (int i = 0; i < AtlasSize; i++)
         {
-            float x = Mathf.Repeat(stars[i].x * r.width - corrido, r.width);
+            int x = i + Inset;
+            // Se repite una franja al final para cruzar el límite sin costura.
+            int ridge = Mathf.RoundToInt(EarthPulseMini.SurfaceAt(x, 0f));
+            for (int row = 0; row < ViewHeight; row++)
+            {
+                int y = row + Inset;
+                int index = row * AtlasSize + i;
+                if (i < ViewWidth) pixels[index] = Night(x, y);
+                pixels[index + Far * AtlasSize] = Horizon(x % FarPeriod, y);
+                if (y <= ridge)
+                    pixels[index + Ridge * AtlasSize] = Mountain(x, y, ridge);
+            }
+        }
 
-            // Las estrellas viven ARRIBA de la montaña. Abajo quedarian
-            // tapadas por la linea o, peor, se verian bajo tierra.
-            float y = EarthPulseMini.ValleyY + EarthPulseMini.Amplitude * 0.55f
-                + stars[i].y * (r.height - EarthPulseMini.ValleyY - EarthPulseMini.Amplitude * 0.55f - 2f);
+        PaintForeground(pixels);
+        PaintLights(pixels);
+        var texture = new Texture2D(AtlasSize, AtlasSize, TextureFormat.RGBA32, false)
+        {
+            name = "PulsoCordillera",
+            filterMode = FilterMode.Point,
+            wrapMode = TextureWrapMode.Clamp
+        };
+        texture.SetPixels32(pixels);
+        texture.Apply(false, true);
+        return texture;
+    }
 
-            float titila = 0.45f + 0.55f
-                * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 1.3f + starPhase[i]));
-            float lado = 0.7f + 0.5f * titila;
+    private static Color32 Night(int x, int y)
+    {
+        int dx = x - 98, dy = y - 44;
+        int d = dx * dx + dy * dy;
+        if (d <= 22 && (dx - 2) * (dx - 2) + (dy - 2) * (dy - 2) > 17)
+            return Ink(d > 16 ? 0xffc374 : 0xfff1be);
+        if (d < 65) return Ink(0x37315d);
 
-            Color32 tinte = new Color(1f, 1f, 1f, 0.35f + 0.5f * titila);
-            Quad(vertices, r.xMin + x, r.yMin + y, lado, lado, tinte);
+        // Bandas de luz y estrellas fijas, sin tocar el azar del juego.
+        int star = (x * 239 + y * 317 + x * y * 13) % 197;
+        if (star < 3) return Ink(star == 0 ? 0xd1e5ff : 0x747eb9);
+        if (y >= 46) return Ink(0x100f27);
+        if (y >= 40) return Ink(0x181738);
+        if (y >= 35) return Ink(0x242250);
+        if (y >= 29) return Ink(0x383268);
+        if (y >= 24) return Ink(0x584478);
+        return Ink(0x916082);
+    }
+
+    private static Color32 Horizon(int x, int y)
+    {
+        int west = 34 - Mathf.Abs(x - 17);
+        int east = 29 - Mathf.Min(Mathf.Abs(x - 47), x + FarPeriod - 47) * 2 / 3;
+        int height = Mathf.Max(west, east);
+        if (y > height) return default(Color32);
+        bool lit = west > east ? x < 17 : x >= 17 && x < 47;
+        if (y >= height - 1 && y > 23) return Ink(0x9996c8);
+        if (y >= 26 + (x / 3) % 4) return Ink(lit ? 0x8381b7 : 0x61659c);
+        if (y >= 18) return Ink(lit ? 0x494580 : 0x323568);
+        return Ink(0x282854);
+    }
+
+    private static Color32 Mountain(int x, int y, int top)
+    {
+        int period = EarthPulseMini.ToothWidth;
+        int side = x % period - period / 2;
+        int depth = top - y;
+        int down = EarthPulseMini.PeakY - y;
+        bool secondPeak = (x / period & 1) != 0;
+        int fold = (secondPeak ? 1 : -1) * (down / 4 + (down / 7) % 2);
+        bool lit = side < fold;
+        // La línea de pulso recorre el filo. La nieve baja en lenguas
+        // irregulares por las dos caras de cada cumbre.
+        if (depth == 0) return Ink(y >= 34 ? 0xfffaf4 : 0x83e3ff);
+        if (depth == 1) return Ink(y >= 34 ? 0xc7eeff : 0x4487bf);
+        int tooth = Mathf.Abs((side + 40 + (secondPeak ? 3 : 0)) % 10 - 5);
+        int snow = 29 + tooth + (side > 0 ? 2 : 0);
+        if (y >= snow || (depth < 4 && y >= 28))
+            return Ink(lit ? 0xe0f6ff : 0x87b5e8);
+        if (y >= snow - 2) return Ink(lit ? 0x79a6da : 0x50669e);
+
+        int seam = Mathf.Abs(side - fold);
+        bool facet = seam < down / 6 || (seam > down / 3 && seam < down / 2);
+        if (y < 11 + seam / 4) return Ink(0x181830);
+        if (y < 19 + seam / 5) return Ink(lit && facet ? 0x343665 : 0x202040);
+        if (lit) return Ink(facet ? 0x5269a3 : 0x3d508a);
+        return Ink(facet ? 0x22244d : 0x303766);
+    }
+
+    // Siluetas cercanas en las orillas. El valle queda libre bajo el Centro.
+    private static void PaintForeground(Color32[] pixels)
+    {
+        for (int x = Inset; x < EarthPulseMini.Width - Inset; x++)
+        {
+            int bank = Mathf.Max(0, 26 - Mathf.Min(x, EarthPulseMini.Width - x));
+            int top = 5 + bank / 3 + (x / 3) % 2;
+            for (int y = Inset; y <= top; y++)
+                Front(pixels, x, y, y == top ? 0x28274b : 0x0d0c20);
+        }
+        Pine(pixels, 25, 8, 9);
+        Pine(pixels, 90, 7, 7);
+        Pine(pixels, 99, 9, 12);
+        Pine(pixels, 110, 10, 19);
+
+        string[] tower =
+        {
+            "......a......",
+            "......tTTT...",
+            "......tRRRTT.",
+            "......tRr....",
+            "......s......",
+            "......s......",
+            "iii..iii..iii",
+            "ssm..ssm..ssm",
+            "ssm..ssm..ssm",
+            "sssssssssssss",
+            ".mmmmmmeeeem.",
+            "..sssmsssem..",
+            "..mssmasssm..",
+            "..sssRaRsmm..",
+            "..sssRaRssm..",
+            "..smsrrrssm..",
+            "..ssssssmem..",
+            ".sssssssssss.",
+            ".smmssmsssme.",
+            ".ssssmsmsssm.",
+            ".ssmsmsmsssm.",
+            ".ssssmsmsmsm.",
+            ".sssssssssss."
+        };
+        for (int row = 0; row < tower.Length; row++)
+        for (int col = 0; col < tower[row].Length; col++)
+        {
+            int rgb;
+            switch (tower[row][col])
+            {
+                case 's': rgb = 0x100e24; break;
+                case 'm': rgb = 0x4c4868; break;
+                case 'e': rgb = 0x70658a; break;
+                case 'T': rgb = 0xfa775d; break;
+                case 'i': rgb = 0x8495c3; break;
+                case 'a': rgb = 0xffde81; break;
+                case 't': rgb = 0xc28452; break;
+                case 'R': rgb = 0xc34a51; break;
+                case 'r': rgb = 0x773349; break;
+                default: continue;
+            }
+            Front(pixels, 7 + col, 31 - row, rgb);
         }
     }
 
-    private void DrawMountain(VertexHelper vertices, Rect r, float scroll)
+    private static void Front(Color32[] pixels, int x, int y, int rgb)
     {
-        // SE DIBUJA DE QUIEBRE A QUIEBRE, no muestreando: una sierra es
-        // recta entre pico y valle, asi que cualquier muestreo intermedio
-        // solo agrega vertices y redondea las puntas.
-        float desde = -EarthPulseMini.ToothWidth;
-        float primero = Mathf.Floor((desde + scroll) / (EarthPulseMini.ToothWidth * 0.5f))
-            * (EarthPulseMini.ToothWidth * 0.5f) - scroll;
+        if (x < Inset || x >= EarthPulseMini.Width - Inset) return;
+        pixels[(Foreground + y - Inset) * AtlasSize + x - Inset] = Ink(rgb);
+    }
 
-        float nieve = EarthPulseMini.ValleyY + EarthPulseMini.Amplitude * EarthPulseMini.SnowFrom;
-
-        for (float x = primero; x < r.width + EarthPulseMini.ToothWidth; x += EarthPulseMini.ToothWidth * 0.5f)
+    private static void Pine(Color32[] pixels, int x, int y, int height)
+    {
+        for (int i = 0; i < height; i++)
         {
-            float x2 = x + EarthPulseMini.ToothWidth * 0.5f;
-            Vector2 a = new Vector2(x, EarthPulseMini.SurfaceAt(x, scroll));
-            Vector2 b = new Vector2(x2, EarthPulseMini.SurfaceAt(x2, scroll));
-
-            Segment(vertices, r, a, b, EarthPulseMini.LineColor);
-
-            // LA NIEVE ES LA MISMA LINEA, repintada desde donde empieza la
-            // altura de nieve hasta la punta. Cortando el tramo en ese
-            // punto exacto, la union no se ve: son colineales.
-            if (Mathf.Max(a.y, b.y) <= nieve) continue;
-
-            float t = Mathf.InverseLerp(a.y, b.y, nieve);
-            Vector2 corte = Vector2.Lerp(a, b, Mathf.Clamp01(t));
-
-            Segment(vertices, r, a.y > b.y ? a : b, corte, EarthPulseMini.SnowColor);
+            int half = i / 5 + (i % 5 + 1) / 2;
+            for (int j = -half; j <= half; j++)
+            {
+                bool snow = i == 0 || (i % 5 == 3 && j < 0 && j < 2 - half);
+                int rgb = snow ? 0x7c95bf : j == -half ? 0x404878 : 0x0c0a1c;
+                Front(pixels, x + j, y + height - i, rgb);
+            }
         }
     }
 
-    private void Segment(VertexHelper vertices, Rect r, Vector2 a, Vector2 b,
-        Color color)
+    private static void PaintLights(Color32[] pixels)
     {
-        Vector2 dir = b - a;
-        float largo = dir.magnitude;
-        if (largo < 0.001f) return;
-
-        dir /= largo;
-        Vector2 normal = new Vector2(-dir.y, dir.x) * (EarthPulseMini.LineThickness * 0.5f);
-
-        Vector2 origen = new Vector2(r.xMin, r.yMin);
-        Vector2 p0 = origen + a - normal;
-        Vector2 p1 = origen + a + normal;
-        Vector2 p2 = origen + b + normal;
-        Vector2 p3 = origen + b - normal;
-
-        int i = vertices.currentVertCount;
-        Color32 tinte = color;
-        vertices.AddVert(p0, tinte, Vector2.zero);
-        vertices.AddVert(p1, tinte, Vector2.zero);
-        vertices.AddVert(p2, tinte, Vector2.zero);
-        vertices.AddVert(p3, tinte, Vector2.zero);
-        vertices.AddTriangle(i, i + 1, i + 2);
-        vertices.AddTriangle(i, i + 2, i + 3);
-    }
-
-    private static void Quad(VertexHelper vertices, float cx, float cy,
-        float halfW, float halfH, Color32 tinte)
-    {
-        int i = vertices.currentVertCount;
-        vertices.AddVert(new Vector3(cx - halfW, cy - halfH), tinte, Vector2.zero);
-        vertices.AddVert(new Vector3(cx - halfW, cy + halfH), tinte, Vector2.zero);
-        vertices.AddVert(new Vector3(cx + halfW, cy + halfH), tinte, Vector2.zero);
-        vertices.AddVert(new Vector3(cx + halfW, cy - halfH), tinte, Vector2.zero);
-        vertices.AddTriangle(i, i + 1, i + 2);
-        vertices.AddTriangle(i, i + 2, i + 3);
+        int start = Halo * AtlasSize;
+        // Corona de contraste para que el planeta se distinga sobre nieve y roca.
+        for (int y = 0; y < 20; y++)
+        for (int x = 0; x < 20; x++)
+        {
+            int dx = x * 2 - 19, dy = y * 2 - 19;
+            int d = dx * dx + dy * dy;
+            if (d <= 244) pixels[start + y * AtlasSize + x] = Ink(0x0c122c);
+            else if (d <= 299) pixels[start + y * AtlasSize + x] = Ink(0x8af7ff);
+            else if (d <= 326) pixels[start + y * AtlasSize + x] = Ink(0x28bcff, 90);
+        }
+        pixels[start + 24] = Ink(0xfff5d8);
+        for (int i = 0; i < 3; i++)
+        {
+            pixels[start + 26 + AtlasSize + i] = Ink(0x99d6ff);
+            pixels[start + 27 + AtlasSize * i] = Ink(0x99d6ff);
+        }
     }
 }

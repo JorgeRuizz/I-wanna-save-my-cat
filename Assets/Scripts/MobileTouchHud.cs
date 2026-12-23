@@ -30,6 +30,10 @@ public class MobileTouchHud : MonoBehaviour
     internal static GameObject MirrorPad { get; private set; }
     private GameObject daggerButton;
     private Canvas canvas;
+    private GraphicRaycaster touchRaycaster;
+    private bool selectionHidden;
+    private bool canvasWasEnabled;
+    private bool raycasterWasEnabled;
     private bool built;
 
     private CanvasScaler gameScaler;
@@ -62,6 +66,16 @@ public class MobileTouchHud : MonoBehaviour
 
         if (!built) Build();
         if (!built) return;
+
+        bool selecting = SaveSlotPanel.IsOpen || SaveSlotPanel.IsNamingRun
+            || GameLanguagePrompt.IsOpen || InputModePrompt.IsOpen;
+        SetSelectionHidden(selecting);
+        if (selecting)
+        {
+            if (pad != null && pad.activeSelf) pad.SetActive(false);
+            MobileMoveInput.PadVisible = false;
+            return;
+        }
 
         // DOS COSAS LA APAGAN, y las dos vienen de afuera: el pad del libro
         // (ver el comentario de la clase) y el propio minimapa, que se
@@ -112,6 +126,7 @@ public class MobileTouchHud : MonoBehaviour
             TopmostCanvas.Order.Banner);
         if (canvas == null) return;
 
+        touchRaycaster = canvas.GetComponent<GraphicRaycaster>();
         pad = MobileMoveStick.Build(canvas.transform);
         MirrorPad = pad;
         daggerButton = MobileDaggerButton.Build(canvas.transform, canvas);
@@ -161,8 +176,37 @@ public class MobileTouchHud : MonoBehaviour
         scalerChanged = false;
     }
 
+    internal static void HideForStartupSelection()
+    {
+        MobileTouchHud hud = FindObjectOfType<MobileTouchHud>();
+        if (hud == null || !hud.built) return;
+        hud.SetSelectionHidden(true);
+        if (hud.pad != null) hud.pad.SetActive(false);
+        MobileMoveInput.PadVisible = false;
+    }
+
+    private void SetSelectionHidden(bool hide)
+    {
+        if (selectionHidden == hide || canvas == null) return;
+        selectionHidden = hide;
+        if (hide)
+        {
+            canvasWasEnabled = canvas.enabled;
+            raycasterWasEnabled = touchRaycaster != null && touchRaycaster.enabled;
+            canvas.enabled = false;
+            if (touchRaycaster != null) touchRaycaster.enabled = false;
+            MobileMoveInput.ReleaseAll();
+        }
+        else
+        {
+            canvas.enabled = canvasWasEnabled;
+            if (touchRaycaster != null) touchRaycaster.enabled = raycasterWasEnabled;
+        }
+    }
+
     private void Teardown()
     {
+        SetSelectionHidden(false);
         if (pad != null) Destroy(pad);
         if (daggerButton != null) Destroy(daggerButton);
 
@@ -179,6 +223,7 @@ public class MobileTouchHud : MonoBehaviour
 
     private void OnDisable()
     {
+        SetSelectionHidden(false);
         MobileMoveInput.PadVisible = false;
         MobileMoveInput.ReleaseAll();
     }
