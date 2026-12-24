@@ -136,6 +136,12 @@ Si el comportamiento deseado todavía no está definido, pide una propuesta de d
 
 ## Git y forks
 
+### Una sola rama: `main`
+
+El repositorio trabaja con **una sola rama, `main`**, y no hay ninguna otra ni aquí ni en el remoto. Las ramas de trabajo que existieron en su momento ya se integraron y se borraron: todo lo que está hecho vive en `main`, así que para ponerse al día alcanza con `git pull origin main` y no hay que buscar en qué rama quedó cada cosa.
+
+Esto no cambia cómo se contribuye desde fuera: quien quiera proponer algo sigue creando una rama **en su propio fork** y abriendo un Pull Request hacia `main` (ver abajo). Lo que no hay son ramas de larga duración en este repositorio.
+
 En el ejemplo de abajo, reemplaza `OWNER`, `PROJECT`, `USER` y los nombres de rama por los reales. Se usa `main` como nombre de rama principal; si el repositorio usa `master` u otro nombre, cámbialo en los comandos.
 
 ### Público no significa permiso para subir directamente
