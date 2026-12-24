@@ -155,37 +155,62 @@ donde = {
     'ArrowPickup.cs': 'Flecha de Telaraña',
     'GoblinAI.cs': 'ArrowType.Telarana',
     'LootDropperBase.cs': 'ArrowType.Telarana',
-    'Arrow.cs': 'ApplyWebSplash',
+    'Arrow.cs': 'PlantWeb',
 }
 for archivo, marca in donde.items():
     chequear(marca in leer(archivo),
              "falta '%s' en %s: la flecha quedo a medio cablear" % (marca, archivo))
 
-web = pelado('StickyWeb.cs')
-dur = numero(web, r'BaseDuration = ([\d.]+)f', 'BaseDuration')
-slow = numero(web, r'SlowFactor = ([\d.]+)f', 'SlowFactor')
-por_dano = numero(web, r'SecondsPerDamage = ([\d.]+)f', 'SecondsPerDamage')
+# LA TELARAÑA DE LA FLECHA ES AHORA LA DE LA ARAÑA.
+#
+# Era `StickyWeb`: una lentitud pegada al CUERPO del enemigo, que se la
+# llevaba puesta caminando. Se reporto que no estaba homologada con la tela
+# del mob, y paso a plantar el mismo `WebPatch` — la tela es del LUGAR, y el
+# que sale de la zona se despega.
+#
+# Por eso lo que se mide cambio de objeto: ya no hay una duracion pegada al
+# goblin ni un daño que la queme, hay una zona en el piso.
+web = pelado('WebPatch.cs')
+flecha = pelado('Arrow.cs')
+
+pegue = numero(web, r'ShotStick = ([\d.]+)f', 'ShotStick')
+dur = numero(web, r'patch.maxLife = big \? [\d.]+f : ([\d.]+)f', 'la vida')
+radio = numero(web, r'patch.radius = big \? [\d.]+f : ([\d.]+)f', 'el radio')
 
 print("")
-print("   dura %.0fs  ·  deja al %d%% de velocidad  ·  cada punto de danio "
-      "quema %.2fs" % (dur, slow * 100, por_dano))
+print("   dura %.0fs  ·  deja al %d%% de velocidad  ·  %.2f de radio"
+      % (dur, (1 - pegue) * 100, radio))
 
-chequear(10 <= dur <= 15, "la duracion (%.0f) esta fuera del rango pedido 10-15" % dur)
-chequear(0 < slow <= 0.35,
-         "el factor %.2f no es 'reducir de forma notable': o congela o no se nota" % slow)
-chequear(por_dano > 0, "el danio recibido no acorta la telarana")
-chequear('IsConvertedAlly' in web, "la telarana atrapa aliados convertidos")
-chequear('ClearSlowFactor' in web,
-         "OnDestroy no suelta la lentitud: un goblin podria quedar lento para siempre")
+chequear('WebPatch.Spawn' in flecha,
+         "la flecha no planta la tela compartida: volveria a haber dos "
+         "telarañas distintas en el mismo juego")
+chequear('StickyWeb' not in flecha,
+         "la flecha sigue pegandole la tela al cuerpo del enemigo")
 
-# La expiracion nunca falta: el tiempo baja y al llegar a cero se destruye.
-chequear('remaining -= Time.deltaTime' in web and 'Destroy(this)' in web,
-         "no hay expiracion garantizada: alguien podria quedar pegado para siempre")
+chequear(pegue >= 0.65,
+         "la tela deja al %d%% de velocidad: eso no es 'muy lenta'"
+         % ((1 - pegue) * 100))
+chequear(pegue < 1.0,
+         "la tela clava del todo: inmovilizar es quitarle el juego de las "
+         "manos al que cae")
+chequear(dur > 0, "la tela no expira: quedaria para siempre")
 
-chequear_control(not (10 <= 30 <= 15),
-                 "el control no distingue: 30 segundos tendria que quedar fuera del rango")
+# NO SE PLANTA SOBRE UN HUECO, misma regla que la tela de la Araña: una tela
+# flotando sobre el vacio parece piso y el jugador la pisa confiado.
+chequear('LavaTerrain.IsLandable' in flecha,
+         "la flecha deja tela sobre los huecos")
 
-print("   atrapa sin congelar, expira sola, y el danio la quema   OK")
+# Y NO FRENA A QUIEN LA TIRO: se planta a nombre del jugador, y `WebField`
+# deja pasar al dueño.
+chequear('owner != null ? owner.gameObject : null' in flecha,
+         "la tela no se planta a nombre del jugador: lo frenaria su propia "
+         "telaraña")
+
+chequear_control(not (0.3 >= 0.65),
+                 "el control no distingue: un pegue de 0.3 tendria que quedar "
+                 "fuera de 'muy lenta'")
+
+print("   la misma tela que la Araña: del piso, lenta, y expira sola   OK")
 
 # ===================================================================
 # 3. El minimapa.

@@ -128,17 +128,19 @@ def drawn_diameter():
     diametros dibujados: el viejo (sprite de StickyWeb escalado por
     Radius*2) contra el nuevo (WebSpriteFactory.Big por baseScale).
     """
-    sticky = io.open(os.path.join(SRC, 'StickyWeb.cs'), encoding='utf-8').read()
     factory = io.open(os.path.join(SRC, 'WebSpriteFactory.cs'), encoding='utf-8').read()
     plat = io.open(os.path.join(SRC, 'SpiderWebPlatform.cs'), encoding='utf-8').read()
 
-    m = re.search(r'const int size = (\d+);', sticky)
-    # Anclado al ULTIMO argumento. Un no-codicioso suelto se queda con el
-    # 0.5f del pivot (`new Vector2(0.5f, 0.5f)`) y daba 60 unidades.
-    ppu = re.search(r'webSprite = Sprite\.Create\(.*?new Vector2\([^)]*\),\s*([\d.]+)f\s*\)',
-                    sticky, re.S)
-    assert m and ppu, 'no se pudo leer el sprite blanco'
-    viejo_units = int(m.group(1)) / float(ppu.group(1))
+    # EL TAMAÑO VIEJO YA NO SE PUEDE LEER DE NINGUN LADO: salia de
+    # `StickyWeb.cs`, la telaraña que se pegaba al cuerpo del enemigo, y esa
+    # clase se borro cuando la Flecha de Telaraña paso a plantar el mismo
+    # `WebPatch` que la Araña (dos telarañas distintas en el mismo juego era
+    # justo lo que habia que sacar).
+    #
+    # Queda escrito el numero que tenia —30 pixeles a 24 de ppu, o sea 1.25
+    # unidades— porque lo que esta prueba cuida sigue valiendo: que cambiar de
+    # dibujo no haya cambiado el tamaño de la tela.
+    viejo_units = 30 / 24.0
 
     big = re.search(r'BigSize = (\d+);', factory)
     fppu = re.search(r'Sprite\.Create\(tex, new Rect\(0, 0, size, size\)[^;]*?,\s*(\d+)\)',

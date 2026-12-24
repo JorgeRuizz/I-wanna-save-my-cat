@@ -94,7 +94,7 @@ public class SpiderWebPlatform : MonoBehaviour
     // ====================== LA MISMA SEDA QUE EL RESTO ======================
     //
     // Esta tela se dibujaba con un blanco crema y con el sprite de
-    // `StickyWeb`, mientras que todo lo demás que teje la Araña —el
+    // la tela de la Flecha, mientras que todo lo demás que teje la Araña —el
     // escupitajo, la bomba, el arpón— sale de `WebSpriteFactory` en rojo. Al
     // lado de las otras se veía como de otro juego.
     //

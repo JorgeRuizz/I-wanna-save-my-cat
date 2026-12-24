@@ -83,7 +83,7 @@ public class Arrow : MonoBehaviour
     [SerializeField] [Range(0f, 1f)] private float windDamageMultiplier = 0.5f;
 
     [Header("Flecha de Telaraña")]
-    [Tooltip("La telaraña es utilitaria, no un arma: pega menos que una flecha normal a propósito. Lo que compra es la lentitud (ver StickyWeb).")]
+    [Tooltip("La telaraña es utilitaria, no un arma: pega menos que una flecha normal a propósito. Lo que compra es la ZONA lenta que deja donde cae (ver `PlantWeb`, que planta la misma tela que la Araña).")]
     [SerializeField] [Range(0f, 1f)] private float webDamageMultiplier = 0.4f;
     [Tooltip("La telaraña es AMPLIA: también envuelve a los enemigos a esta distancia del impacto.")]
     [SerializeField] private float webSplashRadius = 1.1f;
@@ -692,6 +692,10 @@ public class Arrow : MonoBehaviour
         TryPlaceMirage(restPosition, travelDirection);
         isLanded = false;
 
+        // La tela se planta donde la flecha se detuvo, no donde estaba al
+        // empezar el cuadro: `restPosition` es el punto exacto del choque.
+        PlantWeb(restPosition);
+
         transform.position = new Vector3(restPosition.x, restPosition.y, transform.position.z);
 
         if (rb != null)
@@ -871,6 +875,8 @@ public class Arrow : MonoBehaviour
 
     private void Land()
     {
+        PlantWeb(transform.position);
+
         if (TryPlaceMirage(transform.position, transform.right))
         {
             hasHit = true;
@@ -1398,7 +1404,7 @@ public class Arrow : MonoBehaviour
                 health.TakeDamage(hitDamage, transform.position, "Flecha de Telaraña", isCrit: isCrit, playHitSound: false);
                 FreezeOnHitSystem.TryApply(health);
                 ArrowFx.Burst(hitPosition, 24, webParticleColor, 0.14f, 0.4f, webSplashRadius * 0.6f);
-                ApplyWebSplash(hitPosition, health);
+                PlantWeb(hitPosition);
                 break;
             }
 
@@ -1620,28 +1626,58 @@ public class Arrow : MonoBehaviour
         }
     }
 
-    /// <summary>La telaraña AMPLIA: envuelve al que recibió el flechazo y a
-    /// todo enemigo pegado a él (ver `StickyWeb`, que es quien aplica la
-    /// lentitud, el dibujo y la regla de soltarse). Solo goblins hostiles:
-    /// `StickyWeb.Apply` ya rechaza a los aliados convertidos, y el jugador
-    /// no tiene `GoblinAI`, así que el tirador no puede atraparse solo ni
-    /// bloquear a los suyos.</summary>
-    private void ApplyWebSplash(Vector2 center, Health directHit)
+    /// <summary>Deja la tela en el piso donde la flecha termino.
+    ///
+    /// ====================== LA MISMA TELA QUE LA DE LA ARAÑA ======================
+    ///
+    /// Reportado: "no esta homologado a la telaraña del mob araña, quiero que
+    /// sea el mismo tipo de telaraña con el mismo efecto que se planta en una
+    /// zona: donde choca con algo o llega a la maxima distancia y para simular
+    /// que cae al suelo ahi se queda en zona del piso que se vuelve muy lenta
+    /// si la tocan".
+    ///
+    /// Antes esta flecha hacia otra cosa: le pegaba una tela AL CUERPO de cada
+    /// enemigo cercano (`StickyWeb`), que se la llevaba puesta caminando. Dos
+    /// telarañas distintas en el mismo juego —una pegada al bicho y otra
+    /// pegada al piso— es justo lo que se reporto.
+    ///
+    /// Ahora planta `WebPatch`, que es la tela de la Araña: la misma clase, el
+    /// mismo dibujo, el mismo radio chico y el mismo frenado para cualquiera
+    /// que la pise. El efecto pasa a ser del LUGAR y no del enemigo — un
+    /// goblin que sale de la zona se despega, igual que con la tela de la
+    /// Araña.
+    ///
+    /// ====================== SOBRE UN HUECO NO QUEDA TELA ======================
+    ///
+    /// Misma regla y por el mismo motivo que `SpiderWebShot`: una tela es algo
+    /// pegado al piso, y flotando sobre un pozo mentiria sobre el terreno —
+    /// parece suelo y el jugador la pisa confiado. La flecha se gasta igual.
+    ///
+    /// ====================== Y NO FRENA A QUIEN LA TIRO ======================
+    ///
+    /// Se planta a nombre del jugador, asi que `WebField` lo deja pasar (ver
+    /// su `Register`: el dueño es el unico al que su propia tela no toca).
+    /// Hasta ahora el jugador no ponia telas nunca y el caso no existia.</summary>
+    private void PlantWeb(Vector2 at)
     {
-        GoblinAI direct = directHit != null ? directHit.GetComponent<GoblinAI>() : null;
-        if (direct != null) StickyWeb.Apply(direct);
+        if (arrowType != ArrowType.Telarana || webPlanted) return;
 
-        Collider2D[] hits = Physics2D.OverlapCircleAll(center, webSplashRadius);
+        webPlanted = true;
 
-        foreach (Collider2D hit in hits)
+        if (!LavaTerrain.IsLandable(at))
         {
-            Health health = EnemyTargeting.GetHealth(hit);
-            if (health == null || health == directHit) continue;
-
-            GoblinAI goblin = health.GetComponent<GoblinAI>();
-            if (goblin != null) StickyWeb.Apply(goblin);
+            ArrowFx.Burst(at, 6, webParticleColor, 0.1f, 0.25f, 0.18f);
+            return;
         }
+
+        WebPatch.Spawn(at, false, owner != null ? owner.gameObject : null);
     }
+
+    /// <summary>Si esta flecha ya dejo su tela. Una flecha termina de UNA sola
+    /// manera —clavada en un enemigo, contra una pared o por quedarse sin
+    /// alcance— pero los tres caminos pueden tocarse en el mismo cuadro, y dos
+    /// telas en el mismo punto se dibujarian una encima de la otra.</summary>
+    private bool webPlanted;
 
     /// <summary>Crea el agujero negro en el punto de impacto — el
     /// comportamiento en sí (arrastrar goblins, matar a los que lleguen al

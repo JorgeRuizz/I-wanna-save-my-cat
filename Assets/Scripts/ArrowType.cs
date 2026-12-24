@@ -24,7 +24,7 @@ public enum ArrowType
     /// <summary>Flecha de Telarana: atrapa al blanco (y a los enemigos
     /// pegados a el) en una telarana que lo deja a un quinto de velocidad
     /// unos 12 segundos. Pegarle al envuelto quema telarana y lo libera
-    /// antes (ver `StickyWeb`). Utilitaria: pega poco a proposito.</summary>
+    /// antes (ver `Arrow.PlantWeb`). Utilitaria: pega poco a proposito.</summary>
     Telarana = 10,
     Espejismo = 11
 }
