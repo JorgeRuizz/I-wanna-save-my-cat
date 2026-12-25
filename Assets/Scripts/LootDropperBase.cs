@@ -78,6 +78,7 @@ public abstract class LootDropperBase : MonoBehaviour
         SpecialAbilityType.Latigo,
         SpecialAbilityType.NinjaDelSol,
         SpecialAbilityType.Escudo,
+        SpecialAbilityType.Proyectada,
         SpecialAbilityType.RenacerAutomatico,
         SpecialAbilityType.CentroEsquiva,
         SpecialAbilityType.CentroEclipseLunar,

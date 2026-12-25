@@ -33,6 +33,7 @@ public static class AbilityUpgradeRegistry
             case SpecialAbilityType.Latigo: return PlayerProgress.WhipUpgradePurchases;
             case SpecialAbilityType.NinjaDelSol: return PlayerProgress.SunNinjaUpgradePurchases;
             case SpecialAbilityType.Escudo: return PlayerProgress.ShieldUpgradePurchases;
+            case SpecialAbilityType.Proyectada: return PlayerProgress.ProjectedBeamUpgradePurchases;
             case SpecialAbilityType.VaritaDeCuracion: return PlayerProgress.HealingWandUpgradePurchases;
             case SpecialAbilityType.VentiscaHelada: return PlayerProgress.IceBlizzardUpgradePurchases;
             case SpecialAbilityType.DagaAutomatica: return PlayerProgress.AutoDaggerUpgradePurchases;

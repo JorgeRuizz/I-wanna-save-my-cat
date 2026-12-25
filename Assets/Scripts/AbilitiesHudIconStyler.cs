@@ -60,6 +60,7 @@ public class AbilitiesHudIconStyler : MonoBehaviour
         new RowEntry { rowName = VaritaRowName, type = SpecialAbilityType.VaritaDeCuracion },
         new RowEntry { rowName = LatigoRowName, type = SpecialAbilityType.Latigo },
         new RowEntry { rowName = EscudoRowName, type = SpecialAbilityType.Escudo },
+        new RowEntry { rowName = ProyectadaRowName, type = SpecialAbilityType.Proyectada },
         new RowEntry { rowName = NinjaSolRowName, type = SpecialAbilityType.NinjaDelSol },
         // El Lazo Electrico NO va aca: ver el comentario "LAS DE
         // INTERRUPTOR NO ENTRAN" mas abajo.
@@ -82,6 +83,11 @@ public class AbilitiesHudIconStyler : MonoBehaviour
     /// —la habilidad es nueva y no hay nada arrastrado en el Inspector— asi
     /// que se clona de otra (ver `EnsureClonedRow`).</summary>
     public const string EscudoRowName = "Escudo Hud Row";
+
+    /// <summary>Y lo mismo para Proyectada: habilidad nueva, agregada por
+    /// codigo, sin nada arrastrado en el Inspector — su fila se clona de otra
+    /// (ver `EnsureClonedRow`).</summary>
+    public const string ProyectadaRowName = "Proyectada Hud Row";
 
     /// <summary>Y lo mismo para el Ninja del Sol: habilidad nueva, enganchada
     /// por codigo, sin nada arrastrado en el Inspector — su fila se clona de
@@ -238,6 +244,7 @@ public class AbilitiesHudIconStyler : MonoBehaviour
         EnsureClonedRow(canvasObj.transform, LatigoRowName);
         EnsureClonedRow(canvasObj.transform, EscudoRowName);
         EnsureClonedRow(canvasObj.transform, NinjaSolRowName);
+        EnsureClonedRow(canvasObj.transform, ProyectadaRowName);
 
         // Hay filas antiguas duplicadas dentro del Canvas además de las filas
         // directas que esta tira recoloca. El hueso automático debe quedar sin
@@ -730,7 +737,8 @@ public class AbilitiesHudIconStyler : MonoBehaviour
                 || entry.rowName == VaritaRowName
                 || entry.rowName == LatigoRowName
                 || entry.rowName == EscudoRowName
-                || entry.rowName == NinjaSolRowName) continue;
+                || entry.rowName == NinjaSolRowName
+                || entry.rowName == ProyectadaRowName) continue;
 
             Transform candidate = canvas.Find(entry.rowName);
             if (candidate != null && candidate.childCount >= 2)

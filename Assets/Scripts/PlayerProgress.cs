@@ -56,6 +56,12 @@ public static class PlayerProgress
     /// dos cosas a la vez: cuánto daño se come y cuánto esquiva.</summary>
     public static int ShieldUpgradePurchases;
 
+    /// <summary>Los 5 niveles de Proyectada (ver `ProjectedBeamAbility`):
+    /// cada uno sube el golpe por segundo del rayo y baja su enfriamiento.
+    /// Lo que NO cambia con los niveles es cuánto dura, porque eso lo manda
+    /// la canción.</summary>
+    public static int ProjectedBeamUpgradePurchases;
+
     /// <summary>Los 5 niveles de la Varita de Curacion (ver
     /// `HealingWandAbility`): cada uno sube el porcentaje curado y baja el
     /// cooldown.</summary>
@@ -227,6 +233,10 @@ public static class PlayerProgress
     /// con mejora propia de 5 niveles.</summary>
     public static bool ShieldUnlocked;
 
+    /// <summary>Habilidad "Proyectada" (ver `ProjectedBeamAbility`). Activa,
+    /// con tecla y un enfriamiento muy alto.</summary>
+    public static bool ProjectedBeamUnlocked;
+
     /// <summary>Habilidad "Varita de Curacion" (ver `HealingWandAbility`).
     /// Activa, con tecla y cooldown, y CON mejora propia de 5 niveles.</summary>
     public static bool HealingWandUnlocked;
@@ -329,6 +339,7 @@ public static class PlayerProgress
         FreezeOnHitUpgradePurchases = 0;
         ShadowCloneUpgradePurchases = 0;
         ShieldUpgradePurchases = 0;
+        ProjectedBeamUpgradePurchases = 0;
 
         // Y LA TERCERA QUE SE OLVIDABA. Ver el comentario "DOS QUE SE
         // OLVIDABAN" más abajo: ahí se arreglaron los dos FLAGS que
@@ -421,6 +432,7 @@ public static class PlayerProgress
         WhipUnlocked = false;
         SunNinjaUnlocked = false;
         ShieldUnlocked = false;
+        ProjectedBeamUnlocked = false;
         StaticPullUnlocked = false;
         RabbitGuideUnlocked = false;
         RabbitRebuyAvailable = false;

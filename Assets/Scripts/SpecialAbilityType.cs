@@ -179,6 +179,11 @@ public enum SpecialAbilityType
     /// determinada. Esta vale para todo lo que baje la barra.</summary>
     Escudo = 38,
 
+    /// <summary>Habilidad "Proyectada" (ver `ProjectedBeamAbility`). ACTIVA,
+    /// con tecla, enfriamiento muy alto y mejora propia de 5 niveles: un rayo
+    /// rojo continuo que dura lo que dura su cancion.</summary>
+    Proyectada = 40,
+
     /// <summary>"Ninja del Sol" (ver `SunNinjaAbility`) — PASIVA automática
     /// con mejora propia de 5 niveles: cada tantos segundos tira estrellas
     /// ninja amarillas a los enemigos cercanos, y cada estrella sale de un

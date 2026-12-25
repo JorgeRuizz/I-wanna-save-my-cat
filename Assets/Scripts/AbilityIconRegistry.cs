@@ -53,6 +53,10 @@ public static class AbilityIconRegistry
             case SpecialAbilityType.VaritaDeCuracion:
                 return HeartSpriteFactory.Build(size, new Color(1f, 0.45f, 0.72f),
                     new Color(0.78f, 0.28f, 0.52f));
+            // Un rayo rojo saliendo de un punto: es literalmente lo que hace
+            // la habilidad, y el cono dice de un vistazo que es direccional.
+            case SpecialAbilityType.Proyectada:
+                return AbilityIconFactory.Beam(size, new Color(1f, 0.16f, 0.09f));
             case SpecialAbilityType.EnergiaEstatica: return QuickShopIconFactory.Magnet(size, new Color(0.45f, 0.85f, 1f));
             // Un yin-yang: la Sombra son dos mitades de lo mismo, cada una
             // cubriendo lo que la otra no ve. El icono anterior (dos siluetas

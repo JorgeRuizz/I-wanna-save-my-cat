@@ -34,6 +34,29 @@ public static class AbilityIconFactory
         });
     }
 
+    /// <summary>Proyectada — un cono que sale de un punto y se va abriendo
+    /// hacia la derecha, con el nucleo marcado.
+    ///
+    /// SE LEE DIRECCIONAL, que es la mitad de lo que hay que contar de esta
+    /// habilidad: no es un area alrededor del mago como la Varita o el Cetro,
+    /// es algo que sale disparado hacia donde se apunta.</summary>
+    public static Sprite Beam(int size, Color color)
+    {
+        return Render(size, color, (x, y) =>
+        {
+            // La boca: un circulito en el extremo izquierdo, que es de donde
+            // sale. Sin el, el cono se lee como una flecha sin punta.
+            if (InsideCircle(x, y, -0.62f, 0f, 0.26f)) return true;
+
+            if (x < -0.55f || x > 0.95f) return false;
+
+            // Y el chorro, abriendose con la distancia.
+            float apertura = Mathf.Lerp(0.1f, 0.52f, (x + 0.55f) / 1.5f);
+
+            return Mathf.Abs(y) <= apertura;
+        });
+    }
+
     /// <summary>Lluvia de Meteoros — 3 círculos cayendo, cada uno con una
     /// mini estela arriba a la derecha.</summary>
     public static Sprite MeteorCluster(int size, Color color)

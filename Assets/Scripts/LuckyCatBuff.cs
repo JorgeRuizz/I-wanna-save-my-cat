@@ -67,6 +67,7 @@ public class LuckyCatBuff : MonoBehaviour
         SpecialAbilityType.Desvio,
         SpecialAbilityType.Cetro,
         SpecialAbilityType.VaritaDeCuracion,
+        SpecialAbilityType.Proyectada,
         SpecialAbilityType.Sombra,
 
         // El Ninja del Sol entra: es del jugador, es automatica y lo que

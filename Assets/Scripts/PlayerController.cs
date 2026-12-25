@@ -657,7 +657,8 @@ public class PlayerController : MonoBehaviour, IKnockbackable
         deathDownFrames = SliceHorizontalSheet(deathDownSheet, null);
         deathUpFrames = SliceHorizontalSheet(deathUpSheet, null);
         deathSideFrames = SliceHorizontalSheet(deathSideSheet, null);
-        if (GetComponent<PlayerBeltRadioVisual>() == null)
+        // La radio ya va en el cinturón del guardián. La capa aparte queda para el sprite de respaldo.
+        if (idleDownFrames == null && GetComponent<PlayerBeltRadioVisual>() == null)
             gameObject.AddComponent<PlayerBeltRadioVisual>();
         if (TutorialProgress.Done)
             PlayerHeadphoneMusic.StartAfterTutorial();
@@ -711,6 +712,7 @@ public class PlayerController : MonoBehaviour, IKnockbackable
         DeflectAbility.Ensure(gameObject);
         ScepterAbility.Ensure(gameObject);
         HealingWandAbility.Ensure(gameObject);
+        ProjectedBeamAbility.Ensure(gameObject);
         PlayerFireDamageProtection.Ensure(gameObject);
         StaticPullAbility.Ensure(gameObject);
 
