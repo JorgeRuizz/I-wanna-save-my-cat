@@ -30,6 +30,24 @@ public class LevelExitDoor : MonoBehaviour
     [Tooltip("Qué nivel de juego es ESTE (1, 2, 3...) — se lo pasa a ChakraProgress.NotifyLevelCleared al abrir la puerta, para que el Chakra que corresponda suba de nivel, y es la clave con la que se guarda/lee el ranking de tiempos de este nivel (ver LevelRanking). Cada nivel nuevo que se arme tiene que poner su propio número acá.")]
     [SerializeField] private int gameLevelNumber = 1;
 
+    /// <summary>Qué nivel se está jugando. Es el PISO, no el campo de arriba.
+    ///
+    /// ====================== POR QUE EL CAMPO YA NO DECIDE ======================
+    ///
+    /// Avanzar de nivel recarga LA MISMA ESCENA (ver `Advance`), así que ese
+    /// `1` serializado volvía a valer 1 en el piso 2. Y como
+    /// `ChakraProgress.NotifyLevelCleared` solo sube cuando el número es mayor
+    /// que el máximo alcanzado, limpiar el piso 2 no registraba nada: el piso 3
+    /// era inalcanzable y el ranking guardaba todos los tiempos bajo "nivel 1".
+    ///
+    /// El piso ya lo lleva `EnergyCenterBallLibrary.CurrentFloor`, derivado del
+    /// mismo `ChakraProgress` que esto alimenta. Preguntarle a él es la única
+    /// forma de que las dos cuentas no se desfasen.
+    ///
+    /// El campo se queda porque el Prefab lo serializa y sacarlo sería tocar el
+    /// Prefab para nada; ya no decide nada.</summary>
+    private int GameLevelNumber => FloorProgression.Floor;
+
     [Header("Resultados al completar (cronómetro + ranking local, ver LevelTimer/LevelRanking)")]
     [SerializeField] private float resultsDisplayDuration = 5f;
 
@@ -1040,7 +1058,7 @@ public class LevelExitDoor : MonoBehaviour
         // nivel, y nunca más baja). Va ANTES de cargar la escena, no
         // después, por las dudas algún día "cargar la escena" tarde más de
         // un frame.
-        ChakraProgress.NotifyLevelCleared(gameLevelNumber);
+        ChakraProgress.NotifyLevelCleared(GameLevelNumber);
 
         // Cronómetro + ranking local (Item 22) — se guarda el tiempo de
         // ESTE nivel antes de reiniciar el reloj para el próximo.
@@ -1048,8 +1066,9 @@ public class LevelExitDoor : MonoBehaviour
         // el cronometro se reinicie para el proximo (ver `LevelTimer.Bank`).
         float finalTime = LevelTimer.ElapsedSeconds;
         LevelTimer.Bank();
-        string autoName = LevelRanking.GenerateAutoName(gameLevelNumber);
-        int placement = LevelRanking.SaveTime(gameLevelNumber, autoName, finalTime);
+        int clearedLevel = GameLevelNumber;
+        string autoName = LevelRanking.GenerateAutoName(clearedLevel);
+        int placement = LevelRanking.SaveTime(clearedLevel, autoName, finalTime);
         LevelTimer.ResetAll();
 
         StartCoroutine(ShowResultsThenAdvance(finalTime, placement));
@@ -1119,7 +1138,7 @@ public class LevelExitDoor : MonoBehaviour
         sb.AppendLine();
         sb.AppendLine("Mejores tiempos:");
 
-        List<LevelRanking.Entry> top = LevelRanking.GetTopTimes(gameLevelNumber);
+        List<LevelRanking.Entry> top = LevelRanking.GetTopTimes(GameLevelNumber);
         for (int i = 0; i < top.Count && i < 5; i++)
         {
             sb.AppendLine($"{i + 1}. {top[i].playerName} — {FormatTime(top[i].seconds)}");

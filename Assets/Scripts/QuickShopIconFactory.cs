@@ -216,6 +216,28 @@ public static class QuickShopIconFactory
         });
     }
 
+    /// <summary>Ondas concentricas — el dibujo universal de algo que vuelve.
+    /// Lo usa el Eco Lunar (ver `EnergyCenterEcho`).
+    ///
+    /// Tres anillos y no uno: con uno solo es una rosca, y una rosca ya es el
+    /// Eclipse. Lo que separa al eco es la REPETICION, asi que el icono tiene
+    /// que repetir algo.</summary>
+    public static Sprite Ripple(int size, Color color)
+    {
+        return Render(size, color, (x, y) =>
+        {
+            float dist = Mathf.Sqrt(x * x + y * y);
+            if (dist > 0.92f) return false;
+
+            // El centro lleno (el golpe) y despues los anillos (el eco), cada
+            // uno mas fino que el anterior: se apaga al alejarse, como un eco.
+            if (dist < 0.16f) return true;
+
+            float band = Mathf.Repeat(dist, 0.28f);
+            return band < 0.28f * (0.55f - dist * 0.25f);
+        });
+    }
+
     /// <summary>Escudo — para el indicador de ronda del HUD.</summary>
     public static Sprite Shield(int size, Color color)
     {
@@ -274,25 +296,37 @@ public static class QuickShopIconFactory
         return result;
     }
 
+    // Mazo de acero, engaste de amatista y mango envuelto en cuero.
+    // Filas desde arriba. El engaste es el punto de impacto del cursor.
+    private static readonly string[] HammerArt =
+    {
+        "......ooo.......",
+        ".....o4w4o......",
+        "....o4wnjao.....",
+        "...o4njb9ayo....",
+        "...o3jb9apq9o...",
+        "....oB9apwP9jo..",
+        ".....o9pPP9jnwo.",
+        "......oa89jn43o.",
+        ".....oa9o4j32o..",
+        "....ok78oo32o...",
+        "...ok76o..oo....",
+        "..oa76o.........",
+        ".oy9ao..........",
+        ".oa98o..........",
+        "..ooo...........",
+        "................"
+    };
+
+    private static Sprite repair;
     public static Sprite Repair(int size, Color color)
     {
-        Vector2 handleStart = new Vector2(-0.62f, -0.78f);
-        Vector2 handleEnd = new Vector2(0.18f, 0.02f);
-        const float handleWidth = 0.16f;
-
-        return Render(size, color, (x, y) =>
-        {
-            Vector2 point = new Vector2(x, y);
-            bool handle = DistanceToSegment(point, handleStart, handleEnd) < handleWidth;
-
-            // Cabeza ancha y ligeramente inclinada: mantiene la lectura de
-            // martillo aun cuando el icono se reduce al tamaño del botón.
-            bool head = x >= -0.05f && x <= 0.78f
-                && y >= 0.12f && y <= 0.82f
-                && (x + y >= 0.28f) && (x + y <= 1.25f);
-
-            return handle || head;
-        });
+        bool hud = size == HammerArt.Length && color == Color.white;
+        if (hud && repair != null) return repair;
+        Sprite sprite = AbilityHudArt.Render("RepairHammer", HammerArt, size, color,
+            readable: !hud);
+        if (hud) repair = sprite;
+        return sprite;
     }
 
     public static Sprite Spearhead(int size, Color color)

@@ -1512,6 +1512,10 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
             health.SetMaxHealth(stats.maxHealth);
             enemyHealthMultiplierApplied = false;
             difficultyScaleApplied = false;
+
+            // La del piso tambien: esto acaba de escribir la vida cruda de la
+            // ronda, asi que el peso del piso hay que volver a ponerlo encima.
+            floorScaleApplied = false;
         }
 
         // Esto acaba de PISAR velocidad y daño con los de la ronda, así que
@@ -2614,6 +2618,43 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
 
         difficultyScaleApplied = true;
         difficultyScaleAppliedFor = GameDifficulty.Current;
+
+        ApplyFloorScale();
+    }
+
+    /// <summary>Y encima, lo que pesa el piso (ver `FloorProgression`).
+    ///
+    /// ====================== POR QUE ES UN PASO APARTE Y NO UN FACTOR MAS ======================
+    ///
+    /// Porque son dos preguntas distintas que se responden en momentos
+    /// distintos: la dificultad la elige el jugador y puede cambiar en pleno
+    /// juego (la presentacion vuelve a llamar a `ApplyToWorld`), mientras que
+    /// el piso no cambia mientras el piso dura. Metidos en el mismo factor,
+    /// la marca de "ya lo aplique" de la dificultad decidiria tambien por el
+    /// piso, y al reelegir dificultad el piso se aplicaria dos veces.
+    ///
+    /// Cada uno con su marca, cada uno una sola vez. En el piso 1 no hace
+    /// nada: el factor es 1 exacto.
+    private bool floorScaleApplied;
+    private int floorScaleAppliedFor = -1;
+
+    private void ApplyFloorScale()
+    {
+        int floor = FloorProgression.Floor;
+        if (floorScaleApplied && floorScaleAppliedFor == floor) return;
+
+        floorScaleApplied = true;
+        floorScaleAppliedFor = floor;
+
+        float scale = FloorProgression.EnemyScale;
+        if (Mathf.Approximately(scale, 1f)) return;
+
+        minAttackDamage = FloorProgression.ScaleInt(minAttackDamage);
+        maxAttackDamage = Mathf.Max(minAttackDamage, FloorProgression.ScaleInt(maxAttackDamage));
+
+        moveSpeed *= FloorProgression.SpeedScale;
+
+        if (health != null) health.SetMaxHealth(FloorProgression.ScaleInt(health.MaxHealth));
     }
 
     private static Sprite solidPixelSprite;

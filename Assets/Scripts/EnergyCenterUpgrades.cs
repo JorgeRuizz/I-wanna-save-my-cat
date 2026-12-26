@@ -37,7 +37,7 @@ public class EnergyCenterUpgrades : MonoBehaviour
 {
     /// <summary>Cuantas defensas hay. Se nombra para que `Import` y el
     /// guardado no tengan el numero escrito a mano en dos lados.</summary>
-    public const int Count = 10;
+    public const int Count = 11;
 
     // ====================== LAS DIEZ ======================
     //
@@ -54,6 +54,7 @@ public class EnergyCenterUpgrades : MonoBehaviour
     public bool Levitation;
     public bool Camouflage;
     public bool Eclipse;
+    public bool Echo;
 
     /// <summary>Todos los Centros vivos, en orden de aparición. El índice ES
     /// la ranura. Ver el comentario de la clase.</summary>
@@ -142,24 +143,36 @@ public class EnergyCenterUpgrades : MonoBehaviour
         {
             AutoDagger, VampireGuard, ThornsBarrier, FreezeBurst,
             ElectricBurst, SlowField, Dodge, Levitation,
-            Camouflage, Eclipse,
+            Camouflage, Eclipse, Echo,
         };
     }
 
     public void Import(bool[] values)
     {
-        if (values == null || values.Length < Count) return;
+        // ====================== LOS GUARDADOS VIEJOS TIENEN MENOS ======================
+        //
+        // Acá decía `values.Length < Count` y se iba. Eso alcanzaba mientras el
+        // número no cambiara; el día que entró la defensa once, cada partida
+        // guardada con diez banderas se rechazaba ENTERA y el jugador perdía
+        // todo lo comprado — no la defensa nueva: las diez viejas.
+        //
+        // Ahora se lee lo que haya. Lo que el guardado no trae queda en false,
+        // que es exactamente lo correcto: una defensa que todavía no existía
+        // cuando se guardó la partida no estaba comprada.
+        if (values == null || values.Length == 0) return;
 
-        AutoDagger = values[0];
-        VampireGuard = values[1];
-        ThornsBarrier = values[2];
-        FreezeBurst = values[3];
-        ElectricBurst = values[4];
-        SlowField = values[5];
-        Dodge = values[6];
-        Levitation = values[7];
-        Camouflage = values[8];
-        Eclipse = values[9];
+        AutoDagger = values.Length > 0 && values[0];
+        VampireGuard = values.Length > 1 && values[1];
+        ThornsBarrier = values.Length > 2 && values[2];
+        FreezeBurst = values.Length > 3 && values[3];
+        ElectricBurst = values.Length > 4 && values[4];
+        SlowField = values.Length > 5 && values[5];
+        Dodge = values.Length > 6 && values[6];
+        Levitation = values.Length > 7 && values[7];
+        Camouflage = values.Length > 8 && values[8];
+        Eclipse = values.Length > 9 && values[9];
+
+        if (values.Length > 10) Echo = values[10];
     }
 
     /// <summary>Lo guardado de una ranura, o null.</summary>

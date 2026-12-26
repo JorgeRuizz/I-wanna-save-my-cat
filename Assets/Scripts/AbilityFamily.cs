@@ -100,6 +100,7 @@ public static class AbilityFamily
             case SpecialAbilityType.CentroCampoDeRalentizacion:
             case SpecialAbilityType.CentroEsquiva:
             case SpecialAbilityType.CentroEclipseLunar:
+            case SpecialAbilityType.CentroEcoLunar:
             case SpecialAbilityType.CentroYoYo:
                 return Center;
 

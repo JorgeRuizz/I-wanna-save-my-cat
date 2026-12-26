@@ -50,6 +50,7 @@ public class EnergyCenterAbilityIcons : MonoBehaviour
         SpecialAbilityType.CentroCampoDeRalentizacion,
         SpecialAbilityType.CentroEsquiva,
         SpecialAbilityType.CentroEclipseLunar,
+        SpecialAbilityType.CentroEcoLunar,
     };
 
     private struct CenterStack
@@ -216,6 +217,7 @@ public class EnergyCenterAbilityIcons : MonoBehaviour
             case SpecialAbilityType.CentroCampoDeRalentizacion: return (Upgrades != null && Upgrades.SlowField);
             case SpecialAbilityType.CentroEsquiva: return (Upgrades != null && Upgrades.Dodge);
             case SpecialAbilityType.CentroEclipseLunar: return (Upgrades != null && Upgrades.Eclipse);
+            case SpecialAbilityType.CentroEcoLunar: return (Upgrades != null && Upgrades.Echo);
             // El YoYo se fusiono en el Lazo Electrico, que es una habilidad
             // del JUGADOR y no del Centro: su estado sale de alla.
             case SpecialAbilityType.CentroYoYo: return PlayerProgress.StaticPullUnlocked;

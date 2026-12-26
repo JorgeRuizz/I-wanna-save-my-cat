@@ -356,12 +356,19 @@ public class RoundManager : MonoBehaviour
             return;
         }
 
-        // Red de seguridad nada más — en el flujo normal nunca se llama acá
-        // con un "round" mayor a rounds.Length (HandleWaveCleared corta el
-        // loop justo antes de eso, ver más abajo); esto solo evita un
-        // índice fuera de rango si algo externo llamara StartRound/
-        // RestartAtRound con un número más alto a mano.
-        RoundConfig config = rounds[Mathf.Min(round, rounds.Length) - 1];
+        // ====================== Y EL PISO CORRE LA TABLA ======================
+        //
+        // La ronda 1 del piso 2 NO es la ronda 1 de la tabla: es la 5, que es
+        // la primera que trae goblins de espada (ver `FloorProgression`). El
+        // piso nuevo no puede recibirte con los tres goblins flacos del
+        // principio cuando bajaste con un Centro mas y media tienda comprada.
+        //
+        // `RoundConfigIndex` tambien hace lo que hacia el `Mathf.Min` de
+        // antes: acotar el indice a lo que la tabla tenga. Esa red de seguridad
+        // no se perdio, se mudo adentro — en el flujo normal nunca se llama
+        // aca con un "round" mayor a rounds.Length (HandleWaveCleared corta el
+        // loop justo antes de eso, ver mas abajo).
+        RoundConfig config = rounds[FloorProgression.RoundConfigIndex(round, rounds.Length)];
 
         IsCurrentRoundAssault = allowAssault && Random.value < assaultRoundChance;
         waveManager.SetAssaultRound(IsCurrentRoundAssault);

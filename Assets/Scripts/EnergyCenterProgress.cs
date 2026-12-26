@@ -140,6 +140,15 @@ public static class EnergyCenterProgress
         set { Set(9, value); }
     }
 
+    /// <summary>"Eco Lunar" (ver `EnergyCenterEcho`): el Centro repite un
+    /// golpe tuyo cada tanto, mas debil. Comprable desde que existe, pero solo
+    /// trabaja en el piso de la Luna en adelante.</summary>
+    public static bool EchoUnlocked
+    {
+        get { return Get(10); }
+        set { Set(10, value); }
+    }
+
     // `YoYoUnlocked` se fue: el YoYo se fusiono con Energia Estatica en el
     // Lazo Electrico, que vive en `PlayerProgress.StaticPullUnlocked` porque
     // es una habilidad del jugador y no una defensa comprable del Centro.

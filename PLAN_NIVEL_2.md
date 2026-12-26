@@ -55,6 +55,45 @@ Sin esto, todo lo demás de este plan funciona una vez y se queda ahí.
 
 ---
 
+## Ya hecho — primer lote
+
+Cuatro cosas, todas con simulador en verde y `bash Tools/compile.sh` OK.
+
+| Qué | Dónde | Simulador |
+|---|---|---|
+| **El bloqueo del punto 0.** `gameLevelNumber` dejó de decidir: el nivel que se registra al limpiar sale del piso (`FloorProgression.Floor`). Sin esto el piso 3 era inalcanzable y todo el ranking se guardaba bajo "nivel 1". | `LevelExitDoor.cs` | `sim_piso_dos.py` |
+| **Cada piso pesa más que el anterior.** Un solo lugar (`FloorProgression`) decide dos cosas: dónde empieza la tabla de rondas (corrida 4 por piso, así el piso 2 arranca en la ronda 5 — la primera con goblins de espada) y cuánto aguantan y pegan los enemigos (+25% por piso, velocidad con raíz). El piso 1 queda idéntico. | `FloorProgression.cs` (nuevo), `RoundManager.cs`, `GoblinAI.cs`, `WaveManager.cs` | `sim_piso_dos.py` |
+| **El despertar de la Luna ya no termina el juego.** `DemoEndScreen` se movió al final de verdad: mientras quede torre, el cartel del despertar se cierra y se sigue bajando. | `DormantEnergyCenter.cs` | `sim_piso_dos.py` |
+| **Eco Lunar**, la habilidad nueva de la tienda del Centro lunar (ver abajo). | `EnergyCenterEcho.cs` (nuevo) + 10 archivos de cableado | `sim_eco_lunar.py` |
+
+### La habilidad nueva de la Luna: Eco Lunar
+
+Cada tanto, el Centro **repite un golpe tuyo**: el enemigo al que le pegaste
+recibe un segundo impacto, más débil y con retraso, que sale del Centro. La
+Luna no tiene luz propia — devuelve la ajena.
+
+- **Entra por la única puerta del daño** (`Health.TryTakeDamage`, donde ya
+  entran el gato de la suerte y el escudo), así que funciona con las diez
+  habilidades y con las que vengan, sin tocar ninguna. La Sombra necesita un
+  bloque propio en cada una; esto no.
+- **Un eco cada 1.2 s**, 50% del golpe, hasta 7 celdas. El descanso es el techo
+  de la habilidad: medido contra una tanda de dagas arrojadizas, suma un 33% de
+  tu daño si pegás lento y un 7% si pegás rápido. Sin descanso llegaría al 62%.
+- **No se puede ecoar a sí mismo** (el eco firma su daño), solo contesta golpes
+  a enemigos, y con dos Centros corta en el primero que puede.
+- Solo trabaja desde el piso 2, igual que el Eclipse. Cuesta 60.
+
+**Guardián Compartido queda descartado**, por decisión del usuario: la donación
+de energía ya cubre esa idea (el Centro usa lo donado para comprarse mejoras y
+sube con ellas).
+
+**Un arreglo de paso que hacía falta:** `EnergyCenterUpgrades.Import` rechazaba
+entero cualquier arreglo más corto que `Count`. Al pasar de diez defensas a
+once, cada partida guardada habría perdido **las diez**, no solo la nueva. Ahora
+lee lo que haya.
+
+---
+
 ## 1 · El librero se aparta porque el Centro cierra el circuito
 
 **Es el primer punto a propósito**: es el que le da sentido físico a todo lo
@@ -335,7 +374,9 @@ Todo lo nuevo tiene que entrar a `SaveSlots` con el patrón de siempre
 
 | # | Tarea | Tamaño | Bloquea a |
 |---|-------|--------|-----------|
-| 0 | `gameLevelNumber` derivado del piso | muy chico | todo |
+| 0 | ✅ `gameLevelNumber` derivado del piso | muy chico | todo |
+| 0b | ✅ Cada piso más fuerte que el anterior (provisional) | mediano | — |
+| 0c | ✅ Eco Lunar | mediano | 6 |
 | 1 | El librero se aparta y la ranura del Centro | grande | 2, 4, 7 |
 | 2 | El Centro baja por el hueco de salida | grande | 5 |
 | 3 | Quitar la opción "Nada" | chico | 4 |
@@ -374,8 +415,26 @@ al Centro para quedarse.
 3. **¿La explicación la da el Centro, el gato o un cartel?** El plan asume el
    Centro (`CenterVoice` existe), que es quien tiene algo que decir.
 
+## Lo provisional, y qué lo reemplaza
+
+El escalado por piso es **explícitamente temporal**, como se pidió: "por
+mientras hagamos eso, para tener la base... después armamos ya el nivel 2 más
+personalizado con sus propias reglas y estilos de sprites y enemigos".
+
+Dos cosas que conviene tener a la vista cuando llegue ese momento:
+
+1. **La tabla se agota.** Tiene diez rondas; con el corrimiento de 4, el piso 3
+   ya arranca en la 9 y del 4 en adelante siempre en la 10. De ahí para arriba
+   lo único que sube es el factor de fuerza. El piso 2 tiene tabla propia;
+   los de más abajo todavía no.
+2. **El salto al piso 2 es grande.** Medido: la ronda 1 del piso 1 tiene 45 de
+   vida total y la ronda con la que te recibe el piso 2 tiene 1789. Es la ronda
+   5 de la tabla, que el jugador ya jugó en el piso 1 — pero solo si llegó
+   hasta ahí: la puerta se abre con candados, libros y el Centro, no con diez
+   rondas. Quien baje en la ronda 3 se encuentra la 5 en frío. El knob es
+   `FloorProgression.RoundsPerFloorStep`.
+
 ## Fuera de este plan
 
-Las ideas de **ataques base** y de **habilidades nuevas de tienda** se discuten
-aparte y no entran acá todavía, por pedido explícito. (Ojo: la Luna ya tiene
-las dos — `EnergyCenterMoonRocks` y `EnergyCenterEclipse`.)
+Los **ataques base** de los pisos 3 en adelante (la Luna ya tiene el suyo:
+`EnergyCenterMoonRocks`, la Lluvia de Rocas).

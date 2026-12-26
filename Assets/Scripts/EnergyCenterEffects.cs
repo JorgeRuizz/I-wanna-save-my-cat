@@ -2470,6 +2470,7 @@ public class EnergyCenterEffects : MonoBehaviour, IKnockbackable
         // Esquiva: agregadas por codigo, no hay Centro que nazca sin ellas.
         // Ellas solas deciden si les toca trabajar (piso >= 2, compra).
         EnergyCenterMoonRocks.Ensure(gameObject);
+        EnergyCenterEcho.Ensure(gameObject);
         EnergyCenterEclipse.Ensure(gameObject);
 
         // Lo primero que dice el Centro al llegar a un piso nuevo: qué se hace

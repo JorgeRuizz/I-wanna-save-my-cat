@@ -199,5 +199,13 @@ public enum SpecialAbilityType
     /// VA ÚLTIMA Y CON NÚMERO NUEVO, como todas: los IDs de arriba están
     /// escritos en los guardados de los jugadores (ver `SaveData`), así que
     /// reordenarlos le cambiaría la habilidad a quien ya jugó.</summary>
-    NinjaDelSol = 39
+    NinjaDelSol = 39,
+
+    /// <summary>"Eco Lunar" (ver `EnergyCenterEcho`) — defensa COMPRABLE del
+    /// Centro: cada tanto repite un golpe tuyo, mas debil y con retraso,
+    /// saliendo del Centro. Solo trabaja desde el piso de la Luna.
+    ///
+    /// Es la hermana del Eclipse y la contraria del Sol: la Luna no tiene luz
+    /// propia, devuelve la ajena.</summary>
+    CentroEcoLunar = 41
 }

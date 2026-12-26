@@ -168,6 +168,12 @@ public class WaveManager : MonoBehaviour
                 int configuredHealth = group.stats != null ? group.stats.maxHealth : 0;
                 int perHealth = Mathf.RoundToInt(configuredHealth * GameDifficulty.EnemyHealthMultiplier);
                 perHealth = GameDifficulty.ScaleInt(perHealth);
+
+                // Y el peso del piso, que es el mismo que `GoblinAI` le pone a
+                // cada enemigo al nacer (ver `FloorProgression`). Sin esto, en
+                // el piso 2 la barra de la ronda arrancaba contando menos vida
+                // de la que hay de verdad y se llenaba antes de tiempo.
+                perHealth = FloorProgression.ScaleInt(perHealth);
                 RoundTotalEnemyHealth += Mathf.Max(0, group.count) * Mathf.Max(0, perHealth);
             }
         }

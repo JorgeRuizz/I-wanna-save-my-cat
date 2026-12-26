@@ -207,7 +207,18 @@ public class DormantEnergyCenter : MonoBehaviour
         // pantallas de la misma escena y encimarlas dejaria al jugador leyendo
         // dos cosas a la vez. `ShowAwakening` ya acepta un callback de cierre
         // que hasta ahora nadie usaba — este es exactamente para lo que estaba.
-        EnergyDonationDialog.ShowAwakening(result, DemoEndScreen.Show);
+        // ====================== Y DESPUES SE SIGUE BAJANDO ======================
+        //
+        // Acá el despertar de la Luna era el final del contenido: se despertaba
+        // al segundo Centro y aparecía la pantalla de "hasta aquí llega el
+        // viaje". Ya no — abajo hay piso (ver `FloorProgression.TowerFloors`),
+        // así que lo que sigue al despertar es el pasillo y la bajada.
+        //
+        // La pantalla no se borra: se mueve al final de VERDAD. Mientras quede
+        // torre, el cartel del despertar se cierra y el jugador sigue; en el
+        // último piso, se encadena como antes.
+        EnergyDonationDialog.ShowAwakening(result,
+            FloorProgression.HasNextFloor ? (System.Action)null : DemoEndScreen.Show);
 
         Destroy(gameObject);
     }

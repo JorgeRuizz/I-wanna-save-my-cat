@@ -89,6 +89,9 @@ public class EnergyCenterShop : MonoBehaviour
 
     [Tooltip("Eclipse Lunar: la gravedad del Centro lunar arrastra enemigos hacia el y los aturde al soltarlos. Solo trabaja desde el piso 2 (la Luna); comprado antes, queda esperando su piso.")]
     [SerializeField] private int eclipseCost = 55;
+
+    [Tooltip("Eco Lunar: el Centro repite un golpe tuyo cada tanto, mas debil y con retraso. Solo trabaja desde el piso 2 (la Luna); comprado antes, queda esperando su piso.")]
+    [SerializeField] private int echoCost = 60;
     [SerializeField] private Image slowFieldIcon;
     [SerializeField] private Text slowFieldCostText;
     [SerializeField] private Button slowFieldButton;
@@ -430,6 +433,19 @@ public class EnergyCenterShop : MonoBehaviour
         RefreshAll();
     }
 
+    /// <summary>El Eco Lunar. Sale un poco mas caro que el Eclipse porque no
+    /// tiene condicion: el Eclipse necesita enemigos juntos y cerca, el Eco
+    /// contesta cualquier golpe que des dentro de su alcance.</summary>
+    public void BuyEcho()
+    {
+        if (Has(Mine, m => m.Echo)) return;
+        if (!TrySpendWithFeedback(echoCost)) return;
+
+        Mine.Echo = true;
+        EnergyCenterEcho.Ensure(gameObject);
+        RefreshAll();
+    }
+
     public void BuyEclipse()
     {
         if (Has(Mine, m => m.Eclipse)) return;
@@ -460,6 +476,7 @@ public class EnergyCenterShop : MonoBehaviour
         AddTarget(types, costs, SpecialAbilityType.CentroContragolpeElectrico, electricBurstCost);
         AddTarget(types, costs, SpecialAbilityType.CentroCampoDeRalentizacion, slowFieldCost);
         AddTarget(types, costs, SpecialAbilityType.CentroEclipseLunar, eclipseCost);
+        AddTarget(types, costs, SpecialAbilityType.CentroEcoLunar, echoCost);
     }
 
     private static void AddTarget(List<SpecialAbilityType> types, List<int> costs, SpecialAbilityType type, int cost)
@@ -579,6 +596,7 @@ public class EnergyCenterShop : MonoBehaviour
             new ShopRowData { label = "Campo de Ralentización", icon = ResolveIcon(slowFieldIcon, QuickShopIconFactory.Snowflake(ShopRowIconSize, new Color(0.5f, 0.6f, 0.75f))), getCost = () => slowFieldCost, getPurchases = () => Has(Mine, m => m.SlowField) ? 1 : 0, maxLevel = 1, buy = BuySlowField },
             new ShopRowData { label = "Esquiva del Centro", icon = AbilityIconFactory.Comet(ShopRowIconSize, new Color(0.55f, 0.95f, 1f)), getCost = () => dodgeCost, getPurchases = () => Has(Mine, m => m.Dodge) ? 1 : 0, maxLevel = 1, buy = BuyDodge },
             new ShopRowData { label = "Eclipse Lunar (desde el piso 2)", icon = QuickShopIconFactory.Spiral(ShopRowIconSize, new Color(0.72f, 0.74f, 0.86f), 3), getCost = () => eclipseCost, getPurchases = () => Has(Mine, m => m.Eclipse) ? 1 : 0, maxLevel = 1, buy = BuyEclipse },
+            new ShopRowData { label = "Eco Lunar (desde el piso 2)", icon = AbilityIconRegistry.Get(SpecialAbilityType.CentroEcoLunar, ShopRowIconSize), getCost = () => echoCost, getPurchases = () => Has(Mine, m => m.Echo) ? 1 : 0, maxLevel = 1, buy = BuyEcho },
             new ShopRowData { label = "Ahora soy tu enemigo", icon = QuickShopIconFactory.Shield(ShopRowIconSize, new Color(0.85f, 0.2f, 0.25f)), getCost = () => camouflageCost, getPurchases = () => Has(Mine, m => m.Camouflage) ? 1 : 0, maxLevel = 1, buy = BuyCamouflage },
             new ShopRowData { label = "Levitación", icon = QuickShopIconFactory.Spiral(ShopRowIconSize, new Color(0.62f, 0.88f, 1f), 3), getCost = () => levitationCost, getPurchases = () => Has(Mine, m => m.Levitation) ? 1 : 0, maxLevel = 1, buy = BuyLevitation },
         };

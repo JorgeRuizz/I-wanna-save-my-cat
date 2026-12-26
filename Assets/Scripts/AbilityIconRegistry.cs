@@ -97,6 +97,12 @@ public static class AbilityIconRegistry
             // La espiral en plateado lunar: una gravedad que enrosca.
             case SpecialAbilityType.CentroEclipseLunar:
                 return QuickShopIconFactory.Spiral(size, new Color(0.72f, 0.74f, 0.86f), 3);
+
+            // Y el eco, en el mismo plateado: ondas concentricas, que es el
+            // dibujo universal de algo que vuelve. Mismo color que el Eclipse a
+            // proposito — las dos son de la Luna, y eso se tiene que ver.
+            case SpecialAbilityType.CentroEcoLunar:
+                return QuickShopIconFactory.Ripple(size, new Color(0.82f, 0.85f, 0.95f));
             case SpecialAbilityType.CentroYoYo:
                 return QuickShopIconFactory.Spiral(size, new Color(0.45f, 0.88f, 1f), 2);
 

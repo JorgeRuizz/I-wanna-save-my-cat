@@ -148,6 +148,7 @@ public class AbilityPickup : PickupBase
             // habilidad se agrego entera por codigo.
             case SpecialAbilityType.CentroEsquiva: sprite = AbilityIconRegistry.Get(SpecialAbilityType.CentroEsquiva, 24); break;
             case SpecialAbilityType.CentroEclipseLunar: sprite = AbilityIconRegistry.Get(SpecialAbilityType.CentroEclipseLunar, 24); break;
+            case SpecialAbilityType.CentroEcoLunar: sprite = AbilityIconRegistry.Get(SpecialAbilityType.CentroEcoLunar, 24); break;
             case SpecialAbilityType.CentroYoYo: sprite = AbilityIconRegistry.Get(SpecialAbilityType.CentroYoYo, 24); break;
         }
 
@@ -330,6 +331,7 @@ public class AbilityPickup : PickupBase
             case SpecialAbilityType.CentroCampoDeRalentizacion: return "Campo de Ralentización";
             case SpecialAbilityType.CentroEsquiva: return "Esquiva del Centro";
             case SpecialAbilityType.CentroEclipseLunar: return "Eclipse Lunar";
+            case SpecialAbilityType.CentroEcoLunar: return "Eco Lunar";
             // Quedo como alias del Lazo Electrico tras la fusion: el enum se
             // conserva porque hay guardados que lo nombran.
             case SpecialAbilityType.CentroYoYo: return "Lazo Eléctrico";
@@ -396,6 +398,7 @@ public class AbilityPickup : PickupBase
             case SpecialAbilityType.CentroCampoDeRalentizacion: return EnergyCenterProgress.SlowFieldUnlocked;
             case SpecialAbilityType.CentroEsquiva: return EnergyCenterProgress.DodgeUnlocked;
             case SpecialAbilityType.CentroEclipseLunar: return EnergyCenterProgress.EclipseUnlocked;
+            case SpecialAbilityType.CentroEcoLunar: return EnergyCenterProgress.EchoUnlocked;
             case SpecialAbilityType.CentroYoYo: return PlayerProgress.StaticPullUnlocked;
             default: return true;
         }
@@ -452,6 +455,7 @@ public class AbilityPickup : PickupBase
             case SpecialAbilityType.CentroCampoDeRalentizacion: EnergyCenterProgress.SlowFieldUnlocked = value; break;
             case SpecialAbilityType.CentroEsquiva: EnergyCenterProgress.DodgeUnlocked = value; break;
             case SpecialAbilityType.CentroEclipseLunar: EnergyCenterProgress.EclipseUnlocked = value; break;
+            case SpecialAbilityType.CentroEcoLunar: EnergyCenterProgress.EchoUnlocked = value; break;
             case SpecialAbilityType.CentroYoYo: PlayerProgress.StaticPullUnlocked = value; break;
         }
     }

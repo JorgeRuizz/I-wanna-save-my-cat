@@ -120,6 +120,18 @@ public class Health : MonoBehaviour
         OnHealthChanged?.Invoke(currentHealth, maxHealth);
         OnDamaged?.Invoke(amount, sourcePosition);
 
+        // ====================== Y EL CENTRO LUNAR LO REPITE ======================
+        //
+        // Va acá por el mismo motivo que el gato y el escudo de arriba: este es
+        // el único sitio por el que el daño del juego entra de verdad. Con esta
+        // línea, el Eco funciona con la daga, las flechas, los meteoros, las
+        // hachas y lo que se agregue mañana, sin tocar ninguna habilidad.
+        //
+        // Va DESPUÉS de aplicar el daño, no antes: lo que se repite es un golpe
+        // que ya ocurrió. Y `amount` es el daño ya rebajado por el escudo, que
+        // es el que de verdad se recibió. Ver `EnergyCenterEcho`.
+        EnergyCenterEcho.NotifyDamaged(this, amount, LastDamageSourceName);
+
         if (currentHealth == 0)
         {
             OnDied?.Invoke();
