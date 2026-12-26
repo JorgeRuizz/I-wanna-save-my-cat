@@ -132,6 +132,85 @@ public class TutorialCat : MonoBehaviour
 
     private Transform shadow;
 
+    // ====================== EL GUIA SE PRESTA A LA CINEMATICA ======================
+    //
+    // Cuando el jugador muere en el tutorial, el gato que ya lo acompaña es el
+    // que va a buscarlo (ver `RespawnCatCinematic`). Durante ese viaje el
+    // cuerpo lo maneja la cinematica, no este componente: si `UpdateMovement`
+    // siguiera corriendo, cada cuadro pisaria la posicion que acaba de
+    // escribir la animacion y el gato se quedaria temblando al lado del
+    // jugador en vez de volar.
+    //
+    // LA SOMBRA SIGUE CORRIENDO a proposito: es lo unico que dice a que altura
+    // esta un gato que vuela, y apagarla durante el viaje —que es justo cuando
+    // mas sube y baja— seria apagarla cuando mas hace falta.
+
+    /// <summary>Si ahora mismo lo mueve la cinematica del respawn.</summary>
+    internal bool UnderCinematicControl { get; private set; }
+
+    /// <summary>La velocidad a la que este gato ya vuela cuando persigue al
+    /// jugador. La cinematica la usa para que el viaje de ida dure lo que
+    /// duraria si fuera el gato yendo por su cuenta — un segundo numero aca
+    /// serian dos velocidades para el mismo bicho.</summary>
+    internal static float FlySpeed => MaxFollowSpeed;
+
+    internal void BeginCinematicControl()
+    {
+        UnderCinematicControl = true;
+    }
+
+    /// <summary>Le devuelve el cuerpo, y lo deja listo para seguir al jugador
+    /// DESDE DONDE QUEDARON LOS DOS.
+    ///
+    /// ====================== POR QUE HAY QUE RESEMBRAR TANTO ======================
+    ///
+    /// El seguimiento no guarda "donde esta el gato": guarda un centro
+    /// suavizado que persigue al jugador (`followCenter`), la vuelta que el
+    /// gato da alrededor de ese centro (`orbitAngle`, `orbitRadius`) y donde
+    /// vio al jugador por ultima vez (`previousPlayerPosition`). Todo eso
+    /// quedo congelado en el instante de la muerte, a veces en la otra punta
+    /// del mapa.
+    ///
+    /// Sin resembrarlo pasan las dos cosas que se pidio evitar: el gato pega
+    /// un salto al lugar donde estaba antes de morir —porque su centro sigue
+    /// ahi— y ademas se queda quieto hasta que el jugador se mueva, porque
+    /// `previousPlayerPosition` dice que el jugador esta donde murio y
+    /// `UpdateFollowCenter` no ve movimiento.
+    ///
+    /// Asi que el centro arranca en el jugador, el angulo y el radio salen de
+    /// donde quedo el gato de verdad, y la cuenta del reposo se pone en cero.</summary>
+    internal void EndCinematicControl(Vector2 restingPoint)
+    {
+        UnderCinematicControl = false;
+
+        transform.position = new Vector3(restingPoint.x, restingPoint.y,
+            transform.position.z);
+
+        if (player == null) return;
+
+        Vector2 playerNow = player.position;
+
+        followCenter = playerNow;
+        followVelocity = Vector2.zero;
+        previousPlayerPosition = playerNow;
+        stillTime = 0f;
+        reactionTime = Random.Range(MinReactionTime, MaxReactionTime);
+
+        // El angulo y el radio salen de la posicion REAL en la que quedo, asi
+        // que el primer cuadro despues de soltarlo lo dibuja donde ya esta.
+        Vector2 offset = restingPoint - playerNow;
+        orbitRadius = Mathf.Max(0.3f, offset.magnitude);
+        orbitAngle = offset.sqrMagnitude > 0.0001f
+            ? Mathf.Atan2(offset.y, offset.x) * Mathf.Rad2Deg
+            : orbitAngle;
+        angularVelocity = 0f;
+        radialVelocity = 0f;
+
+        // Y no arranca creyendo que le estan apuntando.
+        dodging = false;
+        noticeTimer = 0f;
+    }
+
     public static TutorialCat Spawn(Transform player, Vector2 position)
     {
         GameObject obj = new GameObject("GatoDelJugador");
@@ -179,7 +258,10 @@ public class TutorialCat : MonoBehaviour
             BindPlayer(found.transform);
         }
 
-        UpdateMovement();
+        // Mientras lo lleva la cinematica, el cuerpo es de ella. La sombra si
+        // se actualiza: es lo que cuenta la altura del vuelo.
+        if (!UnderCinematicControl) UpdateMovement();
+
         UpdateShadow();
     }
 

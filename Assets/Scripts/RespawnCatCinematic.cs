@@ -68,6 +68,30 @@ public class RespawnCatCinematic : MonoBehaviour
     private SpriteRenderer halo;
     private SpriteRenderer rays;
 
+    // ====================== EN EL TUTORIAL NO NACE UN SEGUNDO GATO ======================
+    //
+    // El tutorial ya tiene un gato acompañando al jugador. Si la cinematica
+    // creara el suyo, durante todo el viaje habria DOS en pantalla: el que
+    // baja cargando y el que se quedo flotando donde murio el jugador.
+    //
+    // Asi que cuando el guia existe se le pide prestado el cuerpo. Su objeto
+    // NO se cuelga de esta cinematica a proposito: el `Destroy(gameObject)`
+    // del final se llevaria puesto al gato del tutorial. Lo unico que se le
+    // toca es la posicion, y al terminar se le devuelve el control.
+    private TutorialCat guide;
+
+    /// <summary>Cuanto tarda el guia en llegar hasta el jugador, como poco y
+    /// como mucho. Entre esos dos topes el tiempo sale de la distancia a la
+    /// velocidad a la que el gato ya vuela (`TutorialCat.FlySpeed`): un viaje
+    /// corto no puede ser un teletransporte y uno largo no puede volverse
+    /// eterno.</summary>
+    private const float MinApproachSeconds = 0.35f;
+    private const float MaxApproachSeconds = 1.4f;
+
+    private SpriteRenderer playerArt;
+    private Transform playerShadow;
+    private bool playerHidden;
+
     /// <summary>Arranca la cinemática. Si ya hay una corriendo, o falta el
     /// jugador, no hace nada y se revive como siempre — una cinemática rota
     /// JAMÁS puede dejar a alguien sin poder moverse.</summary>
@@ -312,13 +336,53 @@ public class RespawnCatCinematic : MonoBehaviour
         // que es el "arranca desde la posicion del jugador" del reporte.
         float skyY = landing.y + SkyHeightAbove(focusedCamera);
 
-        BuildCat(new Vector2(landing.x, skyY));
+        // ====================== EL GUIA DEL TUTORIAL, SI ESTA ======================
+        //
+        // Se pregunta por el gato y no por la bandera del tutorial: la bandera
+        // sigue en true si el tutorial se salteo o si el gato ya se despidio
+        // (ver `RooftopTutorial.Guide`). Sin guia, todo lo de abajo es el
+        // respawn de siempre, intacto.
+        guide = TutorialLevel.IsActive ? RooftopTutorial.Guide : null;
 
-        // Y el jugador sube con el EN EL MISMO CUADRO en que nace el gato. Sin
-        // esta linea, el jugador se quedaba parado y visible en el piso
-        // mientras el gato bajaba a buscarlo: aparecia por su cuenta antes de
-        // que la cinematica lo depositara, que es el otro sintoma del reporte.
-        PlacePlayer(new Vector2(landing.x, skyY - CarryOffset));
+        if (guide != null)
+        {
+            guide.BeginCinematicControl();
+            catRoot = guide.transform;
+
+            HidePlayer(true);
+
+            // 1. VA A BUSCARLO. El tiempo sale de la distancia y de la
+            //    velocidad a la que este gato ya vuela, acotado para que ni se
+            //    teletransporte ni se eternice.
+            Vector2 pickup = new Vector2(landing.x, landing.y + CarryOffset);
+            float travel = Vector2.Distance(catRoot.position, pickup);
+            float approach = Mathf.Clamp(travel / TutorialCat.FlySpeed,
+                MinApproachSeconds, MaxApproachSeconds);
+
+            yield return Move(catRoot.position, pickup, approach, EaseInOutCubic, false);
+
+            ArrowFx.Burst(pickup, 10, GoldSpark, 0.1f, 0.45f, 0.5f);
+
+            // 2. SUBE SOLO hasta el cielo, con el jugador todavia escondido.
+            //    Tarda lo mismo que va a tardar en bajar: es el mismo tramo al
+            //    reves, y que dure distinto se nota.
+            yield return Move(catRoot.position, new Vector2(landing.x, skyY),
+                DescendSeconds, EaseInOutCubic, false);
+
+            // 3. Y recien ARRIBA, fuera del cuadro, aparece colgando de el.
+            PlacePlayer(new Vector2(landing.x, skyY - CarryOffset));
+            HidePlayer(false);
+        }
+        else
+        {
+            BuildCat(new Vector2(landing.x, skyY));
+
+            // Y el jugador sube con el EN EL MISMO CUADRO en que nace el gato.
+            // Sin esta linea, el jugador se quedaba parado y visible en el
+            // piso mientras el gato bajaba a buscarlo: aparecia por su cuenta
+            // antes de que la cinematica lo depositara.
+            PlacePlayer(new Vector2(landing.x, skyY - CarryOffset));
+        }
 
         // --- UN SOLO VIAJE: baja hasta que el jugador quede EXACTAMENTE en
         // "landing". El gato frena una altura de carga mas arriba, que es justo
@@ -337,7 +401,40 @@ public class RespawnCatCinematic : MonoBehaviour
         ArrowFx.Burst(landing, 16, GoldSpark, 0.11f, 0.5f, 0.8f);
 
         RespawnImmunity.GrantIfDied(playerHealth);
+
+        // EL GUIA RECUPERA EL CUERPO APENAS TOCA EL PISO, antes del sorteo de
+        // la frase. Si se esperara a que termine de hablar, el gato se
+        // quedaria clavado en el aire mientras el jugador ya camina — y la
+        // frase dura lo que dura leerla. Soltandolo aca, acompaña al jugador
+        // CON el globo puesto, que es como habla el resto del juego.
+        Transform speaker = catRoot;
+        bool usedGuide = guide != null;
+        ReturnGuide();
+
         bool synchronized = RespawnImmunity.CatLanded(playerHealth, this, out bool canSpeak);
+
+        // ====================== EN EL TUTORIAL EL GUIA SI PUEDE HABLAR ======================
+        //
+        // Pedido: "desde la primera muerte del tutorial, el gato debe tener la
+        // misma probabilidad de hablar que en el resto del juego (...) la
+        // primera muerte tambien participa en el sorteo normal".
+        //
+        // No hablaba nunca, y el motivo no estaba en las frases: `canSpeak`
+        // sale de `RespawnImmunity.Land()`, que lo da solo si en la ventana
+        // compartida hay OTRO miembro vivo — o sea un Centro de Energia al que
+        // el jugador estuviera atado por el Lazo cuando murio (es el unico que
+        // llama a `ShareWithCenter`, ver `LassoDeathShield`).
+        //
+        // En el techo del tutorial eso no pasa nunca: el Centro recien se
+        // invoca en el quinto objetivo y el Lazo llega despues. Asi que la
+        // condicion que en el juego normal significa "moriste conectado" en el
+        // tutorial significa "todavia no existe nada a que conectarse", y
+        // callaba al gato justo cuando mas acompaña.
+        //
+        // Con el guia la pregunta no aplica: el gato que habla es el que ya
+        // esta ahi. Lo unico que se le saca es esa puerta — el sorteo, las
+        // frases, la duracion y el estilo son los mismos de abajo, sin tocar.
+        if (usedGuide) canSpeak = true;
 
         string phrase = null;
         if (canSpeak && UnityEngine.Random.value < SpeakChance
@@ -349,7 +446,7 @@ public class RespawnCatCinematic : MonoBehaviour
         if (!string.IsNullOrEmpty(phrase))
         {
             OverlaySpeechBubble.DismissForCinematic();
-            phraseBubble = OverlaySpeechBubble.Show(catRoot, phrase, OverlaySpeechBubble.Gold, 1.5f);
+            phraseBubble = OverlaySpeechBubble.Show(speaker, phrase, OverlaySpeechBubble.Gold, 1.5f);
         }
 
         // La protección compartida cubre como mínimo la gracia normal y
@@ -365,7 +462,16 @@ public class RespawnCatCinematic : MonoBehaviour
         }
 
         DismissPhrase();
-        yield return ExitUpwards();
+
+        // EL GUIA NO SE VA VOLANDO: se queda acompañando, que es su trabajo.
+        // `ExitUpwards` es la salida del gato de respawn, que existe solo para
+        // esa cinematica; aplicarsela al del tutorial lo mandaria al cielo y
+        // dejaria al jugador solo en medio del tutorial.
+        //
+        // Se mira `catRoot` y no `guide`, porque `ReturnGuide` ya lo solto al
+        // aterrizar: si lo prestamos, catRoot quedo en null.
+        if (catRoot != null) yield return ExitUpwards();
+
         RespawnImmunity.EndCatSequence(playerHealth, this);
 
         Destroy(gameObject);
@@ -484,6 +590,48 @@ public class RespawnCatCinematic : MonoBehaviour
     /// que, apenas se suelta el control, el cuerpo salga disparado hacia donde
     /// venía yendo cuando lo mataron. Se ve como un tirón y no hay forma de que
     /// el jugador lo entienda.</summary>
+    /// <summary>Esconde o devuelve el dibujo del jugador.
+    ///
+    /// HACE FALTA SOLO EN EL CAMINO DEL GUIA. En el respawn de siempre el
+    /// jugador se teletransporta al cielo en el mismo cuadro en que nace el
+    /// gato, asi que nunca se lo ve en el piso. Con el guia hay un tramo
+    /// previo —va hasta el, sube— durante el cual el cuerpo sigue abajo, y
+    /// `PlayerDeathHandler` ya lo dejo visible al confirmar el reintento.
+    ///
+    /// Sin esconderlo se verian las dos cosas que se pidio evitar: el jugador
+    /// parado en el piso mientras el gato lo sobrevuela, y despues subiendo
+    /// solo. Reaparece recien arriba, fuera del cuadro, ya colgando del gato.
+    ///
+    /// La sombra se va con el: un jugador invisible con sombra es una mancha
+    /// en el piso sin dueño.</summary>
+    private void HidePlayer(bool hidden)
+    {
+        if (player == null) return;
+
+        if (playerArt == null) playerArt = player.GetComponent<SpriteRenderer>();
+        if (playerShadow == null) playerShadow = player.Find("Shadow");
+
+        playerHidden = hidden;
+
+        if (playerArt != null) playerArt.enabled = !hidden;
+        if (playerShadow != null) playerShadow.gameObject.SetActive(!hidden);
+    }
+
+    /// <summary>Le devuelve el cuerpo al guia, si lo tenemos prestado.
+    ///
+    /// Es idempotente y se llama desde los tres finales posibles —el bueno, el
+    /// `OnDestroy` y el corte de una cinematica por otra— porque el guia no
+    /// puede quedarse sin control: seria un gato quieto en el aire para el
+    /// resto del tutorial.</summary>
+    private void ReturnGuide()
+    {
+        if (guide == null) return;
+
+        guide.EndCinematicControl(guide.transform.position);
+        guide = null;
+        catRoot = null;
+    }
+
     private void PlacePlayer(Vector2 at)
     {
         if (player == null) return;
@@ -596,6 +744,13 @@ public class RespawnCatCinematic : MonoBehaviour
         // no se arregla solo.
         ReleaseCamera();
         DismissPhrase();
+
+        // Y el guia tambien: si este viaje se corta por la mitad —porque el
+        // jugador volvio a morir y `Play` destruye la cinematica anterior— el
+        // gato del tutorial no puede quedarse sin control ni el jugador
+        // invisible. Los dos se devuelven antes que nada.
+        ReturnGuide();
+        if (playerHidden) HidePlayer(false);
         GameplayTimeScale.Release(this);
         if (rabbitRescueMode)
         {

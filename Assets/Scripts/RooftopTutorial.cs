@@ -71,6 +71,22 @@ public class RooftopTutorial : MonoBehaviour
     private BreakableCrate shadowCrate;
     private TutorialCat cat;
 
+    /// <summary>El tutorial que esta corriendo, si hay alguno.</summary>
+    private static RooftopTutorial active;
+
+    /// <summary>El gato guia, para quien lo necesite prestado.
+    ///
+    /// ====================== POR QUE NO ALCANZA CON `TutorialLevel.IsActive` ======================
+    ///
+    /// Esa bandera dice "el tutorial esta PENDIENTE", que no es lo mismo que
+    /// "el guia existe". Sigue en true si el jugador salteo el tutorial, y
+    /// tambien despues de que el gato se despide en `CallTheRabbit` —ahi el
+    /// objeto ya se destruyo y `cat` quedo en null—. Preguntando por el gato
+    /// mismo, quien lo pida se entera de la unica verdad que le importa: si
+    /// hay alguien a quien pedirselo. Y si no lo hay, el respawn de siempre
+    /// funciona igual.</summary>
+    internal static TutorialCat Guide => active != null ? active.cat : null;
+
     private GameObject energyCenter;
     private int lightAmmoBeforeCrate;
     private bool centerPushedIntoExitHole;
@@ -90,6 +106,7 @@ public class RooftopTutorial : MonoBehaviour
 
     private void Start()
     {
+        active = this;
         StartCoroutine(Run());
     }
 
@@ -515,6 +532,9 @@ public class RooftopTutorial : MonoBehaviour
     /// no se queda sin controles ni el loot intocable.</summary>
     private void OnDestroy()
     {
+        // El guia deja de estar disponible junto con el tutorial que lo tenia.
+        if (active == this) active = null;
+
         ReleaseFirstKillHold();
     }
 
