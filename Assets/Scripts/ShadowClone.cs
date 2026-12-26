@@ -120,11 +120,37 @@ public static class ShadowClone
         return -direction;
     }
 
-    /// <summary>Multiplicador de daño de cualquier golpe de la sombra (ver
-    /// BaseDamageFraction).</summary>
-    public static float DamageMultiplier
+    /// <summary>Lo que la sombra pega POR DERECHO PROPIO: su base mas las
+    /// mejoras compradas, sin descontar nada.
+    ///
+    /// Existe aparte de `DamageMultiplier` porque los espejos le roban fuerza
+    /// (ver `ShadowSiphon`) y hay dos preguntas distintas que antes eran la
+    /// misma: "cuanto pega ahora" —que es lo que usan los ataques— y "cuanto
+    /// deberia pegar", que es el rasero contra el que se mide lo robado. Si el
+    /// robo se midiera contra la fuerza ya robada, la cuenta se morderia la
+    /// cola: sacarle la mitad bajaria el 100% a la mitad y el mismo robo
+    /// valdria el doble.</summary>
+    public static float FullDamageMultiplier
     {
         get { return BaseDamageFraction + DamageFractionPerUpgradeLevel * PlayerProgress.ShadowCloneUpgradePurchases; }
+    }
+
+    /// <summary>Multiplicador de daño de cualquier golpe de la sombra (ver
+    /// BaseDamageFraction).
+    ///
+    /// ====================== ACA ENTRA EL ROBO DE LOS ESPEJOS ======================
+    ///
+    /// Y ENTRA SOLO ACA. Los diez ataques que la sombra copia —la daga, las
+    /// flechas, la Rafaga de Huesos, los meteoros, las hachas, el boomerang...—
+    /// ya pasaban todos por esta propiedad para saber cuanto pegan. Multiplicar
+    /// una vez en la puerta deja la Sombra debilitada en todos a la vez, con
+    /// los que alguien agregue maniana incluidos.
+    ///
+    /// La alternativa era una condicion nueva en cada habilidad: el mismo
+    /// efecto escrito diez veces, y nueve lugares donde olvidarselo.</summary>
+    public static float DamageMultiplier
+    {
+        get { return FullDamageMultiplier * ShadowSiphon.ShadowFactor; }
     }
 
     /// <summary>Versión casi negra de un color, conservando el alfa. Para

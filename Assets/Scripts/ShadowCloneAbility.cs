@@ -360,7 +360,18 @@ public class ShadowCloneAbility : MonoBehaviour
 
         // A 3 casillas desaparece: `jamAmount` llega a 1 y la Sombra se apaga
         // como si el juego no pudiera dibujarla.
-        bool shouldShow = unlocked && switchedOn && jamAmount < 1f;
+        //
+        // Y CON EL ROBO TOTAL DE UN ESPEJO, igual (ver `ShadowSiphon`): al
+        // 100% chupado el jugador se queda sin Sombra y lo unico que queda de
+        // ella es el reflejo que lo esta atacando con su energia.
+        //
+        // Sale por la MISMA puerta que el librero y no por una condicion
+        // propia, porque esa puerta ya apaga todo lo demas de una: sin cuerpo
+        // visible `IsActive` da false, y con eso ninguna de las diez
+        // habilidades que la copian la copia. Es tambien lo que garantiza que
+        // no quede una Sombra invisible pegando por su cuenta.
+        bool shouldShow = unlocked && switchedOn && jamAmount < 1f
+            && !ShadowSiphon.ShadowDrained;
         if (energyCenterEffects == null) energyCenterEffects = FindObjectOfType<EnergyCenterEffects>();
         bool shouldSlowGameplay = shouldShow && IsBookMinigameActive;
         if (shouldSlowGameplay && !timeScaleRequested)
@@ -431,7 +442,17 @@ public class ShadowCloneAbility : MonoBehaviour
 
         // Lo que le pase al cuerpo del jugador le pasa igual a la sombra — el
         // "pop" de escala de cada golpe de daga incluido.
-        shadow.transform.localScale = transform.localScale;
+        //
+        // Y ENCIMA SE ACHICA CON LO QUE LE ROBEN (ver `ShadowSiphon`): es el
+        // pedido textual, "cada unidad de energia robada hace que la sombra se
+        // vuelva mas pequeña". Va multiplicado sobre la escala del jugador y
+        // no escrito aparte, para que el "pop" de la daga siga notandose
+        // tambien en una Sombra a medio comer.
+        //
+        // La mancha del piso cuelga de este mismo objeto, asi que se achica
+        // con el: una sombra chiquita con su sombra de siempre en el piso se
+        // leeria como que se alejo, no como que la estan consumiendo.
+        shadow.transform.localScale = transform.localScale * ShadowSiphon.BodyScaleFactor;
 
         UpdateDepthSorting();
         UpdateMirroredAnimation(facing, !defending);
@@ -461,6 +482,14 @@ public class ShadowCloneAbility : MonoBehaviour
             }
 
             tint.a *= holeFallFadeAlpha;
+
+            // Y se destiñe con el robo, por el mismo motivo por el que la
+            // caida por hueco se destiñe aca: este es el unico lugar donde se
+            // escribe el color (ver el comentario de arriba). Achicandose nada
+            // mas, el ultimo tramo —cuando ya casi no queda— se veria igual de
+            // solido que una Sombra entera, y el apagon final seria un pop.
+            tint.a *= ShadowSiphon.BodyAlphaFactor;
+
             shadowSprite.color = tint;
         }
 
@@ -468,6 +497,7 @@ public class ShadowCloneAbility : MonoBehaviour
         {
             Color groundTint = groundShadowColor;
             groundTint.a *= holeFallFadeAlpha;
+            groundTint.a *= ShadowSiphon.BodyAlphaFactor;
             groundShadowSprite.color = groundTint;
         }
 

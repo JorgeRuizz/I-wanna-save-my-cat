@@ -81,6 +81,126 @@ public static class MirrorReflectionShades
 
     private static Health cachedPlayerHealth;
 
+    /// <summary>Lo que cada espejo lleva chupado y todavia no convirtio, y el
+    /// reflejo al que le esta pasando la energia. Ver `Siphon`.</summary>
+    private static readonly Dictionary<Component, Siphon> siphons =
+        new Dictionary<Component, Siphon>();
+
+    /// <summary>El de los que preguntan sin decir quien son. Las sobrecargas
+    /// viejas de `TryTrigger` permiten no pasar el espejo, y un diccionario no
+    /// puede tener la llave nula: sin esto, ese camino tiraba excepcion en vez
+    /// de chupar.</summary>
+    private static readonly Siphon orphanSiphon = new Siphon();
+
+    private static Siphon SiphonFor(Component mirror)
+    {
+        if (mirror == null) return orphanSiphon;
+
+        Siphon siphon;
+        if (!siphons.TryGetValue(mirror, out siphon))
+        {
+            siphon = new Siphon();
+            siphons[mirror] = siphon;
+        }
+
+        return siphon;
+    }
+
+    /// <summary>
+    /// EL SIFON DE UN ESPEJO: lo que le esta chupando a tu Sombra ahora mismo.
+    ///
+    /// ====================== POR QUE EL DISPARO SE PARTIO EN DOS ======================
+    ///
+    /// Antes esto era instantaneo: pisabas la loseta de enfrente y en ese mismo
+    /// cuadro aparecia un reflejo hostil a tu espalda. El pedido es que esa
+    /// aparicion se GANE — que primero se vea al espejo chupandote la Sombra y
+    /// que la criatura sea lo que hizo con eso.
+    ///
+    /// Asi que el espejo ahora junta (`charge`) mientras te refleja, y recien
+    /// convierte cuando junto bastante Y paso el tiempo minimo (ver
+    /// `ShadowSiphon.MinChargeSeconds`). Si te vas antes, `Stop` te devuelve lo
+    /// que te habia sacado: la chupada fallo.
+    ///
+    /// ====================== Y DESPUES SIGUE ALIMENTANDO AL SUYO ======================
+    ///
+    /// Nacido el reflejo, el espejo no vuelve a cero: mientras sigas parado ahi
+    /// le sigue pasando energia A ESE MISMO (`shade`). Es el pedido textual —
+    /// "mientras player permanezca mas en posicion donde se refleje, el espejo
+    /// podra constante y rapidamente chupar energia... solo queda una sombra
+    /// enemiga atacandole con el 100% de energia que le robo".
+    ///
+    /// Un reflejo nuevo por cada tanda habria dado lo contrario: varios
+    /// enemigos flojos en vez de uno que crece. La version que se pidio es la
+    /// que da miedo, y ademas es la unica que explica que te quedes sin Sombra.
+    /// </summary>
+    private class Siphon
+    {
+        private float charge;
+        private float chargeTime;
+
+        /// <summary>Energia chupada que todavia no se dibujo. Hace falta
+        /// porque a 60 cuadros por segundo un cuadro chupa 0.0025, o sea un
+        /// cuarto de particula: sin acumular la deuda, el redondeo se comeria
+        /// el chorro entero y no se veria nada.</summary>
+        private float moteDebt;
+
+        /// <summary>El reflejo al que le esta pasando la energia. Compara con
+        /// null a la manera de Unity, asi que cuando el reflejo se deshace esto
+        /// vuelve a dar null solo y el espejo empieza a juntar para el
+        /// siguiente.</summary>
+        public MirrorShade Shade;
+
+        public bool ReadyToConvert => charge >= ShadowSiphon.BirthCost
+            && chargeTime >= ShadowSiphon.MinChargeSeconds;
+
+        /// <summary>Chupa lo que le toca a este cuadro, y lo muestra.</summary>
+        public void Drain(Vector2 mirrorAt)
+        {
+            chargeTime += Time.deltaTime;
+
+            float got = ShadowSiphon.Hold(ShadowSiphon.DrainPerSecond * Time.deltaTime);
+            if (got <= 0f) return;
+
+            if (Shade != null) Shade.Feed(got);
+            else charge += got;
+
+            moteDebt += got;
+            int motes = Mathf.FloorToInt(moteDebt / ShadowSiphon.MoteEnergy);
+            if (motes <= 0) return;
+
+            moteDebt -= motes * ShadowSiphon.MoteEnergy;
+            ShadowSiphon.Pull(ShadowClone.Position, mirrorAt, motes);
+        }
+
+        /// <summary>El jugador se fue (o se quedo sin Sombra): lo que el espejo
+        /// junto y no alcanzo a convertir VUELVE. Quedarselo dejaria a la
+        /// Sombra achicada sin que haya ningun reflejo por ahi que lo
+        /// justifique, que es exactamente el sintoma que nadie podria
+        /// explicarse.</summary>
+        public void Stop()
+        {
+            chargeTime = 0f;
+            moteDebt = 0f;
+
+            if (charge <= 0f) return;
+
+            ShadowSiphon.Return(charge);
+            charge = 0f;
+        }
+
+        /// <summary>Entrega lo juntado para convertirlo en reflejo.</summary>
+        public float TakeCharge()
+        {
+            float taken = charge;
+
+            charge = 0f;
+            chargeTime = 0f;
+            moteDebt = 0f;
+
+            return taken;
+        }
+    }
+
     /// <summary>Cuántos hay sueltos ahora. Poda de paso los que ya se
     /// fueron: su `Destroy` no avisa, y sin esto el tope se llenaría de
     /// fantasmas y no saldría nunca más ninguno.</summary>
@@ -123,7 +243,15 @@ public static class MirrorReflectionShades
 
         alive.Clear();
         readyAtPerMirror.Clear();
+        siphons.Clear();
+        orphanSiphon.Stop();
         cachedPlayerHealth = null;
+
+        // Y la cuenta de lo robado se pone en cero SIN animacion de
+        // devolucion: en un cuarto nuevo no hay ningun reflejo devolviendo
+        // nada, asi que mostrar la energia volviendo seria mentir. Va despues
+        // de destruirlos para que sus `OnDestroy` no vuelvan a sumar.
+        ShadowSiphon.Reset();
     }
 
     /// <summary>Los reflejos temporales se disipan cuando muere el jugador.
@@ -138,6 +266,13 @@ public static class MirrorReflectionShades
         }
 
         alive.Clear();
+
+        // Lo que algun espejo estuviera juntando en ese momento tambien vuelve.
+        // Los reflejos ya devolvieron lo suyo al deshacerse (ver
+        // `MirrorShade.OnDestroy`), asi que con esto la Sombra queda entera
+        // para cuando el jugador reaparezca.
+        foreach (Siphon siphon in siphons.Values) siphon.Stop();
+        orphanSiphon.Stop();
     }
 
     /// <summary>Cuánto vive un reflejo, en segundos. Sorteado, y más largo
@@ -210,31 +345,79 @@ public static class MirrorReflectionShades
         if (playerHealth == null) playerHealth = ResolvePlayerHealth();
         else cachedPlayerHealth = playerHealth;
 
-        // No generar copias durante la cinemática ni mientras dure cualquier
-        // inmunidad del jugador, incluida la gracia de reaparición.
-        if (RespawnCatCinematic.IsPlaying) return false;
-        if (playerHealth != null && (playerHealth.CurrentHealth <= 0
-            || playerHealth.IsInvulnerable || RespawnImmunity.IsActiveFor(playerHealth)))
-            return false;
-
-        if (!PlayerProgress.ShadowCloneUnlocked) return false;
-        if (!ShadowCloneAbility.IsSwitchedOn) return false;
-        if (!ReadyFor(mirror)) return false;
+        Siphon siphon = SiphonFor(mirror);
 
         float firstDistance = Vector2.Distance(playerAt, firstFrontPoint);
         float secondDistance = Vector2.Distance(playerAt, secondFrontPoint);
-        if (Mathf.Min(firstDistance, secondDistance) > TriggerRange) return false;
+
+        // ====================== UNA SOLA PREGUNTA: ¿TE ESTA REFLEJANDO? ======================
+        //
+        // Eran seis `return false` sueltos y ahora son una condicion, porque
+        // con el sifon cada "no" tiene que hacer algo ademas de irse: tiene que
+        // CORTAR la chupada y devolver lo que iba juntando. Repartido en seis
+        // salidas, alcanzaba con que una se olvidara de `Stop` para dejar la
+        // Sombra achicada sin motivo y sin forma de recuperarla.
+        //
+        // `ShadowClone.Active` es la condicion nueva, y es la que el sifon
+        // necesita de verdad: `IsSwitchedOn` dice que el jugador la tiene
+        // prendida, no que exista un cuerpo del que chupar. Con la Sombra
+        // comida por un librero (o ya vaciada por otro espejo) no hay de donde
+        // sacar, y antes igual salia un reflejo "copiado" de una Sombra que no
+        // estaba en pantalla.
+        bool reflecting = !RespawnCatCinematic.IsPlaying
+            && (playerHealth == null
+                || (playerHealth.CurrentHealth > 0
+                    && !playerHealth.IsInvulnerable
+                    && !RespawnImmunity.IsActiveFor(playerHealth)))
+            && PlayerProgress.ShadowCloneUnlocked
+            && ShadowCloneAbility.IsSwitchedOn
+            && ShadowClone.Active
+            && Mathf.Min(firstDistance, secondDistance) <= TriggerRange;
+
+        if (!reflecting)
+        {
+            siphon.Stop();
+            return false;
+        }
+
+        // El cristal en si, que es donde chocan las particulas. Con espejo se
+        // pregunta; sin el se deduce dando un paso ATRAS desde el frente, que
+        // es la cuenta inversa de la que hizo `BreakableMirror.TickReflection`.
+        Vector2 mirrorAt = mirror != null
+            ? (Vector2)mirror.transform.position
+            : firstFrontPoint - (secondFrontPoint - firstFrontPoint);
+
+        siphon.Drain(mirrorAt);
+
+        // Ya tiene el suyo: le sigue pasando energia a ese y no fabrica otro.
+        if (siphon.Shade != null) return false;
+
+        if (!ReadyFor(mirror)) return false;
+        if (!siphon.ReadyToConvert) return false;
 
         // NACE DONDE ESTÁ TU SOMBRA, no en el espejo: es ELLA la que el
         // cristal copió mal. Que aparezca encima de tu propia Sombra y recién
         // se despegue cuando caminás —porque va más lento— es justamente lo
         // que cuenta de dónde salió. Si naciera en el espejo, se leería como
         // otro bicho más que apareció por ahí.
+        //
+        // Por eso la conversion le devuelve las particulas a este punto (ver
+        // `ShadowSiphon.Convert`): entran negras al cristal y salen moradas
+        // hacia aca, que es donde se arma la criatura.
         Vector2 at = ShadowClone.Position;
+        float energy = siphon.TakeCharge();
 
-        MirrorShade shade = MirrorShade.SpawnGlitched(at, RollLifetime());
-        if (shade == null) return false;
+        ShadowSiphon.Convert(mirrorAt, at, energy);
 
+        MirrorShade shade = MirrorShade.SpawnGlitched(at, RollLifetime(), energy);
+        if (shade == null)
+        {
+            // No se pudo fabricar: la energia no se queda en el limbo.
+            ShadowSiphon.Return(energy);
+            return false;
+        }
+
+        siphon.Shade = shade;
         alive.Add(shade);
 
         // El descanso es de ESTE espejo. Los de al lado siguen listos, que es

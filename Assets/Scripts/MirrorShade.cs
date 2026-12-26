@@ -225,6 +225,69 @@ public class MirrorShade : MonoBehaviour
     /// <summary>Lo que tarda en poder atacar desde que nace.</summary>
     private const float MaterializeSeconds = 0.9f;
 
+    // ====================== LO QUE EL ESPEJO LE ROBO A TU SOMBRA ======================
+    //
+    // De 0 a 1, donde 1 es "se llevo tu Sombra entera" (ver `ShadowSiphon`).
+    // No es un adorno: es lo que decide cuanto pega y cuan grande es, y es lo
+    // mismo que a tu Sombra le falta en este momento. Cuando este reflejo se
+    // deshace, vuelve.
+    //
+    // SOLO LO LLEVA EL DEL REFLEJO, el `timed`. El del cristal roto no robo
+    // nada —sale de romper el espejo, no de pararse enfrente— y sigue pegando
+    // exactamente lo de siempre; ver `DamageFactor`.
+    private float stolenEnergy;
+    private bool energyReleased;
+
+    /// <summary>El espejo le pasa otro poco. Pedido: mientras el jugador siga
+    /// parado donde se refleja, el espejo le sigue chupando A ESTE MISMO, que
+    /// es lo que lo vuelve cada vez mas peligroso en vez de llenar el cuarto de
+    /// reflejos flojos.</summary>
+    public void Feed(float energy)
+    {
+        stolenEnergy = Mathf.Clamp01(stolenEnergy + energy);
+    }
+
+    /// <summary>Cuanto pega, como fraccion de lo que pegaba antes.
+    ///
+    /// El del cristal roto queda en 1 exacto: su daño nunca salio de ninguna
+    /// Sombra, asi que atarlo a esta cuenta habria sido bajarle el daño de 5 a
+    /// 3 de callado, en una criatura que ni siquiera participa de la
+    /// mecanica.</summary>
+    private float DamageFactor => timed
+        ? ShadowSiphon.ShadeDamageFactor(stolenEnergy)
+        : 1f;
+
+    /// <summary>Devuelve lo robado. Es idempotente y lo llaman los tres
+    /// finales, porque esta energia NO PUEDE QUEDAR EN EL LIMBO: lo que este
+    /// reflejo tenga encima es exactamente lo que a la Sombra del jugador le
+    /// falta, y un camino de salida que se olvide de devolver deja la Sombra
+    /// achicada para siempre sin nada en pantalla que lo explique.
+    ///
+    /// `explode` separa las muertes de verdad del desarme: al cambiar de nivel
+    /// los reflejos se destruyen en masa (ver `MirrorReflectionShades.Reset`) y
+    /// soltar particulas ahi las dejaria volando hacia la Sombra en un cuarto
+    /// que ya no es el mismo.</summary>
+    private void ReleaseStolen(bool explode)
+    {
+        if (energyReleased) return;
+
+        energyReleased = true;
+        if (stolenEnergy <= 0f) return;
+
+        if (explode)
+        {
+            // "Explota y las particulas que antes robo vuelven a la sombra":
+            // el estallido morado es el reflejo deshaciendose, y lo que sale de
+            // ahi es la energia volviendo a su dueño.
+            ArrowFx.Blast(transform.position, 18, ShadowSiphon.VoidPurple,
+                0.11f, 0.45f, 3f, false);
+            ShadowSiphon.GiveBack(transform.position, stolenEnergy);
+        }
+
+        ShadowSiphon.Return(stolenEnergy);
+        stolenEnergy = 0f;
+    }
+
     public static MirrorShade Spawn(Vector2 mirrorAt, BreakableMirror mirror)
     {
         GameObject obj = new GameObject("ReflejoDelEspejo");
@@ -247,13 +310,14 @@ public class MirrorShade : MonoBehaviour
     /// el sentido de este es que salga de tu Sombra y se vaya despegando
     /// sola, asi que moverlo "a un lugar mejor" romperia lo unico que
     /// cuenta de donde vino.</summary>
-    public static MirrorShade SpawnGlitched(Vector2 at, float lifetime)
+    public static MirrorShade SpawnGlitched(Vector2 at, float lifetime, float stolen)
     {
         GameObject obj = new GameObject("ReflejoBugueado");
         obj.transform.position = new Vector3(at.x, at.y, 0f);
 
         MirrorShade shade = obj.AddComponent<MirrorShade>();
         shade.timed = true;
+        shade.stolenEnergy = Mathf.Clamp01(stolen);
         shade.lifeLeft = Mathf.Max(0.5f, lifetime);
         shade.materializeLeft = MaterializeSeconds;
 
@@ -386,6 +450,7 @@ public class MirrorShade : MonoBehaviour
     public void Dismiss()
     {
         ArrowFx.Burst(transform.position, 14, Silhouette, 0.11f, 0.5f, 0.7f);
+        ReleaseStolen(true);
         Destroy(gameObject);
     }
 
@@ -399,6 +464,12 @@ public class MirrorShade : MonoBehaviour
         // dueño, pero eso es su red de seguridad; lo correcto es que quien lo
         // abrió lo cierre.)
         if (bubble != null) bubble.Dismiss();
+
+        // La red de seguridad de la energia: los finales de verdad ya la
+        // devolvieron con su estallido, y esto cubre los caminos mudos (el
+        // nivel que se lleva el espejo, la escena que se recarga). Sin
+        // particulas, porque en esos casos no hay nada que contar.
+        ReleaseStolen(false);
     }
 
     /// <summary>Dónde nace: en el espejo si queda lejos del jugador; si no, en
@@ -516,7 +587,16 @@ public class MirrorShade : MonoBehaviour
         // LA ESCALA SIEMPRE: el jugador vive escalado en la escena y un
         // reflejo con escala propia salía a la mitad (el bug del "aparece
         // diminuto").
-        transform.localScale = player.localScale;
+        //
+        // Y ENCIMA CRECE CON LO QUE ROBO, hasta un 30% mas. Tu Sombra se achica
+        // y este se agranda: es la misma energia cambiando de dueño, dicha sin
+        // numeros. Va multiplicado sobre la escala del jugador y no escrito
+        // aparte, por lo mismo de siempre — el jugador vive escalado.
+        //
+        // Al del cristal roto esto no le hace nada: su `stolenEnergy` es cero y
+        // el factor da 1 exacto.
+        transform.localScale = player.localScale
+            * ShadowSiphon.ShadeScaleFactor(stolenEnergy);
 
         // ====================== LA POSE SE CONGELA SI NO CAMINA ======================
         //
@@ -759,6 +839,7 @@ public class MirrorShade : MonoBehaviour
                 // cristal simplemente dejó de sostener la copia.
                 ArrowFx.Burst(transform.position, 16, BookshelfJammer.Static,
                     0.1f, 0.45f, 0.6f);
+                ReleaseStolen(true);
                 Destroy(gameObject);
                 return false;
             }
@@ -931,7 +1012,13 @@ public class MirrorShade : MonoBehaviour
 
             ArrowFx.Burst(Vector2.Lerp(transform.position, player.position, 0.6f),
                 10, Silhouette, 0.11f, 0.3f, 0.3f);
-            playerHealth.TakeDamage(DaggerDamage, transform.position,
+
+            // EL DAÑO ES LA ENERGIA QUE TE ROBO. Ver `ShadowSiphon.ShadeDamageFactor`:
+            // de 3 (te robo migajas) a 9 (se llevo tu Sombra entera). Nunca
+            // cero — un enemigo que no hace daño no es un enemigo.
+            int dagger = Mathf.Max(1, Mathf.RoundToInt(DaggerDamage * DamageFactor));
+
+            playerHealth.TakeDamage(dagger, transform.position,
                 "La daga de tu reflejo", sprite != null ? sprite.sprite : null);
         }
 
@@ -939,7 +1026,14 @@ public class MirrorShade : MonoBehaviour
         if (distance <= BowMaxRange && bowTimer <= 0f)
         {
             bowTimer = BowCooldown;
-            ShadeArrow.Spawn(transform.position, player.position, obstacles);
+
+            // El flechazo se lleva el daño CALCULADO AL SALIR, no una
+            // referencia al reflejo: la flecha viaja sola y puede llegar cuando
+            // el que la tiro ya se deshizo (y devolvio su energia). Con el daño
+            // resuelto al disparar, el flechazo pega lo que valia cuando se
+            // disparo, que es lo que el jugador vio.
+            ShadeArrow.Spawn(transform.position, player.position, obstacles,
+                Mathf.Max(1, Mathf.RoundToInt(ArrowDamage * DamageFactor)));
         }
     }
 
@@ -956,7 +1050,9 @@ public class MirrorShade : MonoBehaviour
         private Transform playerTransform;
         private float traveled;
 
-        public static void Spawn(Vector2 from, Vector2 toward, Tilemap[] maps)
+        private int damage = ArrowDamage;
+
+        public static void Spawn(Vector2 from, Vector2 toward, Tilemap[] maps, int damage)
         {
             GameObject obj = new GameObject("FlechaDelReflejo");
             obj.transform.position = from;
@@ -972,6 +1068,7 @@ public class MirrorShade : MonoBehaviour
             ShadeArrow arrow = obj.AddComponent<ShadeArrow>();
             arrow.direction = dir;
             arrow.obstacles = maps;
+            arrow.damage = Mathf.Max(1, damage);
 
             GameObject playerObj = GameObject.FindWithTag("Player");
             if (playerObj != null)
@@ -1015,7 +1112,7 @@ public class MirrorShade : MonoBehaviour
                 return;
             }
 
-            playerHealth.TakeDamage(ArrowDamage, transform.position,
+            playerHealth.TakeDamage(damage, transform.position,
                 "La flecha de tu reflejo", null);
             Destroy(gameObject);
         }
