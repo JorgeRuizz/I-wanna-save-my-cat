@@ -39,12 +39,7 @@ public class ArrowTypeHud : MonoBehaviour
     [SerializeField] private float cellSpacing = 5f;
     [SerializeField] private int columns = 3;
 
-    [Header("Colores")]
-    [SerializeField] private Color panelBackgroundColor = new Color(0.05f, 0.05f, 0.08f, 0.55f);
-    [SerializeField] private Color buttonBackgroundColor = new Color(0.12f, 0.12f, 0.17f, 0.95f);
-    [SerializeField] private Color borderColor = new Color(1f, 1f, 1f, 0.15f);
-    [SerializeField] private Color selectedBorderColor = new Color(1f, 0.85f, 0.2f, 1f);
-    [SerializeField] private Color textColor = Color.white;
+    private int lastVisibleCount = -1;
 
     private struct Entry
     {
@@ -62,7 +57,6 @@ public class ArrowTypeHud : MonoBehaviour
 
     private Entry[] entries;
     private ButtonRefs[] buttons;
-    private Transform gridRoot;
 
     // ------------------------------------------------ el senialado del tutorial
 
@@ -176,7 +170,7 @@ public class ArrowTypeHud : MonoBehaviour
         int index = IndexOf(highlightedType);
         if (index >= 0 && buttons[index].border != null)
         {
-            buttons[index].border.color = Color.Lerp(borderColor, selectedBorderColor, wave);
+            buttons[index].border.color = Color.Lerp(AbilityHudArt.PlateOff, AbilityHudArt.PlateOn, wave);
         }
     }
 
@@ -203,7 +197,6 @@ public class ArrowTypeHud : MonoBehaviour
         if (parent == null) return;
 
         HideOldRows();
-        FitViewport();
         BuildEntries();
         BuildUI(parent);
     }
@@ -296,7 +289,7 @@ public class ArrowTypeHud : MonoBehaviour
 
     private void ApplyCurrentOrder()
     {
-        if (entries == null || buttons == null || gridRoot == null) return;
+        if (entries == null || buttons == null || panelRect == null) return;
 
         ArrowType[] order = PlayerAmmo.GetArrowOrder();
         if (order.Length != entries.Length) return;
@@ -389,7 +382,8 @@ public class ArrowTypeHud : MonoBehaviour
         // EL FONDO VA EN LA VENTANILLA y no en el panel: es el recuadro que
         // el jugador ve, y tiene que medir lo que se ve, no lo que hay.
         Image background = viewportRoot.AddComponent<Image>();
-        background.color = panelBackgroundColor;
+        MedievalMenuArt.Style(background, MedievalMenuArt.Panel, Color.white);
+        background.pixelsPerUnitMultiplier = 2f;
 
         viewportRoot.AddComponent<RectMask2D>();
 
@@ -445,16 +439,9 @@ public class ArrowTypeHud : MonoBehaviour
             buttons[i] = BuildButton(panelRoot.transform, i);
         }
 
-        FitViewport();
+        RefreshAll();
     }
 
-    /// <summary>Le da a la ventanilla el alto que corresponde y prende la
-    /// barra solo si hace falta.
-    ///
-    /// Se llama cada vez que cambia qué filas se ven (ver `HideOldRows`), que
-    /// es cuando el panel cambia de alto — no cada cuadro: el `ContentSizeFitter`
-    /// ya hace su trabajo solo y preguntarle sesenta veces por segundo sería
-    /// recalcular un layout para no cambiar nada.</summary>
     /// <summary>Enciende la barra cuando el puntero se le acerca.
     ///
     /// EN TACTIL SE QUEDA ENCENDIDA: no hay puntero que detectar, y una barra
@@ -494,56 +481,114 @@ public class ArrowTypeHud : MonoBehaviour
             6f * Time.unscaledDeltaTime);
     }
 
-    private void FitViewport()
+    // Al primer dibujo y cuando cambian las flechas desbloqueadas. Dejar el
+    // tamaño de los doce botones iniciales pintaba un marco vacío en el tutorial.
+    private void FitViewport(int visibleButtons)
     {
-        if (viewport == null || panelRect == null) return;
-
-        LayoutRebuilder.ForceRebuildLayoutImmediate(panelRect);
-
-        // ====================== TANTAS COLUMNAS COMO FLECHAS HAYA ======================
-        //
-        // Pedido: "el scroll y el tamaño completo de 3x3 solo debe crearse
-        // conforme se van llenando los tipos de flechas".
-        //
-        // El `GridLayoutGroup` con tres columnas fijas reserva SIEMPRE el
-        // ancho de las tres, tenga un hijo o nueve: su ancho preferido es el
-        // de la restriccion, no el de lo que hay. Por eso el recuadro salia
-        // de 3x3 desde la primera flecha, con dos huecos vacios al lado.
-        //
-        // Bajando la restriccion a lo que hay, el recuadro crece de a una
-        // celda hasta llegar a tres y recien ahi empieza a hacer filas.
-        int visibleButtons = 0;
-        for (int i = 0; i < buttons.Length; i++)
-        {
-            if (buttons[i].root != null && buttons[i].root.activeSelf) visibleButtons++;
-        }
+        if (viewport == null || panelRect == null || lastVisibleCount == visibleButtons) return;
+        // El layout de Unity ignora paneles inactivos. Medir al volver de la pausa.
+        if (!viewport.gameObject.activeInHierarchy) return;
+        lastVisibleCount = visibleButtons;
 
         GridLayoutGroup grid = panelRect.GetComponent<GridLayoutGroup>();
         if (grid != null)
         {
             int wanted = Mathf.Clamp(visibleButtons, 1, columns);
-            if (grid.constraintCount != wanted)
-            {
-                grid.constraintCount = wanted;
-                LayoutRebuilder.ForceRebuildLayoutImmediate(panelRect);
-            }
+            if (grid.constraintCount != wanted) grid.constraintCount = wanted;
         }
+        LayoutRebuilder.ForceRebuildLayoutImmediate(panelRect);
 
         float content = panelRect.rect.height;
         float cap = GridPadding + maxVisibleRows * cellSize
             + Mathf.Max(0, maxVisibleRows - 1) * cellSpacing;
-        float visible = Mathf.Min(content, cap);
+        float visible = visibleButtons > 0 ? Mathf.Min(content, cap) : 0f;
 
         viewport.sizeDelta = new Vector2(panelRect.rect.width, visible);
 
-        bool needsBar = content > visible + 0.5f;
+        bool needsBar = visibleButtons > 0 && content > visible + 0.5f;
         if (scrollbar != null && scrollbar.gameObject.activeSelf != needsBar)
             scrollbar.gameObject.SetActive(needsBar);
 
         // Y lo que la miniatura de la radio necesita para acomodarse debajo.
         BottomEdgeY = viewport.anchoredPosition.y - visible;
-        HasPanel = true;
+        HasPanel = visibleButtons > 0;
     }
+
+    /// <summary>El cartelito con el nombre de la flecha que el puntero esta
+    /// tocando. Se reusa uno solo para todas las celdas: uno por celda serian
+    /// once objetos esperando a que alguien los mire.</summary>
+    private Text hoverLabel;
+
+    internal void ShowHoverName(string name)
+    {
+        if (hoverLabel == null) hoverLabel = BuildHoverLabel();
+        if (hoverLabel == null) return;
+
+        hoverLabel.text = name;
+        if (hoverRoot != null) hoverRoot.SetActive(!string.IsNullOrEmpty(name));
+    }
+
+    internal void HideHoverName(string onlyIfSaying)
+    {
+        // SOLO SI TODAVIA DICE LO SUYO. Al pasar el puntero de una celda a la
+        // vecina, el `PointerEnter` de la nueva llega ANTES que el
+        // `PointerExit` de la vieja: sin esta pregunta, la vieja apagaria el
+        // cartel que la nueva acaba de encender y el nombre parpadearia al
+        // recorrer la grilla.
+        if (hoverLabel == null || hoverLabel.text != onlyIfSaying) return;
+
+        if (hoverRoot != null) hoverRoot.SetActive(false);
+    }
+
+    private Text BuildHoverLabel()
+    {
+        if (panelRect == null) return null;
+
+        GameObject obj = CreateUIObject("NombreDeLaFlecha", panelRect.parent);
+        RectTransform rect = obj.GetComponent<RectTransform>();
+
+        // Pegado al borde IZQUIERDO del panel y hacia afuera: la tira de
+        // flechas vive contra el borde derecho de la pantalla, asi que el
+        // unico lado donde un cartel no se sale es hacia adentro.
+        rect.anchorMin = new Vector2(0f, 1f);
+        rect.anchorMax = new Vector2(0f, 1f);
+        rect.pivot = new Vector2(1f, 1f);
+        rect.anchoredPosition = new Vector2(-6f, -4f);
+        rect.sizeDelta = new Vector2(96f, 18f);
+
+        Image plate = obj.AddComponent<Image>();
+        MedievalMenuArt.Style(plate, MedievalMenuArt.Slot, Color.white);
+        plate.pixelsPerUnitMultiplier = 3f;
+        plate.raycastTarget = false;
+
+        GameObject textObj = CreateUIObject("Texto", obj.transform);
+        RectTransform textRect = textObj.GetComponent<RectTransform>();
+        textRect.anchorMin = Vector2.zero;
+        textRect.anchorMax = Vector2.one;
+        textRect.offsetMin = new Vector2(4f, 2f);
+        textRect.offsetMax = new Vector2(-4f, -2f);
+
+        Text text = textObj.AddComponent<Text>();
+        text.font = UiFont.Pixel;
+        text.fontSize = 11;
+        text.alignment = TextAnchor.MiddleCenter;
+        text.color = MedievalMenuArt.Text;
+        text.raycastTarget = false;
+        text.resizeTextForBestFit = true;
+        text.resizeTextMinSize = 8;
+        text.resizeTextMaxSize = 11;
+
+        obj.SetActive(false);
+
+        // El cartel es el objeto con la placa; el Text vive adentro. Se
+        // devuelve el Text porque es lo que se escribe, y encender o apagar
+        // sube al padre solo.
+        hoverRoot = obj;
+
+        return text;
+    }
+
+    private GameObject hoverRoot;
 
     private ButtonRefs BuildButton(Transform parent, int index)
     {
@@ -551,7 +596,8 @@ public class ArrowTypeHud : MonoBehaviour
 
         GameObject buttonObj = CreateUIObject($"ArrowType_{entry.type}", parent);
         Image border = buttonObj.AddComponent<Image>();
-        border.color = borderColor;
+        MedievalMenuArt.Style(border, MedievalMenuArt.Slot, Color.white);
+        border.pixelsPerUnitMultiplier = 3f;
 
         Button button = buttonObj.AddComponent<Button>();
         button.targetGraphic = border;
@@ -561,27 +607,29 @@ public class ArrowTypeHud : MonoBehaviour
             if (playerAttack != null) playerAttack.SelectArrowType(typeIndex);
         });
 
-        GameObject bgObj = CreateUIObject("Background", buttonObj.transform);
-        RectTransform bgRect = bgObj.GetComponent<RectTransform>();
-        bgRect.anchorMin = Vector2.zero;
-        bgRect.anchorMax = Vector2.one;
-        bgRect.offsetMin = new Vector2(2f, 2f);
-        bgRect.offsetMax = new Vector2(-2f, -2f);
-        Image bgImg = bgObj.AddComponent<Image>();
-        bgImg.color = buttonBackgroundColor;
-        bgImg.raycastTarget = false;
-
         GameObject iconObj = CreateUIObject("Icon", buttonObj.transform);
         RectTransform iconRect = iconObj.GetComponent<RectTransform>();
         iconRect.anchorMin = new Vector2(0.5f, 1f);
         iconRect.anchorMax = new Vector2(0.5f, 1f);
         iconRect.pivot = new Vector2(0.5f, 1f);
-        iconRect.anchoredPosition = new Vector2(0f, -4f);
+        iconRect.anchoredPosition = new Vector2(0f, -3f);
         iconRect.sizeDelta = new Vector2(iconSize, iconSize);
         Image iconImg = iconObj.AddComponent<Image>();
         iconImg.sprite = entry.icon;
         iconImg.preserveAspect = true;
         iconImg.raycastTarget = false;
+
+        // ====================== EL NOMBRE AL PASAR EL PUNTERO ======================
+        //
+        // Pedido: "agregar hover en selector de flechas que diga el tipo
+        // porque puro sprite confunde cuando son muchas las flechas
+        // desbloqueadas".
+        //
+        // Y es cierto: con once tipos desbloqueados la grilla son once
+        // dibujitos de 38 px, y varios se parecen. El nombre sale del MISMO
+        // lugar que usa el codice (`ArrowOrderCodexUI.LabelOf`): dos listas de
+        // nombres se desincronizan en cuanto entre una flecha nueva.
+        ArrowTypeHover.Attach(buttonObj, entry.type, this);
 
         GameObject textObj = CreateUIObject("Ammo", buttonObj.transform);
         RectTransform textRect = textObj.GetComponent<RectTransform>();
@@ -589,12 +637,15 @@ public class ArrowTypeHud : MonoBehaviour
         textRect.anchorMax = new Vector2(1f, 0f);
         textRect.pivot = new Vector2(0.5f, 0f);
         textRect.anchoredPosition = new Vector2(0f, 2f);
-        textRect.sizeDelta = new Vector2(0f, 14f);
+        textRect.sizeDelta = new Vector2(-6f, 12f);
         Text text = textObj.AddComponent<Text>();
         text.font = UiFont.Pixel;
-        text.fontSize = 10;
+        text.fontSize = 11;
+        text.resizeTextForBestFit = true;
+        text.resizeTextMinSize = 8;
+        text.resizeTextMaxSize = 11;
         text.alignment = TextAnchor.MiddleCenter;
-        text.color = textColor;
+        text.color = MedievalMenuArt.Text;
         text.raycastTarget = false;
 
         return new ButtonRefs { root = buttonObj, button = button, border = border, ammoText = text };
@@ -622,6 +673,7 @@ public class ArrowTypeHud : MonoBehaviour
             || PlayerProgress.MirageArrowUnlocked;
 
         ArrowType equipped = playerAttack.EquippedType;
+        int visibleCount = 0;
 
         for (int i = 0; i < entries.Length; i++)
         {
@@ -631,23 +683,30 @@ public class ArrowTypeHud : MonoBehaviour
             if (buttons[i].root.activeSelf != visible) buttons[i].root.SetActive(visible);
             if (!visible) continue;
 
-            buttons[i].border.color = type == equipped ? selectedBorderColor : borderColor;
+            visibleCount++;
+            bool selected = type == equipped;
+            buttons[i].border.sprite = selected ? MedievalMenuArt.RepairActive : MedievalMenuArt.Slot;
+            buttons[i].border.color = selected ? AbilityHudArt.PlateOn : AbilityHudArt.PlateOff;
+            bool hasAmmo = playerAttack.AmmoOf(type) > 0;
+            buttons[i].ammoText.color = !hasAmmo ? MedievalMenuArt.Danger
+                : selected ? MedievalMenuArt.Gold : MedievalMenuArt.Text;
             buttons[i].ammoText.text = FormatAmmo(type);
             if (buttons[i].button != null)
-                buttons[i].button.interactable = playerAttack.AmmoOf(type) > 0;
+                buttons[i].button.interactable = hasAmmo;
         }
+        FitViewport(visibleCount);
     }
 
     private string FormatAmmo(ArrowType type)
     {
         if (type == ArrowType.Normal)
         {
-            int current = PlayerAmmo.CurrentAmmo;
+            int current = PlayerAmmo.GetAmmo(type);
             int max = playerAttack.MaxAmmo;
             return $"{current}/{max}";
         }
 
-        return GetAmmoForType(type).ToString();
+        return PlayerAmmo.GetAmmo(type).ToString();
     }
 
     private static bool IsUnlocked(ArrowType type)
@@ -666,25 +725,6 @@ public class ArrowTypeHud : MonoBehaviour
             case ArrowType.Telarana: return PlayerProgress.WebArrowUnlocked;
             case ArrowType.Espejismo: return PlayerProgress.MirageArrowUnlocked;
             default: return true;
-        }
-    }
-
-    private static int GetAmmoForType(ArrowType type)
-    {
-        switch (type)
-        {
-            case ArrowType.Fuego: return PlayerAmmo.FireAmmo;
-            case ArrowType.Veneno: return PlayerAmmo.PoisonAmmo;
-            case ArrowType.Explosiva: return PlayerAmmo.ExplosiveAmmo;
-            case ArrowType.Rayo: return PlayerAmmo.LightningAmmo;
-            case ArrowType.Hielo: return PlayerAmmo.IceAmmo;
-            case ArrowType.Perforante: return PlayerAmmo.PiercingAmmo;
-            case ArrowType.Viento: return PlayerAmmo.WindAmmo;
-            case ArrowType.Vortice: return PlayerAmmo.VortexAmmo;
-            case ArrowType.Luz: return PlayerAmmo.LightAmmo;
-            case ArrowType.Telarana: return PlayerAmmo.WebAmmo;
-            case ArrowType.Espejismo: return PlayerAmmo.MirageAmmo;
-            default: return PlayerAmmo.CurrentAmmo;
         }
     }
 }

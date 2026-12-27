@@ -238,6 +238,36 @@ public static class QuickShopIconFactory
         });
     }
 
+    /// <summary>Banderin — el aviso de que una ronda nueva ya se puede
+    /// comprar (ver `Shop`).
+    ///
+    /// UNA BANDERA Y NO UNA MONEDA, aunque lo que se avisa sea que alcanza el
+    /// dinero: la moneda ya significa otra cosa en todas las pantallas de este
+    /// juego —cuanto tenes—, y lo que esto dice no es "tenes plata" sino
+    /// "podes plantar bandera mas adelante". Una bandera clavada es el dibujo
+    /// universal de un punto de retorno conquistado, que es exactamente lo que
+    /// se compra.</summary>
+    public static Sprite Pennant(int size, Color color)
+    {
+        return Render(size, color, (x, y) =>
+        {
+            // El asta, de arriba abajo.
+            if (x >= -0.62f && x <= -0.44f && y >= -0.88f && y <= 0.86f) return true;
+
+            // Y el panio: un triangulo que sale del asta y SE AFINA HASTA UNA
+            // PUNTA, que es lo que hace que se lea como banderin y no como
+            // vela. El primer intento recortaba solo por arriba y dejaba el
+            // borde derecho recto: un triangulo apuntando al asta, o sea al
+            // reves.
+            if (x < -0.44f || x > 0.78f) return false;
+
+            float t = (x + 0.44f) / 1.22f;
+            float half = 0.40f * (1f - t);
+
+            return Mathf.Abs(y - 0.42f) <= half;
+        });
+    }
+
     /// <summary>Escudo — para el indicador de ronda del HUD.</summary>
     public static Sprite Shield(int size, Color color)
     {

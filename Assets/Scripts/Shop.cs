@@ -773,6 +773,8 @@ public class Shop : MonoBehaviour
         GameplayHudHider.Show(this);
         MenuScreenLayout.PrepareShop(shopPanel);
         if (shopPanel != null) shopPanel.SetActive(true);
+
+        RefreshRoundBadge();
         if (menuPanel != null) menuPanel.SetActive(false);
         MenuScreenLayout.RestoreAfterClose(menuPanel);
         if (abilitiesHud != null) abilitiesHud.SetActive(false);
@@ -829,6 +831,11 @@ public class Shop : MonoBehaviour
         }
 
         if (buyRespawnButton != null) buyRespawnButton.interactable = showRoundPurchase && roundAvailable && affordable;
+
+        // El aviso de la tienda mira lo mismo pero sin pedir que estes muerto.
+        // Se refresca aca ademas de al abrir porque comprar una ronda cambia
+        // cual es la siguiente.
+        RefreshRoundBadge();
         if (buyRespawnLockIcon != null) buyRespawnLockIcon.SetActive(!roundAvailable);
 
         // El precio se muestra SIEMPRE, bloqueado o no — antes se vaciaba
@@ -838,6 +845,119 @@ public class Shop : MonoBehaviour
         // `buyRespawnButton.interactable` todos los frames) ya dejan claro
         // si por ahora se puede comprar o no.
         UpdateCostText(buyRespawnCostText, CurrentRespawnSkipCost);
+    }
+
+    // ====================== EL AVISO DE LA RONDA QUE YA ALCANZA ======================
+    //
+    // Pedido: "agregar en tienda de habilidades cuando player pueda 'comprar'
+    // la nueva ronda maxima superada y que le alcance (...) esto porque con
+    // respawn automatico player podria pasar desapercibido cuando le alcanza
+    // comprar la ronda respawn".
+    //
+    // Y tiene razon, y el motivo es preciso: la compra SOLO se puede hacer
+    // desde el menu de muerte (`roundAvailable` exige `isRetryPending`), y con
+    // Renacer Automatico el jugador no ve ese menu nunca. Puede pasarse la
+    // partida entera con monedas de sobra en el piso sin enterarse de que
+    // tenia un punto de retorno comprado a mano.
+    //
+    // La tienda SI la abre. Asi que el aviso va aca, donde el jugador mira: no
+    // es un boton —comprar sigue siendo cosa del menu de muerte— es un
+    // recordatorio de que la proxima vez que muera le alcanza.
+
+    private GameObject roundBadge;
+    private Text roundBadgeText;
+
+    /// <summary>Si ahora mismo hay una ronda nueva al alcance de la mano.
+    ///
+    /// NO PREGUNTA SI ESTAS MUERTO, a diferencia de `UpdateRetryButtons`: esto
+    /// no habilita la compra, la anuncia. "Si murieras ahora, te alcanza para
+    /// la ronda que sigue" es justamente lo que el jugador con Renacer
+    /// Automatico no llega a ver.</summary>
+    private bool RoundWithinReach
+    {
+        get
+        {
+            int next = PlayerProgress.PurchasedCheckpointRound + 1;
+
+            return next <= PlayerProgress.FurthestClearedRound
+                && CoinPickup.GroundLootValue >= CurrentRespawnSkipCost;
+        }
+    }
+
+    private void RefreshRoundBadge()
+    {
+        if (shopPanel == null) return;
+
+        bool show = RoundWithinReach;
+
+        if (roundBadge == null)
+        {
+            if (!show) return;
+            BuildRoundBadge();
+        }
+
+        if (roundBadge == null) return;
+
+        if (roundBadge.activeSelf != show) roundBadge.SetActive(show);
+
+        if (show && roundBadgeText != null)
+        {
+            roundBadgeText.text = "RONDA " + (PlayerProgress.PurchasedCheckpointRound + 1)
+                + " AL ALCANCE";
+        }
+    }
+
+    private void BuildRoundBadge()
+    {
+        roundBadge = new GameObject("AvisoDeRonda", typeof(RectTransform));
+        roundBadge.transform.SetParent(shopPanel.transform, false);
+
+        RectTransform rect = (RectTransform)roundBadge.transform;
+
+        // Arriba del todo y centrado: es lo primero que se mira al abrir la
+        // tienda, y no le roba el sitio a ninguna fila de compra.
+        rect.anchorMin = new Vector2(0.5f, 1f);
+        rect.anchorMax = new Vector2(0.5f, 1f);
+        rect.pivot = new Vector2(0.5f, 1f);
+        rect.anchoredPosition = new Vector2(0f, -6f);
+        rect.sizeDelta = new Vector2(240f, 30f);
+
+        Image plate = roundBadge.AddComponent<Image>();
+        MedievalMenuArt.Style(plate, MedievalMenuArt.Slot, Color.white);
+        plate.pixelsPerUnitMultiplier = 3f;
+        plate.raycastTarget = false;
+
+        GameObject iconObj = new GameObject("Banderin", typeof(RectTransform));
+        iconObj.transform.SetParent(roundBadge.transform, false);
+
+        RectTransform iconRect = (RectTransform)iconObj.transform;
+        iconRect.anchorMin = new Vector2(0f, 0.5f);
+        iconRect.anchorMax = new Vector2(0f, 0.5f);
+        iconRect.pivot = new Vector2(0f, 0.5f);
+        iconRect.anchoredPosition = new Vector2(7f, 0f);
+        iconRect.sizeDelta = new Vector2(20f, 20f);
+
+        Image icon = iconObj.AddComponent<Image>();
+        icon.sprite = QuickShopIconFactory.Pennant(24, MedievalMenuArt.Gold);
+        icon.preserveAspect = true;
+        icon.raycastTarget = false;
+
+        GameObject textObj = new GameObject("Texto", typeof(RectTransform));
+        textObj.transform.SetParent(roundBadge.transform, false);
+
+        RectTransform textRect = (RectTransform)textObj.transform;
+        textRect.anchorMin = Vector2.zero;
+        textRect.anchorMax = Vector2.one;
+        textRect.offsetMin = new Vector2(32f, 3f);
+        textRect.offsetMax = new Vector2(-8f, -3f);
+
+        roundBadgeText = textObj.AddComponent<Text>();
+        roundBadgeText.font = UiFont.Pixel;
+        roundBadgeText.fontSize = 13;
+        roundBadgeText.fontStyle = FontStyle.Bold;
+        roundBadgeText.alignment = TextAnchor.MiddleLeft;
+        roundBadgeText.color = MedievalMenuArt.Gold;
+        roundBadgeText.raycastTarget = false;
     }
 
     public void BuyRespawnSkip()

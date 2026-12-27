@@ -176,6 +176,22 @@ public abstract class DeployableTrap : MonoBehaviour
     {
         GameObject playerObj = GameObject.FindWithTag("Player");
         if (playerObj != null) player = playerObj.transform;
+
+        // ====================== NACE ENFRIANDO, NO CARGADA ======================
+        //
+        // Reporte: "al colocar trampa canion debe empezar con cooldown antes
+        // de su primer ataque para que no golpee a player justo al colocar el
+        // canion".
+        //
+        // `cooldownLeft` arrancaba en cero, asi que el primer `Update` ya podia
+        // disparar — y al colocarla el jugador esta literalmente pegado a la
+        // boca. La trampa cobraba al que acababa de pagarla.
+        //
+        // Empieza con su propio enfriamiento puesto: el mismo numero que
+        // separa sus tiros, asi que el jugador tiene exactamente el tiempo que
+        // ya conoce para apartarse. Y la mejora de recarga rapida lo acorta
+        // tambien aca, sola, porque sale de la misma propiedad.
+        cooldownLeft = Cooldown;
     }
 
     /// <summary>Cuántos tiros tiene cargados al nacer. La llama quien la

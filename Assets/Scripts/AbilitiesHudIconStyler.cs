@@ -230,6 +230,10 @@ public class AbilitiesHudIconStyler : MonoBehaviour
 
     private void Awake()
     {
+        // La tira viva, para que una fila que se vuelve clickeable despues
+        // pueda avisar. Ver `NotifyClickable`.
+        active = this;
+
         GameObject canvasObj = GameObject.Find(canvasName);
         if (canvasObj == null) return;
 
@@ -361,6 +365,48 @@ public class AbilitiesHudIconStyler : MonoBehaviour
     /// compañía lo llevan de 0 a 1 a medida que se recupera, o sea que 1 =
     /// lista). Así el brillo solo aparece cuando de verdad se puede
     /// clickear, sin tener que tocar ni un script de habilidad.</summary>
+    /// <summary>La tira que esta armada ahora mismo, para que una fila que se
+    /// vuelve clickeable tarde pueda avisarle. Ver `NotifyClickable`.</summary>
+    private static AbilitiesHudIconStyler active;
+
+    /// <summary>Una fila acaba de declararse clickeable (ver
+    /// `ClickableAbilityRow`). Si la tira ya paso por ella sin brillo, se lo
+    /// pone ahora.
+    ///
+    /// ES IDEMPOTENTE Y BARATO: se llama una vez por fila en toda la partida
+    /// —cuando su habilidad se cablea— y si la fila ya tiene resplandor, se
+    /// va sin tocar nada.</summary>
+    internal static void NotifyClickable(Transform row)
+    {
+        if (active == null || row == null) return;
+
+        active.AddGlowIfMissing(row);
+    }
+
+    private void OnDestroy()
+    {
+        if (active == this) active = null;
+    }
+
+    private void AddGlowIfMissing(Transform rowTransform)
+    {
+        // Ya lo tiene: la tira paso por aca con el cableado puesto.
+        if (rowTransform.Find("ClickGlow") != null) return;
+
+        // Sin icono no hay nada que iluminar. Es la misma forma que usa el
+        // armado de la tira: el hijo 1 es el dibujo.
+        if (rowTransform.childCount < 2) return;
+
+        Transform iconTransform = rowTransform.GetChild(1);
+        RectTransform iconRect = iconTransform as RectTransform;
+
+        int size = iconRect != null && iconRect.sizeDelta.x > 1f
+            ? Mathf.RoundToInt(iconRect.sizeDelta.x)
+            : fallbackIconSize;
+
+        AddClickGlow(rowTransform, iconTransform, size);
+    }
+
     private void AddClickGlow(Transform rowTransform, Transform iconTransform, int iconSize)
     {
         Button button = rowTransform.GetComponentInChildren<Button>(true);

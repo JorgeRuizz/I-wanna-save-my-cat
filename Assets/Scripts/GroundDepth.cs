@@ -114,6 +114,27 @@ public static class GroundDepth
     /// </summary>
     public const int FloatingRiftOrder = 50;
 
+    /// <summary>LO QUE ESTA EN EL CIELO, que es lo unico que le gana a la
+    /// Grieta.
+    ///
+    /// Reporte: "las nubes en profundidad a veces aparecen abajo de las
+    /// grietas lo cual es incorrecto pues la nube por logica esta por encima".
+    ///
+    /// Y es cierto. La regla de arriba —"lo que flota le gana a todo"— se
+    /// escribio mirando el PISO: un slime grande tapando la barra de vida de
+    /// la Grieta, su electricidad quedando debajo de un cuerpo. Contra eso la
+    /// Grieta tiene que ganar, porque esta mas alto que cualquier cosa que
+    /// camina.
+    ///
+    /// Pero una nube de tormenta no camina: esta en el cielo, por encima de
+    /// todo lo que pasa abajo, Grieta incluida. Las dos reglas no se
+    /// contradicen — son dos alturas distintas, y ahora hay un numero para
+    /// cada una.
+    ///
+    /// 55 y no mas: por encima de la Grieta (50) y por debajo del gato del
+    /// respawn (59), que es una cinematica y tiene que taparlo todo.</summary>
+    public const int SkyOrder = 55;
+
     /// <summary>LA TABLA COMPLETA, para no tener que reconstruirla cada vez que
     /// algo se dibuja donde no va. De atrás hacia adelante:
     ///

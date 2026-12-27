@@ -29,7 +29,10 @@ using UnityEngine.Tilemaps;
 /// </summary>
 public class SnowstormAttack : MonoBehaviour, IRiftAttack, IStormCloudOwner
 {
-    public const int CloudSortingOrder = 20;
+    /// <summary>Las nubes van en el cielo, por encima de la Grieta. Ver
+    /// `GroundDepth.SkyOrder`: estaban en 20, debajo de los 50 de la Grieta, y
+    /// por eso a veces se las veia pasar por detras.</summary>
+    public const int CloudSortingOrder = GroundDepth.SkyOrder;
     public const int SnowballSortingOrder = 18;
 
     /// <summary>La nieve del piso va POR DEBAJO de todo lo que camina (los

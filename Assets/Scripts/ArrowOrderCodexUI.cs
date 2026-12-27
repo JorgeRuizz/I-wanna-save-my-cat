@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using static CatManualText;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -12,32 +13,34 @@ public static class ArrowOrderCodexUI
 
     public static void Build(Transform parent)
     {
-        CatCodexWindow.Line(parent, "Arrastra las fichas para ordenar", 10,
-            FontStyle.Italic, AbilityBookWindow.InkSoft);
-        statusText = CatCodexWindow.Line(parent, "", 10,
-            FontStyle.Normal, CatCodexWindow.GoldOnPage);
-
-        if (ArrowTypeHud.IsUnlockedType(ArrowType.Espejismo))
-        {
-            CatCodexWindow.Line(parent, "Espejismo crea un doble que atrae a los enemigos cercanos durante unos segundos.", 10,
-                FontStyle.Normal, AbilityBookWindow.InkSoft);
-        }
+        string hint = InputMode.IsTouch
+            ? L("La placa dorada marca la flecha equipada.", "The gold frame marks your equipped arrow.")
+            : L("TAB sigue este orden y omite las flechas agotadas.", "TAB follows this order and skips empty slots.");
+        CatCodexWindow.Line(parent, hint, 12, FontStyle.Italic, AbilityBookWindow.InkSoft);
+        statusText = CatCodexWindow.Line(parent, "", 13, FontStyle.Bold, AbilityBookWindow.Heading);
+        // El texto cambia durante el arrastre. La cuadrícula debe quedarse quieta.
+        LayoutElement space = statusText.gameObject.AddComponent<LayoutElement>();
+        space.minHeight = space.preferredHeight = 48f;
+        statusText.alignment = TextAnchor.MiddleLeft;
+        statusText.resizeTextForBestFit = true;
+        statusText.resizeTextMinSize = 10;
+        statusText.resizeTextMaxSize = 13;
+        ShowEffect(PlayerAmmo.EquippedType);
 
         GameObject gridObject = new GameObject("OrdenFlechas", typeof(RectTransform));
         gridObject.transform.SetParent(parent, false);
 
         GridLayoutGroup grid = gridObject.AddComponent<GridLayoutGroup>();
-        grid.cellSize = new Vector2(62f, 58f);
+        float width = ((RectTransform)parent).rect.width;
+        int columns = Mathf.Clamp(Mathf.FloorToInt((width + 4f) / 72f), 1, 4);
+        float side = Mathf.Clamp(Mathf.Floor((width + 4f) / columns) - 4f, 56f, 102f);
+        grid.cellSize = new Vector2(side, 82f);
         grid.spacing = new Vector2(4f, 4f);
         grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
-        grid.constraintCount = 4;
+        grid.constraintCount = columns;
         grid.startCorner = GridLayoutGroup.Corner.UpperLeft;
         grid.startAxis = GridLayoutGroup.Axis.Horizontal;
         grid.childAlignment = TextAnchor.UpperLeft;
-
-        ContentSizeFitter fitter = gridObject.AddComponent<ContentSizeFitter>();
-        fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
-        fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
         ArrowType[] order = PlayerAmmo.GetArrowOrder();
         for (int i = 0; i < order.Length; i++)
@@ -55,36 +58,30 @@ public static class ArrowOrderCodexUI
 
         bool equipped = PlayerAmmo.EquippedType == type;
         Image background = card.GetComponent<Image>();
-        background.color = equipped
-            ? new Color(0.72f, 0.52f, 0.19f, 0.34f)
-            : new Color(0.25f, 0.20f, 0.15f, 0.18f);
-
-        Outline outline = card.AddComponent<Outline>();
-        outline.effectColor = equipped ? CatCodexWindow.GoldOnPage : new Color(0.32f, 0.25f, 0.17f, 0.65f);
-        outline.effectDistance = new Vector2(1f, -1f);
-
+        MedievalMenuArt.Style(background, equipped ? MedievalMenuArt.Header : MedievalMenuArt.Slot, Color.white);
+        background.pixelsPerUnitMultiplier = 1.35f;
         GameObject iconObject = new GameObject("Icono", typeof(RectTransform), typeof(Image));
         iconObject.transform.SetParent(card.transform, false);
         RectTransform iconRect = iconObject.GetComponent<RectTransform>();
         iconRect.anchorMin = iconRect.anchorMax = new Vector2(0.5f, 1f);
         iconRect.pivot = new Vector2(0.5f, 1f);
-        iconRect.anchoredPosition = new Vector2(0f, -3f);
-        iconRect.sizeDelta = new Vector2(23f, 23f);
+        iconRect.anchoredPosition = new Vector2(0f, -7f);
+        iconRect.sizeDelta = new Vector2(36f, 36f);
 
         Image icon = iconObject.GetComponent<Image>();
         icon.sprite = ArrowTypeHud.IconForType(type, 24);
-        icon.color = ArrowTypeHud.IsUnlockedType(type) ? Color.white : new Color(1f, 1f, 1f, 0.35f);
+        icon.color = PlayerAmmo.GetAmmo(type) > 0 ? Color.white : AbilityHudArt.PlateOff;
         icon.preserveAspect = true;
         icon.raycastTarget = false;
 
         Text label = AddText(card.transform, "Nombre", LabelOf(type),
             new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f),
-            new Vector2(0f, 18f), new Vector2(0f, 1f), 8,
-            new Color(0.23f, 0.18f, 0.12f));
+            new Vector2(0f, 23f), new Vector2(-8f, 16f), 11,
+            equipped ? MedievalMenuArt.Gold : MedievalMenuArt.Text);
         Text ammo = AddText(card.transform, "Municion", PlayerAmmo.GetAmmo(type).ToString(),
             new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f),
-            new Vector2(0f, 2f), new Vector2(0f, 14f), 10,
-            PlayerAmmo.GetAmmo(type) > 0 ? new Color(0.23f, 0.18f, 0.12f) : new Color(0.55f, 0.31f, 0.25f));
+            new Vector2(0f, 7f), new Vector2(-8f, 16f), 12,
+            PlayerAmmo.GetAmmo(type) > 0 ? MedievalMenuArt.Gold : MedievalMenuArt.Danger);
 
         // El fondo recibe el arrastre; los elementos hijos dejan pasar el
         // raycast para que la ficha completa sea un destino consistente.
@@ -113,14 +110,21 @@ public static class ArrowOrderCodexUI
         text.fontSize = fontSize;
         text.alignment = TextAnchor.MiddleCenter;
         text.color = color;
-        text.horizontalOverflow = HorizontalWrapMode.Overflow;
+        text.horizontalOverflow = HorizontalWrapMode.Wrap;
+        text.resizeTextForBestFit = true;
+        text.resizeTextMinSize = 8;
+        text.resizeTextMaxSize = fontSize;
         text.verticalOverflow = VerticalWrapMode.Truncate;
         text.text = GameLanguage.Translate(value);
         text.raycastTarget = false;
         return text;
     }
 
-    private static string LabelOf(ArrowType type)
+    /// <summary>El nombre de cada flecha. Deja de ser privado porque ahora lo
+    /// necesitan DOS: esta pagina del codice y el selector del HUD, que al
+    /// pasar el puntero dice de que flecha es cada dibujo. Copiada alla, la
+    /// lista se desincroniza en cuanto entre una flecha nueva.</summary>
+    internal static string LabelOf(ArrowType type)
     {
         switch (type)
         {
@@ -139,6 +143,28 @@ public static class ArrowOrderCodexUI
         }
     }
 
+    internal static void ShowEffect(ArrowType type)
+    {
+        if (statusText == null || !ArrowTypeHud.IsUnlockedType(type)) return;
+        string effect;
+        switch (type)
+        {
+            case ArrowType.Fuego: effect = L("Prende fuego al objetivo.", "Sets the target on fire."); break;
+            case ArrowType.Veneno: effect = L("El veneno sigue dañando tras el impacto.", "Poison keeps hurting the target after impact."); break;
+            case ArrowType.Explosiva: effect = L("La explosión alcanza a los enemigos cercanos.", "The blast hits nearby enemies."); break;
+            case ArrowType.Rayo: effect = L("La descarga salta a otros enemigos.", "Lightning jumps to nearby enemies."); break;
+            case ArrowType.Hielo: effect = L("Congela alrededor del impacto.", "Freezes the area around impact."); break;
+            case ArrowType.Perforante: effect = L("Atraviesa enemigos en línea.", "Pierces enemies in a line."); break;
+            case ArrowType.Viento: effect = L("Empuja al enemigo para abrirte paso.", "Pushes enemies out of your way."); break;
+            case ArrowType.Vortice: effect = L("Atrae enemigos hacia el vórtice.", "Pulls enemies into a vortex."); break;
+            case ArrowType.Luz: effect = L("Convierte enemigos en aliados y enciende candelabros.", "Turns enemies into allies and lights candelabras."); break;
+            case ArrowType.Telarana: effect = L("Atrapa a los enemigos con una red.", "Traps enemies in a web."); break;
+            case ArrowType.Espejismo: effect = L("Crea un doble que distrae a los enemigos.", "Creates a decoy to distract enemies."); break;
+            default: effect = L("Carga el arco para lanzar la flecha más lejos.", "Charge the bow to shoot farther."); break;
+        }
+        statusText.text = GameLanguage.Translate(LabelOf(type)) + "   ·   " + effect;
+    }
+
     public static void ShowStatus(string message)
     {
         if (statusText != null) statusText.text = GameLanguage.Translate(message);
@@ -148,7 +174,7 @@ public static class ArrowOrderCodexUI
 /// <summary>Arrastre visual de una ficha del códice. El orden solo se cambia
 /// al soltarla sobre otra ficha válida; soltar fuera descarta la operación.</summary>
 public sealed class ArrowOrderCodexDragItem : MonoBehaviour,
-    IBeginDragHandler, IDragHandler, IEndDragHandler
+    IBeginDragHandler, IDragHandler, IEndDragHandler, IPointerClickHandler
 {
     private ArrowType type;
     private Sprite iconSprite;
@@ -166,6 +192,17 @@ public sealed class ArrowOrderCodexDragItem : MonoBehaviour,
         originalColor = background != null ? background.color : Color.white;
     }
 
+    public void OnPointerClick(PointerEventData eventData)
+    {
+        if (!eventData.dragging) ArrowOrderCodexUI.ShowEffect(type);
+    }
+
+    private void OnDisable()
+    {
+        if (ghostRect != null) Destroy(ghostRect.gameObject);
+        ghostRect = null;
+    }
+
     public void OnBeginDrag(PointerEventData eventData)
     {
         if (EventSystem.current == null || !CatCodexWindow.IsOpen
@@ -178,6 +215,7 @@ public sealed class ArrowOrderCodexDragItem : MonoBehaviour,
         dragLayer = codex.transform as RectTransform;
         if (rootCanvas == null || dragLayer == null) return;
 
+        eventData.eligibleForClick = false;
         GameObject ghost = new GameObject("FichaFlechaArrastrada", typeof(RectTransform), typeof(Image), typeof(Outline));
         ghost.transform.SetParent(dragLayer, false);
         ghost.transform.SetAsLastSibling();
