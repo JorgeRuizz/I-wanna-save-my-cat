@@ -204,8 +204,19 @@ public class FullscreenToggle : MonoBehaviour
 
     // -------------------------------------------------------------- el botón
 
+    /// <summary>El botón, para quien necesite dejarlo a la vista mientras
+    /// esconde el resto del HUD (ver `OpeningChoiceHud`). Null antes de que se
+    /// arme, que es un "todavía no" y no un error.</summary>
+    public static GameObject ButtonObject => instance != null && instance.buttonRect != null
+        ? instance.buttonRect.gameObject
+        : null;
+
+    private static FullscreenToggle instance;
+
     private void Build(Transform canvas)
     {
+        instance = this;
+
         GameObject panel = new GameObject("BotonPantallaCompleta", typeof(RectTransform));
         panel.transform.SetParent(canvas, false);
 

@@ -106,6 +106,59 @@ public static class BannerStack
         set { pulseDropPixels = Mathf.Max(0f, value); }
     }
 
+    // ====================== Y LA FRANJA NO ES TODO EL ANCHO ======================
+    //
+    // Reporte: "las cards de bendiciones quedan encimadas a la hoja de
+    // objetivos".
+    //
+    // La causa era esta franja. La carta pide carril, y `OffsetForLane` le
+    // suma `ExtraDrop` a todo el que tenga uno — asi que la carta bajo los
+    // ciento sesenta y pico del pulso y aterrizo sobre la hoja de objetivos.
+    //
+    // Pero la carta cuelga arriba a la DERECHA y el pulso vive arriba al
+    // CENTRO, midiendo ciento veinte de ancho: no se tocan ni de lejos. Era
+    // exactamente el error contra el que avisa `TopAlertMargin` —"sumarselo a
+    // todos moveria carteles que no molestaban"— cometido en el otro lado.
+    //
+    // La franja del espejo SI es de todo el ancho (su tablero de reparacion
+    // cruza la pantalla entera), por eso esa se le sigue sumando a todos. La
+    // del pulso solo le toca a quien le cae debajo.
+    private static float pulseWidthPixels;
+
+    /// <summary>Lo ANCHO que es el pulso, en pixeles, con su crecimiento
+    /// incluido. Lo escribe `EarthPulseMini` junto con la franja.</summary>
+    public static float PulseWidthPixels
+    {
+        get { return pulseWidthPixels; }
+        set { pulseWidthPixels = Mathf.Max(0f, value); }
+    }
+
+    /// <summary>Si este cartel cae debajo del pulso. En la duda contesta que
+    /// si: tapar el pulso es peor que dejar un hueco.</summary>
+    private static bool UnderPulse(RectTransform rect)
+    {
+        if (pulseDropPixels <= 0f) return false;
+        if (rect == null) return true;
+
+        Canvas canvas = rect.GetComponentInParent<Canvas>();
+        RectTransform canvasRect = canvas != null
+            ? canvas.rootCanvas.transform as RectTransform
+            : null;
+
+        if (canvasRect == null) return true;
+
+        float scale = canvas.rootCanvas.scaleFactor;
+        if (scale <= 0.01f) scale = 1f;
+
+        // El medio ancho del pulso en las unidades de ESTE Canvas. Con algo de
+        // aire: dos cosas que se rozan por un pixel se leen encimadas igual.
+        float half = pulseWidthPixels * 0.5f / scale + 8f;
+
+        Bounds box = RectTransformUtility.CalculateRelativeRectTransformBounds(canvasRect, rect);
+
+        return box.max.x > -half && box.min.x < half;
+    }
+
     /// <summary>La misma franja, ya en las unidades del Canvas del juego —que
     /// es donde viven las alertas que la respetan.</summary>
     private static float PulseDropHere
@@ -195,17 +248,6 @@ public static class BannerStack
         Compact();
     }
 
-    /// <summary>En qué carril está ahora, por si subió al irse otro. Devuelve
-    /// el desplazamiento que le toca EN ESTE MOMENTO; quien lo llame cada
-    /// cuadro consigue el deslizamiento gratis (ver `Slide`).</summary>
-    public static float CurrentOffset(Object owner)
-    {
-        if (owner == null) return 0f;
-
-        int lane = occupants.IndexOf(owner);
-        return lane < 0 ? 0f : OffsetForLane(lane);
-    }
-
     /// <summary>Acerca un panel a su altura de carril, suave. Se llama cada
     /// cuadro mientras el aviso está en pantalla.
     ///
@@ -220,7 +262,11 @@ public static class BannerStack
         // `TopAlertMargin` no le escriba la posicion tambien. Ver `Manages`.
         managedRects.Add(rect);
 
-        float target = basePosition.y - CurrentOffset(owner);
+        // El carril de este cartel, contando la franja del pulso SOLO si le
+        // cae debajo. Es el unico punto donde se sabe de que cartel se habla:
+        // `Claim` devuelve un numero y se olvida.
+        int lane = occupants.IndexOf(owner);
+        float target = basePosition.y - (lane < 0 ? 0f : OffsetForLane(lane, rect));
         Vector2 at = rect.anchoredPosition;
 
         // Con tiempo SIN escalar: la mitad de los avisos de este juego salen
@@ -267,6 +313,15 @@ public static class BannerStack
         return ExtraDrop + Mathf.Min(lane, MaxLanes - 1) * LaneHeight;
     }
 
+    /// <summary>El mismo carril, pero sabiendo si el cartel cae debajo del
+    /// pulso o no. Ver `UnderPulse`.</summary>
+    private static float OffsetForLane(int lane, RectTransform rect)
+    {
+        float drop = UnderPulse(rect) ? ExtraDrop : mirrorDrop;
+
+        return drop + Mathf.Min(lane, MaxLanes - 1) * LaneHeight;
+    }
+
     /// <summary>Saca los que ya no existen. Un aviso cuyo dueño se destruyó
     /// sin soltar el carril dejaría un hueco permanente en la pila, y con
     /// unos pocos la pila entera quedaría fuera de la pantalla.</summary>
@@ -300,6 +355,7 @@ public static class BannerStack
         // nivel anterior seguiria empujando las alertas de este.
         mirrorDrop = 0f;
         pulseDropPixels = 0f;
+        pulseWidthPixels = 0f;
         gameCanvas = null;
     }
 }

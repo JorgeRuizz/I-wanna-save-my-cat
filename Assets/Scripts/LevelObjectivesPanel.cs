@@ -57,30 +57,18 @@ public class LevelObjectivesPanel : MonoBehaviour
     /// no quedo ningun texto mintiendo.</summary>
     private const KeyCode ToggleKey = KeyCode.O;
 
-    private const float PanelWidth = 250f;
+    private const float PanelWidth = 280f;
+    // En el tutorial la última frase inglesa ocupa unos 244 puntos.
+    private const float TutorialWidth = 300f;
     private const float RowHeight = 19f;
-    private const float Padding = 8f;
+    private const float Padding = 14f;
+    private const float HeaderHeight = 34f;
+    private const float MarkerWidth = 18f;
+    private const float BodyTop = HeaderHeight + 6f;
 
-    // ====================== LA LISTA ES UNA HOJA ======================
-    //
-    // Pedido: "que sea una tipo hoja con rayas como si fuera hoja de cuaderno
-    // viejo antiguo color caqui dando la apariencia de hoja antigua (asi como
-    // las hojas de los libros de minijuegos o libro del gato). Asi logrando un
-    // diseño mas homologado al estilo artistico del juego".
-    //
-    // Era un rectangulo azul oscuro semitransparente con un borde celeste:
-    // un panel de interfaz, de cualquier juego. Y el juego ya tenia resuelto
-    // como se ve un papel —el pergamino de los libros— asi que la lista se
-    // dibujaba en un idioma que el resto no habla.
-    //
-    // LA TINTA NO SE INVENTA: son las tres de `AbilityBookWindow`, que son
-    // publicas justamente para esto (lo dice su comentario: "el pergamino no
-    // es solo de esta clase"). Si alguien oscurece el papel del libro, esta
-    // hoja lo acompaña sola.
-
-    /// <summary>El rojo oscuro de los titulos de manuscrito. Sobre papel
-    /// claro, el dorado que usaba antes desaparece.</summary>
-    private static readonly Color TitleInk = AbilityBookWindow.Heading;
+    // El oro se reserva para la cubierta oscura. En el papel se usan las
+    // tintas del libro y una rúbrica vertical junto a las casillas.
+    private static readonly Color TitleInk = MedievalMenuArt.Gold;
 
     /// <summary>Lo pendiente, en tinta. Y lo hecho, en verde de bosque.
     ///
@@ -102,11 +90,8 @@ public class LevelObjectivesPanel : MonoBehaviour
         AbilityBookWindow.InkSoft.r, AbilityBookWindow.InkSoft.g,
         AbilityBookWindow.InkSoft.b, 0.45f);
 
-    /// <summary>El canto de la hoja. Lo lleva un `Outline` ademas del que ya
-    /// trae dibujado el sprite: uno solo, a este tamaño, se come el filtrado
-    /// de la interfaz.</summary>
-    private static readonly Color Edge = new Color(0.33f, 0.27f, 0.17f, 0.8f);
-
+    private Image paper;
+    private float progressWidth;
     private RectTransform rect;
 
     /// <summary>El contenedor de las rayas del cuaderno, y las rayas mismas.
@@ -140,7 +125,7 @@ public class LevelObjectivesPanel : MonoBehaviour
     // largo del `StringBuilder` daria otro numero.
 
     /// <summary>Lado de cada icono y el aire entre ellos.</summary>
-    private const float PipSize = 12f;
+    private const float PipSize = 14f;
     private const float PipGap = 2f;
     private const float PipInset = 2f;
 
@@ -150,6 +135,7 @@ public class LevelObjectivesPanel : MonoBehaviour
         public int Have;
         public int Total;
         public int VisibleStart;
+        public bool Complete;
     }
 
     private readonly List<PipRow> pipRows = new List<PipRow>();
@@ -432,7 +418,7 @@ public class LevelObjectivesPanel : MonoBehaviour
         title.text = GameLanguage.Translate(hasTutorialObjectives
             ? "OBJETIVOS DEL TUTORIAL"
             : allDone ? "OBJETIVOS · ¡LISTO!" : "OBJETIVOS");
-        title.color = allDone ? Done : TitleInk;
+        title.color = allDone ? MedievalMenuArt.Success : TitleInk;
         if (toggleIcon != null) toggleIcon.sprite = expanded ? eyeOpen : eyeClosed;
 
         if (!expanded || body == null) return;
@@ -440,6 +426,7 @@ public class LevelObjectivesPanel : MonoBehaviour
         builder.Length = 0;
         pipRows.Clear();
         visibleChars = 0;
+        progressWidth = 0f;
 
         if (hasTutorialObjectives)
         {
@@ -450,9 +437,7 @@ public class LevelObjectivesPanel : MonoBehaviour
                 LineRaw(objective.Text, string.Empty, objective.Complete);
             }
 
-            body.text = builder.ToString();
-            LayRules();
-        LayPips();
+            DrawRows();
             return;
         }
 
@@ -471,7 +456,17 @@ public class LevelObjectivesPanel : MonoBehaviour
         // Por eso va al final y con otra palabra: "sueltos", no "faltan".
         if (catsLeft > 0) LineRaw("Gatitos por rescatar", catsLeft.ToString(), false);
 
+        DrawRows();
+    }
+
+    // Reservar el ancho de las figuras antes de componer permite que la
+    // etiqueta se parta sin meterse debajo de ellas (también en inglés).
+    private void DrawRows()
+    {
+        RectTransform area = body.rectTransform;
+        area.offsetMax = new Vector2(-Padding - progressWidth, -BodyTop);
         body.text = builder.ToString();
+        SetBodyHeight(Mathf.Max(RowHeight * pipRows.Count, Mathf.Ceil(body.preferredHeight)));
         LayRules();
         LayPips();
     }
@@ -483,7 +478,7 @@ public class LevelObjectivesPanel : MonoBehaviour
     /// Y no se calculan a mano. La tentacion es repartir las rayas cada
     /// `RowHeight` pixeles, que es lo que mide una fila para el panel — pero
     /// `RowHeight` es cuanto RESERVA el panel por objetivo, no cuanto mide un
-    /// renglon de la fuente: con `fontSize` 11 y `lineSpacing` 1.15 el
+    /// renglon de la fuente: con `fontSize` 12 y `lineSpacing` 1.25 el
     /// renglon de verdad mide bastante menos, asi que las rayas irian
     /// corriendose y a la quinta cruzarian el texto por la mitad.
     ///
@@ -571,8 +566,8 @@ public class LevelObjectivesPanel : MonoBehaviour
         Image rule = RuleAt(index);
 
         RectTransform ruleRect = rule.rectTransform;
-        ruleRect.anchoredPosition = new Vector2(0f, y);
-        ruleRect.sizeDelta = new Vector2(0f, 1f);
+        ruleRect.anchoredPosition = new Vector2((progressWidth - MarkerWidth) * 0.5f, y);
+        ruleRect.sizeDelta = new Vector2(progressWidth + MarkerWidth, 1f);
 
         if (!rule.gameObject.activeSelf) rule.gameObject.SetActive(true);
     }
@@ -617,8 +612,8 @@ public class LevelObjectivesPanel : MonoBehaviour
 
                 // El renglon al que pertenece la fila: el ultimo que empieza
                 // en un caracter anterior o igual al primero suyo.
-                int renglon = 0;
-                for (int i = 0; i < lines; i++)
+                int renglon = Mathf.Min(fila, lines - 1);
+                for (int i = renglon + 1; i < lines; i++)
                 {
                     if (generator.lines[i].startCharIdx > row.VisibleStart) break;
                     renglon = i;
@@ -626,6 +621,11 @@ public class LevelObjectivesPanel : MonoBehaviour
 
                 UILineInfo line = generator.lines[renglon];
                 float middle = (line.topY - line.height * 0.5f) * scale;
+
+                Image stamp = PipAt(puestos++);
+                stamp.rectTransform.anchoredPosition = new Vector2(-bodyRect.rect.width - 4f, middle);
+                stamp.sprite = ObjectiveIconFactory.Mark(row.Complete);
+                if (!stamp.gameObject.activeSelf) stamp.gameObject.SetActive(true);
 
                 for (int i = 0; i < row.Total; i++)
                 {
@@ -635,7 +635,7 @@ public class LevelObjectivesPanel : MonoBehaviour
                     // fila de iconos queda alineada con el borde pase lo que
                     // pase con el total.
                     pip.rectTransform.anchoredPosition = new Vector2(
-                        -(PipInset + i * (PipSize + PipGap)), middle);
+                        progressWidth - PipInset - i * (PipSize + PipGap), middle);
 
                     pip.sprite = i < row.Have
                         ? ObjectiveIconFactory.Lit(row.Kind)
@@ -722,59 +722,28 @@ public class LevelObjectivesPanel : MonoBehaviour
     private void Line(string label, int have, int total, ObjectiveIcon kind)
     {
         if (total > 0)
-        {
-            pipRows.Add(new PipRow
-            {
-                Kind = kind,
-                Have = Mathf.Clamp(have, 0, total),
-                Total = total,
-                VisibleStart = visibleChars,
-            });
-        }
-
-        LineRaw(label, string.Empty, total > 0 && have >= total);
+            progressWidth = Mathf.Max(progressWidth, PipInset + total * (PipSize + PipGap) + 4f);
+        LineRaw(label, string.Empty, total > 0 && have >= total, kind, have, total);
     }
 
-    private void LineRaw(string label, string value, bool done)
+    private void LineRaw(string label, string value, bool done,
+        ObjectiveIcon kind = ObjectiveIcon.Book, int have = 0, int total = 0)
     {
-        // El color por linea va con etiquetas de texto enriquecido: es un solo
-        // `Text` en vez de una fila de objetos por objetivo, que para cinco
-        // lineas que cambian cada medio segundo es mucho mas barato.
-        // LOS DOS COLORES SALEN DE LOS MISMOS `Color` DE ARRIBA. Estaban
-        // escritos a mano en hexadecimal —#73EB8C y #DBE0F0, pensados contra
-        // el panel azul de antes— y eran la unica parte de la lista que no
-        // se enteraba de que el fondo habia cambiado a papel.
-        string color = done ? DoneHex : PendingHex;
-        string mark = done ? "✔" : "·";
+        // También el tutorial y los gatitos tienen un sello de estado,
+        // aunque no tengan una hilera de objetos a la derecha.
+        pipRows.Add(new PipRow
+        {
+            Kind = kind, Have = Mathf.Clamp(have, 0, total), Total = total,
+            VisibleStart = visibleChars, Complete = done
+        });
 
-        // ====================== SE TRADUCE LA ETIQUETA, NO EL BLOQUE ======================
-        //
-        // Reporte: "objetivos del tutorial algunos siguen en español".
-        //
-        // Antes se armaba la lista entera y se traducía el resultado de una
-        // sola vez. Un bloque de cinco renglones con sus marcas, sus
-        // contadores y sus etiquetas de color NO es clave de nada: no está en
-        // el diccionario, no le calza ningún prefijo, y termina en el
-        // salvavidas de palabras sueltas. De ahí salía que ALGUNOS objetivos
-        // se vieran en inglés —los que usaban palabras de esa lista— y el
-        // resto en español.
-        //
-        // Traducida la etiqueta sola, la clave es exactamente la frase que el
-        // diccionario tiene: "Derrota al primer enemigo", "Libros
-        // encontrados". El `<color>` y el contador se pegan después, cuando
-        // ya no hay nada que buscar.
-        string texto = GameLanguage.Translate(label);
-
-        builder.Append("<color=").Append(color).Append(">")
-            .Append(mark).Append(' ').Append(texto);
+        if (builder.Length > 0) builder.Append('\n');
+        builder.Append("<color=").Append(done ? DoneHex : PendingHex).Append(">");
+        int start = builder.Length;
+        builder.Append(GameLanguage.Translate(label));
         if (!string.IsNullOrEmpty(value)) builder.Append("   ").Append(value);
-        builder.Append("</color>\n");
-
-        // Lo que el compositor va a numerar: la marca, el espacio, la
-        // etiqueta, el valor si lo hay, y el salto de linea. Las etiquetas de
-        // color no cuentan porque no se dibujan.
-        visibleChars += 2 + texto.Length + 1
-            + (string.IsNullOrEmpty(value) ? 0 : 3 + value.Length);
+        visibleChars += builder.Length - start + 1;
+        builder.Append("</color>");
     }
 
     /// <summary>Los dos colores de fila, en el hexadecimal que pide la
@@ -871,47 +840,42 @@ public class LevelObjectivesPanel : MonoBehaviour
         rect.pivot = new Vector2(1f, 0f);
         rect.anchoredPosition = new Vector2(-RightMargin, PanelBottomY);
 
-        Image background = root.GetComponent<Image>();
-        background.sprite = BookPageSpriteFactory.LooseSheet;
+        Image cover = root.GetComponent<Image>();
+        MedievalMenuArt.Style(cover, MedievalMenuArt.Panel, Color.white);
+        cover.raycastTarget = false;
 
-        // EN NUEVE CORTES Y SIN TEÑIR. El sprite ya trae su color; pintarlo
-        // encima multiplicaria el caqui por otro color y saldria otro papel.
-        // Y en `Sliced`, estirar la hoja a 250x120 no estira sus cantos.
+        Image background = Decoration("Pergamino", BookPageSpriteFactory.LooseSheet);
+        paper = background;
         background.type = Image.Type.Sliced;
         background.color = Color.white;
-        background.raycastTarget = false;
+        background.rectTransform.offsetMin = new Vector2(8f, 8f);
+        background.rectTransform.offsetMax = new Vector2(-8f, -HeaderHeight + 3f);
 
-        Outline border = root.AddComponent<Outline>();
-        border.effectColor = Edge;
-        border.effectDistance = new Vector2(1f, -1f);
+        Image margin = Decoration("Rubrica", null);
+        margin.transform.SetParent(paper.transform, false);
+        margin.rectTransform.anchorMax = new Vector2(0f, 1f);
+        margin.rectTransform.offsetMin = new Vector2(Padding + MarkerWidth - 11f, 5f);
+        margin.rectTransform.offsetMax = new Vector2(Padding + MarkerWidth - 10f, -6f);
+        Color rubric = AbilityBookWindow.Heading;
+        rubric.a = 0.38f;
+        margin.color = rubric;
 
-        title = BuildText("Titulo", 12, FontStyle.Bold, TitleInk);
+        Image header = Decoration("Cuero", MedievalMenuArt.Header);
+        header.type = Image.Type.Sliced;
+        header.rectTransform.anchorMin = new Vector2(0f, 1f);
+        header.rectTransform.offsetMin = new Vector2(0f, -HeaderHeight);
+        header.rectTransform.offsetMax = Vector2.zero;
+
+        Image seal = Decoration("Broche", BalanceBookArt.Clasp);
+        seal.rectTransform.anchorMin = seal.rectTransform.anchorMax = new Vector2(0f, 1f);
+        seal.rectTransform.sizeDelta = new Vector2(18f, 18f);
+        seal.rectTransform.anchoredPosition = new Vector2(22f, -HeaderHeight * 0.5f);
+
+        title = BuildText("Titulo", 13, FontStyle.Bold, TitleInk);
         title.rectTransform.anchorMin = new Vector2(0f, 1f);
-        title.rectTransform.anchorMax = new Vector2(1f, 1f);
-        title.rectTransform.pivot = new Vector2(0.5f, 1f);
-        title.rectTransform.offsetMin = new Vector2(Padding, 0f);
-        title.rectTransform.offsetMax = new Vector2(-38f, -4f);
-        title.rectTransform.sizeDelta = new Vector2(title.rectTransform.sizeDelta.x, RowHeight);
-
-        // La raya del encabezado: la misma que el libro pone debajo de cada
-        // titulo (ver `AbilityBookWindow.Rule`). Es lo que separa el titulo
-        // de la lista sin tener que dejar un hueco.
-        GameObject headRule = new GameObject("RayaDelTitulo",
-            typeof(RectTransform), typeof(Image));
-        headRule.transform.SetParent(root.transform, false);
-
-        RectTransform headRuleRect = (RectTransform)headRule.transform;
-        headRuleRect.anchorMin = new Vector2(0f, 1f);
-        headRuleRect.anchorMax = new Vector2(1f, 1f);
-        headRuleRect.pivot = new Vector2(0.5f, 1f);
-        headRuleRect.offsetMin = new Vector2(Padding - 2f, 0f);
-        headRuleRect.offsetMax = new Vector2(-(Padding - 2f), 0f);
-        headRuleRect.anchoredPosition = new Vector2(0f, -(RowHeight + 2f));
-        headRuleRect.sizeDelta = new Vector2(headRuleRect.sizeDelta.x, 1f);
-
-        Image headRuleImage = headRule.GetComponent<Image>();
-        headRuleImage.color = RuleInk;
-        headRuleImage.raycastTarget = false;
+        title.rectTransform.anchorMax = Vector2.one;
+        title.rectTransform.offsetMin = new Vector2(39f, -HeaderHeight);
+        title.rectTransform.offsetMax = new Vector2(-39f, 0f);
 
         GameObject buttonObject = new GameObject("MostrarOcultarObjetivos", typeof(RectTransform), typeof(Image), typeof(Button));
         buttonObject.transform.SetParent(root.transform, false);
@@ -919,8 +883,8 @@ public class LevelObjectivesPanel : MonoBehaviour
         buttonRect.anchorMin = new Vector2(1f, 1f);
         buttonRect.anchorMax = new Vector2(1f, 1f);
         buttonRect.pivot = new Vector2(1f, 1f);
-        buttonRect.anchoredPosition = new Vector2(-4f, 0f);
-        buttonRect.sizeDelta = new Vector2(28f, RowHeight + 2f);
+        buttonRect.anchoredPosition = new Vector2(-3f, 0f);
+        buttonRect.sizeDelta = new Vector2(39f, HeaderHeight);
         Image buttonBackground = buttonObject.GetComponent<Image>();
         buttonBackground.color = Color.clear;
         buttonBackground.canvasRenderer.cullTransparentMesh = false;
@@ -928,15 +892,15 @@ public class LevelObjectivesPanel : MonoBehaviour
         toggleButton.targetGraphic = buttonBackground;
         toggleButton.transition = Selectable.Transition.None;
         toggleButton.onClick.AddListener(ToggleExpanded);
-        eyeOpen = BuildEyeSprite(false);
-        eyeClosed = BuildEyeSprite(true);
+        eyeOpen = ObjectiveIconFactory.Eye(false);
+        eyeClosed = ObjectiveIconFactory.Eye(true);
         GameObject iconObject = new GameObject("IconoEstado", typeof(RectTransform), typeof(Image));
         iconObject.transform.SetParent(buttonObject.transform, false);
         RectTransform iconRect = iconObject.GetComponent<RectTransform>();
         iconRect.anchorMin = new Vector2(0.5f, 0.5f);
         iconRect.anchorMax = iconRect.anchorMin;
         iconRect.anchoredPosition = Vector2.zero;
-        iconRect.sizeDelta = new Vector2(16f, 16f);
+        iconRect.sizeDelta = new Vector2(18f, 12f);
         toggleIcon = iconObject.GetComponent<Image>();
         toggleIcon.raycastTarget = false;
 
@@ -952,24 +916,23 @@ public class LevelObjectivesPanel : MonoBehaviour
         rulesRoot = new GameObject("Rayas", typeof(RectTransform));
         rulesRoot.transform.SetParent(root.transform, false);
 
-        body = BuildText("Lista", 11, FontStyle.Normal, Pending);
+        body = BuildText("Lista", 12, FontStyle.Normal, Color.white);
         body.rectTransform.anchorMin = new Vector2(0f, 1f);
         body.rectTransform.anchorMax = new Vector2(1f, 1f);
         body.rectTransform.pivot = new Vector2(0.5f, 1f);
-        body.rectTransform.offsetMin = new Vector2(Padding, 0f);
-        body.rectTransform.offsetMax = new Vector2(-Padding, -(RowHeight + 6f));
+        body.rectTransform.offsetMin = new Vector2(Padding + MarkerWidth, 0f);
+        body.rectTransform.offsetMax = new Vector2(-Padding, -BodyTop);
         body.rectTransform.sizeDelta = new Vector2(body.rectTransform.sizeDelta.x, RowHeight * 5f);
         body.alignment = TextAnchor.UpperLeft;
         body.supportRichText = true;
-        body.lineSpacing = 1.15f;
+        body.lineSpacing = 1.25f;
+        body.horizontalOverflow = HorizontalWrapMode.Wrap;
+        body.verticalOverflow = VerticalWrapMode.Overflow;
         // Si los objetivos del tutorial se inicializaron antes de que el Canvas
         // estuviera disponible, conserva el estado desplegado al construirlo.
         body.gameObject.SetActive(expanded);
 
-        // Los iconos van DESPUES del texto, al reves que las rayas: tienen
-        // que quedar encima, no debajo. Viven al borde derecho de cada
-        // renglon, donde no hay letras, pero si algun dia una etiqueta larga
-        // llegara hasta alla, es el icono el que tiene que ganar.
+        // Los sellos y los iconos se colocan a ambos lados del texto.
         pipsRoot = new GameObject("Iconos", typeof(RectTransform));
         pipsRoot.transform.SetParent(root.transform, false);
 
@@ -1024,14 +987,8 @@ public class LevelObjectivesPanel : MonoBehaviour
     /// sumarle a todos el mismo numero, los ocho pixeles que ya habia entre
     /// el panel y los contadores siguen siendo ocho sin recalcular nada.
     ///
-    /// Y ARRIBA NO CHOCA CON LA CARTA DE MALDICION. Es la unica pieza del HUD
-    /// que vive en esta misma columna: se cuelga del final de la tira de
-    /// habilidades (ver `CurseStatusWindow.BasePosition`) y con la tira del
-    /// juego termina a 320 del piso, mientras que este panel desplegado mide
-    /// 128 y llega a 292. La lista del tutorial es mas larga y llegaria hasta
-    /// 349, por encima de la carta, pero en el tutorial no hay Grietas que
-    /// maldigan a nadie (ver `RiftCurse`), asi que las dos cosas no coinciden
-    /// nunca. La cuenta entera esta en `Tools/sim_daga_esquina.py`.</summary>
+    /// La lista más larga es la del tutorial, donde no hay maldiciones.
+    /// Las filas de gameplay reservan sitio para la carta en la parte alta.</summary>
     private static float PanelBottomY => BottomOffset + MobileHudSpace.ColumnLift;
 
     /// <summary>Plegado es una sola línea; desplegado crece para la lista.</summary>
@@ -1042,12 +999,50 @@ public class LevelObjectivesPanel : MonoBehaviour
         int rows = TutorialLevel.IsActive && tutorialObjectives.Count > 0
             ? tutorialObjectives.Count
             : 5;
-        float contentHeight = RowHeight * rows;
-        if (body != null)
-            body.rectTransform.sizeDelta = new Vector2(body.rectTransform.sizeDelta.x, contentHeight);
+        if (paper != null) paper.gameObject.SetActive(expanded);
+        if (rulesRoot != null) rulesRoot.SetActive(expanded);
+        if (pipsRoot != null) pipsRoot.SetActive(expanded);
+        SetBodyHeight(RowHeight * rows);
+    }
 
-        float height = expanded ? RowHeight + 6f + contentHeight + Padding : RowHeight + 8f;
-        rect.sizeDelta = new Vector2(PanelWidth, height);
+    private void SetBodyHeight(float height)
+    {
+        if (body != null)
+            body.rectTransform.sizeDelta = new Vector2(body.rectTransform.sizeDelta.x, height);
+        float width = TutorialLevel.IsActive && tutorialObjectives.Count > 0 ? TutorialWidth : PanelWidth;
+        rect.sizeDelta = new Vector2(width, expanded ? BodyTop + height + Padding : HeaderHeight);
+        topY = PanelBottomY + rect.sizeDelta.y;
+    }
+
+    // ====================== HASTA DONDE LLEGA LA HOJA ======================
+    //
+    // Reporte: "las cards de bendiciones quedan encimadas a la hoja de
+    // objetivos, hay que moverlo hacia arriba cuidando que no se encime con el
+    // hud de habilidades, debe quedar entre medio de los 2".
+    //
+    // La carta cuelga de arriba a la derecha y esta hoja se apoya abajo a la
+    // derecha: las dos crecen hacia el medio, y ahi es donde se chocaban. Para
+    // que la carta sepa cuanto subir hace falta este numero, que cambia con la
+    // cantidad de filas y con el plegado.
+    //
+    // SE MIDE DESDE EL PISO DEL CANVAS, que es como la hoja se ancla. Quien lo
+    // lea desde arriba tiene que restarlo del alto del Canvas — y los dos
+    // viven en Canvas con la misma escala, asi que las unidades sirven tal
+    // cual (ver `TopmostCanvas.GetMatchingGameCanvas`).
+    private static float topY;
+
+    /// <summary>A que altura llega el borde de arriba de la hoja, medido
+    /// desde el piso del Canvas. Cero cuando la hoja no esta a la vista: lo
+    /// lee la carta de bendicion para no caerle encima
+    /// (`CurseStatusWindow`).</summary>
+    public static float TopFromBottom
+    {
+        get
+        {
+            if (instance == null || instance.root == null) return 0f;
+
+            return instance.root.activeSelf ? topY : 0f;
+        }
     }
 
     private void ToggleExpanded()
@@ -1056,40 +1051,20 @@ public class LevelObjectivesPanel : MonoBehaviour
         expanded = !expanded;
         restoreExpansionAfterTutorial = false;
         if (body != null) body.gameObject.SetActive(expanded);
-        if (rulesRoot != null) rulesRoot.SetActive(expanded);
         Resize();
         Refresh();
     }
 
-    private static Sprite BuildEyeSprite(bool closed)
+    private Image Decoration(string label, Sprite sprite)
     {
-        const int size = 16;
-        Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
-        texture.filterMode = FilterMode.Point;
-        Color clear = new Color(0f, 0f, 0f, 0f);
-        Color ink = Pending;
-        for (int y = 0; y < size; y++)
-        for (int x = 0; x < size; x++) texture.SetPixel(x, y, clear);
-        for (int x = 2; x <= 13; x++)
-        {
-            int edgeY = 4 + Mathf.RoundToInt(5f * (1f - Mathf.Abs(x - 7.5f) / 6f));
-            texture.SetPixel(x, edgeY, ink);
-            texture.SetPixel(x, 11 - edgeY + 4, ink);
-        }
-        if (!closed)
-        {
-            for (int y = 5; y <= 10; y++)
-            for (int x = 5; x <= 10; x++)
-                if ((x - 7.5f) * (x - 7.5f) + (y - 7.5f) * (y - 7.5f) <= 7f) texture.SetPixel(x, y, ink);
-            texture.SetPixel(7, 7, TitleInk);
-            texture.SetPixel(8, 7, TitleInk);
-        }
-        else
-        {
-            for (int i = 3; i <= 12; i++) texture.SetPixel(i, i, TitleInk);
-        }
-        texture.Apply();
-        return Sprite.Create(texture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size);
+        GameObject obj = new GameObject(label, typeof(RectTransform), typeof(Image));
+        obj.transform.SetParent(root.transform, false);
+        Image image = obj.GetComponent<Image>();
+        image.sprite = sprite;
+        image.raycastTarget = false;
+        image.rectTransform.anchorMin = Vector2.zero;
+        image.rectTransform.anchorMax = Vector2.one;
+        return image;
     }
 
     // ================================================================

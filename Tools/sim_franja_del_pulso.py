@@ -91,39 +91,41 @@ print('=' * 74)
 print('')
 print('1. La franja viaja en pixeles, no en unidades de Canvas')
 
-REF_JUEGO = re.search(r'm_ReferenceResolution: \{x: ([\d.]+), y: ([\d.]+)\}', ESCENA)
-MATCH_JUEGO = float(re.search(r'm_MatchWidthOrHeight: ([\d.]+)', ESCENA).group(1))
+MODO = re.search(r'm_UiScaleMode: (\d)', ESCENA).group(1)
+FACTOR = num(ESCENA, r'm_ScaleFactor: ([0-9.]+)', 'm_ScaleFactor')
 REF_CIMA = re.search(r'referenceResolution = new Vector2\(([\d.]+)f, ([\d.]+)f\)', CIMA)
 MATCH_CIMA = num(CIMA, r'matchWidthOrHeight = ([0-9.]+)f', 'match del topmost')
 
-juego = (float(REF_JUEGO.group(1)), float(REF_JUEGO.group(2)))
 cima = (float(REF_CIMA.group(1)), float(REF_CIMA.group(2)))
 
 
-def escala(ref, match, ancho, alto):
-    """La cuenta de `CanvasScaler` en modo ScaleWithScreenSize."""
+def escala_cima(ancho, alto):
+    """La cuenta de `CanvasScaler` en ScaleWithScreenSize."""
     import math
-    log = (1.0 - match) * math.log(ancho / ref[0], 2) + match * math.log(alto / ref[1], 2)
+    log = ((1.0 - MATCH_CIMA) * math.log(ancho / cima[0], 2)
+           + MATCH_CIMA * math.log(alto / cima[1], 2))
     return math.pow(2, log)
 
 
-print('')
-print('      Canvas          referencia    match   escala en 1920x1080')
-for nombre, ref, match in (('del juego', juego, MATCH_JUEGO),
-                           ('del pulso', cima, MATCH_CIMA)):
-    print('      %-15s %-13s %-7.1f %.2f'
-          % (nombre, '%.0fx%.0f' % ref, match, escala(ref, match, 1920, 1080)))
+chequear(MODO == '0' and abs(FACTOR - 1.0) < 1e-6,
+         'el Canvas del juego dejo de estar en ConstantPixelSize factor 1')
 
-uno = escala(juego, MATCH_JUEGO, 1920, 1080)
-otro = escala(cima, MATCH_CIMA, 1920, 1080)
+print('')
+print('      Canvas          modo                 escala en 1920x1080')
+print('      del juego       ConstantPixelSize    %.2f' % FACTOR)
+print('      del pulso       %.0fx%.0f match %.1f   %.2f'
+      % (cima[0], cima[1], MATCH_CIMA, escala_cima(1920, 1080)))
+
+uno = FACTOR
+otro = escala_cima(1920, 1080)
 
 chequear(abs(uno - otro) > 0.05,
          'CONTROL A: los dos Canvas escalan igual, asi que publicar en '
          'unidades no rompia nada')
 print('')
-print('      la misma "83" vale %.0f px de un lado y %.0f del otro: por eso la'
+print('      los mismos "83" valen %.0f px de un lado y %.0f del otro: por eso'
       % (83 * uno, 83 * otro))
-print('      franja se publica en PIXELES')
+print('      la franja se publica en PIXELES')
 
 chequear('PulseDropPixels' in PILA and 'pulseDropPixels / scale' in PILA,
          'la franja no se convierte a las unidades de quien la lee')
@@ -154,206 +156,26 @@ print('      "la siguiente ronda comienza"      ahora, Attach a mano')
 chequear('FitBelowPulse();' in TIENDA,
          'el resumen de partida y el game over no se reajustan')
 chequear('margin.FitModalToCanvas();' in TIENDA,
-         'los menus se miden contra su padre inmediato, que es una tira de 24 '
-         'de ancho: la cuenta se va por `width <= 0` sin hacer nada')
+         'los menus se miden contra su padre inmediato, que es una tira de '
+         'ancho negativo en una ventana angosta')
 chequear('FitBelowPulse(gameOverPanel)' not in TIENDA,
-         'se ajustan los dos cuadros y uno cuelga del otro: una escala adentro '
-         'de otra, cada una midiendo lo que la otra movio')
+         'se ajustan los dos cuadros y uno cuelga del otro')
 print('      resumen de partida y game over     achicados contra el Canvas')
 
+# Y LA FRANJA NO ES DE TODO EL ANCHO. Quien cuelga de un costado —la carta de
+# bendicion, arriba a la derecha— no tiene por que bajar por un pulso que esta
+# en el medio y mide ciento veinte. Ver `sim_pantalla_de_la_eleccion.py`.
+chequear('UnderPulse' in PILA,
+         'la franja del pulso se le vuelve a sumar a todos los carriles, '
+         'tambien a los que cuelgan de un costado')
+print('      carteles de los costados           no la reciben (`UnderPulse`)')
 
-# ============================================ 2b. y cuanto se mueven de verdad
-print('')
-print('2b. La geometria del menu, con los numeros de la escena')
-
-ALTO_PULSO = num(PULSO, r'const int Height = ([0-9]+)', 'alto del pulso')
-MARGEN_PULSO = num(PULSO, r'const float TopMargin = ([0-9.]+)f', 'TopMargin')
-CRECE = num(PULSO, r'const float HitScale = ([0-9.]+)f', 'HitScale')
-AIRE = num(PULSO, r'Height \* HitScale \+ ([0-9.]+)f', 'aire de la franja')
-
-# La franja en pixeles, y de ahi a las unidades del Canvas del juego.
-FRANJA_PX = (MARGEN_PULSO + ALTO_PULSO * CRECE + AIRE) * otro
-FRANJA = FRANJA_PX / uno
-
-# El Canvas del juego en 1920x1080: ajusta por ancho, asi que mide 800 de ancho
-# siempre y el alto sale de la pantalla.
-LIENZO_ALTO = 1080.0 / uno
-ARRIBA = LIENZO_ALTO * 0.5
-TECHO = ARRIBA - FRANJA
-
-print('')
-print('      la franja mide %.0f px = %.1f unidades del Canvas del juego'
-      % (FRANJA_PX, FRANJA))
-print('      el Canvas mide 800 x %.0f, asi que el techo util esta en %.1f'
-      % (LIENZO_ALTO, TECHO))
-
-
-def hijos_de_menupanel():
-    """Los hijos del menu tal como estan en la escena: nombre, y, medio alto."""
-    bloques = re.split(r'\n--- !u!', ESCENA)
-    porid = {}
-    for b in bloques:
-        m = re.match(r'(\d+) &(\d+)', b)
-        if m:
-            porid[m.group(2)] = (m.group(1), b)
-
-    def rect_de(fid):
-        t, b = porid.get(fid, ('', ''))
-        for c in re.findall(r'component: \{fileID: (\d+)\}', b):
-            if porid.get(c, ('', ''))[0] == '224':
-                return c
-        return None
-
-    for fid, (tipo, b) in porid.items():
-        if tipo != '1' or not re.search(r'm_Name: MenuPanel\s*$', b, re.M):
-            continue
-
-        rid = rect_de(fid)
-        cb = porid[rid][1]
-        pos = re.search(r'm_AnchoredPosition: \{x: ([-\d.e]+), y: ([-\d.e]+)\}', cb)
-        propio = float(pos.group(2))
-
-        salida = []
-        trozo = cb.split('m_Children:')[1].split('m_Father:')[0]
-        for ch in re.findall(r'- \{fileID: (\d+)\}', trozo):
-            chb = porid[ch][1]
-            go = re.search(r'm_GameObject: \{fileID: (\d+)\}', chb).group(1)
-            nombre = re.search(r'm_Name: (.+)', porid[go][1]).group(1).strip()
-            p = re.search(r'm_AnchoredPosition: \{x: ([-\d.e]+), y: ([-\d.e]+)\}', chb)
-            sd = re.search(r'm_SizeDelta: \{x: ([-\d.e]+), y: ([-\d.e]+)\}', chb)
-            salida.append((nombre, float(p.group(2)), float(sd.group(2)) * 0.5))
-
-        return propio, salida
-
-    return 0.0, []
-
-
-PIVOTE, HIJOS = hijos_de_menupanel()
-chequear(len(HIJOS) >= 6, 'no se pudieron leer los hijos del menu de la escena')
-
-CIMA_CONTENIDO = max(y + h for _, y, h in HIJOS)
-PISO_CONTENIDO = min(y - h for _, y, h in HIJOS)
-ALTO_CONTENIDO = CIMA_CONTENIDO - PISO_CONTENIDO
-
-arriba_de_todo = max(HIJOS, key=lambda t: t[1] + t[2])
-abajo_de_todo = min(HIJOS, key=lambda t: t[1] - t[2])
-
-print('')
-print('      el contenido del menu va de %s (%.0f) a %s (%.0f): %.0f de alto'
-      % (arriba_de_todo[0], CIMA_CONTENIDO, abajo_de_todo[0], PISO_CONTENIDO,
-         ALTO_CONTENIDO))
-
-# --- CONTROL: medir el rect PROPIO de MenuPanel, que es lo que hacia `FitModal`.
-ANCHO_PROPIO = 800.0 - 776.0
-chequear(ANCHO_PROPIO - 2 * 12.0 <= 0,
-         'CONTROL: el rect propio de MenuPanel da ancho util, asi que medirlo '
-         'alcanzaba y no hacia falta mirar el contenido')
-print('      (su rect PROPIO mide %.0f de ancho: midiendolo, `width <= 0` y la'
-      % ANCHO_PROPIO)
-print('      funcion se iba sin tocar nada — ese era el bug)')
-
-
-def acomodar(franja):
-    """La misma cuenta que `FitBelowInCanvas`, con unit = 1."""
-    hueco = 12.0
-    top = max(hueco, franja)
-    alto_util = LIENZO_ALTO - top - hueco
-    escala = min(1.0, alto_util / ALTO_CONTENIDO)
-
-    alta = PIVOTE + ((ARRIBA - top - CIMA_CONTENIDO * escala) - PIVOTE)
-    baja = PIVOTE + ((-ARRIBA + hueco - PISO_CONTENIDO * escala) - PIVOTE)
-    y = alta if alta <= baja else min(max(PIVOTE, baja), alta)
-
-    return escala, y, y + CIMA_CONTENIDO * escala, y + PISO_CONTENIDO * escala
-
-
-print('')
-print('      franja   escala   cima      piso     SALIR entra')
-for etiqueta, franja in (('sin pulso', 0.0), ('con pulso', FRANJA)):
-    esc, y, cima, piso = acomodar(franja)
-    print('      %-8s x%-7.3f %-9.1f %-8.1f %s'
-          % (etiqueta, esc, cima, piso, 'si' if piso >= -ARRIBA else 'NO'))
-
-esc, y, cima, piso = acomodar(FRANJA)
-chequear(cima <= TECHO + 0.5,
-         'el menu sigue metido en la franja del pulso: su cima queda en %.1f y '
-         'el techo esta en %.1f' % (cima, TECHO))
-chequear(piso >= -ARRIBA,
-         'el boton de SALIR se fue de la pantalla: su borde queda en %.1f y el '
-         'fondo esta en %.1f' % (piso, -ARRIBA))
-chequear(esc < 1.0, 'el menu no se achico, y no entra de otra forma')
-
-# Sin franja vuelve a su sitio: la cuenta sale de `baseY` y no de donde quedo.
-esc0, y0, cima0, piso0 = acomodar(0.0)
-chequear(abs(y0 - PIVOTE) < 60.0 or esc0 < 1.0,
-         'sin franja el menu no vuelve a su sitio')
-
-# --- CONTROL: bajarlo en vez de achicarlo.
-bajado = PISO_CONTENIDO + PIVOTE - FRANJA
-chequear(bajado < -ARRIBA,
-         'CONTROL: correr el menu hacia abajo tambien entraba, asi que '
-         'achicarlo era de mas')
-print('      bajarlo los %.0f de la franja dejaba SALIR en %.1f, fuera de la'
-      % (FRANJA, bajado))
-print('      pantalla (%.1f): por eso se achica (control)' % -ARRIBA)
-
-
-# ============================================ 2c. el libro del minijuego
-print('')
-print('2c. El libro del minijuego, debajo de la franja')
-
-LIBRO = script('AbilityBookWindow.cs')
-ANCHO_MIN = num(LIBRO, r'MinWindowWidth = ([0-9.]+)f', 'MinWindowWidth')
-ANCHO_MAX = num(LIBRO, r'MaxWindowWidth = ([0-9.]+)f', 'MaxWindowWidth')
-PROPORCION = num(LIBRO, r'WindowAspect = ([0-9.]+)f / ', 'WindowAspect arriba')
-PROPORCION /= num(LIBRO, r'WindowAspect = [0-9.]+f / ([0-9.]+)f', 'WindowAspect abajo')
-RESERVA_IZQ = num(LIBRO, r'LeftReserve = ([0-9.]+)f', 'LeftReserve')
-LADO = num(LIBRO, r'SideMargin = ([0-9.]+)f', 'SideMargin')
-VERTICAL = num(LIBRO, r'VerticalMargin = ([0-9.]+)f', 'VerticalMargin')
-
-chequear('GameObject.Find("Canvas")' in LIBRO,
-         'el libro ya no cuelga del Canvas del juego, asi que `ExtraDrop` no '
-         'viene en sus unidades')
-chequear('- band;' in LIBRO, 'el alto del libro no descuenta la franja')
-chequear('-BannerStack.ExtraDrop * 0.5f' in LIBRO,
-         'el libro no baja la mitad de la franja: achicarlo solo lo deja '
-         'centrado igual, con el mismo borde de arriba')
-
-
-def libro(franja):
-    ancho = min(ANCHO_MAX, max(ANCHO_MIN, 800.0 - RESERVA_IZQ - LADO * 2.0))
-    alto = ancho / PROPORCION
-
-    techo = LIENZO_ALTO - VERTICAL * 2.0 - franja
-    if alto > techo:
-        alto = techo
-        ancho = max(ANCHO_MIN, alto * PROPORCION)
-
-    y = -franja * 0.5
-
-    return ancho, alto, y + alto * 0.5, y - alto * 0.5
-
-
-print('')
-print('      franja   libro         cima      piso')
-for etiqueta, franja in (('sin pulso', 0.0), ('con pulso', FRANJA)):
-    a, h, cima_l, piso_l = libro(franja)
-    print('      %-8s %-13s %-9.1f %-8.1f' % (etiqueta, '%.0f x %.0f' % (a, h),
-                                             cima_l, piso_l))
-
-a, h, cima_l, piso_l = libro(FRANJA)
-chequear(cima_l <= TECHO + 0.5,
-         'el libro sigue chocando arriba: su tapa llega a %.1f y el techo esta '
-         'en %.1f' % (cima_l, TECHO))
-chequear(piso_l >= -ARRIBA, 'el libro se sale por abajo: %.1f' % piso_l)
-
-# --- CONTROL: el libro de antes, centrado y sin descontar la franja.
-_, _, cima_antes, _ = libro(0.0)
-chequear(cima_antes > TECHO,
-         'CONTROL: el libro de antes ya entraba debajo de la franja, asi que '
-         'no habia nada que arreglar')
-print('      antes llegaba a %.1f con el techo en %.1f: %.0f adentro (control)'
-      % (cima_antes, TECHO, cima_antes - TECHO))
+# LA GEOMETRIA DEL MENU Y DEL LIBRO SE MIDEN EN OTRO LADO, y a proposito: dos
+# modelos del mismo Canvas se desincronizan, y este ya se habia quedado con el
+# modo de escala equivocado una vez. Ver `sim_pantalla_de_la_eleccion.py`,
+# secciones 1 y 6.
+chequear('bandPush' in script('AbilityBookWindow.cs'),
+         'el libro dejo de medir cuanto se mete en la franja')
 
 
 # ====================================================== 3. el espejo roto

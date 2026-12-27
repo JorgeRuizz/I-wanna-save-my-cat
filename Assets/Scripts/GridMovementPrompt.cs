@@ -1,5 +1,4 @@
 ﻿using UnityEngine;
-using UnityEngine.UI;
 
 /// <summary>
 /// El cartel que pregunta CÓMO se va a mover esta partida. Sale justo después
@@ -60,72 +59,26 @@ public class GridMovementPrompt : MonoBehaviour
             "El movimiento de siempre: cualquier dirección, sin rieles.",
             FreeColor);
 
-        // Las franjas rojas van arriba y abajo de TODO, botones incluidos.
-        parts.TopAccent.transform.SetAsFirstSibling();
-        parts.BottomAccent.transform.SetAsLastSibling();
-
-        // Lo mismo que en `DifficultyPrompt`: `ScreenBannerFactory.Build` deja
-        // el CanvasGroup sin raycasts porque un cartel común es un aviso
-        // pasivo. Este tiene botones, así que hay que volver a prenderlos — si
-        // no, se ven bien y no reaccionan a nada.
-        if (parts.Group != null)
-        {
-            parts.Group.blocksRaycasts = true;
-            parts.Group.interactable = true;
-        }
-
-        parts.Root.SetActive(true);
-        parts.Root.transform.SetAsLastSibling();
-
+        ScreenBannerFactory.ShowChoices(parts);
         GameplayTimeScale.RequestPause(this);
+
+        // Y la pantalla queda para la pregunta: ver `OpeningChoiceHud`. Este
+        // cartel puede salir solo —cuando la dificultad ya estaba elegida, ver
+        // `LevelIntroSequence`— así que pide lo suyo igual que el otro.
+        OpeningChoiceHud.Enter();
+        hidHud = true;
     }
+
+    private bool hidHud;
 
     private void AddOption(MovementMode mode, string title, string description, Color color)
     {
-        GameObject obj = new GameObject("Opcion" + mode, typeof(RectTransform));
-        obj.transform.SetParent(parts.Root.transform, false);
-
-        Image background = obj.AddComponent<Image>();
-        background.color = color;
-
-        Button button = obj.AddComponent<Button>();
-        button.targetGraphic = background;
-
-        MovementMode captured = mode;
-        button.onClick.AddListener(() => Choose(captured));
-
-        LayoutElement layout = obj.AddComponent<LayoutElement>();
-        layout.minHeight = 54f;
-        layout.preferredWidth = 560f;
-
-        VerticalLayoutGroup group = obj.AddComponent<VerticalLayoutGroup>();
-        group.padding = new RectOffset(14, 14, 8, 8);
-        group.spacing = 1f;
-        group.childControlWidth = true;
-        group.childControlHeight = true;
-        group.childForceExpandWidth = true;
-        group.childForceExpandHeight = false;
-
-        CreateLine(obj.transform, GridMovementMode.GetLabel(mode).ToUpper() + "  —  " + title,
-            18, FontStyle.Bold, new Color(1f, 0.92f, 0.65f));
-        CreateLine(obj.transform, description, 14, FontStyle.Normal, new Color(0.88f, 0.9f, 0.95f));
-    }
-
-    private static void CreateLine(Transform parent, string content, int fontSize, FontStyle style, Color color)
-    {
-        GameObject obj = new GameObject("Linea", typeof(RectTransform));
-        obj.transform.SetParent(parent, false);
-
-        Text text = obj.AddComponent<Text>();
-        text.font = UiFont.Pixel;
-        text.fontSize = fontSize;
-        text.fontStyle = style;
-        text.color = color;
-        text.alignment = TextAnchor.UpperLeft;
-        text.horizontalOverflow = HorizontalWrapMode.Wrap;
-        text.verticalOverflow = VerticalWrapMode.Overflow;
-        text.raycastTarget = false;
-        text.text = content;
+        bool grid = mode == MovementMode.Cuadricula;
+        string label = GameLanguage.IsEnglish ? (grid ? "Grid" : "Free") : GridMovementMode.GetLabel(mode);
+        ScreenBannerFactory.AddChoice(parts, "Opcion" + mode,
+            label.ToUpperInvariant() + "  —  " + GameLanguage.Translate(title),
+            description, color, grid ? BannerSymbols.Grid : BannerSymbols.Compass,
+            () => Choose(mode));
     }
 
     private void Choose(MovementMode mode)
@@ -145,6 +98,12 @@ public class GridMovementPrompt : MonoBehaviour
     /// siempre.</summary>
     private void OnDestroy()
     {
+        if (hidHud)
+        {
+            hidHud = false;
+            OpeningChoiceHud.Leave();
+        }
+
         if (timeScaleRestored) return;
         GameplayTimeScale.Release(this);
     }

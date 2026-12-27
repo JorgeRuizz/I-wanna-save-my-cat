@@ -413,13 +413,107 @@ public class EnemyHoleFall : MonoBehaviour
     /// caída su posición es el fondo del pozo, y buscar desde ahí daría
     /// cualquier borde — incluido uno del otro lado, que se vería como una
     /// teletransportación.</summary>
+    /// <summary>El borde al que sube después de caer.
+    ///
+    /// ====================== EL BUCLE DE LA CALAVERA ======================
+    ///
+    /// Reporte: "mob calavera se quedó atorado en bucle después de caer en un
+    /// hueco donde alrededor había nieve, el mob aparecía instantáneamente
+    /// volviendo a caer".
+    ///
+    /// Y era literal: subía a la MISMA celda de la que se había caído, el
+    /// hueco lo volvía a tragar en el cuadro siguiente, y así para siempre.
+    ///
+    /// La causa es que el hueco y el camino no son la misma pregunta:
+    ///
+    ///   - la caída mira `holesTilemap.HasTile(cell)`: cualquier tile pintado
+    ///     ahí es un hueco, tenga el collider que tenga;
+    ///   - `GridPathfinder.IsWalkable` solo bloquea una celda si el tile es un
+    ///     `Tile` con `colliderType != None`.
+    ///
+    /// Un hueco con borde de nieve está pintado con otro asset —justamente
+    /// para que la nieve se vea continua— y ese no bloquea. Para el buscador
+    /// de borde la celda del hueco era perfectamente caminable, así que
+    /// `FindNearestWalkable` contestaba "ya estás bien donde estás" y devolvía
+    /// el mismo punto. La nieve del reporte no era el defecto: era la pista de
+    /// cuáles huecos tienen el tile que no bloquea.
+    ///
+    /// Acá se preguntan LAS DOS COSAS, y en dos pasadas: primero una celda que
+    /// sea caminable Y no sea hueco, que es el borde de verdad; y si no la hay
+    /// —un hueco grande, un rincón— cualquiera que no sea hueco, porque estar
+    /// mal parado es un problema y volver a caerse para siempre es otro mucho
+    /// peor.</summary>
     private Vector2 FindLedge(Vector2 from)
     {
         Tilemap[] obstacles = ai != null ? ai.ObstacleTilemaps : null;
 
-        if (obstacles == null) return from;
+        if (obstacles == null || obstacles.Length == 0 || obstacles[0] == null) return from;
+        if (holesTilemap == null) return GridPathfinder.FindNearestWalkable(from, obstacles, LedgeSearchRadius);
 
-        return GridPathfinder.FindNearestWalkable(from, obstacles, 6);
+        Vector2 firm;
+        if (TryRing(from, obstacles, true, out firm)) return firm;
+        if (TryRing(from, obstacles, false, out firm)) return firm;
+
+        return from;
+    }
+
+    /// <summary>Hasta dónde se busca el borde. Seis celdas: lo que ya usaba
+    /// `FindNearestWalkable`, que es más que el radio de cualquier hueco del
+    /// juego.</summary>
+    private const int LedgeSearchRadius = 6;
+
+    /// <summary>Anillo por anillo desde el centro, igual que
+    /// `GridPathfinder.FindNearestWalkable` — pero descartando SIEMPRE las
+    /// celdas de hueco, que es lo que esa no sabe mirar.
+    ///
+    /// `demandWalkable` es la diferencia entre las dos pasadas: la primera
+    /// quiere un borde de verdad, la segunda se conforma con cualquier cosa
+    /// que no sea el pozo.</summary>
+    private bool TryRing(Vector2 from, Tilemap[] obstacles, bool demandWalkable,
+        out Vector2 found)
+    {
+        Tilemap grid = obstacles[0];
+        Vector3Int origin = grid.WorldToCell(from);
+
+        found = from;
+
+        for (int radius = 1; radius <= LedgeSearchRadius; radius++)
+        {
+            bool any = false;
+            float bestDistance = float.MaxValue;
+
+            for (int dx = -radius; dx <= radius; dx++)
+            {
+                for (int dy = -radius; dy <= radius; dy++)
+                {
+                    if (Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dy)) != radius) continue;
+
+                    Vector3Int cell = origin + new Vector3Int(dx, dy, 0);
+                    Vector3 center = grid.GetCellCenterWorld(cell);
+
+                    // Que la celda EXISTA. Fuera del mapa no hay tiles, así que
+                    // no hay nada que bloquee y todo contesta "caminable": es el
+                    // mismo agujero que `FindNearestWalkable` ya tapa adentro.
+                    if (!grid.cellBounds.Contains(cell)) continue;
+
+                    // Y que no sea el pozo del que viene saliendo.
+                    if (holesTilemap.HasTile(holesTilemap.WorldToCell(center))) continue;
+
+                    if (demandWalkable && !GridPathfinder.IsWalkableWorld(center, obstacles)) continue;
+
+                    float distance = dx * dx + dy * dy;
+                    if (distance >= bestDistance) continue;
+
+                    bestDistance = distance;
+                    found = center;
+                    any = true;
+                }
+            }
+
+            if (any) return true;
+        }
+
+        return false;
     }
 
     private void SetVisible(bool visible)

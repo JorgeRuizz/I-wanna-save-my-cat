@@ -1,6 +1,5 @@
 using UnityEngine;
 using UnityEngine.EventSystems;
-using UnityEngine.UI;
 
 /// <summary>
 /// El cartel que pregunta la dificultad al empezar la partida. Lo dispara
@@ -70,126 +69,38 @@ public class DifficultyPrompt : MonoBehaviour
         lockedDifficultyTooltip = AbilityBookTestTooltip.Create(parts.Root.transform.parent,
             HellUnlockMessage, 380f, 26f, "TooltipDificultadInfierno");
 
-        // Las franjas rojas van arriba y abajo de TODO, botones incluidos.
-        parts.TopAccent.transform.SetAsFirstSibling();
-        parts.BottomAccent.transform.SetAsLastSibling();
-
-        // ARREGLO IMPRESCINDIBLE: `ScreenBannerFactory.Build` deja el
-        // CanvasGroup con blocksRaycasts e interactable en FALSE, porque un
-        // cartel común es un aviso pasivo que no debe comerse los clics del
-        // juego que tiene detrás. Pero ESTE cartel tiene botones: con esos
-        // dos en false, el raycast atraviesa todo el panel y además Unity
-        // desactiva TODOS los Selectable hijos — o sea que los botones se
-        // ven bien pero no reaccionan a nada. Hay que volver a prenderlos.
-        if (parts.Group != null)
-        {
-            parts.Group.blocksRaycasts = true;
-            parts.Group.interactable = true;
-        }
-
-        parts.Root.SetActive(true);
-        parts.Root.transform.SetAsLastSibling();
-
+        ScreenBannerFactory.ShowChoices(parts);
         GameplayTimeScale.RequestPause(this);
+
+        // Y la pantalla queda para la pregunta: ver `OpeningChoiceHud`.
+        OpeningChoiceHud.Enter();
+        hidHud = true;
     }
+
+    private bool hidHud;
 
     private void AddOption(DifficultyLevel level, string title, string description, Color color)
     {
-        CreateOption("Opcion" + level,
-            GameDifficulty.GetLabel(level).ToUpper() + "  —  " + title,
-            description, color, () => Choose(level), false);
+        Sprite emblem = level == DifficultyLevel.Facil ? BannerSymbols.Leaf :
+            level == DifficultyLevel.Normal ? BannerSymbols.Star : BannerSymbols.Flame;
+        ScreenBannerFactory.AddChoice(parts, "Opcion" + level,
+            GameLanguage.Translate(GameDifficulty.GetLabel(level)).ToUpperInvariant() + "  —  " + GameLanguage.Translate(title),
+            description, color, emblem, () => Choose(level));
     }
 
     private void AddLockedOption()
     {
-        RectTransform option = CreateOption("OpcionInfierno", "INFIERNO", "Bloqueada",
-            LockedOptionColor, null, true);
+        RectTransform option = ScreenBannerFactory.AddChoice(parts, "OpcionInfierno", GameLanguage.Translate("INFIERNO"),
+            "Bloqueada", LockedOptionColor, PadlockSpriteFactory.BuildLocked(MedievalMenuArt.Muted, false), null);
 
         DifficultyLockedOptionHover hover = option.gameObject.AddComponent<DifficultyLockedOptionHover>();
         hover.owner = this;
         hover.target = option;
     }
 
-    private RectTransform CreateOption(string objectName, string title, string description,
-        Color color, System.Action action, bool locked)
-    {
-        GameObject obj = new GameObject(objectName, typeof(RectTransform));
-        obj.transform.SetParent(parts.Root.transform, false);
-
-        Image background = obj.AddComponent<Image>();
-        background.color = color;
-
-        Button button = obj.AddComponent<Button>();
-        // Agregado a mano porque Unity solo autoasigna targetGraphic cuando
-        // el Button se agrega desde el Inspector, no por código. Las opciones
-        // habilitadas reciben así su feedback de mouse; la bloqueada conserva
-        // el Image para detectar hover, pero el Button no es interactuable.
-        button.targetGraphic = background;
-        button.interactable = !locked;
-        if (action != null) button.onClick.AddListener(() => action());
-
-        LayoutElement layout = obj.AddComponent<LayoutElement>();
-        layout.minHeight = 54f;
-        layout.preferredWidth = 560f;
-
-        VerticalLayoutGroup group = obj.AddComponent<VerticalLayoutGroup>();
-        group.padding = new RectOffset(locked ? 34 : 14, 14, 8, 8);
-        group.spacing = 1f;
-        group.childControlWidth = true;
-        group.childControlHeight = true;
-        group.childForceExpandWidth = true;
-        group.childForceExpandHeight = false;
-
-        Color titleColor = locked ? new Color(0.78f, 0.76f, 0.72f) : new Color(1f, 0.92f, 0.65f);
-        Color descriptionColor = locked ? new Color(0.65f, 0.64f, 0.62f) : new Color(0.88f, 0.9f, 0.95f);
-        CreateLine(obj.transform, title, 18, FontStyle.Bold, titleColor);
-        CreateLine(obj.transform, description, 14, FontStyle.Normal, descriptionColor);
-
-        if (locked) BuildPadlock(obj.transform);
-
-        return obj.GetComponent<RectTransform>();
-    }
-
-    private static void BuildPadlock(Transform parent)
-    {
-        GameObject obj = new GameObject("Candado", typeof(RectTransform));
-        obj.transform.SetParent(parent, false);
-
-        RectTransform rect = obj.GetComponent<RectTransform>();
-        rect.anchorMin = new Vector2(0f, 0.5f);
-        rect.anchorMax = new Vector2(0f, 0.5f);
-        rect.pivot = new Vector2(0f, 0.5f);
-        rect.anchoredPosition = new Vector2(8f, 0f);
-        rect.sizeDelta = new Vector2(16f, 16f);
-
-        Image icon = obj.AddComponent<Image>();
-        icon.sprite = PadlockSpriteFactory.BuildLocked(new Color(0.82f, 0.80f, 0.76f));
-        icon.raycastTarget = false;
-
-        LayoutElement layout = obj.AddComponent<LayoutElement>();
-        layout.ignoreLayout = true;
-    }
-
     public void ShowLockedDifficultyTooltip(RectTransform target)
     {
         if (lockedDifficultyTooltip != null) lockedDifficultyTooltip.Show(target);
-    }
-
-    private static void CreateLine(Transform parent, string content, int fontSize, FontStyle style, Color color)
-    {
-        GameObject obj = new GameObject("Linea", typeof(RectTransform));
-        obj.transform.SetParent(parent, false);
-
-        Text text = obj.AddComponent<Text>();
-        text.font = UiFont.Pixel;
-        text.fontSize = fontSize;
-        text.fontStyle = style;
-        text.color = color;
-        text.alignment = TextAnchor.UpperLeft;
-        text.horizontalOverflow = HorizontalWrapMode.Wrap;
-        text.verticalOverflow = VerticalWrapMode.Overflow;
-        text.raycastTarget = false;
-        text.text = content;
     }
 
     private void Choose(DifficultyLevel level)
@@ -225,6 +136,16 @@ public class DifficultyPrompt : MonoBehaviour
     private void OnDestroy()
     {
         if (lockedDifficultyTooltip != null) Destroy(lockedDifficultyTooltip.gameObject);
+
+        // El HUD vuelve acá y no en `Choose`, y el orden importa: `Choose`
+        // encadena la segunda pregunta, que pide el escondite ANTES de que
+        // este `OnDestroy` corra (es al final del cuadro). Así el contador
+        // nunca llega a cero entre las dos y el HUD no parpadea en el medio.
+        if (hidHud)
+        {
+            hidHud = false;
+            OpeningChoiceHud.Leave();
+        }
 
         if (timeScaleRestored) return;
         GameplayTimeScale.Release(this);

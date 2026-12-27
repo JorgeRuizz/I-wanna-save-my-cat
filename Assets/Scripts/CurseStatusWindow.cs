@@ -62,19 +62,71 @@ public class CurseStatusWindow : MonoBehaviour
     /// cuando había habilidades cargadas — o sea, a veces.
     ///
     /// Ahora se le pregunta a la tira dónde termina de verdad y la carta se
-    /// cuelga de ahí. El `Min` es la otra mitad: la carta nunca SUBE de
-    /// donde estaba, solo baja lo que haga falta, así que con la tira vacía
-    /// el HUD se ve igual que siempre.</summary>
-    private static Vector2 BasePosition
+    /// cuelga de ahí; con la tira vacía queda en `DefaultY`, que es donde
+    /// estuvo siempre.
+    ///
+    /// Recibe el recuadro porque necesita el alto del Canvas donde cuelga —lo
+    /// usa para medirse contra la hoja de objetivos, más abajo— y porque esto
+    /// es estático: también lo llama el armado, antes de que haya
+    /// instancia.</summary>
+    private static Vector2 BasePositionFor(RectTransform card)
     {
-        get
-        {
-            float y = Mathf.Min(DefaultY,
-                AbilitiesHudIconStyler.StripBottomY - GapUnderStrip);
+        float y = Mathf.Min(DefaultY,
+            AbilitiesHudIconStyler.StripBottomY - GapUnderStrip);
 
-            return new Vector2(-14f, y);
+        // ====================== Y TAMPOCO ENCIMA DE LA HOJA DE OBJETIVOS ======================
+        //
+        // Reporte: "las cards de bendiciones quedan encimadas a la hoja de
+        // objetivos, hay que moverlo hacia arriba cuidando que no se
+        // encime con el hud de habilidades, debe quedar entre medio de los
+        // 2".
+        //
+        // Las dos se anclan al mismo costado derecho y crecen una hacia la
+        // otra: la tira baja desde arriba, la hoja sube desde abajo, y la
+        // carta queda justo en el medio — que es el lugar correcto, pero
+        // solo si se entera de donde termina cada una.
+        //
+        // De la tira ya se enteraba (el `Min` de arriba la baja). De la
+        // hoja no, y por eso le caia encima. Esto la SUBE lo justo para
+        // que su borde de abajo quede por arriba del techo de la hoja.
+        float sheetTop = LevelObjectivesPanel.TopFromBottom;
+
+        if (sheetTop > 0f && card != null)
+        {
+            RectTransform canvas = card.parent as RectTransform;
+
+            if (canvas != null && canvas.rect.height > 1f)
+            {
+                // El techo de la hoja, pasado a "cuanto hay desde arriba",
+                // que es como se mide la carta.
+                float sheetTopFromTop = -(canvas.rect.height - sheetTop);
+
+                // Y lo que tiene que valer el borde de ARRIBA de la carta
+                // para que el de abajo le quede por encima a la hoja.
+                float needed = sheetTopFromTop + GapOverSheet + CardTotalHeight;
+
+                // EL TOPE DE LA TIRA SIGUE MANDANDO: si subir lo necesario
+                // la metiera adentro de las habilidades, se queda pegada a
+                // ellas. Entre tapar la hoja de objetivos y tapar los
+                // botones que se aprietan, lo segundo es peor.
+                y = Mathf.Min(AbilitiesHudIconStyler.StripBottomY - GapUnderStrip,
+                    Mathf.Max(y, needed));
+            }
         }
+
+        return new Vector2(-14f, y);
     }
+
+    /// <summary>El aire entre el pie de la carta y el techo de la hoja de
+    /// objetivos. El mismo ocho que ya separa la carta de la tira de
+    /// habilidades: los dos bordes son del mismo tipo y tienen que leerse
+    /// igual de separados.</summary>
+    private const float GapOverSheet = 8f;
+
+    /// <summary>Lo que ocupa la carta de punta a punta: el naipe y la barrita
+    /// de tiempo que le cuelga debajo (ver donde se arma la pista, que se
+    /// ancla en `-CardHeight`).</summary>
+    private static float CardTotalHeight => AbilityCardFactory.CardHeight + BarHeight;
 
     /// <summary>Lo más arriba que puede quedar: lo de siempre.</summary>
     private const float DefaultY = -108f;
@@ -96,7 +148,7 @@ public class CurseStatusWindow : MonoBehaviour
     /// <summary>La barra de una bendición, de llena a por terminarse. El
     /// mismo par que la maldición, en rosa: el naranja del final avisa igual
     /// de bien que se está acabando algo bueno.</summary>
-    private static readonly Color BlessingFull = new Color(1f, 0.62f, 0.82f);
+    private static readonly Color BlessingFull = Color.Lerp(Blessing, Color.white, 0.2f);
 
     private static readonly Color BarFull = new Color(0.72f, 0.42f, 1f);
     private static readonly Color BarLow = new Color(1f, 0.52f, 0.35f);
@@ -124,6 +176,25 @@ public class CurseStatusWindow : MonoBehaviour
 
     private RectTransform rect;
     private AbilityCardFactory.Card card;
+    private BlessingFace blessingFace;
+
+    private void SwitchFace(bool blessing)
+    {
+        if (blessing && blessingFace == null) blessingFace = new BlessingFace(rect);
+        card.Root.gameObject.SetActive(!blessing);
+        if (blessingFace != null) blessingFace.SetVisible(blessing);
+        RectTransform track = (RectTransform)barFill.transform.parent;
+        track.offsetMax = new Vector2(blessing ? -44f : -2f, track.offsetMax.y);
+        track.GetComponent<Outline>().effectColor = blessing ? BlessingIconFactory.Deep : BarFrame;
+        barCap.color = blessing ? MedievalMenuArt.Gold : BarCap;
+        barFill.sprite = blessing ? BlessingFolio.TimeBar : null;
+        barFill.type = blessing ? Image.Type.Filled : Image.Type.Simple;
+        barFill.fillMethod = Image.FillMethod.Horizontal;
+        barFill.fillOrigin = (int)Image.OriginHorizontal.Left;
+        barFill.fillAmount = 1f;
+        barCap.rectTransform.anchorMin = new Vector2(1f,0f);
+        barCap.rectTransform.anchorMax = Vector2.one;
+    }
     private Image barFill;
 
     private float total;
@@ -176,18 +247,10 @@ public class CurseStatusWindow : MonoBehaviour
         showingBlessing = true;
         if (AbilityBookWindow.IsOpen) miniGameBookSuppressed = true;
 
-        AbilityCardFactory.FillPlain(current.card, "BENDICIÓN", headline, detail,
-            BlessingCard.Art(), Blessing);
-
-        // LA BANDA VUELVE A SER UN COLOR PLANO. La maldición le pone encima el
-        // fondo en penumbra de la Grieta (ver `Show`), y ese sprite se queda
-        // puesto: sin esto, la primera bendición después de una maldición
-        // saldría con la ventana a la Grieta de fondo.
-        if (current.card != null && current.card.ArtBand != null)
-        {
-            current.card.ArtBand.sprite = null;
-            current.card.ArtBand.color = Blessing;
-        }
+        current.SwitchFace(true);
+        current.blessingFace.Show(headline, detail, BlessingCard.Art());
+        current.blessingFace.Tick(seconds);
+        current.card.ArtBand.sprite = null;
 
         current.RefreshVisibility();
         current.ApplyPosition();
@@ -220,6 +283,7 @@ public class CurseStatusWindow : MonoBehaviour
         current.curseActive = true;
         if (AbilityBookWindow.IsOpen) miniGameBookSuppressed = true;
 
+        current.SwitchFace(false);
         AbilityCardFactory.FillPlain(current.card, "MALDICIÓN", headline, detail,
             IconOf(kind), Curse);
 
@@ -318,6 +382,8 @@ public class CurseStatusWindow : MonoBehaviour
     {
         if (current == null || !current.gameObject.activeSelf) return;
 
+        if (showingBlessing && BlessingCard.Active && current.blessingFace != null)
+            current.blessingFace.Tick(seconds);
         float fraction = Mathf.Clamp01(seconds / current.total);
 
         if (current.barFill != null)
@@ -337,15 +403,24 @@ public class CurseStatusWindow : MonoBehaviour
             // oscuro, en vez de encogerse hacia el centro.
             RectTransform fillRect = (RectTransform)current.barFill.transform;
             fillRect.anchorMin = new Vector2(0f, 0f);
-            fillRect.anchorMax = new Vector2(fraction, 1f);
+            if (showingBlessing)
+            {
+                fillRect.anchorMax = Vector2.one;
+                current.barFill.fillAmount = fraction;
+                current.barCap.rectTransform.anchorMin = new Vector2(fraction,0f);
+                current.barCap.rectTransform.anchorMax = new Vector2(fraction,1f);
+            }
+            else fillRect.anchorMax = new Vector2(fraction, 1f);
             fillRect.offsetMin = Vector2.zero;
             fillRect.offsetMax = Vector2.zero;
 
             // El último quinto avisa con el color: el "ya casi" se lee sin
             // medir la barra con la vista.
-            current.barFill.color = fraction <= 0.2f
+            current.barFill.color = showingBlessing
+                ? Color.Lerp(BlessingFull, Color.white, Mathf.Clamp01(fraction * 5f))
+                : fraction <= 0.2f
                 ? BarLow
-                : Color.Lerp(BarLow, showingBlessing ? BlessingFull : BarFull,
+                : Color.Lerp(BarLow, BarFull,
                     Mathf.InverseLerp(0.2f, 0.45f, fraction));
 
             // La punta se esconde cuando ya no queda nada: una punta
@@ -365,7 +440,7 @@ public class CurseStatusWindow : MonoBehaviour
     /// hay un cartel, un carril más abajo todavía (ver `BannerStack`).</summary>
     private void ApplyPosition()
     {
-        if (rect != null) BannerStack.Slide(this, rect, BasePosition);
+        if (rect != null) BannerStack.Slide(this, rect, BasePositionFor(rect));
     }
 
     /// <summary>El dibujo de cada maldición.
@@ -408,7 +483,7 @@ public class CurseStatusWindow : MonoBehaviour
         window.rect.anchorMin = new Vector2(1f, 1f);
         window.rect.anchorMax = new Vector2(1f, 1f);
         window.rect.pivot = new Vector2(1f, 1f);
-        window.rect.anchoredPosition = BasePosition;
+        window.rect.anchoredPosition = BasePositionFor(window.rect);
         window.rect.sizeDelta = new Vector2(AbilityCardFactory.CardWidth,
             AbilityCardFactory.CardHeight + BarHeight + PipRowHeight);
 

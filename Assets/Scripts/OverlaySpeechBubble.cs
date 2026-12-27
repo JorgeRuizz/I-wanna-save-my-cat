@@ -73,8 +73,26 @@ public class OverlaySpeechBubble : MonoBehaviour
     // CON 18 EL TEXTO SE METIA ADENTRO DEL MARCO VIEJO, que llegaba hasta 20.
     // Ahora el marco termina en 11 y el relleno es 14: tres puntos de aire
     // entre el adorno y la primera letra, que es lo que hace falta.
-    private const int LineCharacterLimit = 30;
-    private const float MaxWindowWidth = 300f;
+    // ====================== Y MAS ANGOSTA TODAVIA ======================
+    //
+    // Reporte: "hay que hacer mas chicos en width los dialogos del tutorial,
+    // pues quedan encimados a la hoja de objetivos".
+    //
+    // La hoja de objetivos ocupa la columna derecha entera: 280 de ancho mas
+    // 14 de margen, o 300 en el tutorial, que es justo donde pasa esto. Un
+    // globo de 300 centrado sobre un personaje que camina por la mitad
+    // derecha del mapa se le monta encima sin remedio.
+    //
+    // SE BAJAN LOS DOS NUMEROS JUNTOS Y NO SOLO EL TOPE. El ancho de verdad
+    // sale del limite de caracteres por linea: con el corte en 30 el texto
+    // pide sus 300 y el tope no recorta nada, solo lo trunca feo. Bajando el
+    // corte, el mismo texto se reparte en mas renglones y la ventana sale
+    // angosta y alta, que es la forma que no invade la columna.
+    //
+    // 22 y 220: un cuarto menos de ancho. Mas abajo el globo se vuelve una
+    // tira de dos palabras por renglon y se lee peor que encimado.
+    private const int LineCharacterLimit = 22;
+    private const float MaxWindowWidth = 220f;
     private const float HorizontalPadding = 14f;
     private const float VerticalPadding = 8f;
     private const float MinimumHeight = 30f;

@@ -41,7 +41,8 @@ public class AbilityBookWindow : MonoBehaviour
 {
     public static bool IsOpen { get; private set; }
     internal bool IsAshBridge => info != null && info.GameIndex == 1;
-    internal bool HasDungeonBinding => info != null && (info.GameIndex == 0 || IsAshBridge);
+    internal bool IsCircuit => info != null && info.GameIndex == 2;
+    internal bool HasDungeonBinding => info != null && (info.GameIndex == 0 || IsAshBridge || IsCircuit);
     public bool IsInformationalOnly => info != null && info.IsInformationalOnly;
     public bool HasPlayableChallenge => info != null && !info.IsProvisional
         && info.BuildPlayArea != null;
@@ -123,10 +124,10 @@ public class AbilityBookWindow : MonoBehaviour
         // se metía 55 adentro. El libro vive en el mismo Canvas que las alertas,
         // así que `ExtraDrop` ya viene en sus unidades.
         //
-        // La franja se descuenta del alto disponible y el libro baja la mitad
-        // (ver dónde se escribe su `anchoredPosition`): así queda centrado en el
-        // espacio que de verdad le toca, igual que ya está corrido a la derecha
-        // por la franja de la miniatura.
+        // La franja se descuenta del alto disponible, y el libro baja LO QUE SE
+        // METE EN ELLA y nada más (ver `bandPush`, donde se escribe su
+        // `anchoredPosition`). Bajarlo siempre media franja lo habría corrido
+        // también en las pantallas donde nunca chocó.
         float band = BannerStack.ExtraDrop;
 
         // Si el alto no entra, manda el alto y el ancho lo acompaña: la
@@ -137,7 +138,16 @@ public class AbilityBookWindow : MonoBehaviour
             windowHeight = maxHeight;
             windowWidth = Mathf.Max(MinWindowWidth, windowHeight * WindowAspect);
         }
+
+        // Cuánto de la tapa queda por encima del techo útil. Negativo —el caso
+        // normal, sin pulso o con pantalla de sobra— es cero: no se mueve.
+        bandPush = Mathf.Max(0f,
+            windowHeight * 0.5f - (canvasHeight * 0.5f - band));
     }
+
+    /// <summary>Lo que hay que bajar el libro para no meterse en la franja del
+    /// pulso. Cero cuando no choca, que es casi siempre.</summary>
+    private float bandPush;
     private const float CoverPadding = 14f;
     private const float SpineWidth = 16f;
     private const float PageGap = 8f;
@@ -426,10 +436,10 @@ public class AbilityBookWindow : MonoBehaviour
 
         // Corrido a la derecha la mitad de la franja reservada: así queda
         // centrado en el espacio que de verdad le toca, con la miniatura a su
-        // izquierda en vez de debajo. Y bajado la mitad de la franja del pulso,
-        // por lo mismo. Ver `MeasureWindow`.
+        // izquierda en vez de debajo. Y bajado lo que su tapa se metía en la
+        // franja del pulso, que casi siempre es cero. Ver `MeasureWindow`.
         rect.anchoredPosition = new Vector2((LeftReserve - SideMargin) * 0.5f,
-            -BannerStack.ExtraDrop * 0.5f);
+            -bandPush);
         rect.sizeDelta = new Vector2(windowWidth, windowHeight);
 
         // La tapa de cuero, que es el fondo de todo.
@@ -457,8 +467,9 @@ public class AbilityBookWindow : MonoBehaviour
         RectTransform right = BuildPage("PaginaDerecha", 1, pageWidth, pageHeight);
 
         // Al reanudar, Attach escribe el progreso en la otra hoja de inmediato.
-        BuildInfoPage(right);
+        if (HasDungeonBinding) BuildInfoPage(right);
         BuildPlayPage(left);
+        if (!HasDungeonBinding) BuildInfoPage(right);
 
         BuildCloseButton();
     }
@@ -751,7 +762,7 @@ public class AbilityBookWindow : MonoBehaviour
             strip.offsetMin = new Vector2(18f, -78f);
             strip.offsetMax = new Vector2(-19f, -16f);
             Image plate = header.AddComponent<Image>();
-            plate.sprite = IsAshBridge ? BalanceBookArt.BridgeHeading : BalanceBookArt.Heading;
+            plate.sprite = IsCircuit ? BalanceBookArt.CircuitHeading : IsAshBridge ? BalanceBookArt.BridgeHeading : BalanceBookArt.Heading;
             plate.raycastTarget = false;
             row.padding = new RectOffset(10, 34, 0, 0);
         }
@@ -984,7 +995,7 @@ public class AbilityBookWindow : MonoBehaviour
         group.childForceExpandWidth = group.childForceExpandHeight = false;
         group.spacing = 5f;
         Image seal = NewUI("Sello", row.transform).AddComponent<Image>();
-        seal.sprite = IsAshBridge ? BalanceBookArt.Sapphire : BalanceBookArt.Clasp;
+        seal.sprite = IsCircuit ? CircuitBookArt.Amber : IsAshBridge ? BalanceBookArt.Sapphire : BalanceBookArt.Clasp;
         seal.raycastTarget = false;
         LayoutElement size = seal.gameObject.AddComponent<LayoutElement>();
         size.preferredWidth = size.preferredHeight = 13f;

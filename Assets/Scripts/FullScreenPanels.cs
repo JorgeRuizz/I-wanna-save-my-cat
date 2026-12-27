@@ -117,11 +117,19 @@ public static class FullScreenPanels
     {
         get
         {
+            // Y LAS DOS PREGUNTAS DE APERTURA. No son "ventanas de
+            // contenido" en el sentido literal, pero piden exactamente lo
+            // mismo que ellas: que el HUD que decide solo —el minimapa, la
+            // torre, la barra rápida, la hoja de objetivos, la tira de
+            // habilidades, el walkie— se aparte. Entran acá en vez de
+            // repetirse en cada uno por el motivo de siempre: la lista vive
+            // en un solo lado. Ver `OpeningChoiceHud`.
             return AbilityBookWindow.IsOpen
                 || BookshelfArchiveWindow.IsOpen
                 || LuckyDicePanel.IsOpen
                 || EggRouletteReward.IsOpen
-                || EnergyCenterBankPanel.IsOpen;
+                || EnergyCenterBankPanel.IsOpen
+                || OpeningChoiceHud.Active;
         }
     }
 
@@ -132,5 +140,6 @@ public static class FullScreenPanels
         shop = null;
         centerShop = null;
         menuPanel = null;
+        OpeningChoiceHud.Forget();
     }
 }

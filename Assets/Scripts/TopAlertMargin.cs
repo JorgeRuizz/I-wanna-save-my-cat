@@ -123,10 +123,38 @@ public class TopAlertMargin : MonoBehaviour
         float roomW = view.width - 2f * gap;
         if (roomH <= 0f || roomW <= 0f) return;
 
-        // La caja de los hijos que se ven, en las unidades del cuadro mismo:
-        // no depende ni de donde esta ni de la escala que le pusimos la vuelta
-        // pasada, asi que se puede recalcular cada cuadro sin realimentarse.
-        Bounds content = RectTransformUtility.CalculateRelativeRectTransformBounds(rect, rect);
+        // ====================== LO QUE SE VE, NO EL RECT ======================
+        //
+        // La caja de los HIJOS, uno por uno, en las unidades del cuadro mismo.
+        // Medir `rect` entero incluiria su propio rectangulo, y el de
+        // `MenuPanel` esta estirado a casi toda la pantalla (1080 - 46 de alto)
+        // mientras lo que se ve adentro —del titulo de AJUSTES a la fila de
+        // SALIR— mide quinientos. Midiendo el rect, el menu se achicaba y se
+        // bajaba por un marco invisible que no le estorba a nadie.
+        //
+        // No depende ni de donde esta ni de la escala que le pusimos la vuelta
+        // pasada, asi que se puede recalcular cada cuadro sin realimentarse. Y
+        // solo cuenta a los hijos ENCENDIDOS: en pausa y en game over se ven
+        // cosas distintas, y cada uno se mide con su propio alto.
+        Bounds content = default(Bounds);
+        bool measured = false;
+
+        for (int i = 0; i < rect.childCount; i++)
+        {
+            RectTransform child = rect.GetChild(i) as RectTransform;
+            if (child == null || !child.gameObject.activeSelf) continue;
+
+            Bounds one = RectTransformUtility.CalculateRelativeRectTransformBounds(rect, child);
+
+            if (!measured)
+            {
+                content = one;
+                measured = true;
+            }
+            else content.Encapsulate(one);
+        }
+
+        if (!measured) content = RectTransformUtility.CalculateRelativeRectTransformBounds(rect, rect);
         if (content.size.y <= 0.0001f || content.size.x <= 0.0001f) return;
 
         // Cuanto mide una unidad del cuadro en unidades del Canvas. Con el
@@ -143,16 +171,34 @@ public class TopAlertMargin : MonoBehaviour
         if (Mathf.Abs(rect.localScale.x - scale) > 0.0001f)
             rect.localScale = new Vector3(scale, scale, 1f);
 
-        // El pivote donde esta ahora, en unidades del Canvas, y de ahi los dos
-        // extremos: mover `anchoredPosition.y` en delta mueve el pivote en
-        // delta * unit. Todo sale de `baseY` y no de la posicion actual, asi
-        // que soltar la franja devuelve el cuadro a su sitio solo.
+        // ====================== LAS DOS COTAS NO PUEDEN DEPENDER DE DONDE QUEDO ======================
+        //
+        // Mover `anchoredPosition.y` en delta mueve el pivote en delta * unit,
+        // asi que el pivote es `ancla + y * unit` con un ancla que NO depende
+        // de `y`. Se la despeja de la posicion de ahora y las dos cotas salen
+        // de ella.
+        //
+        // ASI ESTABA MAL, Y SE VEIA FEO: las cotas se calculaban como
+        // `baseY + (limite - pivoteDeAhora)`, que mezcla la altura de SIEMPRE
+        // con el pivote de AHORA. El primer cuadro daba bien —todavia estaba en
+        // su sitio, las dos coincidian— y a partir del segundo la cuenta se
+        // volvia `y siguiente = C - y actual`: el menu rebotaba entre dos
+        // alturas separadas cien puntos, un cuadro cada una. Desde afuera: "el
+        // menu pausa ahora no se mira, se recorrio hasta abajo casi saliendose
+        // de la pantalla".
+        //
+        // Con el ancla despejada la cuenta es idempotente: aplicarla sobre su
+        // propio resultado da el mismo numero, que es lo unico que hace que
+        // algo que corre todos los cuadros se quede quieto.
         float pivotY = modalViewport.InverseTransformPoint(rect.position).y;
+        float anchor = pivotY - rect.anchoredPosition.y * unit;
         float reach = scale * unit;
 
-        float highest = baseY + ((view.yMax - top - content.max.y * reach) - pivotY) / unit;
-        float lowest = baseY + ((view.yMin + gap - content.min.y * reach) - pivotY) / unit;
+        float highest = ((view.yMax - top - content.max.y * reach) - anchor) / unit;
+        float lowest = ((view.yMin + gap - content.min.y * reach) - anchor) / unit;
 
+        // Y `baseY` manda mientras entre: un cuadro que no se mete en la franja
+        // ni se sale por abajo se queda EXACTAMENTE donde estaba.
         float y = highest <= lowest ? highest : Mathf.Clamp(baseY, lowest, highest);
 
         if (Mathf.Abs(rect.anchoredPosition.y - y) > 0.01f)

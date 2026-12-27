@@ -312,6 +312,7 @@ public sealed class EarthPulseMini : MonoBehaviour
         if (hidden)
         {
             BannerStack.PulseDropPixels = 0f;
+            BannerStack.PulseWidthPixels = 0f;
             return;
         }
 
@@ -323,6 +324,10 @@ public sealed class EarthPulseMini : MonoBehaviour
 
         BannerStack.PulseDropPixels =
             (TopMargin + safeTop + Height * HitScale + 10f) * scale;
+
+        // Y lo ancho que es, para que la franja solo empuje a quien le cae
+        // debajo y no a los carteles de los costados. Ver `BannerStack`.
+        BannerStack.PulseWidthPixels = Width * HitScale * scale;
 
         UpdateArrow(safeTop);
 
@@ -490,6 +495,7 @@ public sealed class EarthPulseMini : MonoBehaviour
         // La franja reservada se va con el: si no, las alertas seguirian
         // bajando por un pulso que ya no esta.
         BannerStack.PulseDropPixels = 0f;
+        BannerStack.PulseWidthPixels = 0f;
     }
 }
 
