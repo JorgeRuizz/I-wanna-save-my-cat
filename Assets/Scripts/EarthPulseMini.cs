@@ -291,9 +291,38 @@ public sealed class EarthPulseMini : MonoBehaviour
                 : frameColor;
         }
 
+        // ====================== CON EL ESPEJO ROTO, NO HAY PULSO ======================
+        //
+        // Pedido: "cuando se tiene un espejo roto con el efecto activo hay que
+        // ocultar el pulso directamente, solo podra verse el pulso en gameplay
+        // normal y minijuegos".
+        //
+        // Y es la decision correcta: el efecto del cristal roto se come la
+        // pantalla entera con su rejilla de pedazos y su HUD de reparacion, que
+        // ya reserva su propia franja de arriba. Dos cosas peleando por la
+        // misma tira, una encima de la otra, no se leen ninguna.
+        //
+        // Se apaga el dibujo Y se suelta la franja: dejarla reservada haria
+        // que las alertas siguieran bajando por un pulso que no esta.
+        bool hidden = MirrorShatterEffect.Active;
+
+        if (root.gameObject.activeSelf == hidden) root.gameObject.SetActive(!hidden);
+        if (arrowImage != null && hidden && arrowImage.enabled) arrowImage.enabled = false;
+
+        if (hidden)
+        {
+            BannerStack.PulseDropPixels = 0f;
+            return;
+        }
+
         // Y la franja que las alertas tienen que respetar: la altura del
-        // recuadro CON su crecimiento, no la de reposo. Ver `HitScale`.
-        BannerStack.PulseDrop = TopMargin + safeTop + Height * HitScale + 10f;
+        // recuadro CON su crecimiento, no la de reposo (ver `HitScale`), y EN
+        // PIXELES — el pulso vive en otro Canvas que el de las alertas y los
+        // dos escalan distinto. Ver `BannerStack.PulseDropPixels`.
+        float scale = canvas != null ? canvas.scaleFactor : 1f;
+
+        BannerStack.PulseDropPixels =
+            (TopMargin + safeTop + Height * HitScale + 10f) * scale;
 
         UpdateArrow(safeTop);
 
@@ -460,7 +489,7 @@ public sealed class EarthPulseMini : MonoBehaviour
 
         // La franja reservada se va con el: si no, las alertas seguirian
         // bajando por un pulso que ya no esta.
-        BannerStack.PulseDrop = 0f;
+        BannerStack.PulseDropPixels = 0f;
     }
 }
 

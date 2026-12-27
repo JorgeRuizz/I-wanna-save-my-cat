@@ -40,6 +40,8 @@ using UnityEngine.UI;
 public class AbilityBookWindow : MonoBehaviour
 {
     public static bool IsOpen { get; private set; }
+    internal bool IsAshBridge => info != null && info.GameIndex == 1;
+    internal bool HasDungeonBinding => info != null && (info.GameIndex == 0 || IsAshBridge);
     public bool IsInformationalOnly => info != null && info.IsInformationalOnly;
     public bool HasPlayableChallenge => info != null && !info.IsProvisional
         && info.BuildPlayArea != null;
@@ -110,9 +112,26 @@ public class AbilityBookWindow : MonoBehaviour
         windowWidth = Mathf.Clamp(available, MinWindowWidth, MaxWindowWidth);
         windowHeight = windowWidth / WindowAspect;
 
+        // ====================== LA FRANJA DE ARRIBA ES DEL PULSO ======================
+        //
+        // Pedido: "en libros de minijuegos que no choquen arriba" — el espacio
+        // de arriba queda para la animación del pulso del Centro, que durante
+        // los minijuegos se sigue viendo.
+        //
+        // Y chocaba de verdad: medido en 16:9, el libro de 422 de alto centrado
+        // dejaba 14 puntos libres arriba contra una franja de casi 70, o sea que
+        // se metía 55 adentro. El libro vive en el mismo Canvas que las alertas,
+        // así que `ExtraDrop` ya viene en sus unidades.
+        //
+        // La franja se descuenta del alto disponible y el libro baja la mitad
+        // (ver dónde se escribe su `anchoredPosition`): así queda centrado en el
+        // espacio que de verdad le toca, igual que ya está corrido a la derecha
+        // por la franja de la miniatura.
+        float band = BannerStack.ExtraDrop;
+
         // Si el alto no entra, manda el alto y el ancho lo acompaña: la
         // proporción no se rompe en ningún caso.
-        float maxHeight = canvasHeight - VerticalMargin * 2f;
+        float maxHeight = canvasHeight - VerticalMargin * 2f - band;
         if (windowHeight > maxHeight)
         {
             windowHeight = maxHeight;
@@ -407,13 +426,15 @@ public class AbilityBookWindow : MonoBehaviour
 
         // Corrido a la derecha la mitad de la franja reservada: así queda
         // centrado en el espacio que de verdad le toca, con la miniatura a su
-        // izquierda en vez de debajo.
-        rect.anchoredPosition = new Vector2((LeftReserve - SideMargin) * 0.5f, 0f);
+        // izquierda en vez de debajo. Y bajado la mitad de la franja del pulso,
+        // por lo mismo. Ver `MeasureWindow`.
+        rect.anchoredPosition = new Vector2((LeftReserve - SideMargin) * 0.5f,
+            -BannerStack.ExtraDrop * 0.5f);
         rect.sizeDelta = new Vector2(windowWidth, windowHeight);
 
         // La tapa de cuero, que es el fondo de todo.
         Image cover = root.AddComponent<Image>();
-        cover.sprite = BookPageSpriteFactory.Cover;
+        cover.sprite = HasDungeonBinding ? BalanceBookArt.Cover : BookPageSpriteFactory.Cover;
         cover.type = Image.Type.Simple;
         cover.color = Color.white;
 
@@ -435,8 +456,9 @@ public class AbilityBookWindow : MonoBehaviour
         RectTransform left = BuildPage("PaginaIzquierda", -1, pageWidth, pageHeight);
         RectTransform right = BuildPage("PaginaDerecha", 1, pageWidth, pageHeight);
 
-        BuildPlayPage(left);
+        // Al reanudar, Attach escribe el progreso en la otra hoja de inmediato.
         BuildInfoPage(right);
+        BuildPlayPage(left);
 
         BuildCloseButton();
     }
@@ -450,10 +472,11 @@ public class AbilityBookWindow : MonoBehaviour
         rect.anchorMax = new Vector2(0.5f, 1f);
         rect.pivot = new Vector2(0.5f, 0.5f);
         rect.anchoredPosition = Vector2.zero;
-        rect.sizeDelta = new Vector2(SpineWidth, -CoverPadding * 2f);
+        rect.sizeDelta = new Vector2(HasDungeonBinding ? SpineWidth + 2f * PageGap : SpineWidth,
+            -CoverPadding * 2f);
 
         Image image = spine.AddComponent<Image>();
-        image.sprite = BookPageSpriteFactory.Spine;
+        image.sprite = HasDungeonBinding ? BalanceBookArt.Spine : BookPageSpriteFactory.Spine;
         image.raycastTarget = false;
     }
 
@@ -469,7 +492,9 @@ public class AbilityBookWindow : MonoBehaviour
         rect.anchoredPosition = new Vector2(side * (SpineWidth * 0.5f + PageGap + width * 0.5f), 0f);
 
         Image image = page.AddComponent<Image>();
-        image.sprite = BookPageSpriteFactory.Page;
+        image.sprite = HasDungeonBinding
+            ? (side < 0 ? BalanceBookArt.Inlet : BalanceBookArt.Folio)
+            : BookPageSpriteFactory.Page;
 
         // Igual que la tapa: tapa el mundo, pero tocarla no es apretar un
         // boton. Ver el comentario de `root.AddComponent<ClickThroughMarker>`.
@@ -548,15 +573,102 @@ public class AbilityBookWindow : MonoBehaviour
 
     // ============================================================== derecha
 
+    // El título y el resultado siguen a la vista aunque haya varias recompensas
+    // o se necesiten más líneas al traducir. Sólo se desplaza el texto central.
+    internal static ScrollRect BuildReader(RectTransform page, RectTransform column,
+        Vector2 bottomLeft, Vector2 topRight)
+    {
+        RectTransform reader = NewUI("Lectura", page).GetComponent<RectTransform>();
+        reader.anchorMin = Vector2.zero;
+        reader.anchorMax = Vector2.one;
+        reader.offsetMin = bottomLeft;
+        reader.offsetMax = topRight;
+        ScrollRect scroll = reader.gameObject.AddComponent<ScrollRect>();
+        scroll.horizontal = false;
+        scroll.movementType = ScrollRect.MovementType.Clamped;
+        scroll.scrollSensitivity = 32f;
+
+        RectTransform view = NewUI("TextoVisible", reader).GetComponent<RectTransform>();
+        view.anchorMin = Vector2.zero;
+        view.anchorMax = Vector2.one;
+        view.offsetMin = Vector2.zero;
+        view.offsetMax = new Vector2(-14f, 0f);
+        view.gameObject.AddComponent<RectMask2D>();
+        view.gameObject.AddComponent<Image>().color = Color.clear;
+        column.SetParent(view, false);
+        column.anchorMin = new Vector2(0f, 1f);
+        column.anchorMax = Vector2.one;
+        column.pivot = new Vector2(0.5f, 1f);
+        column.anchoredPosition = Vector2.zero;
+        column.sizeDelta = Vector2.zero;
+        column.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+        scroll.viewport = view;
+        scroll.content = column;
+        Scrollbar bar = ShopRowListBuilder.BuildScrollbar(reader);
+        RectTransform rail = bar.GetComponent<RectTransform>();
+        rail.offsetMin = new Vector2(-11f, 1f);
+        rail.offsetMax = new Vector2(0f, -1f);
+        scroll.verticalScrollbar = bar;
+        scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
+        return scroll;
+    }
+
+    private void BuildStatus(RectTransform page)
+    {
+        Image panel = NewUI("RegistroDelDesafío", page).AddComponent<Image>();
+        MedievalMenuArt.Style(panel, MedievalMenuArt.Header, Color.white);
+        panel.pixelsPerUnitMultiplier = 1.5f;
+        panel.raycastTarget = false;
+        RectTransform rect = panel.rectTransform;
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = new Vector2(1f, 0f);
+        rect.offsetMin = new Vector2(18f, 16f);
+        rect.offsetMax = new Vector2(-16f, 85f);
+        AttemptsLabel = StatusLine(rect, 0, info.Attempts > 0
+            ? "Intentos restantes:  " + info.Attempts : "Intentos:  ilimitados");
+        ResultLabel = StatusLine(rect, 1, "Resultado:  —");
+        RewardLabel = StatusLine(rect, 2, "Recompensa:  elige la dificultad");
+    }
+
+    private static Text StatusLine(RectTransform parent, int index, string initial)
+    {
+        Text text = NewUI("Registro" + index, parent).AddComponent<Text>();
+        RectTransform rect = text.rectTransform;
+        rect.anchorMin = new Vector2(0, 1);
+        rect.anchorMax = Vector2.one;
+        rect.pivot = new Vector2(0, 1);
+        rect.offsetMin = new Vector2(13f, -26f - index * 18f);
+        rect.offsetMax = new Vector2(-12f, -8f - index * 18f);
+        text.font = UiFont.Pixel;
+        text.fontStyle = index == 0 ? FontStyle.Bold : FontStyle.Normal;
+        text.fontSize = 12;
+        text.resizeTextForBestFit = true;
+        text.resizeTextMinSize = 8;
+        text.resizeTextMaxSize = 12;
+        text.color = index == 0 ? MedievalMenuArt.Gold : MedievalMenuArt.Text;
+        text.alignment = TextAnchor.MiddleLeft;
+        text.raycastTarget = false;
+        text.text = initial;
+        return text;
+    }
+
     private void BuildInfoPage(RectTransform page)
     {
         GameObject column = NewUI("Columna", page);
-
         RectTransform rect = column.GetComponent<RectTransform>();
-        rect.anchorMin = Vector2.zero;
-        rect.anchorMax = Vector2.one;
-        rect.offsetMin = new Vector2(18f, 14f);
-        rect.offsetMax = new Vector2(-18f, -14f);
+        if (HasDungeonBinding)
+        {
+            BuildCoverHeader(page);
+            BuildReader(page, rect, new Vector2(24f, 92f), new Vector2(-16f, -85f));
+        }
+        else
+        {
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = new Vector2(18f, 14f);
+            rect.offsetMax = new Vector2(-18f, -14f);
+        }
 
         VerticalLayoutGroup layout = column.AddComponent<VerticalLayoutGroup>();
         layout.spacing = 3f;
@@ -565,8 +677,11 @@ public class AbilityBookWindow : MonoBehaviour
         layout.childForceExpandWidth = true;
         layout.childForceExpandHeight = false;
 
-        BuildCoverHeader(column.transform);
-        Rule(column.transform);
+        if (!HasDungeonBinding)
+        {
+            BuildCoverHeader(column.transform);
+            Rule(column.transform);
+        }
 
         if (info.IsInformationalOnly)
         {
@@ -586,6 +701,12 @@ public class AbilityBookWindow : MonoBehaviour
 
             BuildTaughtAbility(column.transform);
 
+            if (HasDungeonBinding)
+            {
+                BuildStatus(page);
+                LayoutRebuilder.ForceRebuildLayoutImmediate(rect);
+                return;
+            }
             Rule(column.transform);
 
         // LOS TRES HUECOS DE LA ETAPA SIGUIENTE. Se dibujan ya, con su valor de
@@ -622,6 +743,18 @@ public class AbilityBookWindow : MonoBehaviour
         headerLayout.preferredHeight = 62f;
 
         HorizontalLayoutGroup row = header.AddComponent<HorizontalLayoutGroup>();
+        if (HasDungeonBinding)
+        {
+            RectTransform strip = header.GetComponent<RectTransform>();
+            strip.anchorMin = new Vector2(0f, 1f);
+            strip.anchorMax = Vector2.one;
+            strip.offsetMin = new Vector2(18f, -78f);
+            strip.offsetMax = new Vector2(-19f, -16f);
+            Image plate = header.AddComponent<Image>();
+            plate.sprite = IsAshBridge ? BalanceBookArt.BridgeHeading : BalanceBookArt.Heading;
+            plate.raycastTarget = false;
+            row.padding = new RectOffset(10, 34, 0, 0);
+        }
         row.spacing = 9f;
         row.childControlWidth = true;
         row.childControlHeight = true;
@@ -653,7 +786,8 @@ public class AbilityBookWindow : MonoBehaviour
         titleStack.childForceExpandHeight = false;
         titleStack.childAlignment = TextAnchor.MiddleLeft;
 
-        Line(titleColumn.transform, info.Title.ToUpper(), 15, FontStyle.Bold, Heading);
+        Line(titleColumn.transform, info.Title.ToUpper(), HasDungeonBinding ? 17 : 15,
+            FontStyle.Bold, HasDungeonBinding ? MedievalMenuArt.Gold : Heading);
         if (info.IsProvisional)
             Line(titleColumn.transform, "FICHA PROVISIONAL · AÚN NO JUGABLE",
                 9, FontStyle.Bold, new Color(0.55f, 0.25f, 0.12f));
@@ -672,7 +806,7 @@ public class AbilityBookWindow : MonoBehaviour
     /// desincronizar de lo que el juego hace.</summary>
     private void BuildTaughtAbility(Transform parent)
     {
-        Line(parent, "APRENDES", 12, FontStyle.Bold, Heading);
+        SectionHeading(parent, "APRENDES");
 
         // LA LISTA MANDA SI VIENE. Un desafio puede repartir hasta tres
         // unidades de mejora entre una, dos o tres habilidades (ver
@@ -722,7 +856,7 @@ public class AbilityBookWindow : MonoBehaviour
         iconLayout.preferredHeight = 18f;
 
         Image icon = iconObj.AddComponent<Image>();
-        icon.sprite = AbilityIconRegistry.Get(type, 24);
+        icon.sprite = HasDungeonBinding ? CatManualArt.Ability(type) : AbilityIconRegistry.Get(type, 24);
         icon.raycastTarget = false;
         icon.preserveAspect = true;
 
@@ -746,6 +880,29 @@ public class AbilityBookWindow : MonoBehaviour
 
         AbilityStateLabel = Line(parent, AbilityBookRewards.StateText(type),
             12, FontStyle.Normal, InkSoft);
+        if (HasDungeonBinding) rewardRows[type] = AbilityStateLabel;
+    }
+
+    // Cada fila pertenece al sorteo guardado del libro. La habilidad única
+    // de los libros antiguos puede ser distinta a cualquiera de estas filas.
+    private readonly System.Collections.Generic.Dictionary<SpecialAbilityType, Text> rewardRows =
+        new System.Collections.Generic.Dictionary<SpecialAbilityType, Text>();
+
+    internal void RefreshRewards(DifficultyLevel difficulty, string difficultyName)
+    {
+        if (!HasDungeonBinding) return;
+        string benefit = null;
+        foreach (var row in rewardRows)
+        {
+            row.Value.text = AbilityBookRewards.StateText(row.Key);
+            if (rewardRows.Count == 1)
+                benefit = AbilityBookRewards.RewardText(row.Key, difficulty);
+        }
+        if (RewardLabel == null) return;
+        if (benefit == null)
+            benefit = GameLanguage.IsEnglish ? "see rewards above" : "ver premios de la página";
+        RewardLabel.text = (GameLanguage.IsEnglish ? "Win on " : "Al vencer en ")
+            + GameLanguage.Translate(difficultyName) + ":  " + benefit;
     }
 
     // =============================================================== cerrar
@@ -762,7 +919,14 @@ public class AbilityBookWindow : MonoBehaviour
         rect.sizeDelta = new Vector2(30f, 26f);
 
         Image background = obj.AddComponent<Image>();
-        background.color = CloseRed;
+        if (HasDungeonBinding)
+        {
+            rect.anchoredPosition = new Vector2(-2f, -2f);
+            rect.sizeDelta = Vector2.one * 32f;
+            MedievalMenuArt.Style(background, MedievalMenuArt.Button, MedievalMenuArt.Danger);
+            background.pixelsPerUnitMultiplier = 1.6f;
+        }
+        else background.color = CloseRed;
 
         Button button = obj.AddComponent<Button>();
         button.targetGraphic = background;
@@ -805,11 +969,33 @@ public class AbilityBookWindow : MonoBehaviour
         return obj;
     }
 
+    private void SectionHeading(Transform parent, string title)
+    {
+        if (!HasDungeonBinding)
+        {
+            Line(parent, title, 12, FontStyle.Bold, Heading);
+            return;
+        }
+
+        GameObject row = NewUI("Sección", parent);
+        HorizontalLayoutGroup group = row.AddComponent<HorizontalLayoutGroup>();
+        group.childAlignment = TextAnchor.MiddleLeft;
+        group.childControlWidth = group.childControlHeight = true;
+        group.childForceExpandWidth = group.childForceExpandHeight = false;
+        group.spacing = 5f;
+        Image seal = NewUI("Sello", row.transform).AddComponent<Image>();
+        seal.sprite = IsAshBridge ? BalanceBookArt.Sapphire : BalanceBookArt.Clasp;
+        seal.raycastTarget = false;
+        LayoutElement size = seal.gameObject.AddComponent<LayoutElement>();
+        size.preferredWidth = size.preferredHeight = 13f;
+        Line(row.transform, title, 13, FontStyle.Bold, Heading);
+    }
+
     private void Section(Transform parent, string heading, string body)
     {
         if (string.IsNullOrEmpty(body)) return;
 
-        Line(parent, heading, 12, FontStyle.Bold, Heading);
+        SectionHeading(parent, heading);
         Line(parent, body, 12, FontStyle.Normal, Ink);
     }
 

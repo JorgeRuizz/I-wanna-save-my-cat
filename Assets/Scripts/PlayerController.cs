@@ -215,6 +215,10 @@ public class PlayerController : MonoBehaviour, IKnockbackable
     /// frena cuando te detienes no persigue nada.</summary>
     public float WalkSpeed => moveSpeed;
 
+    /// <summary>La velocidad de base, antes de cualquier mejora: el ritmo al
+    /// que la animacion de caminar se dibujo.</summary>
+    private float baseWalkSpeed;
+
     /// <summary>Qué fracción de su velocidad conserva el jugador cuando
     /// camina DE FRENTE contra una corriente (ver `GetCarriedVelocity`).
     ///
@@ -640,6 +644,12 @@ public class PlayerController : MonoBehaviour, IKnockbackable
         playerAttack = GetComponent<PlayerAttack>();
         rb = GetComponent<Rigidbody2D>();
         animator = GetComponent<Animator>();
+
+        // La velocidad con la que el mago nace, que es el ritmo al que su
+        // animacion de caminar fue dibujada. Todo lo que lo acelere o lo
+        // frene despues se mide contra esto. Ver donde se escribe
+        // `animator.speed`.
+        baseWalkSpeed = moveSpeed;
         spriteRenderer = GetComponent<SpriteRenderer>();
         walkDownFrames = SliceHorizontalSheet(walkDownSheet, nameof(walkDownSheet));
         walkUpFrames = SliceHorizontalSheet(walkUpSheet, nameof(walkUpSheet));
@@ -1552,6 +1562,37 @@ public class PlayerController : MonoBehaviour, IKnockbackable
             // La hoja lateral nueva mira hacia la derecha por defecto; solo
             // se espeja cuando el personaje mira hacia la izquierda.
             if (!AttackVisualPlaying) spriteRenderer.flipX = facingDirection.x < 0;
+        }
+
+        // ====================== LOS PASOS VAN AL RITMO DE LA CAMINATA ======================
+        //
+        // Reporte: "cuando player se mueva mas rapido por tener mejorado su
+        // stat de velocidad, la animacion de caminar tambien debe acelerarse
+        // en proporcion (...) actualmente no se sincronizan los pasos cuando
+        // player camina rapido".
+        //
+        // Y era literal: el `Animator` corria siempre a velocidad 1, asi que
+        // con la mejora de velocidad comprada el mago se deslizaba — los pies
+        // daban los mismos pasos por segundo mientras el cuerpo cubria el
+        // doble de distancia.
+        //
+        // SALE DE LA VELOCIDAD REAL Y NO DEL STAT, y eso cubre mas de lo que
+        // el pedido pide: la telarania que lo frena al 12%, la maldicion que
+        // lo ralentiza y la nieve que lo desliza tambien quedan sincronizadas,
+        // porque todas terminan en la misma velocidad del cuerpo. Un factor
+        // calculado desde `PlayerProgress.MoveSpeedPurchases` habria arreglado
+        // solo el caso del reporte.
+        //
+        // SOLO MIENTRAS CAMINA: el dagazo y el idle corren a su ritmo. Un
+        // `animator.speed` global acelerado dejaria el navajazo en el doble de
+        // rapido por tener las piernas rapidas.
+        if (animator != null)
+        {
+            float wanted = isMoving && baseWalkSpeed > 0.01f
+                ? Mathf.Clamp(rb.velocity.magnitude / baseWalkSpeed, 0.35f, 2.5f)
+                : 1f;
+
+            if (!Mathf.Approximately(animator.speed, wanted)) animator.speed = wanted;
         }
 
         string state = (isMoving ? "Walk_" : "Idle_") + direction;

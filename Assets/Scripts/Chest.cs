@@ -495,6 +495,17 @@ public class Chest : LootDropperBase
 
         if (currentCost > 0 && !Currency.TrySpend(currentCost))
         {
+            // ====================== Y EL BOTON LO DICE ======================
+            //
+            // Pedido: "agregar feedback visual cuando player intenta comprar
+            // cofre que no le alcanza: el feedback sera en el boton al hacer
+            // clic".
+            //
+            // El temblor de camara ya estaba, y es buen aviso de que algo
+            // paso — pero no dice QUE, ni DONDE. El jugador acaba de apretar
+            // un boton: la respuesta tiene que salir del boton que apreto.
+            InteractPromptButton.Deny();
+
             if (cameraFollow != null) cameraFollow.Shake(notEnoughShakeMagnitude);
             return;
         }

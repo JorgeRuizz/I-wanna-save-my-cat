@@ -685,16 +685,16 @@ public class RoundManager : MonoBehaviour
         panelRect.pivot = new Vector2(0.5f, 1f);
         panelRect.anchoredPosition = new Vector2(0f, PreparationRestY);
         preparationRect = panelRect;
-        panelRect.sizeDelta = new Vector2(430f, 82f);
 
-        Image panelImage = preparationPanel.GetComponent<Image>();
-        panelImage.color = new Color(0.035f, 0.035f, 0.065f, 0.94f);
-        panelImage.raycastTarget = false;
-
-        GameObject topAccent = CreatePreparationRect("TopAccent", preparationPanel.transform,
-            new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), Vector2.zero,
-            new Vector2(0f, 3f), new Color(0.85f, 0.2f, 0.18f));
-        topAccent.GetComponent<Image>().raycastTarget = false;
+        // ====================== TAMBIEN RESPETA LA FRANJA DE ARRIBA ======================
+        //
+        // Este cartel se arma a mano y no pasa por `ScreenBannerFactory`, que
+        // es quien le pega el margen a todos los demas. Por eso era el unico
+        // aviso que seguia cayendo encima del pulso del Centro.
+        TopAlertMargin.Attach(panelRect);
+        panelRect.sizeDelta = new Vector2(430f, 94f);
+        ScreenBannerFactory.StyleSelector(preparationPanel);
+        preparationPanel.GetComponent<Image>().raycastTarget = false;
 
         preparationHeadlineText = CreatePreparationText("Headline", preparationPanel.transform,
             "LA SIGUIENTE HORDA SE PREPARA", 18, ScreenBannerFactory.HeadlineColor,
@@ -712,11 +712,11 @@ public class RoundManager : MonoBehaviour
         RectTransform buttonRect = bellButtonObject.GetComponent<RectTransform>();
         buttonRect.anchorMin = buttonRect.anchorMax = new Vector2(1f, 0.5f);
         buttonRect.pivot = new Vector2(1f, 0.5f);
-        buttonRect.anchoredPosition = new Vector2(-8f, 0f);
+        buttonRect.anchoredPosition = new Vector2(-14f, 6f);
         buttonRect.sizeDelta = new Vector2(54f, 54f);
 
         Image buttonImage = bellButtonObject.GetComponent<Image>();
-        buttonImage.color = new Color(0.22f, 0.19f, 0.13f, 1f);
+        MedievalMenuArt.Style(buttonImage, MedievalMenuArt.Header, Color.white);
 
         // ====================== NO PARECIA UN BOTON ======================
         //
@@ -736,9 +736,9 @@ public class RoundManager : MonoBehaviour
         button.targetGraphic = buttonImage;
         button.onClick.AddListener(RingTheBell);
         ColorBlock colors = button.colors;
-        colors.normalColor = new Color(0.28f, 0.24f, 0.15f, 1f);
-        colors.highlightedColor = new Color(0.48f, 0.38f, 0.18f, 1f);
-        colors.pressedColor = new Color(0.7f, 0.53f, 0.2f, 1f);
+        colors.normalColor = Color.white;
+        colors.highlightedColor = new Color(1f, 0.92f, 0.72f);
+        colors.pressedColor = new Color(0.79f, 0.66f, 0.52f);
         button.colors = colors;
 
         bellIconSprite = BellSpriteFactory.Icon;
@@ -747,10 +747,10 @@ public class RoundManager : MonoBehaviour
         RectTransform iconRect = iconObject.GetComponent<RectTransform>();
         iconRect.anchorMin = iconRect.anchorMax = new Vector2(0.5f, 0.5f);
         iconRect.pivot = new Vector2(0.5f, 0.5f);
-        iconRect.sizeDelta = new Vector2(34f, 34f);
+        iconRect.sizeDelta = new Vector2(32f, 32f);
         Image bellIcon = iconObject.GetComponent<Image>();
         bellIcon.sprite = bellIconSprite;
-        bellIcon.color = new Color(1f, 0.83f, 0.35f, 1f);
+        bellIcon.color = Color.white;
         bellIcon.raycastTarget = false;
 
         // La etiqueta: sin ella, una campana sola no dice que hace. Va debajo
@@ -761,22 +761,6 @@ public class RoundManager : MonoBehaviour
             new Vector2(-10f, -13f), new Vector2(10f, 0f));
 
         preparationPanel.SetActive(false);
-    }
-
-    private static GameObject CreatePreparationRect(string name, Transform parent,
-        Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot, Vector2 anchoredPosition,
-        Vector2 sizeDelta, Color color)
-    {
-        GameObject obj = new GameObject(name, typeof(RectTransform), typeof(Image));
-        obj.transform.SetParent(parent, false);
-        RectTransform rect = obj.GetComponent<RectTransform>();
-        rect.anchorMin = anchorMin;
-        rect.anchorMax = anchorMax;
-        rect.pivot = pivot;
-        rect.anchoredPosition = anchoredPosition;
-        rect.sizeDelta = sizeDelta;
-        obj.GetComponent<Image>().color = color;
-        return obj;
     }
 
     private static Text CreatePreparationText(string name, Transform parent, string value, int size,

@@ -644,6 +644,40 @@ public class Shop : MonoBehaviour
         Open(pauseNow: true);
     }
 
+    // ====================== LA FRANJA DE ARRIBA ES DEL PULSO ======================
+    //
+    // Pedido: "hay que reajustar todo el hud para dejar el espacio de arriba
+    // exclusivamente para la animacion de pulso del centro de energia (...) 1-
+    // Menu resumen de partida y game over".
+    //
+    // SE ESCALA Y NO SE BAJA, y la diferencia importa: medido en la escena, el
+    // contenido del menu va desde el titulo de AJUSTES (arriba de todo) hasta
+    // la fila de SALIR, que en 16:9 queda a dos puntos y medio del borde de
+    // abajo. Correrlo los ochenta de la franja hacia abajo le sacaria el ultimo
+    // boton de la pantalla: achicarlo lo justo para que entre DEBAJO es
+    // "reajustarlo", bajarlo es "esconderlo un poco".
+    //
+    // Y SE AJUSTA `menuPanel`, NUNCA `gameOverPanel`: el resumen de game over
+    // cuelga de `menuPanel`, asi que ajustar a los dos seria una escala adentro
+    // de otra, cada una midiendo lo que la otra acababa de mover. Ajustando al
+    // padre, el resumen viaja con el — y como la medicion solo cuenta a los
+    // hijos ACTIVOS, pausa y game over se miden cada uno con su propio alto.
+    //
+    // Y no hace nada cuando no hay franja: sin pulso —o con un espejo roto,
+    // que lo apaga— el margen es cero y el menu se ve exactamente como antes.
+    private void FitBelowPulse()
+    {
+        if (menuPanel == null) return;
+
+        RectTransform rect = menuPanel.transform as RectTransform;
+        if (rect == null) return;
+
+        TopAlertMargin.Attach(rect);
+
+        TopAlertMargin margin = menuPanel.GetComponent<TopAlertMargin>();
+        if (margin != null) margin.FitModalToCanvas();
+    }
+
     private void Open(bool pauseNow)
     {
         if (pauseNow) GameplayTimeScale.RequestPause(this);
@@ -651,6 +685,8 @@ public class Shop : MonoBehaviour
         MenuScreenLayout.RestoreShop(shopPanel);
         MenuScreenLayout.PrepareToOpen(menuPanel);
         if (menuPanel != null) menuPanel.SetActive(true);
+
+        FitBelowPulse();
         if (shopPanel != null) shopPanel.SetActive(false);
         if (abilitiesHud != null) abilitiesHud.SetActive(false);
         SetStatus("");
@@ -660,6 +696,10 @@ public class Shop : MonoBehaviour
         // no solo al morir — muestra los números "en vivo" si seguís jugando,
         // o la foto congelada del momento de tu muerte si llegaste por ahí.
         if (gameOverPanel != null) gameOverPanel.SetActive(true);
+
+        // El resumen acaba de encenderse: el cuadro mide mas que en pausa y
+        // hay que volver a medirlo. Ajusta al padre, que es quien se mueve.
+        FitBelowPulse();
 
         if (gameOverStats != null)
         {

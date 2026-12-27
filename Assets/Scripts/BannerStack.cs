@@ -73,8 +73,57 @@ public static class BannerStack
     /// cero al irse.</summary>
     public static float ExtraDrop
     {
-        get { return Mathf.Max(mirrorDrop, pulseDrop); }
+        get { return Mathf.Max(mirrorDrop, PulseDropHere); }
         set { mirrorDrop = value; }
+    }
+
+    // ====================== LA FRANJA DEL PULSO VIAJA EN PIXELES ======================
+    //
+    // Y tiene que viajar asi porque el pulso y las alertas NO VIVEN EN EL
+    // MISMO CANVAS, y los dos Canvas no escalan igual:
+    //
+    //   - el Canvas del juego: referencia 800x600, ajustando por ANCHO
+    //   - el del pulso (`TopmostCanvas`): referencia 960x540, ajustando mitad
+    //     y mitad
+    //
+    // En 1920x1080 eso es 2.4 pixeles por unidad contra 2.0: la misma "83" no
+    // mide lo mismo de un lado que del otro, y segun la proporcion de la
+    // pantalla la diferencia cambia de signo. Una reserva que a veces sobra y
+    // a veces falta es peor que ninguna, porque nadie puede confiar en ella.
+    //
+    // En pixeles los dos hablan el mismo idioma: el pulso publica lo que ocupa
+    // en pantalla y cada lector lo pasa a SUS unidades dividiendo por la
+    // escala de su propio Canvas.
+    private static float pulseDropPixels;
+    private static Canvas gameCanvas;
+
+    /// <summary>Lo que el pulso del Centro ocupa arriba, EN PIXELES de
+    /// pantalla, con su animacion incluida. Lo escribe `EarthPulseMini`
+    /// mientras existe, y lo pone en cero al irse.</summary>
+    public static float PulseDropPixels
+    {
+        get { return pulseDropPixels; }
+        set { pulseDropPixels = Mathf.Max(0f, value); }
+    }
+
+    /// <summary>La misma franja, ya en las unidades del Canvas del juego —que
+    /// es donde viven las alertas que la respetan.</summary>
+    private static float PulseDropHere
+    {
+        get
+        {
+            if (pulseDropPixels <= 0f) return 0f;
+
+            if (gameCanvas == null)
+            {
+                GameObject obj = GameObject.Find("Canvas");
+                if (obj != null) gameCanvas = obj.GetComponent<Canvas>();
+            }
+
+            float scale = gameCanvas != null ? gameCanvas.scaleFactor : 1f;
+
+            return scale > 0.01f ? pulseDropPixels / scale : pulseDropPixels;
+        }
     }
 
     // ====================== DOS COSAS RESERVAN ARRIBA, NO UNA ======================
@@ -92,16 +141,14 @@ public static class BannerStack
     //
     // `ExtraDrop` se conserva como propiedad para no tocar a sus tres lectores,
     // y su `set` sigue siendo el del espejo — que es el único que lo escribía.
+    //
+    // El del pulso NO es un campo más al lado de este: viaja en píxeles y se
+    // convierte al leerse, porque los dos no viven en el mismo Canvas. Ver
+    // `PulseDropPixels` arriba. Quedó uno solo a propósito — tener a la vez un
+    // `PulseDrop` en unidades y un `PulseDropPixels` invitaba a escribir el
+    // equivocado, y el error habría sido mudo: la reserva simplemente no
+    // aparecería.
     private static float mirrorDrop;
-    private static float pulseDrop;
-
-    /// <summary>Lo que el pulso del Centro ocupa arriba, con su animación
-    /// incluida. Lo escribe `EarthPulseMini` mientras existe.</summary>
-    public static float PulseDrop
-    {
-        get { return pulseDrop; }
-        set { pulseDrop = value; }
-    }
 
     /// <summary>Pide carril. Devuelve cuánto hay que BAJAR respecto de la
     /// altura de siempre (0 para el primero).
@@ -252,6 +299,7 @@ public static class BannerStack
         // hasta que cada uno se vuelva a anunciar. Sin esto, la franja del
         // nivel anterior seguiria empujando las alertas de este.
         mirrorDrop = 0f;
-        pulseDrop = 0f;
+        pulseDropPixels = 0f;
+        gameCanvas = null;
     }
 }

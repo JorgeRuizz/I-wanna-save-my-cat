@@ -222,7 +222,7 @@ print('   CONTROL A: animado por su cuenta con un seno se despega %.1f puntos'
 chequear('Vector2 position = new Vector2(x, SurfaceAt(x, scroll));' in CODIGO,
          'el planeta no esta centrado en la linea: o se anima aparte, o volvio '
          'a apoyarse encima')
-chequear('scene.SetPulse(time, scroll, position)' in CODIGO,
+chequear('scene.SetPulse(clock, scroll, position)' in CODIGO,
          'la escena ya no recibe el mismo corrimiento que el planeta: se '
          'podrian desfasar')
 
@@ -246,9 +246,15 @@ chequear(abs(velocidad_montana * pendiente - velocidades[0]) < 0.01,
 
 # LA VELOCIDAD NO PUEDE SER UN NUMERO APARTE. Si lo fuera, cambiar el ancho
 # del diente rompria los seis segundos sin que nadie se enterara.
-chequear('time / CycleSeconds' in CODIGO and '* ToothWidth' in CODIGO,
+chequear('clock / CycleSeconds' in CODIGO and '* ToothWidth' in CODIGO,
          'el corrimiento no sale del ciclo y del ancho del diente')
-chequear('Time.unscaledTime' in CODIGO,
+
+# EL RELOJ ES PROPIO Y SIGUE SIENDO EL DE AFUERA. Antes se leia `unscaledTime`
+# directo; ahora se acumula `unscaledDeltaTime` en un contador del pulso, que
+# es lo que permite CONGELARLO cuando el Centro muere (pedido: "cuando muera
+# el centro tambien debe detenerse el pulso de animarse"). Lo que importa no
+# cambio: con el menu abierto el reloj del juego esta en cero y este no.
+chequear('Time.unscaledDeltaTime' in CODIGO and 'clock += dt;' in CODIGO,
          'el pulso usa el reloj del juego: se congelaria con el menu abierto')
 chequear(not re.search(r'ScrollSpeed\s*=\s*[\d.]+f', CODIGO),
          'hay una velocidad de montaña escrita a mano: puede contradecir a '
@@ -341,20 +347,29 @@ print('   las cumbres siguen nevadas   OK')
 
 
 print('')
-print('5. Al lado de los corazones, preguntandole al panel')
+print('5. Donde cuelga')
 
-chequear('TopHud.PanelRect' in CODIGO,
-         'el pulso no le pregunta su recuadro al panel de los corazones')
-chequear('panel.rect.width + GapFromHud' in CODIGO,
-         'la posicion horizontal no sale del ancho del panel, que cambia con '
-         'lo que tenga adentro')
+# ====================== YA NO VA AL LADO DE LOS CORAZONES ======================
+#
+# Esta seccion pedia que el pulso se pegara al panel de las barras de vida
+# —`TopHud.PanelRect`, alineado por abajo— porque asi se habia pedido primero.
+# Despues llego la correccion: "el pulso quedo mal posicionado en horizontal:
+# aparece a la izquierda tapando hud de habilidades (...) deberia ir en el puro
+# medio de la pantalla a nivel horizontal".
+#
+# Asi que el pulso dejo de preguntarle nada al HUD: cuelga de su propio Canvas,
+# centrado arriba, y la franja que ocupa la reservan las alertas. Donde queda y
+# cuanto reserva se prueban en `sim_pulso_arriba.py` y en
+# `sim_franja_del_pulso.py`; lo que se sigue probando ACA es la escena de
+# adentro —la montaña, el planeta, el cielo— que no cambio.
+#
+# Lo que se conserva de la seccion vieja es lo que sigue valiendo: que el pulso
+# no dependa de la radio para existir ni para verse.
+chequear('TopHud.PanelRect' not in CODIGO,
+         'el pulso volvio a colgarse del panel de los corazones, que es '
+         'justamente de donde se lo saco')
+print('      centrado arriba y en su propio Canvas (ver `sim_pulso_arriba`)')
 
-# SE ALINEA POR ABAJO: las barras de vida son las filas de abajo del panel, y
-# arriba estan los botones. Pegando los bordes de abajo, el pulso queda al
-# lado de lo que se pidio.
-chequear('at.y - panel.rect.height + Height' in CODIGO,
-         'no se alinea por abajo con el panel: quedaria al lado de los '
-         'botones en vez de al lado de las barras de vida')
 chequear('WalkieTalkieMini' not in CODIGO,
          'el pulso sigue colgado del walkie talkie')
 # NO SE APAGA CON LA RADIO, y esa fue la causa de que no apareciera: la
@@ -368,9 +383,9 @@ chequear('radio.gameObject.activeInHierarchy' not in CODIGO,
 
 # Y se arma sin depender de que la radio ya exista: `Ensure` se llama una sola
 # vez, asi que un "todavia no" ahi se convierte en "nunca".
-chequear('UiFind.InCanvas("Player HUD")' in CODIGO,
-         'el pulso no busca su padre por su cuenta: si la radio no esta armada '
-         'todavia, no se arma nunca')
+chequear('UiFind.InCanvas("Player HUD")' not in CODIGO,
+         'el pulso volvio a colgar del "Player HUD": ahi fue donde aparecio '
+         'pegado a la izquierda tapando las habilidades')
 chequear('WalkieTalkieMini.MiniRect' not in
          CODIGO[CODIGO.index('static void Ensure'):CODIGO.index('private void Build')],
          '`Ensure` sigue dependiendo del recuadro de la radio')
@@ -396,7 +411,14 @@ chequear(estrellas != -1 and cumbre != -1 and estrellas < cumbre,
 # Y EL CIELO ES SIEMPRE EL MISMO: las posiciones salen de una cuenta sobre el
 # indice, no de un sorteo. Con `Random` cambiarian en cada nivel y la ventana
 # se leeria como si parpadeara entera.
-chequear('Random' not in CODIGO,
+#
+# SE MIRA LA ESCENA Y NO EL ARCHIVO ENTERO: los pedazos que salen volando
+# cuando el Centro muere SI se sortean, y tienen que sortearse — doce esquirlas
+# saliendo siempre con el mismo angulo y el mismo tamanio se leen como un
+# mecanismo, no como algo que reventó.
+ESCENA_DEL_PULSO = CODIGO[CODIGO.index('\ninternal sealed class PulseScene'):]
+
+chequear('Random' not in ESCENA_DEL_PULSO,
          'el cielo se sortea: cambiaria en cada nivel')
 chequear('% 106 + 3' in CODIGO and '% 17 + 28' in CODIGO,
          'las estrellas dejaron de salir de una cuenta fija sobre su indice')

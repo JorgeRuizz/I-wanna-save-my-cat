@@ -41,6 +41,73 @@ public class InteractPromptButton : MonoBehaviour
         player.AddComponent<InteractPromptButton>();
     }
 
+    // ====================== EL BOTON DICE QUE NO ALCANZA ======================
+    //
+    // Pedido: "agregar feedback visual cuando player intenta comprar cofre que
+    // no le alcanza: el feedback sera en el boton al hacer clic, con animacion
+    // o algo que de el feeling de no tener dinero suficiente".
+    //
+    // Es un reloj y no una corrutina, por el mismo motivo de siempre: apretar
+    // tres veces seguidas tiene que reiniciar el mismo meneo y no encadenar
+    // tres, que dejarian el boton temblando varios segundos y, peor, corrido
+    // de su sitio cuando terminen.
+    private const float DenySeconds = 0.4f;
+    private const float DenyShake = 7f;
+    private static readonly Color DenyRed = new Color(0.75f, 0.16f, 0.18f, 0.95f);
+
+    private float denyLeft;
+
+    /// <summary>Le avisa al boton que la compra no se pudo pagar. Estatico
+    /// porque hay UN solo boton de interaccion en pantalla —el de la oferta
+    /// mas cercana— y quien rechaza la compra (el cofre) no lo tiene en la
+    /// mano.</summary>
+    public static void Deny()
+    {
+        if (instance == null) return;
+
+        instance.denyLeft = DenySeconds;
+    }
+
+    private static InteractPromptButton instance;
+
+    private void Awake()
+    {
+        instance = this;
+    }
+
+    private void OnDestroy()
+    {
+        if (instance == this) instance = null;
+    }
+
+    /// <summary>El meneo y el rojo. Devuelve cuanto hay que correr el boton de
+    /// su sitio este cuadro.
+    ///
+    /// CON EL RELOJ SIN ESCALAR: el rechazo puede pasar con el mundo en camara
+    /// lenta por un minijuego abierto, y un temblor al 33% se lee como que el
+    /// juego se trabo en vez de como un "no".</summary>
+    private float UpdateDeny()
+    {
+        if (denyLeft <= 0f) return 0f;
+
+        denyLeft = Mathf.Max(0f, denyLeft - Time.unscaledDeltaTime);
+
+        float t = denyLeft / DenySeconds;
+
+        if (root != null)
+        {
+            Image background = root.GetComponent<Image>();
+
+            // Se escribe SIEMPRE el color, tambien al terminar: asi vuelve
+            // exacto al fondo de siempre en vez de quedarse rojizo.
+            if (background != null)
+                background.color = Color.Lerp(Background, DenyRed, t);
+        }
+
+        // Un meneo que se apaga, no un rebote: seno por lo que queda.
+        return Mathf.Sin(denyLeft * 46f) * DenyShake * t;
+    }
+
     private void LateUpdate()
     {
         // CON UNA VENTANA GRANDE ABIERTA, NO ESTA. Este botón vive en un
@@ -110,6 +177,10 @@ public class InteractPromptButton : MonoBehaviour
         // Igual que el boton de la daga: el tope cuenta el area segura.
         Vector2 insetMin = SafeAreaInsets.BottomLeft(uiCanvas);
         Vector2 insetMax = SafeAreaInsets.TopRight(uiCanvas);
+
+        // El meneo del rechazo se suma DESPUES de la cuenta y ANTES del tope,
+        // asi que un boton pegado al borde tiembla sin salirse de la pantalla.
+        anchored.x += UpdateDeny();
 
         float half = ButtonSize * 0.5f;
         anchored.x = Mathf.Clamp(anchored.x, half + insetMin.x,

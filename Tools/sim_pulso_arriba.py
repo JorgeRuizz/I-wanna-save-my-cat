@@ -151,14 +151,17 @@ print('      margen %.0f + lo que la muesca se coma   OK' % MARGEN)
 print('')
 print('3. La franja de las alertas')
 
-chequear('BannerStack.PulseDrop' in PULSO, 'el pulso no reserva nada')
+chequear('BannerStack.PulseDropPixels' in PULSO, 'el pulso no reserva nada')
 chequear('Height * HitScale' in PULSO,
          'CONTROL A: la reserva usa la altura en reposo, asi que el pulso '
          'crecido se mete en la franja de la alerta')
 
 reposo = MARGEN + ALTO
 crecido = MARGEN + ALTO * CRECE
-reserva = num(PULSO, r'BannerStack.PulseDrop = TopMargin \+ safeTop \+ Height \* HitScale \+ ([0-9.]+)f',
+# La reserva se publica en PIXELES —el pulso y las alertas viven en Canvas
+# distintos, ver `sim_franja_del_pulso.py`— asi que la cuenta termina en
+# `* scale`. Lo que se mide aca es el aire, que no depende de la escala.
+reserva = num(PULSO, r'\(TopMargin \+ safeTop \+ Height \* HitScale \+ ([0-9.]+)f\) \* scale',
               'aire de la reserva')
 
 print('')
@@ -173,11 +176,14 @@ chequear(crecido > reposo,
          'hace falta')
 
 # Y las dos reservas no se suman.
-chequear('Mathf.Max(mirrorDrop, pulseDrop)' in PILA,
+chequear('Mathf.Max(mirrorDrop, PulseDropHere)' in PILA,
          'CONTROL B: las reservas se suman en vez de tomar la mayor, y las '
          'alertas bajarian el doble')
-chequear('mirrorDrop = 0f;' in PILA and 'pulseDrop = 0f;' in PILA,
+chequear('mirrorDrop = 0f;' in PILA and 'pulseDropPixels = 0f;' in PILA,
          'las reservas no se limpian al cambiar de escena')
+chequear('public static float PulseDrop\n' not in PILA,
+         'quedo la franja vieja en unidades al lado de la de pixeles: se '
+         'puede escribir la equivocada y el fallo seria mudo')
 
 espejo, pulso = 90.0, crecido + reserva
 print('      con el espejo roto (%.0f) reservando a la vez: %.0f, no %.0f'
@@ -293,7 +299,10 @@ apagados = PULSO.count('arrowImage.enabled = false')
 chequear('if (!arrowImage.enabled) arrowImage.enabled = true;' in PULSO,
          'la flecha se vuelve a encender cada cuadro: eso es lo que la haria '
          'parpadear')
-chequear(apagados <= 2,
+# Tres sitios, y cada uno es una razon distinta de que no haya flecha: se
+# acabaron los 3 segundos, el Centro se ve en pantalla, o hay un espejo roto
+# comiendose el HUD entero. Encenderla es lo que pasa en un solo lugar.
+chequear(apagados <= 3,
          'la flecha se apaga desde %d lugares distintos' % apagados)
 print('')
 print('      cada golpe reinicia el reloj sin tocar el dibujo   OK')

@@ -1853,8 +1853,25 @@ public class EnergyCenterEffects : MonoBehaviour, IKnockbackable
         GameObject coreObject = new GameObject("YoYoElectricCore");
         yoYoGlow = glowObject.AddComponent<LineRenderer>();
         yoYoCore = coreObject.AddComponent<LineRenderer>();
-        ConfigureYoYoLine(yoYoGlow, new Color(0.15f, 0.55f, 1f, 0.55f), 0.14f, 8);
-        ConfigureYoYoLine(yoYoCore, new Color(0.7f, 0.95f, 1f, 1f), 0.045f, 9);
+        // ====================== LA CUERDA PASA POR ENCIMA DE LO QUE HAY EN EL PISO ======================
+        //
+        // Reporte: "por profundidad el lazo electrico debe estar por encima de
+        // cofres, actualmente el lazo aparece por debajo lo cual no tiene
+        // logica pues el cofre va pegado al suelo".
+        //
+        // Y la cuenta de antes lo dejaba debajo de TODO: el orden salia de
+        // `GroundOrder + order - 10`, o sea 2 y 3 contra los 4 de los cofres,
+        // los muebles y las cajas. La cuerda va del mago al Centro por el
+        // aire, asi que meterse por debajo de un bauil apoyado en el piso es
+        // exactamente al reves.
+        //
+        // 7 y 8: por encima de la banda del piso (4) y de los proyectiles (6),
+        // y bien por debajo de la Grieta (50) y del HUD. Que quede tambien por
+        // encima del mago y del Centro es lo correcto — es una cuerda que
+        // ELLOS sostienen, y una soga que desaparece detras de la mano de
+        // quien la tiene se ve peor que una que la cruza.
+        ConfigureYoYoLine(yoYoGlow, new Color(0.15f, 0.55f, 1f, 0.55f), 0.14f, 7);
+        ConfigureYoYoLine(yoYoCore, new Color(0.7f, 0.95f, 1f, 1f), 0.045f, 8);
     }
 
     private void ConfigureYoYoLine(LineRenderer line, Color color, float width, int order)
@@ -1865,9 +1882,10 @@ public class EnergyCenterEffects : MonoBehaviour, IKnockbackable
         line.endWidth = width;
         line.startColor = color;
         line.endColor = color;
-        // Glow y núcleo quedan debajo del piso/jugador/Centro y conservan su
-        // orden interno: el glow va una capa más abajo que el núcleo.
-        line.sortingOrder = GroundDepth.GroundOrder + order - 10;
+        // El orden llega ya resuelto (ver quien llama): el glow una capa por
+        // debajo del nucleo, los dos por encima de la banda del piso. Antes se
+        // le restaban diez aca adentro, que es lo que los hundia.
+        line.sortingOrder = order;
         line.material = yoYoMaterial;
     }
 
