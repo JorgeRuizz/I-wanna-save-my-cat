@@ -279,6 +279,7 @@ public class BookshelfChallenge : MonoBehaviour
 
         AbilityBookGameInfo info = new AbilityBookGameInfo
         {
+            GameIndex = index,
             Title = TitleFor(index),
 
             Cover = AbilityBookCoverFactory.ForGame(index, floor, ballSprite),
@@ -309,7 +310,9 @@ public class BookshelfChallenge : MonoBehaviour
                 + "impulsarlo por el recorrido y corrige con cuidado: cada golpe puede "
                 + "mandarlo más lejos de lo esperado.";
 
-            info.Controls = "Apunta con el ratón y golpea con CLIC DERECHO. Para "
+            info.Controls = InputMode.IsTouch
+                ? "Toca cerca del Centro para golpearlo con la daga. Para mandarlo a la derecha, toca a su izquierda. Usa PAUSA para detener el desafío."
+                : "Apunta con el ratón y golpea con CLIC DERECHO. Para "
                 + "empujarlo hacia una dirección, pégale desde el lado contrario. WASD "
                 + "no mueve al mago durante el desafío. El botón PAUSA congela el juego.";
 
@@ -333,17 +336,16 @@ public class BookshelfChallenge : MonoBehaviour
                 info.TaughtAbilities = MiniGameRewards.For(floor, index, GameDifficulty.Current);
 
             info.IsProvisional = false;
-            info.Instructions = "Explora un laberinto de pasillos de piedra sobre "
-                + "lava, sin una ruta marcada. Las losas se desmoronan tras pisarlas, "
-                + "así que busca ramales con cuidado y evita romper suelo que luego "
-                + "puedas necesitar.";
+            info.Instructions = "Las losas de bronce son firmes. El resto se agrieta al pisarlo. "
+                + "Cruza antes de que la roca se hunda en la lava.";
 
-            info.Controls = "WASD corrige suavemente el movimiento. Apunta con el "
-                + "ratón y golpea con CLIC DERECHO para impulsar con la daga. PAUSA "
-                + "congela el desafío; cerrar el libro también guarda la sesión.";
+            // SIN DAGA: este desafío es de conducción, no de tiro. Ver
+            // `AshBridgeMiniGame`, donde se arma la vista.
+            info.Controls = InputMode.IsTouch
+                ? "Usa la palanca para corregir el rumbo. Pausar o cerrar el libro guarda la partida."
+                : "Corrige el rumbo con WASD. Pausar o cerrar el libro guarda la partida.";
 
-            info.Goal = "Encuentra tres cifras ocultas en distintos pasillos, "
-                + "recuérdalas en el orden marcado y llega al terminal.";
+            info.Goal = "Encuentra las tres cifras en una sola travesía. Memoriza su orden por las gemas y llega a la terminal.";
 
             info.Difficulty = "Elige Fácil, Normal o Difícil antes de empezar. La dificultad "
                 + "cambia el tamaño de las habitaciones y "
@@ -403,25 +405,22 @@ public class BookshelfChallenge : MonoBehaviour
 
             info.IsProvisional = false;
             info.Instructions = "Encuentra cinco piezas en el tablero 6×6: dos números, "
-                + "el signo -, el signo = y un resultado. Las cinco piezas quedan "
-                + "visibles; el Centro empieza en una loseta vacía.";
+                + "el signo de la operación, el signo = y un resultado. Las cinco piezas "
+                + "quedan visibles; el Centro empieza en una loseta vacía.";
 
-            info.Controls = "Apunta con el ratón y golpea con CLIC DERECHO para "
-                + "impulsar al Centro con la daga. PAUSA guarda la sesión; cerrar "
-                + "el libro también conserva el recorrido.";
+            info.Controls = InputMode.IsTouch
+                ? "Avanza una loseta con las flechas. Vuelve sobre tu último paso para borrarlo."
+                : "Avanza una loseta con WASD o las flechas. Vuelve sobre tu último paso para borrarlo.";
 
-            info.Goal = "Conecta las cinco piezas en cualquier orden. Al final se "
-                + "comprueba si forman número - número = resultado; si la secuencia "
-                + "no sirve, el trazo se reinicia. Completarlo enseña la clave del "
-                + "tercer candado.";
+            info.Goal = "Resuelve tres operaciones seguidas —una resta, una multiplicación y "
+                + "una división— en el tiempo del intento para abrir el tercer candado. "
+                + "Si una falla, vuelves a la primera.";
 
-            info.Difficulty = "Elige Fácil, Normal o Difícil antes de empezar. "
-                + "La dificultad cambia el tiempo disponible para resolver el tablero.";
+            info.Difficulty = "La dificultad cambia el tiempo disponible y el tamaño de los "
+                + "números de las tres operaciones.";
 
-            info.Notes = "Cada loseta recorrida queda unida por un trazo dorado. "
-                + "Puedes elegir cualquier pieza; no puedes cruzar el trazo ni "
-                + "volver sobre una loseta conectada. La posición de las piezas y "
-                + "tu recorrido se conservan al pausar.";
+            info.Notes = "Las flechas doradas indican tu recorrido. No cruces tu propio trazo. "
+                + "Pausar o cerrar el libro conserva las piezas y el camino.";
             info.TaughtAbility = AbilityBookProgress.AbilityFor(floor, index);
             info.BuildPlayArea = page =>
             {
@@ -444,7 +443,7 @@ public class BookshelfChallenge : MonoBehaviour
         return info;
     }
 
-    private static string TitleFor(int index)
+    internal static string TitleFor(int index)
     {
         switch (index)
         {

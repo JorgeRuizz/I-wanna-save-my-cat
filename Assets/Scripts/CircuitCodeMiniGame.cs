@@ -6,7 +6,7 @@ using UnityEngine.UI;
 
 /// <summary>
 /// Desafio de circuito del tercer libro (ID estable 2). El Centro recorre un
-/// tablero 6x6 con la daga; conecta cinco piezas y valida la resta al final.
+/// tablero 6x6 con WASD; conecta cinco piezas y valida la operacion al final.
 /// La semilla y el recorrido se guardan en AbilityBookProgress.Session.
 /// </summary>
 public class CircuitCodeMiniGame : MonoBehaviour
@@ -15,7 +15,6 @@ public class CircuitCodeMiniGame : MonoBehaviour
     private const int Side = 6;
     private const float BallDiameter = 0.62f;
     private const float KeyboardStepSeconds = 0.14f;
-    private const float DaggerBacktrackAlignment = 0.55f;
     private static readonly Vector2 BoardOrigin = AbilityBookMiniMap.Origin + new Vector2(0f, 300f);
     private static CircuitCodeMiniGame live;
     private static int exitRequestedFloor = -1;
@@ -23,19 +22,25 @@ public class CircuitCodeMiniGame : MonoBehaviour
     [Serializable]
     private sealed class SavedState
     {
-        public int Version = 2;
+        public int Version = 3;
         public int[] Values;
         public int[] SymbolCells;
         public int[] PathCells;
         public int NextSymbol;
+
+        /// <summary>Cual de las tres operaciones se estaba resolviendo. Las
+        /// sesiones de la version 2 no lo traen y quedan en cero, que es la
+        /// primera — justo donde una partida vieja de una sola resta
+        /// corresponde.</summary>
+        public int Stage;
     }
 
     private static readonly Color Gold = new Color(1f, 0.72f, 0.24f);
-    private static readonly Color Dark = new Color(0.07f, 0.09f, 0.14f, 0.9f);
-    private const int SymbolIconSize = 16;
-    private static readonly Sprite[] digitIcons = new Sprite[50];
-    private static Sprite minusIcon;
-    private static Sprite equalsIcon;
+    // Las piezas dibujadas, por pieza y por valor. Antes era un arreglo de
+    // cincuenta —cinco ranuras por diez digitos— y alcanzaba porque todo valor
+    // entraba en una cifra. Con multiplicaciones y divisiones los resultados
+    // llegan al ochenta y uno, asi que la clave es el valor entero.
+    private static readonly Dictionary<int, Sprite> symbolIcons = new Dictionary<int, Sprite>(64);
     private readonly List<int> route = new List<int>(36);
     private readonly HashSet<int> visited = new HashSet<int>();
     private readonly List<GameObject> pathLines = new List<GameObject>(35);
@@ -43,6 +48,21 @@ public class CircuitCodeMiniGame : MonoBehaviour
     private int floor;
     private int seed;
     private int nextSymbol;
+
+    // ====================== TRES OPERACIONES, NO UNA ======================
+    //
+    // Pedido: "que sean 3 operaciones que aumentan de dificultad las que se
+    // tienen que resolver en el tiempo del intento, si se falla se devuelve al
+    // 1er intento. Agrega dificultad con multiplicaciones, divisiones, etc."
+    //
+    // Cual va: 0 la resta, 1 la multiplicacion, 2 la division. El reloj es UNO
+    // para las tres (el del intento, que ya existia), asi que la dificultad de
+    // verdad no esta en cada cuenta sino en encadenarlas sin equivocarse.
+    //
+    // Y equivocarse cuesta las tres: fallar vuelve a la primera. Sin eso la
+    // tercera seria un tramite —fallas, reintentas la misma, y el reloj
+    // alcanza igual— y lo que se pidio es que el error duela.
+    private int stage;
     private int[] values;
     private int[] symbolCells;
     private Dictionary<int, int> symbolsByCell;
@@ -55,7 +75,6 @@ public class CircuitCodeMiniGame : MonoBehaviour
     private bool ending;
     private bool resumeFrozen;
     private bool attended;
-    private bool daggerBacktrackActive;
     private Coroutine keyboardStepRoutine;
 
     private GameObject board;
@@ -63,7 +82,6 @@ public class CircuitCodeMiniGame : MonoBehaviour
     private AbilityBookBall ballBrain;
     private Rigidbody2D ballBody;
     private AbilityBookMiniCamera view;
-    private AbilityBookDagger dagger;
     private RectTransform hostPage;
     private RectTransform viewport;
     private GameObject pageHost;
@@ -71,7 +89,7 @@ public class CircuitCodeMiniGame : MonoBehaviour
     private Text timerText;
     private Text progressText;
     private Text feedbackText;
-    private Text equationHintText;
+    private readonly Image[] slots = new Image[5];
     private Image progressFill;
     private PageLink pageLink;
 
@@ -159,8 +177,8 @@ public class CircuitCodeMiniGame : MonoBehaviour
         AbilityBookPageMenu.Show(page, "EL CIRCUITO DE LA CLAVE",
             new[]
             {
-                "Encuentra dos números, -, = y el resultado en el tablero 6x6.",
-                "Conéctalos en cualquier orden; la resta se valida al final y el trazo no puede cruzarse.",
+                "Tres operaciones seguidas: una resta, una multiplicación y una división.",
+                "Conecta las cinco piezas en orden sin cruzar tu trazo. Si fallas, vuelves a la primera.",
             },
             new[]
             {
@@ -178,7 +196,8 @@ public class CircuitCodeMiniGame : MonoBehaviour
     {
         return new AbilityBookPageMenu.Option
         {
-            Label = DifficultyName(level).ToUpper() + "   ·   "
+            Emblem = BookChallengeHud.Difficulty(level),
+            Label = GameLanguage.Translate(DifficultyName(level)).ToUpperInvariant() + "   ·   "
                 + AbilityBookRewards.LevelRangeText(level),
             Color = color,
             Action = () => Create(page, sprite, floor, level,
@@ -191,17 +210,20 @@ public class CircuitCodeMiniGame : MonoBehaviour
     {
         SavedState state = ReadState(saved.Payload);
         int reached = state != null ? Mathf.Clamp(state.NextSymbol, 0, 5) : 0;
+        int atStage = state != null ? Mathf.Clamp(state.Stage, 0, Stages - 1) : 0;
         AbilityBookPageMenu.Show(page, "CIRCUITO EN PAUSA",
             new[]
             {
-                "Símbolos conectados:  " + reached + "/5",
-                "Dificultad:  " + DifficultyName(saved.Difficulty),
+                (GameLanguage.IsEnglish ? "Step:  " : "Operación:  ") + (atStage + 1) + "/" + Stages,
+                (GameLanguage.IsEnglish ? "Connected pieces:  " : "Símbolos conectados:  ") + reached + "/5",
+                (GameLanguage.IsEnglish ? "Difficulty:  " : "Dificultad:  ") + GameLanguage.Translate(DifficultyName(saved.Difficulty)),
             },
             new[]
             {
                 new AbilityBookPageMenu.Option
                 {
                     Label = "REANUDAR",
+                    Emblem = PauseMenuGlyphs.Play,
                     Color = AbilityBookPageMenu.GoColor,
                     Action = () => Create(page, sprite, floor, saved.Difficulty, saved.Seed, saved),
                 },
@@ -249,7 +271,23 @@ public class CircuitCodeMiniGame : MonoBehaviour
     {
         board = new GameObject("Tablero6x6");
         board.transform.position = new Vector3(BoardOrigin.x, BoardOrigin.y, 0f);
-        GenerateSymbols();
+        // La partida guardada determina tanto los dibujos como el recorrido.
+        // Dibujar con la semilla y leer las piezas después podía desfasar ambos.
+        SavedState savedBoard = saved != null ? ReadState(saved.Payload) : null;
+        if (savedBoard != null && (savedBoard.Version == 1 || savedBoard.Version == 2)
+            && savedBoard.Values != null && savedBoard.Values.Length == 5
+            && savedBoard.SymbolCells != null && savedBoard.SymbolCells.Length == 5)
+        {
+            values = savedBoard.Values;
+            symbolCells = savedBoard.SymbolCells;
+        }
+        else
+        {
+            savedBoard = null;
+            GenerateSymbols();
+        }
+        symbolsByCell = new Dictionary<int, int>(5);
+        for (int i = 0; i < symbolCells.Length; i++) symbolsByCell[symbolCells[i]] = i;
         BuildTiles();
         BuildBall(sprite);
         ball.position = CellWorld(currentCell);
@@ -279,26 +317,88 @@ public class CircuitCodeMiniGame : MonoBehaviour
         // mas tamanio.
         view = AbilityBookMiniCamera.Create(ball, new Rect(
             BoardOrigin.x, BoardOrigin.y, Side - 1, Side - 1));
-        if (saved != null) Restore(saved);
+        if (saved != null) Restore(saved, savedBoard);
         live = this;
-        progress = nextSymbol / 5f;
+        RefreshProgressValue();
         Attach(page);
         AbilityBookProgress.ClearSession();
         if (saved != null) StartCoroutine(ResumeRoutine());
     }
 
+    /// <summary>Cuantas operaciones hay que encadenar en un intento.</summary>
+    private const int Stages = 3;
+
+    /// <summary>El signo de cada etapa, en el orden en que cuestan.
+    ///
+    /// LA RESTA, LA MULTIPLICACION Y LA DIVISION, y ese orden no es un
+    /// capricho: la resta se lee de un vistazo, la tabla hay que recordarla, y
+    /// la division es la tabla al reves — que es la que todo el mundo tarda
+    /// mas en contestar.</summary>
+    private static int OperatorFor(int stageIndex)
+    {
+        return stageIndex <= 0 ? -1 : stageIndex == 1 ? -3 : -4;
+    }
+
+    /// <summary>El numero mas grande que puede aparecer, segun la dificultad
+    /// elegida. Es lo unico que la dificultad le cambia a las cuentas: el
+    /// orden de las tres operaciones es siempre el mismo porque ES la
+    /// progresion.</summary>
+    private static int Ceiling(DifficultyLevel level)
+    {
+        return level == DifficultyLevel.Facil ? 5
+            : level == DifficultyLevel.Dificil ? 9 : 7;
+    }
+
     private void GenerateSymbols()
     {
-        System.Random random = new System.Random(seed);
-        int minuend = 0, subtrahend = 0, result = 0;
-        for (int tries = 0; tries < 32; tries++)
+        // La semilla se mueve con la etapa: el mismo intento no puede repetir
+        // el mismo tablero tres veces, y volver a la primera despues de fallar
+        // tiene que dar la cuenta de la primera otra vez (ver `stage`).
+        System.Random random = new System.Random(seed * 31 + stage * 7919 + 13);
+        int top = Ceiling(difficulty);
+        int op = OperatorFor(stage);
+        int left, right, result;
+
+        if (op == -3)
         {
-            minuend = random.Next(6, 10);
-            subtrahend = random.Next(1, 5);
-            result = minuend - subtrahend;
-            if (result > 0 && result != subtrahend) break;
+            // ====================== LOS DOS FACTORES NO PUEDEN SER IGUALES ======================
+            //
+            // Las dos piezas de los operandos son DORADAS las dos (ver
+            // `SymbolTileColor`): el jugador las distingue por el numero y por
+            // nada mas. Con 3 x 3 vería dos losetas idénticas y tendría que
+            // adivinar cuál es la primera — y el trazo se valida por orden, asi
+            // que elegir la otra falla aunque la cuenta sea la misma.
+            //
+            // Un acertijo con dos soluciones que acepta una sola no es
+            // dificultad, es una trampa. La resta no lo necesita (el minuendo
+            // siempre es mayor) y la division tampoco (el dividendo es el
+            // producto); solo la multiplicacion puede repetir.
+            left = random.Next(2, top + 1);
+            do { right = random.Next(2, top + 1); } while (right == left && top > 2);
+            result = left * right;
         }
-        values = new[] { minuend, -1, subtrahend, -2, result };
+        else if (op == -4)
+        {
+            // Se arma al reves para que la division sea exacta: el dividendo
+            // sale del producto. Una cuenta con resto no tiene pieza que la
+            // diga.
+            right = random.Next(2, top + 1);
+            result = random.Next(2, top + 1);
+            left = right * result;
+        }
+        else
+        {
+            left = 0; right = 0; result = 0;
+            for (int tries = 0; tries < 32; tries++)
+            {
+                left = random.Next(top + 1, top * 2 + 1);
+                right = random.Next(1, top);
+                result = left - right;
+                if (result > 0 && result != right) break;
+            }
+        }
+
+        values = new[] { left, op, right, -2, result };
         symbolCells = new int[5];
         HashSet<int> used = new HashSet<int>();
         symbolCells[0] = random.Next(0, Side * Side);
@@ -309,12 +409,32 @@ public class CircuitCodeMiniGame : MonoBehaviour
             do { cell = random.Next(0, Side * Side); } while (!used.Add(cell));
             symbolCells[i] = cell;
         }
-        symbolsByCell = new Dictionary<int, int>(5);
-        for (int i = 0; i < symbolCells.Length; i++) symbolsByCell[symbolCells[i]] = i;
+    }
+
+    /// <summary>La cuenta que las piezas dicen, resuelta.</summary>
+    private static int Apply(int left, int op, int right)
+    {
+        if (op == -3) return left * right;
+        if (op == -4) return right == 0 ? int.MinValue : left / right;
+
+        return left - right;
+    }
+
+    /// <summary>Lo que se avanzo del intento entero: las etapas terminadas mas
+    /// las piezas de la que esta en curso.</summary>
+    private void RefreshProgressValue()
+    {
+        progress = (stage * 5 + Mathf.Min(nextSymbol, 5)) / (Stages * 5f);
     }
 
     private void BuildTiles()
     {
+        var surround = new GameObject("SalaDelCircuito").AddComponent<SpriteRenderer>();
+        surround.transform.SetParent(board.transform, false);
+        surround.transform.localPosition = new Vector3(2.5f, 2.5f, 0f);
+        surround.sprite = CircuitBookArt.Board;
+        surround.sortingOrder = 0;
+
         for (int y = 0; y < Side; y++)
         {
             for (int x = 0; x < Side; x++)
@@ -326,14 +446,11 @@ public class CircuitCodeMiniGame : MonoBehaviour
                 SpriteRenderer renderer = tile.AddComponent<SpriteRenderer>();
                 renderer.sprite = AbilityBookTileFactory.Floor((x * 11 + y * 7 + seed) & 7, false).sprite;
                 renderer.sortingOrder = 1;
-                int symbolIndex;
-                if (symbolsByCell.TryGetValue(id, out symbolIndex))
-                {
-                    renderer.color = SymbolTileColor(symbolIndex);
-                    BuildSymbolIcon(tile.transform, values[symbolIndex], symbolIndex);
-                }
+                tiles[id] = renderer;
             }
         }
+
+        PaintSymbolLayer();
 
         // Los límites se dibujan como franja de piedra y también contienen la
         // bola; no hay geometría invisible dentro de las 36 losetas.
@@ -356,9 +473,7 @@ public class CircuitCodeMiniGame : MonoBehaviour
         GameObject edge = new GameObject(horizontal ? "BordeHorizontal" : "BordeVertical");
         edge.transform.SetParent(board.transform, false);
         edge.transform.localPosition = localPosition;
-        SpriteRenderer renderer = edge.AddComponent<SpriteRenderer>();
-        renderer.sprite = AbilityBookTileFactory.Wall(1, true).sprite;
-        renderer.sortingOrder = 3;
+        // Las cuatro paredes están dibujadas a escala en SalaDelCircuito.
         edge.transform.localScale = size;
         BoxCollider2D collider = edge.AddComponent<BoxCollider2D>();
         collider.size = Vector2.one;
@@ -397,111 +512,72 @@ public class CircuitCodeMiniGame : MonoBehaviour
         return bestId >= 0 ? FromId(bestId) : new Vector2Int(centerX, centerY);
     }
 
-    private static void BuildSymbolIcon(Transform parent, int value, int symbolIndex)
+    // Las losetas se guardan para poder repintar las piezas sin rehacer el
+    // tablero: entre una operacion y la siguiente cambian los cinco simbolos y
+    // nada mas — el piso, las paredes y la camara siguen siendo los mismos.
+    private readonly SpriteRenderer[] tiles = new SpriteRenderer[Side * Side];
+    private readonly List<GameObject> symbolArt = new List<GameObject>(5);
+
+    /// <summary>Pinta las cinco piezas de la operacion en curso y borra las
+    /// de la anterior.</summary>
+    private void PaintSymbolLayer()
+    {
+        for (int i = 0; i < symbolArt.Count; i++)
+            if (symbolArt[i] != null) Destroy(symbolArt[i]);
+        symbolArt.Clear();
+
+        for (int id = 0; id < tiles.Length; id++)
+            if (tiles[id] != null) tiles[id].color = Color.white;
+
+        for (int id = 0; id < tiles.Length; id++)
+        {
+            int symbolIndex;
+            if (tiles[id] == null || !symbolsByCell.TryGetValue(id, out symbolIndex)) continue;
+
+            tiles[id].color = SymbolTileColor(symbolIndex);
+            symbolArt.Add(BuildSymbolIcon(tiles[id].transform, values[symbolIndex], symbolIndex));
+        }
+    }
+
+    private static GameObject BuildSymbolIcon(Transform parent, int value, int symbolIndex)
     {
         GameObject icon = new GameObject("PiezaDeEcuacion");
         icon.transform.SetParent(parent, false);
         icon.transform.localPosition = new Vector3(0f, 0f, -0.08f);
-        icon.transform.localScale = Vector3.one * 0.66f;
+        icon.transform.localScale = Vector3.one * 0.81f;
         SpriteRenderer renderer = icon.AddComponent<SpriteRenderer>();
         renderer.sprite = SymbolIcon(value, symbolIndex);
         renderer.sortingOrder = 6;
+
+        return icon;
     }
 
     private static Sprite SymbolIcon(int value, int symbolIndex)
     {
-        if (value == -1)
-        {
-            if (minusIcon == null) minusIcon = BuildSymbolSprite(value, symbolIndex);
-            return minusIcon;
-        }
-        if (value == -2)
-        {
-            if (equalsIcon == null) equalsIcon = BuildSymbolSprite(value, symbolIndex);
-            return equalsIcon;
-        }
+        int key = symbolIndex * 1000 + value + 8;
+        Sprite cached;
+        if (symbolIcons.TryGetValue(key, out cached) && cached != null) return cached;
 
-        int digit = Mathf.Clamp(value, 0, 9);
-        int cacheIndex = symbolIndex * 10 + digit;
-        if (digitIcons[cacheIndex] == null)
-            digitIcons[cacheIndex] = BuildSymbolSprite(digit, symbolIndex);
-        return digitIcons[cacheIndex];
+        cached = BuildSymbolSprite(value, symbolIndex);
+        symbolIcons[key] = cached;
+
+        return cached;
     }
 
     private static Sprite BuildSymbolSprite(int value, int symbolIndex)
     {
-        Color[] pixels = new Color[SymbolIconSize * SymbolIconSize];
-        Color plate = new Color(0.035f, 0.045f, 0.075f, 1f);
-        Color border = SymbolTileColor(symbolIndex);
-        Color inkShadow = new Color(0.005f, 0.008f, 0.018f, 1f);
-        Color ink = new Color(1f, 0.95f, 0.72f, 1f);
+        return CircuitBookArt.Symbol(value, symbolIndex, value < 0 ? null : DigitGlyphs(value));
+    }
 
-        for (int y = 1; y < SymbolIconSize - 1; y++)
-        {
-            for (int x = 1; x < SymbolIconSize - 1; x++)
-            {
-                bool edge = x == 1 || x == SymbolIconSize - 2
-                    || y == 1 || y == SymbolIconSize - 2;
-                SetSymbolPixel(pixels, x, y, edge ? border : plate);
-            }
-        }
+    /// <summary>Las cifras de un numero, de izquierda a derecha. Dos como
+    /// mucho: ningun resultado pasa del ochenta y uno.</summary>
+    private static string[][] DigitGlyphs(int value)
+    {
+        value = Mathf.Clamp(value, 0, 99);
 
-        if (value == -1 || value == -2)
-        {
-            int[] rows = value == -1 ? new[] { 7, 8 } : new[] { 5, 6, 9, 10 };
-            for (int row = 0; row < rows.Length; row++)
-                for (int x = 5; x <= 10; x++)
-                    SetSymbolPixel(pixels, x + 1, rows[row] - 1, inkShadow);
-            for (int row = 0; row < rows.Length; row++)
-                for (int x = 5; x <= 10; x++)
-                    SetSymbolPixel(pixels, x, rows[row], ink);
-        }
-        else
-        {
-            string[] glyph = DigitGlyph(value);
-            for (int row = 0; row < glyph.Length; row++)
-            {
-                int y = 11 - row * 2;
-                for (int column = 0; column < glyph[row].Length; column++)
-                {
-                    if (glyph[row][column] != '1') continue;
-                    int x = 5 + column * 2;
-                    SetSymbolPixel(pixels, x + 1, y - 1, inkShadow);
-                    SetSymbolPixel(pixels, x + 2, y - 1, inkShadow);
-                    SetSymbolPixel(pixels, x + 1, y, inkShadow);
-                    SetSymbolPixel(pixels, x + 2, y, inkShadow);
-                }
-            }
-
-            for (int row = 0; row < glyph.Length; row++)
-            {
-                int y = 11 - row * 2;
-                for (int column = 0; column < glyph[row].Length; column++)
-                {
-                    if (glyph[row][column] != '1') continue;
-                    int x = 5 + column * 2;
-                    SetSymbolPixel(pixels, x, y, ink);
-                    SetSymbolPixel(pixels, x + 1, y, ink);
-                    SetSymbolPixel(pixels, x, y + 1, ink);
-                    SetSymbolPixel(pixels, x + 1, y + 1, ink);
-                }
-            }
-        }
-
-        Texture2D texture = new Texture2D(SymbolIconSize, SymbolIconSize,
-            TextureFormat.RGBA32, false)
-        {
-            filterMode = FilterMode.Point,
-            wrapMode = TextureWrapMode.Clamp,
-            name = "PiezaCircuito_" + value + "_" + symbolIndex,
-        };
-        texture.SetPixels(pixels);
-        texture.Apply(false, false);
-        Sprite sprite = Sprite.Create(texture,
-            new Rect(0, 0, SymbolIconSize, SymbolIconSize),
-            new Vector2(0.5f, 0.5f), SymbolIconSize);
-        sprite.name = texture.name + "Sprite";
-        return sprite;
+        return value < 10
+            ? new[] { DigitGlyph(value) }
+            : new[] { DigitGlyph(value / 10), DigitGlyph(value % 10) };
     }
 
     private static string[] DigitGlyph(int digit)
@@ -519,12 +595,6 @@ public class CircuitCodeMiniGame : MonoBehaviour
             case 8: return new[] { "111", "101", "111", "101", "111" };
             default: return new[] { "111", "101", "111", "001", "111" };
         }
-    }
-
-    private static void SetSymbolPixel(Color[] pixels, int x, int y, Color color)
-    {
-        if (x < 0 || y < 0 || x >= SymbolIconSize || y >= SymbolIconSize) return;
-        pixels[y * SymbolIconSize + x] = color;
     }
 
     private void BuildBall(Sprite sprite)
@@ -554,19 +624,14 @@ public class CircuitCodeMiniGame : MonoBehaviour
         ball.position = CellWorld(currentCell);
     }
 
-    private void Restore(AbilityBookProgress.Session saved)
+    private void Restore(AbilityBookProgress.Session saved, SavedState state)
     {
         elapsed = Mathf.Max(0f, saved.Elapsed);
-        SavedState state = ReadState(saved.Payload);
-        if (state != null && (state.Version == 1 || state.Version == 2)
-            && state.Values != null
-            && state.Values.Length == 5 && state.SymbolCells != null
-            && state.SymbolCells.Length == 5)
+        if (state != null)
         {
-            values = state.Values;
-            symbolCells = state.SymbolCells;
-            symbolsByCell.Clear();
-            for (int i = 0; i < 5; i++) symbolsByCell[symbolCells[i]] = i;
+            // Las sesiones de antes de las tres operaciones no traen etapa y
+            // quedan en la primera, que es donde su única resta corresponde.
+            stage = Mathf.Clamp(state.Stage, 0, Stages - 1);
             route.Clear();
             visited.Clear();
             if (state.PathCells != null)
@@ -597,7 +662,7 @@ public class CircuitCodeMiniGame : MonoBehaviour
         // La geometría se reconstruye determinísticamente desde la semilla;
         // actualizar la tabla restaurada no crea símbolos duplicados.
         for (int i = 0; i < route.Count - 1; i++) AddPathLine(FromId(route[i]), FromId(route[i + 1]));
-        progress = nextSymbol / 5f;
+        RefreshProgressValue();
     }
 
     private int CountConnectedSymbols()
@@ -644,19 +709,13 @@ public class CircuitCodeMiniGame : MonoBehaviour
             Mathf.Clamp(Mathf.FloorToInt(local.y + 0.5f), 0, Side - 1));
         if (target == currentCell) return;
 
-        // La daga puede deshacer únicamente el extremo del circuito y solo
-        // cuando el golpe fue dirigido hacia el tramo inmediatamente anterior.
-        // WASD nunca entra por esta ruta: solo el impacto de daga la habilita.
-        if (daggerBacktrackActive)
+        // DESHACER TAMBIEN ENTRA POR ACA, por si el Centro termina en la
+        // loseta anterior sin pasar por el paso de teclado (un rebote contra
+        // el borde, una reanudacion). Es la misma regla que WASD: solo el
+        // extremo del trazo, y solo retrocediendo exactamente un tramo.
+        if (route.Count > 1 && target == FromId(route[route.Count - 2]))
         {
-            if (route.Count > 1 && target == FromId(route[route.Count - 2]))
-            {
-                UndoLastCell();
-                return;
-            }
-
-            daggerBacktrackActive = false;
-            RejectStep("Para corregir el circuito, golpea con la daga hacia el tramo anterior.");
+            UndoLastCell();
             return;
         }
 
@@ -698,7 +757,6 @@ public class CircuitCodeMiniGame : MonoBehaviour
             direction = Vector2Int.right;
         else return;
 
-        daggerBacktrackActive = false;
         Vector2Int next = currentCell + direction;
         if (next.x < 0 || next.x >= Side || next.y < 0 || next.y >= Side)
         {
@@ -706,9 +764,27 @@ public class CircuitCodeMiniGame : MonoBehaviour
             return;
         }
 
+        // ====================== DESHACER ES VOLVER SOBRE TUS PASOS ======================
+        //
+        // Antes esto lo hacia la daga: un golpe dirigido hacia el tramo
+        // anterior lo borraba. Sacada la daga (ver donde se arma la vista),
+        // deshacer tenia que mudarse a WASD o el trazo se volvia una condena —
+        // una loseta mal elegida y no quedaba mas que esperar a que se acabe
+        // el tiempo.
+        //
+        // Y la tecla correcta es la que ya tenias en el dedo: caminar HACIA
+        // ATRAS por donde viniste. No hay nada que aprender; es lo que
+        // cualquiera prueba primero cuando se equivoca de casilla.
+        if (route.Count > 1 && ToId(next) == route[route.Count - 2])
+        {
+            UndoLastCell();
+            if (ballBrain != null) ballBrain.Respawn(CellWorld(currentCell));
+            return;
+        }
+
         if (visited.Contains(ToId(next)))
         {
-            ShowCircuitFeedback("Esa loseta ya está conectada. WASD no deshace el trazo; usa la daga hacia atrás.", false);
+            ShowCircuitFeedback("El circuito no puede cruzarse. Vuelve sobre tu último paso para borrarlo.", false);
             return;
         }
 
@@ -749,35 +825,6 @@ public class CircuitCodeMiniGame : MonoBehaviour
         keyboardStepRoutine = null;
     }
 
-    private void HandleDaggerHit(Vector2 direction)
-    {
-        if (finished || ballBrain == null || ballBrain.Falling) return;
-
-        // Si el golpe interrumpe un paso WASD, el paso no se registra a medias;
-        // la daga lanza el Centro desde la última loseta completada.
-        if (keyboardStepRoutine != null)
-        {
-            StopCoroutine(keyboardStepRoutine);
-            keyboardStepRoutine = null;
-            if (ballBody != null) ballBody.position = CellWorld(currentCell);
-        }
-        else
-        {
-            ProcessBallPosition();
-        }
-
-        daggerBacktrackActive = false;
-        if (finished || route.Count < 2) return;
-
-        Vector2 previousSegment = CellWorld(FromId(route[route.Count - 2]))
-            - CellWorld(currentCell);
-        daggerBacktrackActive = Vector2.Dot(direction.normalized,
-            previousSegment.normalized) >= DaggerBacktrackAlignment;
-
-        if (daggerBacktrackActive)
-            ShowCircuitFeedback("Golpe hacia atrás: el tramo anterior se deshará.", true);
-    }
-
     private void UndoLastCell()
     {
         if (route.Count < 2) return;
@@ -794,8 +841,8 @@ public class CircuitCodeMiniGame : MonoBehaviour
 
         currentCell = FromId(route[route.Count - 1]);
         nextSymbol = CountConnectedSymbols();
-        progress = nextSymbol / 5f;
-        ShowCircuitFeedback("Tramo deshecho. Elige otra loseta con WASD o impulsa el Centro con la daga.", true);
+        RefreshProgressValue();
+        ShowCircuitFeedback("Tramo deshecho. Elige otra loseta.", true);
         RefreshHud();
         RefreshWindowLabels();
     }
@@ -826,16 +873,17 @@ public class CircuitCodeMiniGame : MonoBehaviour
         if (symbolsByCell.TryGetValue(id, out symbolIndex))
         {
             nextSymbol++;
-            progress = nextSymbol / 5f;
+            RefreshProgressValue();
             if (feedbackText != null)
             {
                 feedbackText.color = new Color(0.95f, 0.9f, 0.68f);
-                feedbackText.text = "Pieza " + nextSymbol + "/5 conectada. La secuencia se revisa al final.";
+                feedbackText.text = GameLanguage.Translate("¡Pieza conectada! Sigue el circuito.");
             }
             if (nextSymbol >= 5)
             {
-                if (IsEquationRouteCorrect()) Win();
-                else ResetAfterWrongEquation();
+                if (!IsEquationRouteCorrect()) ResetAfterWrongEquation();
+                else if (stage + 1 < Stages) AdvanceStage();
+                else Win();
                 return false;
             }
         }
@@ -853,7 +901,7 @@ public class CircuitCodeMiniGame : MonoBehaviour
             expectedSymbol++;
         }
 
-        return expectedSymbol == 5 && values[0] - values[2] == values[4];
+        return expectedSymbol == 5 && Apply(values[0], values[1], values[2]) == values[4];
     }
 
     private string ConnectedEquation()
@@ -871,13 +919,83 @@ public class CircuitCodeMiniGame : MonoBehaviour
 
     private string SymbolText(int symbolIndex)
     {
-        int value = values[symbolIndex];
-        return value == -1 ? "-" : value == -2 ? "=" : value.ToString();
+        return SignText(values[symbolIndex]);
     }
 
+    private static string SignText(int value)
+    {
+        return value == -1 ? "-" : value == -2 ? "="
+            : value == -3 ? "x" : value == -4 ? "÷" : value.ToString();
+    }
+
+    /// <summary>El hueco que todavia no se traza, con el signo de ESTA
+    /// operacion: "? x ? = ?" dice que toca multiplicar sin tener que
+    /// leerlo en ningun lado.</summary>
+    private string BlankEquation()
+    {
+        return "? " + SignText(OperatorFor(stage)) + " ? = ?";
+    }
+
+    /// <summary>Resuelta una, se arma la siguiente SIN tocar el reloj: el
+    /// tiempo del intento es uno solo para las tres.</summary>
+    private void AdvanceStage()
+    {
+        string solved = ConnectedEquation();
+
+        stage++;
+        GenerateSymbols();
+        RestartBoard();
+
+        if (feedbackText != null)
+        {
+            feedbackText.color = new Color(0.95f, 0.9f, 0.68f);
+            feedbackText.text = solved + "   "
+                + GameLanguage.Translate("¡Correcto!") + "\n"
+                + GameLanguage.Translate("Operación") + " " + (stage + 1) + "/" + Stages
+                + "   " + BlankEquation();
+        }
+
+        RefreshHud();
+        RefreshWindowLabels();
+    }
+
+    /// <summary>Fallar devuelve el intento entero a la primera operación.
+    ///
+    /// NO SOLO REINICIA EL TRAZO, como hacía antes: vuelve a la etapa uno y
+    /// genera su tablero de nuevo. Es lo que se pidió —"si se falla se
+    /// devuelve al 1er intento"— y es lo que hace que encadenar tres cuentas
+    /// sea un desafío y no tres intentos sueltos.</summary>
     private void ResetAfterWrongEquation()
     {
         string attempted = ConnectedEquation();
+        bool lostGround = stage > 0;
+
+        stage = 0;
+        GenerateSymbols();
+        RestartBoard();
+
+        if (feedbackText != null)
+        {
+            feedbackText.color = new Color(1f, 0.48f, 0.42f);
+            feedbackText.text = GameLanguage.Translate("Revisa la operación.") + "  " + attempted
+                + "\n" + GameLanguage.Translate(lostGround
+                    ? "Vuelves a la primera."
+                    : "Vuelve a intentarlo.") + "  " + BlankEquation();
+        }
+
+        RefreshHud();
+        RefreshWindowLabels();
+    }
+
+    /// <summary>Borra el trazo, repinta las piezas y devuelve el Centro a una
+    /// loseta vacía. Lo comparten avanzar de etapa y fallar: los dos empiezan
+    /// un tablero limpio, y lo único que cambia es qué operación toca.</summary>
+    private void RestartBoard()
+    {
+        symbolsByCell.Clear();
+        for (int i = 0; i < symbolCells.Length; i++) symbolsByCell[symbolCells[i]] = i;
+        PaintSymbolLayer();
+
         for (int i = 0; i < pathLines.Count; i++)
             if (pathLines[i] != null) Destroy(pathLines[i]);
         pathLines.Clear();
@@ -888,17 +1006,10 @@ public class CircuitCodeMiniGame : MonoBehaviour
         route.Add(startId);
         visited.Add(startId);
         nextSymbol = 0;
-        progress = nextSymbol / 5f;
+        RefreshProgressValue();
+
         if (ballBrain != null) ballBrain.Respawn(CellWorld(currentCell));
         else if (ball != null) ball.position = CellWorld(currentCell);
-        if (feedbackText != null)
-        {
-            feedbackText.color = new Color(1f, 0.48f, 0.42f);
-            feedbackText.text = "Incorrecta: " + attempted
-                + "\nSe reinició el trazo. Prueba número - número = resultado.";
-        }
-        RefreshHud();
-        RefreshWindowLabels();
     }
 
     private void RejectStep(string message)
@@ -907,7 +1018,7 @@ public class CircuitCodeMiniGame : MonoBehaviour
         if (feedbackText != null)
         {
             feedbackText.color = new Color(1f, 0.48f, 0.42f);
-            feedbackText.text = message;
+            feedbackText.text = GameLanguage.Translate(message);
         }
     }
 
@@ -928,30 +1039,13 @@ public class CircuitCodeMiniGame : MonoBehaviour
         line.transform.SetParent(board.transform, false);
         line.transform.position = (CellWorld(from) + CellWorld(to)) * 0.5f + Vector2.up * 0.04f;
         SpriteRenderer renderer = line.AddComponent<SpriteRenderer>();
-        renderer.sprite = PixelSprite;
-        renderer.color = Gold;
+        renderer.sprite = CircuitBookArt.Path;
         renderer.sortingOrder = 4;
         Vector2 delta = (Vector2)(to - from);
         line.transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg);
         // Centro a centro entre losetas: al medir una celda completa, los
         // segmentos consecutivos se tocan sin dejar huecos en las esquinas.
-        line.transform.localScale = new Vector3(1f, 0.11f, 1f);
         pathLines.Add(line);
-    }
-
-    private static Sprite pixelSprite;
-    private static Sprite PixelSprite
-    {
-        get
-        {
-            if (pixelSprite != null) return pixelSprite;
-            Texture2D texture = new Texture2D(1, 1, TextureFormat.RGBA32, false);
-            texture.filterMode = FilterMode.Point;
-            texture.SetPixel(0, 0, Color.white);
-            texture.Apply();
-            pixelSprite = Sprite.Create(texture, new Rect(0, 0, 1, 1), new Vector2(0.5f, 0.5f), 1f);
-            return pixelSprite;
-        }
     }
 
     private void Attach(RectTransform page)
@@ -970,20 +1064,25 @@ public class CircuitCodeMiniGame : MonoBehaviour
         film.raycastTarget = false;
         view.SetViewport(viewport);
         view.SetRendering(true);
-        dagger = AbilityBookDagger.Create(view, viewport, ballBrain, board.transform,
-            HandleDaggerHit);
+        // ====================== SIN DAGA: ESTE ES DE TECLADO ======================
+        //
+        // Pedido: "actualizar 'el circuito de la clave' y el minijuego 2 que
+        // es el del puente para que no se puedan usar con la daga, estos 2 son
+        // con el wasd".
+        //
+        // Y le venia mal de entrada: un golpe de daga manda el Centro varias
+        // losetas de un saque, y este tablero se traza de a UNA. El impulso no
+        // elegia camino, lo arrastraba — y cada loseta cruzada de rebote queda
+        // marcada como visitada, asi que un golpe desafortunado podia cerrarte
+        // el trazo sin que hubieras decidido nada.
+        //
+        // Lo unico que la daga hacia falta hacer era DESHACER, y eso se mudo a
+        // WASD: ver `ProcessKeyboardInput`.
 
         // El pad de direcciones del celular: un paso de loseta por pulsacion,
         // igual que WASD.
         MiniGameTouchPad.Ensure(pageHost.transform);
-        BuildTimer(pageHost.transform);
-        BuildProgress(pageHost.transform);
-        pauseButton = BuildButton(pageHost.transform, "Pausa", "PAUSAR",
-            new Vector2(1f, 1f), new Vector2(-4f, -4f), new Vector2(54f, 20f),
-            Dark, PauseFromButton);
-        BuildButton(pageHost.transform, "Salir", "SALIR",
-            new Vector2(1f, 1f), new Vector2(-62f, -4f), new Vector2(56f, 20f),
-            new Color(0.35f, 0.14f, 0.12f, 0.9f), ExitToFight);
+        BuildHud(pageHost.GetComponent<RectTransform>());
         pageLink = pageHost.AddComponent<PageLink>();
         pageLink.game = this;
         attended = true;
@@ -996,8 +1095,6 @@ public class CircuitCodeMiniGame : MonoBehaviour
         attended = false;
         if (pageLink != null) pageLink.game = null;
         pageLink = null;
-        if (dagger != null) Destroy(dagger.gameObject);
-        dagger = null;
         if (view != null)
         {
             view.SetViewport(null);
@@ -1036,8 +1133,6 @@ public class CircuitCodeMiniGame : MonoBehaviour
         pageHost = null;
         viewport = null;
         attended = false;
-        if (dagger != null) Destroy(dagger.gameObject);
-        dagger = null;
         if (view != null)
         {
             view.SetViewport(null);
@@ -1060,6 +1155,7 @@ public class CircuitCodeMiniGame : MonoBehaviour
             SymbolCells = symbolCells,
             PathCells = route.ToArray(),
             NextSymbol = nextSymbol,
+            Stage = stage,
         };
         Vector2 at = CellWorld(currentCell);
         AbilityBookProgress.SaveSession(new AbilityBookProgress.Session
@@ -1108,6 +1204,8 @@ public class CircuitCodeMiniGame : MonoBehaviour
         MiniGameCodes.For(floor, Index);
         MiniGameAttempts.Clear(floor, Index);
         GrantReward();
+        RefreshHud();
+        RefreshWindowLabels();
         AbilityBookProgress.ClearSession();
         SaveSlots.AutoSave();
         Vector2 at = ball != null ? (Vector2)ball.position : BoardOrigin;
@@ -1196,10 +1294,10 @@ public class CircuitCodeMiniGame : MonoBehaviour
         if (rewards == null || rewards.Length == 0)
             return new[]
             {
-                "Código del tercer candado:  " + MiniGameCodes.Display(floor, Index),
+                (GameLanguage.IsEnglish ? "Third lock code:  " : "Código del tercer candado:  ") + MiniGameCodes.Display(floor, Index),
             };
         string[] lines = new string[rewards.Length + 1];
-        lines[0] = "Código del tercer candado:  " + MiniGameCodes.Display(floor, Index);
+        lines[0] = (GameLanguage.IsEnglish ? "Third lock code:  " : "Código del tercer candado:  ") + MiniGameCodes.Display(floor, Index);
         for (int i = 0; i < rewards.Length; i++)
         {
             string label = AbilityPickup.GetLabel(rewards[i].Ability);
@@ -1217,11 +1315,12 @@ public class CircuitCodeMiniGame : MonoBehaviour
         {
             remaining -= BalanceMiniGame.ChallengeDeltaTime;
             if (feedbackText != null)
-                feedbackText.text = "El circuito vuelve en " + Mathf.CeilToInt(remaining) + "…";
+                feedbackText.text = (GameLanguage.IsEnglish ? "Resuming in " : "El circuito vuelve en ") + Mathf.CeilToInt(remaining) + "…";
             yield return null;
         }
         resumeFrozen = false;
         if (ballBrain != null && !finished) ballBrain.SetFrozen(false);
+        if (!finished) ShowCircuitFeedback("Forma la operación sin cruzar tu trazo.", true);
     }
 
     private void RefreshHud()
@@ -1229,11 +1328,24 @@ public class CircuitCodeMiniGame : MonoBehaviour
         if (timerText != null)
         {
             float left = Mathf.Max(0f, TimeLimit(difficulty) - elapsed);
-            timerText.text = "T " + Mathf.FloorToInt(left / 60f).ToString("00")
+            timerText.text = Mathf.FloorToInt(left / 60f).ToString("00")
                 + ":" + Mathf.FloorToInt(left % 60f).ToString("00");
             timerText.color = left < 20f ? new Color(1f, 0.34f, 0.27f) : Color.white;
         }
-        if (progressText != null) progressText.text = "PIEZAS  " + Mathf.Min(nextSymbol, 5) + "/5";
+        if (progressText != null)
+            progressText.text = (GameLanguage.IsEnglish ? "OP " : "OP ") + (stage + 1) + "/" + Stages
+                + (GameLanguage.IsEnglish ? "  PIECES " : "  PIEZAS ")
+                + Mathf.Min(nextSymbol, 5) + "/5";
+        // Solo se muestra lo recorrido, incluso después de deshacer o cargar.
+        int count = 0;
+        for (int i = 0; i < route.Count && count < slots.Length; i++)
+        {
+            if (!symbolsByCell.TryGetValue(route[i], out int index)) continue;
+            if (slots[count] != null) slots[count].sprite = SymbolIcon(values[index],index);
+            ++count;
+        }
+        for (; count < slots.Length; count++)
+            if (slots[count] != null) slots[count].sprite = BalanceBookArt.EmptyGem;
         if (progressFill != null) progressFill.fillAmount = progress;
     }
 
@@ -1243,108 +1355,77 @@ public class CircuitCodeMiniGame : MonoBehaviour
         AbilityBookWindow window = AbilityBookWindow.Current;
         if (window == null) return;
         if (window.AttemptsLabel != null)
-            window.AttemptsLabel.text = DifficultyName(difficulty) + "   ·   conectados: "
+            window.AttemptsLabel.text = GameLanguage.Translate(DifficultyName(difficulty))
+                + (GameLanguage.IsEnglish ? "   ·   Step  " : "   ·   Operación  ")
+                + (stage + 1) + "/" + Stages
+                + (GameLanguage.IsEnglish ? "   ·   Connected  " : "   ·   Piezas conectadas  ")
                 + Mathf.Min(nextSymbol, 5) + "/5";
-        if (window.ResultLabel != null && !finished)
-            window.ResultLabel.text = "Resultado:  circuito " + Mathf.Min(nextSymbol, 5) + "/5";
-        if (window.AbilityStateLabel != null)
-            window.AbilityStateLabel.text = AbilityBookRewards.StateText(
-                AbilityBookProgress.AbilityFor(floor, Index));
+        if (window.ResultLabel != null)
+            window.ResultLabel.text = (GameLanguage.IsEnglish ? "Your route   " : "Tu trazo   ")
+                + (nextSymbol == 0 ? BlankEquation() : ConnectedEquation());
+        window.RefreshRewards(difficulty, DifficultyName(difficulty));
     }
 
-    private void BuildTimer(Transform parent)
+    private void BuildHud(RectTransform parent)
     {
-        GameObject plate = new GameObject("FondoReloj", typeof(RectTransform), typeof(Image));
-        plate.transform.SetParent(parent, false);
-        RectTransform plateRect = plate.GetComponent<RectTransform>();
-        plateRect.anchorMin = plateRect.anchorMax = new Vector2(0f, 1f);
-        plateRect.pivot = new Vector2(0f, 1f);
-        plateRect.anchoredPosition = new Vector2(4f, -4f);
-        plateRect.sizeDelta = new Vector2(64f, 20f);
-        Image bg = plate.GetComponent<Image>();
-        bg.color = Dark;
-        bg.raycastTarget = false;
+        bool compact = parent.rect.width < 382f;
+        float clock = compact ? 64f : 76f;
+        float pauseWidth = compact ? 68f : 84f;
+        timerText = BookChallengeHud.Plate(parent, "Reloj", 6f, clock,
+            ShopStatIconFactory.Hourglass, Color.white, null);
+        // La chapa dice las DOS cosas: que operacion de las tres y cuantas
+        // piezas de esa. Con una sola operacion alcanzaba el contador de
+        // piezas; con tres, saber cuantas van es la mitad de la informacion.
+        progressText = BookChallengeHud.Plate(parent,"Piezas",10f+clock,compact ? 126f : 148f,
+            CircuitBookArt.Amber,Color.white,null);
+        progressText.color = MedievalMenuArt.Gold;
+        Text pause = BookChallengeHud.Plate(parent, "Pausa", -6f, pauseWidth,
+            AbilityHudArt.SystemIcon("Pause"), MedievalMenuArt.Primary, PauseFromButton);
+        pause.text = GameLanguage.Translate("PAUSAR");
+        pauseButton = pause.transform.parent.gameObject;
+        Text exit = BookChallengeHud.Plate(parent, "Salir", -10f-pauseWidth, compact ? 62f : 76f,
+            PauseMenuGlyphs.Exit, MedievalMenuArt.Danger, ExitToFight);
+        exit.text = GameLanguage.Translate("SALIR");
+        progressFill = BookChallengeHud.Progress(parent, progress, false, true);
 
-        timerText = CreateLabel(parent, "Reloj", new Vector2(0f, 1f),
-            new Vector2(4f, -4f), new Vector2(64f, 20f), 12, TextAnchor.MiddleCenter);
-        timerText.transform.SetAsLastSibling();
-    }
-
-    private void BuildProgress(Transform parent)
-    {
-        progressText = CreateLabel(parent, "Circuito", new Vector2(0.5f, 1f),
-            new Vector2(0f, -4f), new Vector2(140f, 20f), 11, TextAnchor.MiddleCenter);
-        progressText.color = Gold;
-        equationHintText = CreateLabel(parent, "InstruccionEcuacion", new Vector2(0.5f, 1f),
-            new Vector2(0f, -25f), new Vector2(310f, 32f), 9, TextAnchor.MiddleCenter);
-        equationHintText.text = "META: número - número = resultado\nUne las 5 piezas en cualquier orden.";
-        equationHintText.color = new Color(0.96f, 0.92f, 0.78f);
-        feedbackText = CreateLabel(parent, "Aviso", new Vector2(0.5f, 0f),
-            new Vector2(0f, 31f), new Vector2(330f, 30f), 9, TextAnchor.MiddleCenter);
-        feedbackText.text = GameLanguage.Translate(
-            "WASD: avanza una loseta. Daga hacia atrás: deshace el último tramo.");
-        GameObject track = new GameObject("BarraDeProgreso", typeof(RectTransform), typeof(Image));
-        track.transform.SetParent(parent, false);
-        RectTransform rect = track.GetComponent<RectTransform>();
-        rect.anchorMin = new Vector2(0.2f, 0f);
-        rect.anchorMax = new Vector2(0.8f, 0f);
-        rect.pivot = new Vector2(0.5f, 0f);
-        rect.anchoredPosition = new Vector2(0f, 7f);
-        rect.sizeDelta = new Vector2(0f, 9f);
-        track.GetComponent<Image>().color = Dark;
-        progressFill = new GameObject("Relleno", typeof(RectTransform), typeof(Image))
-            .GetComponent<Image>();
-        progressFill.transform.SetParent(track.transform, false);
-        RectTransform fillRect = progressFill.rectTransform;
-        fillRect.anchorMin = Vector2.zero;
-        fillRect.anchorMax = Vector2.one;
-        fillRect.offsetMin = new Vector2(1f, 1f);
-        fillRect.offsetMax = new Vector2(-1f, -1f);
-        progressFill.type = Image.Type.Filled;
-        progressFill.fillMethod = Image.FillMethod.Horizontal;
-        progressFill.color = Gold;
-        progressFill.raycastTarget = false;
-    }
-
-    private static Text CreateLabel(Transform parent, string name, Vector2 anchor,
-        Vector2 position, Vector2 size, int fontSize, TextAnchor alignment)
-    {
-        GameObject obj = new GameObject(name, typeof(RectTransform));
-        obj.transform.SetParent(parent, false);
-        RectTransform rect = obj.GetComponent<RectTransform>();
-        rect.anchorMin = rect.anchorMax = anchor;
-        rect.pivot = anchor;
-        rect.anchoredPosition = position;
-        rect.sizeDelta = size;
-        Text text = obj.AddComponent<Text>();
-        text.font = UiFont.Pixel;
-        text.fontSize = fontSize;
-        text.fontStyle = FontStyle.Bold;
-        text.alignment = alignment;
-        text.color = Color.white;
-        text.raycastTarget = false;
-        return text;
-    }
-
-    private static GameObject BuildButton(Transform parent, string name, string label,
-        Vector2 anchor, Vector2 position, Vector2 size, Color color, Action action)
-    {
-        GameObject obj = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
-        obj.transform.SetParent(parent, false);
-        RectTransform rect = obj.GetComponent<RectTransform>();
-        rect.anchorMin = rect.anchorMax = anchor;
-        rect.pivot = anchor;
-        rect.anchoredPosition = position;
-        rect.sizeDelta = size;
-        Image image = obj.GetComponent<Image>();
-        image.color = color;
-        Button button = obj.GetComponent<Button>();
-        button.targetGraphic = image;
-        button.onClick.AddListener(() => action());
-        Text text = CreateLabel(obj.transform, "Texto", new Vector2(0.5f, 0.5f),
-            Vector2.zero, size, 10, TextAnchor.MiddleCenter);
-        text.text = label;
-        return obj;
+        Image tray = new GameObject("Secuencia",typeof(RectTransform),typeof(Image)).GetComponent<Image>();
+        tray.transform.SetParent(parent,false);
+        MedievalMenuArt.Style(tray,MedievalMenuArt.Slot,Color.white);
+        tray.pixelsPerUnitMultiplier = 2f;
+        tray.raycastTarget = false;
+        RectTransform strip = tray.rectTransform;
+        strip.anchorMin = strip.anchorMax = strip.pivot = new Vector2(.5f,1f);
+        strip.anchoredPosition = new Vector2(0,-37f);
+        float side = Mathf.Clamp(parent.rect.height*0.194f - 47f,16f,27f);
+        strip.sizeDelta = new Vector2((side+5)*5+10,side+9);
+        for(int i=0;i<slots.Length;i++)
+        {
+            Image piece = new GameObject("Sello"+i,typeof(RectTransform),typeof(Image)).GetComponent<Image>();
+            slots[i] = piece;
+            piece.transform.SetParent(strip,false);
+            piece.rectTransform.sizeDelta = Vector2.one*side;
+            piece.rectTransform.anchoredPosition = new Vector2((i-2)*(side+5),0f);
+            piece.preserveAspect = true;
+            piece.raycastTarget = false;
+        }
+        feedbackText = new GameObject("Aviso",typeof(RectTransform),typeof(Text)).GetComponent<Text>();
+        feedbackText.transform.SetParent(parent,false);
+        RectTransform rect = feedbackText.rectTransform;
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = new Vector2(1f,0f);
+        rect.offsetMin = new Vector2(InputMode.IsTouch ? BookChallengeHud.PadReserve : 12f,23f);
+        rect.offsetMax = new Vector2(-12f,Mathf.Clamp(parent.rect.height*.18f,50f,72f));
+        feedbackText.font = UiFont.Pixel;
+        feedbackText.fontStyle = FontStyle.Bold;
+        feedbackText.alignment = TextAnchor.MiddleCenter;
+        feedbackText.resizeTextForBestFit = true;
+        feedbackText.resizeTextMinSize = 8;
+        feedbackText.resizeTextMaxSize = feedbackText.fontSize = 12;
+        feedbackText.raycastTarget = false;
+        Outline edge = feedbackText.gameObject.AddComponent<Outline>();
+        edge.effectColor = new Color32(15,11,29,250);
+        edge.effectDistance = new Vector2(1f,-1f);
+        ShowCircuitFeedback("Forma la operación sin cruzar tu trazo.", true);
     }
 
     private static void Stretch(RectTransform rect)
@@ -1358,7 +1439,6 @@ public class CircuitCodeMiniGame : MonoBehaviour
     private void OnDestroy()
     {
         if (live == this) live = null;
-        if (dagger != null) Destroy(dagger.gameObject);
         if (view != null) Destroy(view.gameObject);
         if (board != null) Destroy(board);
     }

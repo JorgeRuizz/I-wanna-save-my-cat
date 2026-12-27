@@ -59,7 +59,6 @@ public class AshBridgeMiniGame : MonoBehaviour
     private AshBridgeMiniMap board;
     private AbilityBookMiniCamera view;
     private AbilityBookBall ballBrain;
-    private AbilityBookDagger dagger;
     private Transform ball;
     private Sprite ballSprite;
     private RectTransform hostPage;
@@ -69,6 +68,7 @@ public class AshBridgeMiniGame : MonoBehaviour
     private GameObject pauseButton;
     private Text timerText;
     private Text codeText;
+    private readonly Image[] collected = new Image[3];
     private Text resultText;
     private Image progressFill;
     private readonly SpriteRenderer[] codeMarkers = new SpriteRenderer[3];
@@ -171,9 +171,10 @@ public class AshBridgeMiniGame : MonoBehaviour
     {
         return new AbilityBookPageMenu.Option
         {
-            Label = DifficultyName(level).ToUpper()
+            Label = GameLanguage.Translate(DifficultyName(level)).ToUpperInvariant()
                 + "   ·   " + AbilityBookRewards.LevelRangeText(level),
             Color = color,
+            Emblem = BookChallengeHud.Difficulty(level),
             Action = () => Create(page, ballSprite, level, UnityEngine.Random.Range(1, int.MaxValue), null),
         };
     }
@@ -196,6 +197,7 @@ public class AshBridgeMiniGame : MonoBehaviour
                 new AbilityBookPageMenu.Option
                 {
                     Label = "REANUDAR",
+                    Emblem = PauseMenuGlyphs.Play,
                     Color = AbilityBookPageMenu.GoColor,
                     Action = () => Create(page, ballSprite, saved.Difficulty, saved.Seed, saved),
                 },
@@ -313,12 +315,9 @@ public class AshBridgeMiniGame : MonoBehaviour
 
     private void BuildExit()
     {
-        exitMarker = board.CreateMarker(AshBridgeTileFactory.Exit, board.Goal, 0.88f,
-            digitMask == 7 ? OpenExitColor : ClosedExitColor, "TerminalDelCandado");
+        exitMarker = board.CreateMarker(AshBridgeTileFactory.Terminal(digitMask),
+            board.Goal, 0.88f, Color.white, "TerminalDelCandado");
     }
-
-    private static readonly Color OpenExitColor = new Color(0.72f, 1f, 0.69f, 1f);
-    private static readonly Color ClosedExitColor = new Color(0.60f, 0.65f, 0.72f, 0.85f);
 
     private void RestoreFrom(AbilityBookProgress.Session saved)
     {
@@ -464,7 +463,7 @@ public class AshBridgeMiniGame : MonoBehaviour
         }
 
         Rect bounds = board.Bounds;
-        Sprite[] frames = VampireSpriteFactory.Frames;
+        Sprite[] frames = AshBridgeTileFactory.Vampires;
         Vector2 centerPosition = ball.position;
 
         for (int i = flyingVampires.Count - 1; i >= 0; i--)
@@ -543,7 +542,7 @@ public class AshBridgeMiniGame : MonoBehaviour
         int maximum = difficulty == DifficultyLevel.Facil ? 5
             : difficulty == DifficultyLevel.Dificil ? 9 : 7;
         int count = UnityEngine.Random.Range(minimum, maximum + 1);
-        Sprite[] frames = VampireSpriteFactory.Frames;
+        Sprite[] frames = AshBridgeTileFactory.Vampires;
 
         for (int i = 0; i < count; i++)
         {
@@ -603,11 +602,12 @@ public class AshBridgeMiniGame : MonoBehaviour
 
             digitMask |= bit;
             if (codeMarkers[i] != null) codeMarkers[i].enabled = false;
-            if (exitMarker != null) exitMarker.color = digitMask == 7 ? OpenExitColor : ClosedExitColor;
-            feedback = "Cifra " + (i + 1) + ": " + codeDigits[i] + " · recuérdala";
+            RefreshExit();
+            feedback = (GameLanguage.IsEnglish ? "Digit " : "Cifra ") + (i + 1) + ": " + codeDigits[i]
+                + (GameLanguage.IsEnglish ? " · remember it" : " · recuérdala");
             feedbackUntil = Time.unscaledTime + 2.8f;
             ArrowFx.Burst(at, 12, new Color(1f, 0.75f, 0.28f), 0.1f, 0.45f, 0.82f);
-            if (codeText != null) codeText.text = "CIFRAS  " + CountBits(digitMask) + "/3";
+            RefreshCodeDigits();
             RefreshPageLabels();
         }
     }
@@ -623,7 +623,9 @@ public class AshBridgeMiniGame : MonoBehaviour
 
         if (Time.unscaledTime < feedbackUntil) return;
         int missing = 3 - CountBits(digitMask);
-        feedback = "Faltan " + missing + (missing == 1 ? " cifra" : " cifras");
+        feedback = GameLanguage.IsEnglish
+            ? missing + (missing == 1 ? " digit left" : " digits left")
+            : (missing == 1 ? "Falta 1 cifra" : "Faltan " + missing + " cifras");
         feedbackUntil = Time.unscaledTime + 1.3f;
     }
 
@@ -653,14 +655,13 @@ public class AshBridgeMiniGame : MonoBehaviour
         int lost = CountBits(digitMask);
         digitMask = 0;
 
-        feedback = lost > 0
-            ? "Caída " + falls + " · perdiste las " + lost + " cifras: vuelve por ellas"
-            : "Caída " + falls + " · el puente se rehace";
+        feedback = GameLanguage.IsEnglish
+            ? "Fall " + falls + (lost > 0 ? " · digits lost: " + lost : " · bridge restored")
+            : "Caída " + falls + (lost > 0 ? " · cifras perdidas: " + lost : " · el puente se rehace");
 
         RefreshCodeDigits();
 
-        if (codeText != null) codeText.text = "CIFRAS  0/3";
-        if (exitMarker != null) exitMarker.color = ClosedExitColor;
+        RefreshExit();
 
         // ====================== CAER GASTA UN INTENTO ======================
         //
@@ -770,9 +771,7 @@ public class AshBridgeMiniGame : MonoBehaviour
         {
             if (window.ResultLabel != null) window.ResultLabel.text = "Resultado:  ¡clave memorizada!";
             if (window.AttemptsLabel != null) window.AttemptsLabel.text = "Cifras encontradas:  3/3";
-            if (window.AbilityStateLabel != null)
-                window.AbilityStateLabel.text = AbilityBookRewards.StateText(
-                    AbilityBookProgress.AbilityFor(floor, Index));
+            window.RefreshRewards(difficulty, DifficultyName(difficulty));
         }
 
         Vector2 burstAt = ball != null ? (Vector2)ball.position : board.Goal;
@@ -837,12 +836,14 @@ public class AshBridgeMiniGame : MonoBehaviour
         options.Add(new AbilityBookPageMenu.Option
         {
             Label = "VOLVER A INTENTAR",
+            Emblem = PauseMenuGlyphs.Restart,
             Color = AbilityBookPageMenu.GoColor,
             Action = () => Create(page, ballSprite, level, seed, null),
         });
         options.Add(new AbilityBookPageMenu.Option
         {
             Label = "CAMBIAR DIFICULTAD",
+            Emblem = BannerSymbols.Star,
             Color = AbilityBookPageMenu.SideColor,
             Action = () => ShowDifficultyMenu(page, ballSprite, floor),
         });
@@ -864,14 +865,24 @@ public class AshBridgeMiniGame : MonoBehaviour
     private void RefreshCodeDigits()
     {
         int count = CountBits(digitMask);
-        if (codeText != null) codeText.text = "CIFRAS  " + count + "/3";
+        if (codeText != null)
+        {
+            codeText.text = (GameLanguage.IsEnglish ? "DIGITS  " : "CIFRAS  ") + count + "/3";
+            codeText.color = count == 3 ? MedievalMenuArt.Success : MedievalMenuArt.Text;
+        }
+        // Un engaste por posición de la clave. Se ve qué falta, sin revelar el número.
+        for (int i = 0; i < collected.Length; i++)
+            if (collected[i] != null)
+                collected[i].sprite = (digitMask & (1 << i)) != 0
+                    ? BalanceBookArt.Sapphire : BalanceBookArt.EmptyGem;
         for (int i = 0; i < codeMarkers.Length; i++)
             if (codeMarkers[i] != null) codeMarkers[i].enabled = (digitMask & (1 << i)) == 0;
     }
 
     private void RefreshExit()
     {
-        if (exitMarker != null) exitMarker.color = digitMask == 7 ? OpenExitColor : ClosedExitColor;
+        if (exitMarker != null)
+            exitMarker.sprite = AshBridgeTileFactory.Terminal(digitMask);
     }
 
     private void RefreshTimer()
@@ -881,7 +892,7 @@ public class AshBridgeMiniGame : MonoBehaviour
         // mide la partida, y dejarlo vacio habria dejado un agujero en la
         // esquina donde el jugador ya aprendio a mirar.
         int attempts = MiniGameAttempts.FailuresOf(floor, Index) + 1;
-        timerText.text = "INTENTO " + attempts;
+        timerText.text = (GameLanguage.IsEnglish ? "TRY " : "INTENTO ") + attempts;
         // EL COLOR SIGUE DICIENDO ALGO, pero ahora sobre los intentos y no
         // sobre un reloj: el primero en blanco, y a partir del tercero en
         // ambar y despues en rojo. Es el mismo lenguaje de antes —se pone
@@ -904,7 +915,9 @@ public class AshBridgeMiniGame : MonoBehaviour
         if (Time.unscaledTime < feedbackUntil && !string.IsNullOrEmpty(feedback))
             resultText.text = feedback;
         else
-            resultText.text = "Busca tres cifras en el laberinto y recuérdalas.";
+            resultText.text = digitMask == 7
+                ? (GameLanguage.IsEnglish ? "Head for the glowing terminal." : "Busca la terminal encendida.")
+                : (GameLanguage.IsEnglish ? "Find and remember the three digits." : "Busca las tres cifras y recuérdalas.");
     }
 
     private void RefreshPageLabels()
@@ -914,13 +927,14 @@ public class AshBridgeMiniGame : MonoBehaviour
         if (window == null) return;
 
         if (window.AttemptsLabel != null)
-            window.AttemptsLabel.text = DifficultyName(difficulty) + "   ·   caídas: "
-                + falls + "   ·   cifras: " + CountBits(digitMask) + "/3";
+            window.AttemptsLabel.text = GameLanguage.Translate(DifficultyName(difficulty))
+                + (GameLanguage.IsEnglish ? "   ·   Falls  " : "   ·   Caídas  ") + falls
+                + (GameLanguage.IsEnglish ? "   ·   Digits  " : "   ·   Cifras  ") + CountBits(digitMask) + "/3";
         if (window.ResultLabel != null && !finished)
-            window.ResultLabel.text = "Resultado:  " + CountBits(digitMask) + "/3 cifras";
-        if (window.AbilityStateLabel != null)
-            window.AbilityStateLabel.text = AbilityBookRewards.StateText(
-                AbilityBookProgress.AbilityFor(floor, Index));
+            window.ResultLabel.text = digitMask == 7
+                ? (GameLanguage.IsEnglish ? "Terminal unlocked" : "Terminal desbloqueada")
+                : (GameLanguage.IsEnglish ? "Terminal locked" : "Terminal cerrada");
+        window.RefreshRewards(difficulty, DifficultyName(difficulty));
     }
 
     private void Attach(RectTransform page)
@@ -942,16 +956,24 @@ public class AshBridgeMiniGame : MonoBehaviour
 
         view.SetViewport(viewport);
         view.SetRendering(true);
-        dagger = AbilityBookDagger.Create(view, viewport, ballBrain, board.transform);
 
+        // ====================== ESTE DESAFIO ES DE TECLADO ======================
+        //
+        // Pedido: "actualizar 'el circuito de la clave' y el minijuego 2 que
+        // es el del puente para que no se puedan usar con la daga, estos 2 son
+        // con el wasd".
+        //
+        // Aca vivia `AbilityBookDagger.Create`. El Peso del mundo SI es de
+        // daga —ahi el golpe es la jugada entera, un tiro de billar— pero
+        // estos dos son de conduccion: el puente se cruza corrigiendo el rumbo
+        // paso a paso y el Circuito se traza loseta por loseta. Un empujon que
+        // manda el Centro tres casillas no es una ayuda en ninguno de los dos,
+        // es la forma de arruinar el trazo que venias armando.
+        //
         // El pad de direcciones del celular: endereza la bola con un empujon
-        // mas suave que un golpe de daga, igual que el teclado.
+        // suave, igual que el teclado.
         MiniGameTouchPad.Ensure(pageHost.transform);
-        BuildTimerHud(pageHost.transform);
-        BuildCodeHud(pageHost.transform);
-        BuildProgress(pageHost.transform);
-        BuildPauseButton(pageHost.transform);
-        BuildExitButton(pageHost.transform);
+        BuildHud(pageHost.GetComponent<RectTransform>());
 
         pageLink = pageHost.AddComponent<PageLink>();
         pageLink.game = this;
@@ -967,8 +989,6 @@ public class AshBridgeMiniGame : MonoBehaviour
         attended = false;
         if (pageLink != null) pageLink.game = null;
         pageLink = null;
-        if (dagger != null) Destroy(dagger.gameObject);
-        dagger = null;
         if (view != null)
         {
             view.SetViewport(null);
@@ -1009,8 +1029,6 @@ public class AshBridgeMiniGame : MonoBehaviour
         pageHost = null;
         viewport = null;
         attended = false;
-        if (dagger != null) Destroy(dagger.gameObject);
-        dagger = null;
         if (view != null)
         {
             view.SetViewport(null);
@@ -1112,154 +1130,85 @@ public class AshBridgeMiniGame : MonoBehaviour
         RefreshFeedback();
     }
 
-    private void BuildTimerHud(Transform parent)
+    private void BuildHud(RectTransform parent)
     {
-        GameObject obj = new GameObject("Reloj", typeof(RectTransform), typeof(Image));
-        obj.transform.SetParent(parent, false);
-        RectTransform rect = obj.GetComponent<RectTransform>();
-        rect.anchorMin = new Vector2(0f, 1f);
-        rect.anchorMax = new Vector2(0f, 1f);
-        rect.pivot = new Vector2(0f, 1f);
-        rect.anchoredPosition = new Vector2(4f, -4f);
-        rect.sizeDelta = new Vector2(54f, 20f);
-        Image bg = obj.GetComponent<Image>();
-        bg.color = new Color(0.07f, 0.09f, 0.14f, 0.84f);
-        bg.raycastTarget = false;
+        // 318 unidades es la página más estrecha. En ella siguen cabiendo
+        // el intento, la clave, salir y pausar sin tapar el mapa con otra fila.
+        bool compact = parent.rect.width < 382f;
+        float attemptsWidth = compact ? 80f : 98f;
+        timerText = BookChallengeHud.Plate(parent, "Intento", 6f, attemptsWidth,
+            PauseMenuGlyphs.Restart, Color.white, null);
+        timerText.resizeTextMaxSize = 11;
+        BuildCodeHud(parent, 10f + attemptsWidth, compact ? 80f : 96f);
+        float pauseWidth = compact ? 68f : 84f;
+        Text pause = BookChallengeHud.Plate(parent, "Pausa", -6f, pauseWidth,
+            AbilityHudArt.SystemIcon("Pause"), MedievalMenuArt.Primary, PauseFromButton);
+        pause.text = GameLanguage.Translate("PAUSAR");
+        pauseButton = pause.transform.parent.gameObject;
+        Text exit = BookChallengeHud.Plate(parent, "Salir", -10f - pauseWidth, compact ? 62f : 76f,
+            PauseMenuGlyphs.Exit, MedievalMenuArt.Danger, ExitToFight);
+        exit.text = GameLanguage.Translate("SALIR");
+        progressFill = BookChallengeHud.Progress(parent, progress, true);
 
-        GameObject label = new GameObject("Texto", typeof(RectTransform));
-        label.transform.SetParent(obj.transform, false);
-        Stretch(label.GetComponent<RectTransform>());
-        timerText = label.AddComponent<Text>();
-        timerText.font = UiFont.Pixel;
-        timerText.fontSize = 13;
-        timerText.fontStyle = FontStyle.Bold;
-        timerText.alignment = TextAnchor.MiddleCenter;
-        timerText.raycastTarget = false;
+        // A la derecha del pad táctil y por encima del progreso, incluso cuando
+        // la frase de la parvada necesita dos renglones.
+        resultText = new GameObject("Aviso", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
+        resultText.transform.SetParent(parent, false);
+        RectTransform rect = resultText.rectTransform;
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = new Vector2(1f, 0f);
+        rect.offsetMin = new Vector2(InputMode.IsTouch ? BookChallengeHud.PadReserve : 12f, 26f);
+        rect.offsetMax = new Vector2(-12f, 69f);
+        resultText.font = UiFont.Pixel;
+        resultText.fontSize = 13;
+        resultText.fontStyle = FontStyle.Bold;
+        resultText.alignment = TextAnchor.LowerCenter;
+        resultText.color = MedievalMenuArt.Gold;
+        resultText.resizeTextForBestFit = true;
+        resultText.resizeTextMinSize = 10;
+        resultText.resizeTextMaxSize = 13;
+        resultText.raycastTarget = false;
+        Outline edge = resultText.gameObject.AddComponent<Outline>();
+        edge.effectColor = new Color32(15, 11, 29, 245);
+        edge.effectDistance = new Vector2(1, -1);
     }
 
-    private void BuildCodeHud(Transform parent)
+    private void BuildCodeHud(Transform parent, float x, float width)
     {
-        GameObject obj = new GameObject("ContadorDeCifras", typeof(RectTransform), typeof(Image));
-        obj.transform.SetParent(parent, false);
-        RectTransform rect = obj.GetComponent<RectTransform>();
-        rect.anchorMin = new Vector2(0.5f, 1f);
-        rect.anchorMax = new Vector2(0.5f, 1f);
-        rect.pivot = new Vector2(0.5f, 1f);
-        rect.anchoredPosition = new Vector2(0f, -4f);
-        rect.sizeDelta = new Vector2(76f, 20f);
-        Image bg = obj.GetComponent<Image>();
-        bg.color = new Color(0.07f, 0.09f, 0.14f, 0.84f);
-        bg.raycastTarget = false;
-
-        GameObject label = new GameObject("Texto", typeof(RectTransform));
-        label.transform.SetParent(obj.transform, false);
-        Stretch(label.GetComponent<RectTransform>());
-        codeText = label.AddComponent<Text>();
+        Image panel = new GameObject("ContadorDeCifras", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+        panel.transform.SetParent(parent, false);
+        MedievalMenuArt.Style(panel, MedievalMenuArt.Slot, Color.white);
+        panel.pixelsPerUnitMultiplier = 2f;
+        panel.raycastTarget = false;
+        RectTransform rect = panel.rectTransform;
+        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0f, 1f);
+        rect.anchoredPosition = new Vector2(x, -6f);
+        rect.sizeDelta = new Vector2(width, 36f);
+        codeText = new GameObject("Texto", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
+        codeText.transform.SetParent(rect, false);
+        Stretch(codeText.rectTransform);
+        codeText.rectTransform.offsetMin = new Vector2(6f, 17f);
+        codeText.rectTransform.offsetMax = new Vector2(-6f, -4f);
         codeText.font = UiFont.Pixel;
-        codeText.fontSize = 11;
+        codeText.fontSize = 10;
         codeText.fontStyle = FontStyle.Bold;
         codeText.alignment = TextAnchor.MiddleCenter;
-        codeText.color = new Color(1f, 0.76f, 0.32f);
         codeText.raycastTarget = false;
-    }
-
-    private void BuildProgress(Transform parent)
-    {
-        GameObject track = new GameObject("Progreso", typeof(RectTransform), typeof(Image));
-        track.transform.SetParent(parent, false);
-        RectTransform rect = track.GetComponent<RectTransform>();
-        rect.anchorMin = new Vector2(0.2f, 0f);
-        rect.anchorMax = new Vector2(0.8f, 0f);
-        rect.pivot = new Vector2(0.5f, 0f);
-        rect.anchoredPosition = new Vector2(0f, 7f);
-        rect.sizeDelta = new Vector2(0f, 9f);
-        Image bg = track.GetComponent<Image>();
-        bg.color = new Color(0.05f, 0.07f, 0.11f, 0.9f);
-        bg.raycastTarget = false;
-
-        GameObject fill = new GameObject("Relleno", typeof(RectTransform), typeof(Image));
-        fill.transform.SetParent(track.transform, false);
-        RectTransform fillRect = fill.GetComponent<RectTransform>();
-        fillRect.anchorMin = Vector2.zero;
-        fillRect.anchorMax = Vector2.one;
-        fillRect.offsetMin = new Vector2(1f, 1f);
-        fillRect.offsetMax = new Vector2(-1f, -1f);
-        progressFill = fill.GetComponent<Image>();
-        progressFill.type = Image.Type.Filled;
-        progressFill.fillMethod = Image.FillMethod.Horizontal;
-        progressFill.fillOrigin = (int)Image.OriginHorizontal.Left;
-        progressFill.color = new Color(0.94f, 0.68f, 0.24f, 1f);
-        progressFill.fillAmount = progress;
-        progressFill.raycastTarget = false;
-
-        GameObject feedbackObj = new GameObject("Aviso", typeof(RectTransform));
-        feedbackObj.transform.SetParent(parent, false);
-        RectTransform feedbackRect = feedbackObj.GetComponent<RectTransform>();
-        feedbackRect.anchorMin = new Vector2(0.5f, 0f);
-        feedbackRect.anchorMax = new Vector2(0.5f, 0f);
-        feedbackRect.pivot = new Vector2(0.5f, 0f);
-        feedbackRect.anchoredPosition = new Vector2(0f, 20f);
-        feedbackRect.sizeDelta = new Vector2(210f, 20f);
-        resultText = feedbackObj.AddComponent<Text>();
-        resultText.font = UiFont.Pixel;
-        resultText.fontSize = 10;
-        resultText.fontStyle = FontStyle.Bold;
-        resultText.alignment = TextAnchor.MiddleCenter;
-        resultText.color = new Color(1f, 0.83f, 0.53f);
-        resultText.raycastTarget = false;
-    }
-
-    private void BuildPauseButton(Transform parent)
-    {
-        GameObject obj = BuildButton(parent, "Pausa", "PAUSAR",
-            new Vector2(1f, 1f), new Vector2(-4f, -4f), 54f, 20f,
-            new Color(0.07f, 0.09f, 0.14f, 0.86f), PauseFromButton);
-        pauseButton = obj;
-    }
-
-    private void BuildExitButton(Transform parent)
-    {
-        BuildButton(parent, "Salir", "SALIR", new Vector2(1f, 1f),
-            new Vector2(-62f, -4f), 56f, 20f,
-            new Color(0.35f, 0.14f, 0.12f, 0.9f), ExitToFight);
-    }
-
-    private static GameObject BuildButton(Transform parent, string name, string text,
-        Vector2 anchor, Vector2 position, float width, float height, Color color,
-        Action action)
-    {
-        GameObject obj = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
-        obj.transform.SetParent(parent, false);
-        RectTransform rect = obj.GetComponent<RectTransform>();
-        rect.anchorMin = anchor;
-        rect.anchorMax = anchor;
-        rect.pivot = anchor;
-        rect.anchoredPosition = position;
-        rect.sizeDelta = new Vector2(width, height);
-        Image bg = obj.GetComponent<Image>();
-        bg.color = color;
-        Button button = obj.GetComponent<Button>();
-        button.targetGraphic = bg;
-        button.onClick.AddListener(() => action());
-
-        GameObject label = new GameObject("Texto", typeof(RectTransform));
-        label.transform.SetParent(obj.transform, false);
-        Stretch(label.GetComponent<RectTransform>());
-        Text uiText = label.AddComponent<Text>();
-        uiText.font = UiFont.Pixel;
-        uiText.fontSize = 10;
-        uiText.fontStyle = FontStyle.Bold;
-        uiText.alignment = TextAnchor.MiddleCenter;
-        uiText.color = new Color(0.92f, 0.93f, 0.96f);
-        uiText.raycastTarget = false;
-        uiText.text = text;
-        return obj;
+        for (int i = 0; i < collected.Length; i++)
+        {
+            Image gem = new GameObject("Sello", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            gem.transform.SetParent(rect, false);
+            gem.rectTransform.anchorMin = gem.rectTransform.anchorMax = new Vector2(0.5f, 0f);
+            gem.rectTransform.anchoredPosition = new Vector2((i - 1) * 18f, 10f);
+            gem.rectTransform.sizeDelta = Vector2.one * 13f;
+            gem.raycastTarget = false;
+            collected[i] = gem;
+        }
     }
 
     private void OnDestroy()
     {
         if (live == this) live = null;
-        if (dagger != null) Destroy(dagger.gameObject);
         if (view != null) Destroy(view.gameObject);
         if (board != null) Destroy(board.gameObject);
     }

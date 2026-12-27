@@ -218,6 +218,7 @@ public static class GameLanguage
         translated = ReplaceIgnoreCase(translated, " don más.", " more gift.");
         translated = ReplaceIgnoreCase(translated, " · y ", " · and ");
         translated = ReplaceWord(translated, "piso", "floor");
+        translated = ReplaceWord(translated, "al alcance", "within reach");
         translated = ReplaceWord(translated, "pisos", "floors");
         translated = ReplaceWord(translated, "caídas", "falls");
         translated = ReplaceWord(translated, "cifras", "digits");
@@ -640,24 +641,18 @@ public static class GameLanguage
                 "Difficulty changes how long you must survive, how quickly objects fall, and how many of them are snakes.",
             "Encuentra cinco piezas en el tablero 6×6: dos números, el signo -, el signo = y un resultado. Las cinco piezas quedan visibles; el Centro empieza en una loseta vacía.",
                 "Find five pieces on the 6×6 board: two numbers, a minus sign, an equals sign, and a result. All five pieces stay visible; the Core starts on an empty tile.",
-            "Usa WASD o las flechas para avanzar una loseta y elegir el siguiente tramo; WASD no deshace el circuito. Con CLIC DERECHO, la daga impulsa rápido al Centro y, si golpeas hacia la loseta anterior, deshace ese tramo. PAUSA guarda la sesión.",
-                "Use WASD or the arrow keys to move one tile and choose the next segment; they cannot undo the circuit. RIGHT CLICK swings the dagger to launch the Core, or undo the last segment when you hit it toward the previous tile. PAUSE saves the session.",
-            "Conecta las cinco piezas en cualquier orden. Al final se comprueba si forman número - número = resultado; si la secuencia no sirve, el trazo se reinicia. Completarlo enseña la clave del tercer candado.",
-                "Connect the five pieces in any order. At the end, the game checks whether they form number - number = result. If the equation is wrong, the route resets. Completing it reveals the third lock's code.",
-            "La dificultad cambia el tiempo disponible para resolver el tablero.", "Difficulty changes the time available to solve the board.",
-            "Cada loseta recorrida queda unida por un trazo dorado. WASD avanza una loseta sin borrar el recorrido; golpea con la daga hacia el tramo anterior para deshacerlo y rectificar. No cruces el circuito. Las piezas y el recorrido se conservan al pausar.",
-                "Every tile you cross is joined by a golden line. WASD advances one tile without erasing the route; hit the Core backward with the dagger to undo segments and correct it. Do not cross the circuit. The pieces and route are saved when you pause.");
+            "Usa WASD o las flechas para avanzar una loseta y elegir el siguiente tramo. Para deshacer, vuelve sobre tu último paso. PAUSA guarda la sesión.",
+                "Use WASD or the arrow keys to move one tile and choose the next segment. To undo, step back onto your last tile. PAUSE saves the session.",
+            "Conecta las cinco piezas en orden. Al final se comprueba si forman número signo número = resultado; si la operación no sirve, vuelves a la primera de las tres. Completar las tres enseña la clave del tercer candado.",
+                "Connect the five pieces in order. At the end, the game checks whether they form number sign number = result. If the operation is wrong, you go back to the first of the three. Completing all three reveals the third lock's code.",
+            "La dificultad cambia el tiempo disponible y el tamaño de los números de las tres operaciones.",
+                "Difficulty changes the time available and how large the numbers in the three operations get.",
+            "Cada loseta recorrida queda unida por un trazo dorado. WASD avanza una loseta; para deshacer el último tramo, vuelve sobre él. No cruces el circuito. Las piezas y el recorrido se conservan al pausar.",
+                "Every tile you cross is joined by a golden line. WASD advances one tile; to undo the last segment, step back onto it. Do not cross the circuit. The pieces and route are saved when you pause.");
 
         Add(map,
             "El borde del tablero bloquea esa dirección.", "The board edge blocks that direction.",
-            "Esa loseta ya está conectada. WASD no deshace el trazo; usa la daga hacia atrás.",
-                "That tile is already connected. WASD cannot undo the route; use the dagger to hit backward.",
-            "Para corregir el circuito, golpea con la daga hacia el tramo anterior.",
-                "To correct the circuit, hit the Core with the dagger toward the previous segment.",
-            "Golpe hacia atrás: el tramo anterior se deshará.",
-                "Backward strike: the previous segment will be undone.",
-            "Tramo deshecho. Elige otra loseta con WASD o impulsa el Centro con la daga.",
-                "Segment undone. Choose another tile with WASD or launch the Core with the dagger.",
+            "Tramo deshecho. Elige otra loseta.", "Segment undone. Choose another tile.",
             "WASD: avanza una loseta. Daga hacia atrás: deshace el último tramo.",
                 "WASD: move one tile. Dagger backward: undo the last segment.");
 
@@ -870,6 +865,61 @@ public static class GameLanguage
         Add(map,
             "Con el walkie-talkie de tu cinturón podré guiarte aunque no me veas. Al cerrar este mensaje verás el botón de la radio y empezará a sonar música tranquila. Puedes probarlo aquí antes de bajar.",
             "I can guide you through the walkie-talkie on your belt, even when you can't see me. Close this message to reveal the radio button and start some relaxing music. You can try it here before heading down.");
+        Add(map,
+            "Tu mago sigue en la pelea, en cámara lenta.", "Your wizard is still fighting in slow motion.",
+            "Pausar minijuego y volver a la pelea", "Pause minigame and return to battle",
+            "Usa el botón azul de arriba a la derecha para pausar el minijuego.", "Use the blue button at the top right to pause the minigame.",
+            "El peso del mundo", "The Weight of the World", "El puente de ceniza", "The Ash Bridge",
+            "ELIGE LA DIFICULTAD", "CHOOSE DIFFICULTY", "DESAFÍO EN PAUSA", "CHALLENGE PAUSED",
+            "Intentos:  ilimitados", "Unlimited attempts",
+            "Reloj que tendrás y niveles que deja vencerlo.", "Time limit and levels gained for winning.",
+            "Encuentra y recuerda tres cifras ocultas en el laberinto.", "Find and remember three digits hidden in the maze.",
+            "Esquiva las parvadas: sus golpes pueden desviar al Centro.", "Dodge the flocks. They can knock the Core off course.",
+            "Toca cerca del Centro para golpearlo con la daga. Para mandarlo a la derecha, toca a su izquierda. Usa PAUSA para detener el desafío.",
+                "Tap near the Core to strike it with the dagger. Tap on its left to send it right. Use PAUSE to stop the challenge.",
+            "Las losas de bronce son firmes. El resto se agrieta al pisarlo. Cruza antes de que la roca se hunda en la lava.",
+                "Bronze tiles are safe. Other tiles crack under your weight. Cross before the stone sinks into the lava.",
+            "Usa la palanca para corregir el rumbo. Toca cerca del Centro para impulsarlo desde el lado contrario. Pausar o cerrar el libro guarda la partida.",
+                "Steer with the stick. Tap close to the Core on the opposite side of the direction you want it to go. Pausing or closing the book saves your run.",
+            "Corrige el rumbo con WASD. Pausar o cerrar el libro guarda la partida.",
+                "Steer with WASD. Pausing or closing the book saves your run.",
+            "Usa la palanca para corregir el rumbo. Pausar o cerrar el libro guarda la partida.",
+                "Steer with the stick. Pausing or closing the book saves your run.",
+            "Encuentra las tres cifras en una sola travesía. Memoriza su orden por las gemas y llega a la terminal.",
+                "Find all three digits in one crossing. The gems tell you their order. Remember the code and reach the terminal.",
+            "¡CLAVE APRENDIDA!", "CODE LEARNED!", "Código del segundo candado aprendido.", "You learned the code for the second lock.",
+            "¡Parvada de vampiros! El Centro perdió el equilibrio.", "Vampire flock! The Core was knocked off course.",
+            "Resultado:  ¡candado abierto!", "Result: Lock opened!", "Resultado:  busca la llave", "Result: Find the key",
+            "Resultado:  tienes la llave — al candado", "Result: Key collected. Head for the lock.",
+            "Llave:  en tu poder", "Key collected", "Llave:  sin encontrar", "Key not found");
+
+        Add(map, "La radio retomará donde iba", "The radio will pick up where it left off",
+            "SIN SON.", "MUTED", "Sin pistas .opus", "No .opus tracks", "MÁS", "MORE",
+            "Todavía no hay comentarios guardados.", "No saved comments yet.");
+        Add(map,
+            "El circuito de la clave", "The Key Circuit",
+            "Tres operaciones seguidas: una resta, una multiplicación y una división.",
+                "Three operations in a row: a subtraction, a multiplication and a division.",
+            "Conecta las cinco piezas en orden sin cruzar tu trazo. Si fallas, vuelves a la primera.",
+                "Connect the five pieces in order without crossing your path. Fail and you go back to the first one.",
+            "Avanza una loseta con las flechas. Vuelve sobre tu último paso para borrarlo.",
+                "Use the arrows to move one tile. Step back onto your last tile to undo it.",
+            "Avanza una loseta con WASD o las flechas. Vuelve sobre tu último paso para borrarlo.",
+                "Use WASD or the arrow keys to move one tile. Step back onto your last tile to undo it.",
+            "Las flechas doradas indican tu recorrido. No cruces tu propio trazo. Pausar o cerrar el libro conserva las piezas y el camino.",
+                "Gold arrows show your path. Do not cross it. Pausing or closing the book saves the pieces and your path.",
+            "Forma la operación sin cruzar tu trazo.", "Solve the operation without crossing your path.",
+            "¡Correcto!", "Correct!", "Operación", "Step",
+            "Vuelves a la primera.", "Back to the first one.",
+            "Tramo deshecho. Elige otra loseta.", "Step undone. Choose another tile.",
+            "El circuito no puede cruzarse.", "You cannot cross your path.",
+            "El circuito no puede cruzarse. Vuelve sobre tu último paso para borrarlo.",
+                "You cannot cross your path. Step back onto your last tile to undo it.",
+            "Mantén el Centro dentro del tablero.", "Keep the Core on the board.",
+            "¡CIRCUITO COMPLETADO!", "CIRCUIT COMPLETE!");
+        Add(map, "¡Pieza conectada! Sigue el circuito.", "Piece linked! Keep going.",
+            "Revisa la operación.", "Check the operation.", "Vuelve a intentarlo.", "Try again.");
+        Add(map, "CIRCUITO EN PAUSA", "CIRCUIT PAUSED");
         return map;
     }
 
