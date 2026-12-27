@@ -95,9 +95,22 @@ public sealed class EarthPulseMini : MonoBehaviour
         GameObject canvasObject = GameObject.Find("Canvas");
         if (canvasObject == null) return;
 
+        // ====================== CUELGA DEL CANVAS, NO DEL PANEL DEL JUGADOR ======================
+        //
+        // Colgaba de "Player HUD", y eso tenia sentido mientras el pulso se
+        // posicionaba leyendo `TopHud.PanelRect`: los dos vivian en el mismo
+        // sistema de coordenadas y bastaba con sumar un desplazamiento.
+        //
+        // Con el pulso anclado al centro de arriba deja de servir, y de la peor
+        // manera: las anclas son RELATIVAS AL PADRE, asi que (0.5, 1) dentro de
+        // un panel chico pegado al borde izquierdo queda centrado EN ESE PANEL
+        // — arriba a la izquierda de la pantalla, encima del retrato del mago,
+        // de los interruptores de habilidades y de las barras de vida. Que es
+        // exactamente lo que se reporto.
+        //
+        // El Canvas raiz SI mide la pantalla entera, asi que ahi (0.5, 1) es el
+        // centro de arriba de verdad, en cualquier resolucion.
         Transform parent = canvasObject.transform;
-        GameObject playerHud = UiFind.InCanvas("Player HUD");
-        if (playerHud != null) parent = playerHud.transform;
 
         GameObject host = new GameObject("PulsoDeLaTierra", typeof(RectTransform));
         host.transform.SetParent(parent, false);

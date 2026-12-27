@@ -114,6 +114,27 @@ chequear('TopHud.PanelRect' not in PULSO,
 chequear('new Vector2(0f, -(TopMargin + safeTop)' in PULSO,
          'la posicion no sale del margen')
 
+# ====================== Y CUELGA DEL CANVAS ======================
+#
+# El defecto reportado: el pulso salia arriba a la IZQUIERDA, encima del
+# retrato, de los interruptores y de las barras de vida. Las anclas estaban
+# bien; lo que estaba mal era el PADRE — colgaba de "Player HUD", un panel
+# chico pegado al borde izquierdo, y (0.5, 1) dentro de ese panel es su propio
+# centro, no el de la pantalla.
+chequear('UiFind.InCanvas("Player HUD")' not in PULSO,
+         'el pulso sigue colgando del panel del jugador: sus anclas se miden '
+         'contra ESE panel, asi que "centrado" lo deja arriba a la izquierda')
+chequear('Transform parent = canvasObject.transform;' in PULSO,
+         'el pulso no cuelga del Canvas raiz, que es el unico rect que mide la '
+         'pantalla entera')
+
+# --- CONTROL: el panel del jugador existe y NO esta centrado.
+HUD_JUGADOR = script('TopHud.cs')
+chequear('PanelRect' in HUD_JUGADOR,
+         'CONTROL: ya no hay panel del jugador contra el cual medir, asi que '
+         'el defecto que se arreglo no podia pasar')
+print('      cuelga del Canvas raiz: (0.5, 1) es el centro de la PANTALLA   OK')
+
 print('      ancla y pivote (0.5, 1), x = 0: el centro no depende del ancho')
 print('      de la pantalla   OK')
 
