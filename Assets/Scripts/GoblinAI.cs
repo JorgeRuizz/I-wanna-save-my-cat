@@ -5040,10 +5040,62 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
         return GridRails.CellCenter(myPos + toWaypoint) == GridRails.CellCenter(myPos);
     }
 
-    private static bool IsRailStepFree(Vector2 from, Vector2 snapped)
+    /// <summary>Si el enemigo puede dar ESE paso de riel.
+    ///
+    /// ====================== EL REBOTE AL LADO DE LA ESCALERA ======================
+    ///
+    /// Reporte: "goblin se atoro a un lado de escalera subiendo y bajando en
+    /// bucle un buen rato hasta que solo se desatoro".
+    ///
+    /// LA CAUSA eran DOS SISTEMAS QUE NO SE PONIAN DE ACUERDO SOBRE LOS HUECOS:
+    ///
+    ///  - El A* del enemigo usa `obstacleTilemaps`, que SI incluye
+    ///    "Tilemap - Holes" (ver donde se arma, en `ResolveTilemaps`). Para el
+    ///    camino, un hueco es pared: lo rodea.
+    ///  - `GridRails.TryGetStep` usa `BlockingTilemaps`, que NO los incluye, y
+    ///    con razon: para el JUGADOR caerse es una forma legitima de moverse
+    ///    —el hueco del final del pasillo ES la bajada al piso siguiente— asi
+    ///    que los rieles lo dejan pisar.
+    ///
+    /// Puesto uno al lado del otro, el bucle se arma solo:
+    ///
+    ///   1. El A* traza un camino que RODEA el hueco.
+    ///   2. La separacion entre vecinos corre la direccion un poco, y
+    ///      `SnapDirection` la redondea al eje mas cercano — que al lado de un
+    ///      hueco de 2x2 puede ser el que apunta ADENTRO.
+    ///   3. `TryGetStep` dice que si, porque los huecos no le bloquean nada.
+    ///   4. El enemigo se mete hacia el hueco, se sale del camino.
+    ///   5. El repath siguiente lo saca, porque el A* vuelve a rodear.
+    ///   6. Volver al 2.
+    ///
+    /// Eso es el "sube y baja" del reporte, y tambien explica que se
+    /// desatorara solo: basta con que un repath o la separacion den una
+    /// direccion que no apunte al hueco para que la pelea termine.
+    ///
+    /// ====================== EL ARREGLO ES PONERLOS DE ACUERDO ======================
+    ///
+    /// No se toca `GridRails`: cambiarlo ahi le sacaria al jugador la caida
+    /// deliberada, que es una mecanica (la bajada de piso, el rescate del gato
+    /// en el pozo). Lo que se agrega es que el enemigo, ademas de preguntar si
+    /// el riel lo deja, pregunte si el destino es pisable PARA EL — con sus
+    /// propios tilemaps, los mismos que uso su A*.
+    ///
+    /// Con las dos respuestas de acuerdo, el paso hacia el hueco deja de ser
+    /// legal y el camino que el A* ya habia trazado se respeta. No hay
+    /// teletransporte, ni empujon, ni cambio de velocidad, ni se toca el
+    /// `EnemyStuckWatchdog`: lo unico que cambia es que las dos mitades del
+    /// movimiento miran el mismo mapa.</summary>
+    private bool IsRailStepFree(Vector2 from, Vector2 snapped)
     {
-        Vector2 unused;
-        return GridRails.TryGetStep(from, ToRailDir(snapped), out unused);
+        Vector2 destination;
+        if (!GridRails.TryGetStep(from, ToRailDir(snapped), out destination)) return false;
+
+        // Y el hueco tampoco. Sin tilemaps todavia resueltos se deja pasar: es
+        // el primer cuadro de vida del enemigo, y frenarlo ahi seria inventar
+        // un atasco en vez de arreglar uno.
+        if (obstacleTilemaps == null) return true;
+
+        return GridPathfinder.IsWalkableWorld(destination, obstacleTilemaps);
     }
 
     /// <summary>De la direccion redondeada (donde una diagonal vale 0.707) al
