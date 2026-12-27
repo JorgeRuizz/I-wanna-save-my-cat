@@ -483,6 +483,8 @@ public class BalanceMiniGame : MonoBehaviour
                 + "   ·   " + Clock(TimeLimit(level))
                 + "   ·   " + CompactRange(level),
             Color = color,
+            Emblem = level == DifficultyLevel.Facil ? BannerSymbols.Leaf
+                : level == DifficultyLevel.Normal ? BannerSymbols.Star : BannerSymbols.Flame,
 
             // SEMILLA NUEVA. Elegir dificultad es empezar de cero: el largo
             // del recorrido sale de la dificultad, así que el mapa de Fácil no
@@ -516,6 +518,7 @@ public class BalanceMiniGame : MonoBehaviour
                 new AbilityBookPageMenu.Option
                 {
                     Label = "REANUDAR",
+                    Emblem = PauseMenuGlyphs.Play,
                     Color = AbilityBookPageMenu.GoColor,
                     Action = () => Create(page, ballSprite, gameIndex,
                         saved.Difficulty, saved.Seed, saved),
@@ -590,6 +593,7 @@ public class BalanceMiniGame : MonoBehaviour
                 new AbilityBookPageMenu.Option
                 {
                     Label = "VOLVER A INTENTAR",
+                    Emblem = PauseMenuGlyphs.Restart,
                     Color = AbilityBookPageMenu.GoColor,
                     Action = () => RetryAfterGameOver(page, ballSprite, floor,
                         gameIndex, level, seed, timedOut),
@@ -597,6 +601,7 @@ public class BalanceMiniGame : MonoBehaviour
                 new AbilityBookPageMenu.Option
                 {
                     Label = "CAMBIAR DIFICULTAD",
+                    Emblem = BannerSymbols.Star,
                     Color = AbilityBookPageMenu.SideColor,
                     Action = () => ShowDifficultyMenu(page, ballSprite, gameIndex),
                 },
@@ -644,6 +649,7 @@ public class BalanceMiniGame : MonoBehaviour
         options.Add(new AbilityBookPageMenu.Option
         {
             Label = "VOLVER A INTENTAR",
+            Emblem = PauseMenuGlyphs.Restart,
             Color = AbilityBookPageMenu.SideColor,
             Action = () => RetryAfterGameOver(page, ballSprite, floor,
                 gameIndex, level, seed, timedOut),
@@ -652,6 +658,7 @@ public class BalanceMiniGame : MonoBehaviour
         options.Add(new AbilityBookPageMenu.Option
         {
             Label = "CAMBIAR DIFICULTAD",
+            Emblem = BannerSymbols.Star,
             Color = AbilityBookPageMenu.SideColor,
             Action = () => ShowDifficultyMenu(page, ballSprite, gameIndex),
         });
@@ -905,7 +912,7 @@ public class BalanceMiniGame : MonoBehaviour
         // deja la bola viva. A 0.6 ya se moría en el segundo choque.
         collider.sharedMaterial = new PhysicsMaterial2D("BolaDelLibro")
         {
-            bounciness = 0.75f,
+            bounciness = BallBounciness,
             friction = 0f,
         };
 
@@ -936,10 +943,7 @@ public class BalanceMiniGame : MonoBehaviour
 
         SpriteRenderer renderer = obj.AddComponent<SpriteRenderer>();
 
-        // La misma llave que abre los candados de la torre, para que el
-        // jugador sepa qué es sin que nadie se lo diga.
-        renderer.sprite = AbilityIconRegistry.Get(SpecialAbilityType.Cetro, 24);
-        renderer.color = new Color(1f, 0.86f, 0.35f);
+        renderer.sprite = BalanceRelics.Key;
         renderer.sortingOrder = 4;
 
         obj.transform.localScale = Vector3.one * 0.7f;
@@ -947,6 +951,8 @@ public class BalanceMiniGame : MonoBehaviour
 
         keyPickup = obj.transform;
     }
+
+    private SpriteRenderer lockArt;
 
     private void BuildGoal()
     {
@@ -956,7 +962,13 @@ public class BalanceMiniGame : MonoBehaviour
 
         SpriteRenderer renderer = obj.AddComponent<SpriteRenderer>();
         renderer.sprite = GlowSpriteFactory.Halo;
-        renderer.sortingOrder = 4;
+        renderer.sortingOrder = 3;
+
+        GameObject face = new GameObject("Cerradura");
+        face.transform.SetParent(obj.transform, false);
+        face.transform.localScale = Vector3.one * 0.8f;
+        lockArt = face.AddComponent<SpriteRenderer>();
+        lockArt.sortingOrder = 4;
 
         obj.AddComponent<Bobbing>();
 
@@ -964,12 +976,8 @@ public class BalanceMiniGame : MonoBehaviour
         RefreshGoalColor();
     }
 
-    /// <summary>El candado cambia de color con la llave: rojo apagado mientras
-    /// está cerrado, verde cuando se puede abrir.
-    ///
-    /// Es la única forma de que el jugador sepa, desde lejos y de un vistazo,
-    /// si todavía le falta algo. Sin esto llegaría a la meta, no pasaría nada
-    /// y no tendría idea de por qué.</summary>
+    /// <summary>El arco se abre al recoger la llave. Se actualiza también
+    /// al reanudar una partida que ya la tenía.</summary>
     private void RefreshGoalColor()
     {
         if (goal == null) return;
@@ -977,6 +985,7 @@ public class BalanceMiniGame : MonoBehaviour
         SpriteRenderer renderer = goal.GetComponent<SpriteRenderer>();
         if (renderer == null) return;
 
+        if (lockArt != null) lockArt.sprite = hasKey ? BalanceRelics.Open : BalanceRelics.Closed;
         renderer.color = hasKey
             ? new Color(0.45f, 1f, 0.6f, 0.8f)
             : new Color(0.9f, 0.35f, 0.35f, 0.45f);
@@ -1014,9 +1023,42 @@ public class BalanceMiniGame : MonoBehaviour
 
     // ================================================================ el ciclo
 
+    // ====================== CADA TANTO, UNA DE ANIMO ======================
+    //
+    // Es la única frase que no responde a un hecho, así que es la única con
+    // reloj. El rango es ancho a propósito: con un intervalo fijo el jugador
+    // aprende el ritmo y la frase se vuelve parte del fondo.
+    //
+    // Y SE REINICIA CON CUALQUIER OTRA FRASE (ver `Say`): si el mago acaba de
+    // disculparse por una caída, animar dos segundos después suena a que no
+    // estaba mirando. El ánimo es para los tramos en los que no pasa nada.
+    private const float MinCheerSeconds = 16f;
+    private const float MaxCheerSeconds = 26f;
+
+    private float cheerIn = -1f;
+
+    private void TickCheer()
+    {
+        if (finished || this != live) return;
+
+        // Durante el respiro de arranque y con un cartel abierto no se habla:
+        // es el mismo "¿se puede jugar ahora?" que usan las velas.
+        if (!CanUseCandles()) return;
+
+        if (cheerIn < 0f) cheerIn = Random.Range(MinCheerSeconds, MaxCheerSeconds);
+
+        cheerIn -= ChallengeDeltaTime;
+        if (cheerIn > 0f) return;
+
+        cheerIn = Random.Range(MinCheerSeconds, MaxCheerSeconds);
+        SayAbout(MiniGamePhrases.Situation.Animo);
+    }
+
     private void Update()
     {
         if (this == live) ChallengeTime += ChallengeDeltaTime;
+
+        TickCheer();
 
         // Va ANTES de los cortes de abajo: un desafío ganado o en su respiro
         // de arranque también tiene que poder escribir sus carteles.
@@ -1393,6 +1435,9 @@ public class BalanceMiniGame : MonoBehaviour
     {
         if (string.IsNullOrEmpty(phrase) || hostPage == null) return;
 
+        // Cualquier frase corre el ánimo hacia adelante. Ver `TickCheer`.
+        cheerIn = Random.Range(MinCheerSeconds, MaxCheerSeconds);
+
         if (phraseLabel == null) phraseLabel = BuildPhraseLabel();
         if (phraseLabel == null) return;
 
@@ -1411,19 +1456,92 @@ public class BalanceMiniGame : MonoBehaviour
         rect.anchorMin = new Vector2(0f, 0f);
         rect.anchorMax = new Vector2(1f, 0f);
         rect.pivot = new Vector2(0.5f, 0f);
-        rect.offsetMin = new Vector2(6f, 6f);
-        rect.offsetMax = new Vector2(-6f, 28f);
+        // El texto crece hacia arriba sin pisar el indicador de avance.
+        // El hueco de la izquierda es para la cara (ver `BuildPhraseFace`).
+        rect.offsetMin = new Vector2(10f + FaceSize + FaceGap, 25f);
+        rect.offsetMax = new Vector2(-10f, 68f);
 
         Text text = obj.AddComponent<Text>();
         text.font = UiFont.Pixel;
-        text.fontSize = 12;
-        text.fontStyle = FontStyle.Italic;
-        text.alignment = TextAnchor.LowerCenter;
+        text.fontSize = 13;
+        text.fontStyle = FontStyle.Bold;
+        Outline edge = obj.AddComponent<Outline>();
+        edge.effectColor = new Color32(15, 11, 29, 245);
+        edge.effectDistance = new Vector2(1f, -1f);
+
+        // ====================== Y LA CARA DEL QUE HABLA ======================
+        //
+        // Pedido: "debe mostrar mensajes motivacionales con el sprite de la
+        // cara del player a la izquierda - como indicando que el player es
+        // quien esta diciendo esos textos".
+        //
+        // Las frases YA eran del mago —se llaman `ComentarioDelMago` y dicen
+        // cosas como "Ups. Perdon." o "Eso fue mio, no tuyo."— pero salian
+        // centradas y sin dueno, asi que podian leerse como el narrador. Con
+        // la cara al lado, la misma frase pasa a tener quien la diga.
+        //
+        // EL SPRITE SALE DEL JUGADOR DE VERDAD y no de un dibujo aparte: asi
+        // la cara es la que el jugador tiene puesta ahora mismo, con su skin,
+        // y no hay un segundo retrato que mantener al dia.
+        BuildPhraseFace(obj.transform);
+
+        // Alineado a la izquierda, al lado de la cara: centrado volveria a
+        // dejar la frase flotando lejos de quien la dice.
+        text.alignment = TextAnchor.LowerLeft;
         text.horizontalOverflow = HorizontalWrapMode.Wrap;
         text.verticalOverflow = VerticalWrapMode.Overflow;
         text.raycastTarget = false;
 
         return text;
+    }
+
+    /// <summary>Cuanto mide la cara del mago al lado de su frase, y cuanto
+    /// aire queda entre las dos.</summary>
+    private const float FaceSize = 34f;
+    private const float FaceGap = 6f;
+
+    private Image phraseFace;
+
+    /// <summary>La cara, pegada al borde izquierdo de la franja de la frase.
+    ///
+    /// CUELGA DEL TEXTO pero se ancla por su cuenta a la izquierda del padre,
+    /// asi que se desvanece junto con la frase sin necesitar su propio
+    /// temporizador — el `CanvasGroup` del fade de abajo se los lleva a los
+    /// dos. Dos relojes para una sola cosa que aparece y se va serian dos
+    /// cosas que se pueden desfasar.</summary>
+    private void BuildPhraseFace(Transform parent)
+    {
+        GameObject obj = new GameObject("CaraDelMago", typeof(RectTransform));
+        obj.transform.SetParent(parent, false);
+
+        RectTransform rect = obj.GetComponent<RectTransform>();
+        rect.anchorMin = new Vector2(0f, 0f);
+        rect.anchorMax = new Vector2(0f, 0f);
+        rect.pivot = new Vector2(1f, 0f);
+        rect.sizeDelta = new Vector2(FaceSize, FaceSize);
+        rect.anchoredPosition = new Vector2(-FaceGap, 0f);
+
+        phraseFace = obj.AddComponent<Image>();
+        phraseFace.preserveAspect = true;
+        phraseFace.raycastTarget = false;
+        phraseFace.sprite = PlayerFaceSprite();
+        phraseFace.enabled = phraseFace.sprite != null;
+    }
+
+    /// <summary>El sprite que el mago tiene puesto ahora mismo.
+    ///
+    /// Se le pregunta al jugador de la escena en vez de dibujar un retrato: el
+    /// mago cambia de skin, y un retrato propio se quedaria mostrando la cara
+    /// vieja. Si no hay jugador —no deberia pasar con un minijuego abierto—
+    /// la cara simplemente no se dibuja y la frase sale sola, como antes.</summary>
+    private static Sprite PlayerFaceSprite()
+    {
+        GameObject player = GameObject.FindWithTag("Player");
+        if (player == null) return null;
+
+        SpriteRenderer art = player.GetComponent<SpriteRenderer>();
+
+        return art != null ? art.sprite : null;
     }
 
     private System.Collections.IEnumerator FadePhrase()
@@ -1690,7 +1808,19 @@ public class BalanceMiniGame : MonoBehaviour
         view.SetViewport(viewport);
         view.SetRendering(true);
 
-        dagger = AbilityBookDagger.Create(view, viewport, ballBrain, map.transform);
+        dagger = AbilityBookDagger.Create(view, viewport, ballBrain, map.transform, blade: BalanceRelics.Dagger);
+
+        // ====================== LA AYUDA DE BILLAR ======================
+        //
+        // Pedido: "que tenga ayuda visual que indique posible trayectoria si
+        // player golpea al centro de ciertos angulos (...) como si fuera un
+        // billar que te dice donde va a rebotar la pelota con puntitos".
+        //
+        // Se arma ACA y no adentro de la daga porque la daga la comparten los
+        // cuatro minijuegos y esto es de este: la guia necesita el mapa —para
+        // saber donde hay nieve— y el rebote del material de ESTA bola. Los
+        // otros tres siguen apuntando igual que siempre.
+        dagger.SetAimGuide(MiniGameAimGuide.Create(map.transform, ballBrain, map, BallBounciness));
 
         BuildTimer(host.transform);
         BuildProgressBar(host.transform);
@@ -1909,34 +2039,56 @@ public class BalanceMiniGame : MonoBehaviour
     /// menos posible del tablero.</summary>
     private void BuildTimer(Transform parent)
     {
-        GameObject obj = new GameObject("Reloj", typeof(RectTransform));
-        obj.transform.SetParent(parent, false);
-
-        RectTransform rect = obj.GetComponent<RectTransform>();
-        rect.anchorMin = new Vector2(0f, 1f);
-        rect.anchorMax = new Vector2(0f, 1f);
-        rect.pivot = new Vector2(0f, 1f);
-        rect.anchoredPosition = new Vector2(4f, -4f);
-        rect.sizeDelta = new Vector2(54f, 20f);
-
-        Image background = obj.AddComponent<Image>();
-        background.color = new Color(0.07f, 0.09f, 0.14f, 0.82f);
-        background.raycastTarget = false;
-
-        GameObject labelObj = new GameObject("Texto", typeof(RectTransform));
-        labelObj.transform.SetParent(obj.transform, false);
-        Stretch(labelObj.GetComponent<RectTransform>());
-
-        timeLabel = labelObj.AddComponent<Text>();
-        timeLabel.font = UiFont.Pixel;
-        timeLabel.fontSize = 13;
-        timeLabel.fontStyle = FontStyle.Bold;
-        timeLabel.alignment = TextAnchor.MiddleCenter;
-        timeLabel.raycastTarget = false;
-
-        // Se escribe ya, sin esperar al primer `Update`: un reloj que aparece
-        // en blanco y se llena un cuadro después se ve como un error.
+        timeLabel = HudPlate(parent, "Reloj", 6f, 76f, ShopStatIconFactory.Hourglass,
+            Color.white, null);
         RefreshTimer();
+    }
+
+    // Las tres placas comparten arte y tipografía. Solo los dos botones
+    // interceptan pulsaciones; la esquina del reloj sigue siendo jugable.
+    private static Text HudPlate(Transform parent, string name, float offset, float width,
+        Sprite glyph, Color tint, UnityEngine.Events.UnityAction press)
+    {
+        GameObject obj = new GameObject(name, typeof(RectTransform), typeof(Image));
+        obj.transform.SetParent(parent, false);
+        Image background = obj.GetComponent<Image>();
+        RectTransform rect = background.rectTransform;
+        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(offset > 0f ? 0f : 1f, 1f);
+        rect.anchoredPosition = new Vector2(offset, -6f);
+        rect.sizeDelta = new Vector2(width, 28f);
+        MedievalMenuArt.Style(background, press == null ? MedievalMenuArt.Slot : MedievalMenuArt.Button, tint);
+        background.pixelsPerUnitMultiplier = 1.8f;
+        background.raycastTarget = press != null;
+        if (press != null)
+        {
+            Button button = obj.AddComponent<Button>();
+            button.targetGraphic = background;
+            button.onClick.AddListener(press);
+        }
+
+        Image icon = new GameObject("Emblema", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+        icon.transform.SetParent(rect, false);
+        icon.rectTransform.anchorMin = icon.rectTransform.anchorMax = new Vector2(0f, 0.5f);
+        icon.rectTransform.anchoredPosition = new Vector2(16f, 0f);
+        icon.rectTransform.sizeDelta = Vector2.one * 16f;
+        icon.sprite = glyph;
+        icon.preserveAspect = true;
+        icon.raycastTarget = false;
+
+        Text label = new GameObject("Texto", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
+        label.transform.SetParent(rect, false);
+        Stretch(label.rectTransform);
+        label.rectTransform.offsetMin = new Vector2(24f, 2f);
+        label.rectTransform.offsetMax = new Vector2(-7f, -2f);
+        label.font = UiFont.Pixel;
+        label.fontStyle = FontStyle.Bold;
+        label.alignment = TextAnchor.MiddleCenter;
+        label.color = MedievalMenuArt.Text;
+        label.raycastTarget = false;
+        label.resizeTextForBestFit = true;
+        label.resizeTextMinSize = 9;
+        label.resizeTextMaxSize = label.fontSize = press == null ? 13 : 11;
+        return label;
     }
 
     private void BuildProgressBar(Transform parent)
@@ -1952,10 +2104,11 @@ public class BalanceMiniGame : MonoBehaviour
         trackRect.anchorMax = new Vector2(0.8f, 0f);
         trackRect.pivot = new Vector2(0.5f, 0f);
         trackRect.anchoredPosition = new Vector2(0f, 7f);
-        trackRect.sizeDelta = new Vector2(0f, 9f);
+        trackRect.sizeDelta = new Vector2(0f, 13f);
 
         Image track = trackObject.GetComponent<Image>();
-        track.color = new Color(0.05f, 0.07f, 0.11f, 0.9f);
+        MedievalMenuArt.Style(track, MedievalMenuArt.Slot, Color.white);
+        track.pixelsPerUnitMultiplier = 3f;
         track.raycastTarget = false;
 
         GameObject fillObject = new GameObject("Relleno", typeof(RectTransform), typeof(Image));
@@ -1963,16 +2116,26 @@ public class BalanceMiniGame : MonoBehaviour
         RectTransform fillRect = fillObject.GetComponent<RectTransform>();
         fillRect.anchorMin = Vector2.zero;
         fillRect.anchorMax = Vector2.one;
-        fillRect.offsetMin = new Vector2(1f, 1f);
-        fillRect.offsetMax = new Vector2(-1f, -1f);
+        fillRect.offsetMin = new Vector2(6f, 3f);
+        fillRect.offsetMax = new Vector2(-6f, -3f);
 
         progressBarFill = fillObject.GetComponent<Image>();
         progressBarFill.type = Image.Type.Filled;
         progressBarFill.fillMethod = Image.FillMethod.Horizontal;
         progressBarFill.fillOrigin = (int)Image.OriginHorizontal.Left;
         progressBarFill.fillAmount = currentProgress;
-        progressBarFill.color = new Color(0.94f, 0.68f, 0.24f, 1f);
+        progressBarFill.sprite = BalanceBookArt.Progress;
         progressBarFill.raycastTarget = false;
+        for (int end = 0; end < 2; end++)
+        {
+            Image jewel = new GameObject("Rubí", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            jewel.transform.SetParent(trackRect, false);
+            jewel.rectTransform.anchorMin = jewel.rectTransform.anchorMax = new Vector2(end, 0.5f);
+            jewel.rectTransform.anchoredPosition = Vector2.zero;
+            jewel.rectTransform.sizeDelta = Vector2.one * 15f;
+            jewel.sprite = BalanceBookArt.Clasp;
+            jewel.raycastTarget = false;
+        }
     }
 
     // ==================================================== los checkpoints
@@ -1982,6 +2145,13 @@ public class BalanceMiniGame : MonoBehaviour
     // la bola: el boton, los menus y las dos secuencias de activacion.
 
     private bool runningCheckpoint;
+
+    /// <summary>El rebote del material de la bola. Deja de ser un numero
+    /// suelto porque ahora lo necesitan DOS: el material que hace el rebote de
+    /// verdad y la guia de tiro que lo dibuja antes (ver `MiniGameAimGuide`).
+    /// Escrito dos veces, el dia que se retoque uno la guia empezaria a
+    /// mentir.</summary>
+    public const float BallBounciness = 0.75f;
 
     /// <summary>Las velas de checkpoint puestas en el recorrido.
     ///
@@ -1995,6 +2165,10 @@ public class BalanceMiniGame : MonoBehaviour
     /// Las reglas de ubicacion, precio y forma de pago se mantienen. Encender
     /// una vela ya no derrumba ni modifica ninguna losa.</summary>
     private readonly List<MiniGameCandle> candles = new List<MiniGameCandle>();
+
+    /// <summary>De que velas ya se mostro el aviso de "aqui vuelves". Una vez
+    /// por vela y por sesion: ver `ShowCheckpointMenu`.</summary>
+    private readonly HashSet<int> litNoticeShown = new HashSet<int>();
 
     /// <summary>Planta una vela en cada checkpoint del plan.
     ///
@@ -2098,6 +2272,30 @@ public class BalanceMiniGame : MonoBehaviour
         // se leeria como que hay que pagarlo otra vez.
         if (IsCandleActive(index))
         {
+            // ====================== EL AVISO SE DA UNA VEZ ======================
+            //
+            // Reporte: "cuando reanudo en una vela y reboto y vuelvo a chocar
+            // con la vela, me activa de nuevo el trigger que dice 'aqui
+            // vuelves si te caes'".
+            //
+            // Y pasaba siempre: la histeresis de `MiniGameCandle` evita que se
+            // dispare DOS VECES SEGUIDAS mientras la bola se queda al lado,
+            // pero un rebote la saca del radio de salida y la trae de vuelta —
+            // o sea, una entrada legitima. Reapareciendo EN la vela, eso pasa
+            // al primer golpe.
+            //
+            // La diferencia con la vela sin pagar es que aca NO HAY NADA QUE
+            // DECIDIR: el cartel tiene un solo boton y dice algo que el
+            // jugador ya sabe, porque acaba de reaparecer ahi. Un menu que
+            // congela el juego para no preguntar nada no puede salir dos
+            // veces.
+            //
+            // La primera sí: es cuando el dato es nuevo. Despues la vela
+            // encendida es muda — y el menu de la vela SIN pagar sigue
+            // preguntando cada vez que se pasa, que es lo correcto porque ahi
+            // la respuesta puede cambiar.
+            if (!litNoticeShown.Add(index)) return;
+
             MenuFreeze();
 
             AbilityBookPageMenu.Show(hostPage, "VELA ENCENDIDA",
@@ -2171,6 +2369,7 @@ public class BalanceMiniGame : MonoBehaviour
         return new AbilityBookPageMenu.Option
         {
             Label = "VOLVER AL JUEGO",
+            Emblem = PauseMenuGlyphs.Play,
             Color = AbilityBookPageMenu.SideColor,
 
             // SIN ACCION, Y ESO ES TODO LO QUE TIENE QUE HACER. `Run` descarta
@@ -2491,15 +2690,16 @@ public class BalanceMiniGame : MonoBehaviour
         markObj.transform.position = where;
 
         SpriteRenderer mark = markObj.AddComponent<SpriteRenderer>();
-        mark.sprite = MeteorVisualFactory.Ring;
-        mark.color = new Color(1f, 0.85f, 0.35f, 0.8f);
+        mark.sprite = BalanceRelics.PushRing;
+        mark.color = new Color(1f, 1f, 1f, 0.8f);
         mark.sortingOrder = 3;
 
         GameObject rockObj = new GameObject("MeteoritoDelEmpujon");
         rockObj.transform.SetParent(map.transform, true);
 
         SpriteRenderer rock = rockObj.AddComponent<SpriteRenderer>();
-        rock.sprite = SmilingMeteorSpriteFactory.Meteor;
+        rock.sprite = BalanceRelics.Meteor;
+        rock.transform.localScale = Vector3.one * BalanceRelics.MeteorScale;
         rock.sortingOrder = 7;
 
         // Nace fuera del cuadro por arriba, igual que los otros: se lo pregunta
@@ -2561,7 +2761,7 @@ public class BalanceMiniGame : MonoBehaviour
 
     private IEnumerator ArrowFlightRoutine(Vector2 from, Vector2 to)
     {
-        GameObject arrow = MiniGameLightArrow.CreateArrow(map.transform, from);
+        GameObject arrow = MiniGameLightArrow.CreateArrow(map.transform, from, to);
 
         float distance = Vector2.Distance(from, to);
         float seconds = Mathf.Clamp(distance / 14f, 0.12f, 0.5f);
@@ -2655,71 +2855,17 @@ public class BalanceMiniGame : MonoBehaviour
         // tiene que traer el botón de vuelta.
         if (finished) return;
 
-        GameObject obj = new GameObject("Pausa", typeof(RectTransform));
-        obj.transform.SetParent(parent, false);
-
-        RectTransform rect = obj.GetComponent<RectTransform>();
-        rect.anchorMin = new Vector2(1f, 1f);
-        rect.anchorMax = new Vector2(1f, 1f);
-        rect.pivot = new Vector2(1f, 1f);
-        rect.anchoredPosition = new Vector2(-4f, -4f);
-        rect.sizeDelta = new Vector2(54f, 20f);
-
-        Image background = obj.AddComponent<Image>();
-        background.color = new Color(0.07f, 0.09f, 0.14f, 0.82f);
-
-        Button button = obj.AddComponent<Button>();
-        button.targetGraphic = background;
-        button.onClick.AddListener(PauseFromButton);
-
-        GameObject labelObj = new GameObject("Texto", typeof(RectTransform));
-        labelObj.transform.SetParent(obj.transform, false);
-        Stretch(labelObj.GetComponent<RectTransform>());
-
-        Text label = labelObj.AddComponent<Text>();
-        label.font = UiFont.Pixel;
-        label.fontSize = 11;
-        label.fontStyle = FontStyle.Bold;
-        label.color = new Color(0.88f, 0.9f, 0.95f);
-        label.alignment = TextAnchor.MiddleCenter;
-        label.raycastTarget = false;
+        Text label = HudPlate(parent, "Pausa", -6f, 84f, AbilityHudArt.SystemIcon("Pause"),
+            MedievalMenuArt.Primary, PauseFromButton);
         label.text = "PAUSAR";
-
-        pauseButton = obj;
+        pauseButton = label.transform.parent.gameObject;
     }
 
     private void BuildExitButton(Transform parent)
     {
         if (finished) return;
-
-        GameObject obj = new GameObject("SalirDelMinijuego", typeof(RectTransform));
-        obj.transform.SetParent(parent, false);
-
-        RectTransform rect = obj.GetComponent<RectTransform>();
-        rect.anchorMin = new Vector2(1f, 1f);
-        rect.anchorMax = new Vector2(1f, 1f);
-        rect.pivot = new Vector2(1f, 1f);
-        rect.anchoredPosition = new Vector2(-62f, -4f);
-        rect.sizeDelta = new Vector2(56f, 20f);
-
-        Image background = obj.AddComponent<Image>();
-        background.color = new Color(0.35f, 0.14f, 0.12f, 0.9f);
-
-        Button button = obj.AddComponent<Button>();
-        button.targetGraphic = background;
-        button.onClick.AddListener(ExitToFight);
-
-        GameObject labelObj = new GameObject("Texto", typeof(RectTransform));
-        labelObj.transform.SetParent(obj.transform, false);
-        Stretch(labelObj.GetComponent<RectTransform>());
-
-        Text label = labelObj.AddComponent<Text>();
-        label.font = UiFont.Pixel;
-        label.fontSize = 10;
-        label.fontStyle = FontStyle.Bold;
-        label.color = new Color(1f, 0.88f, 0.82f);
-        label.alignment = TextAnchor.MiddleCenter;
-        label.raycastTarget = false;
+        Text label = HudPlate(parent, "SalirDelMinijuego", -94f, 76f, PauseMenuGlyphs.Exit,
+            MedievalMenuArt.Danger, ExitToFight);
         label.text = "SALIR";
     }
 
@@ -2866,5 +3012,184 @@ public class BalanceMiniGame : MonoBehaviour
         if (meteors != null) Destroy(meteors.gameObject);
         if (map != null) Destroy(map.gameObject);
         if (view != null) Destroy(view.gameObject);
+    }
+}
+
+/// <summary>El peso del mundo comparte tinta, bronce y cristales con el HUD.
+/// Todos los dibujos se generan una sola vez y se reutilizan al reintentar.</summary>
+internal static class BalanceRelics
+{
+    // La roca original medía 20 píxeles con 16 píxeles por unidad de mundo.
+    internal const float MeteorScale = 20f / 16f;
+    private static Sprite key, closed, open, dagger, meteor, danger, push;
+    private static readonly Sprite[] Candles = new Sprite[3];
+
+    // La llave y la guarda llevan la misma incrustación de luz que la vela.
+    internal static Sprite Key => key != null ? key :
+        (key = AbilityHudArt.Render("PesoDelMundo_Key", new[]
+        {
+            "...........oooooo...", "..........oiaaa99o..",
+            ".........oia998889o.", ".........oa9ooooo9o.",
+            ".........oa8o.n.o9o.", ".........o98onwno9o.",
+            "..........o8o.n.o9o.", ".........oay9ooo98o.",
+            "........oia999998o..", ".......oia98o666o...",
+            "......oia98o.ooo....", ".....oia98o.........",
+            "....oia988o.........", "...oia98998o........",
+            "..oia98oo86o........", ".oia989o.oo.........",
+            ".o998o98o...........", "..o6oo86o...........",
+            "...o..oo............", "....................",
+        }));
+
+    internal static Sprite Closed => closed != null ? closed :
+        (closed = AbilityHudArt.Render("PesoDelMundo_Closed", new[]
+        {
+            ".......oooooo.......", ".....oo433332oo.....",
+            "....ow43oooo322o....", "....o43o....o32o....",
+            "....o32o....o21o....", "....o32o....o21o....",
+            "....o22o....o21o....", "..oooooooooooooooo..",
+            ".oiaaa999999999998o.", ".o966rrrrrrrrrr668o.",
+            ".o86itrrroorrtti68o.", ".o8RrrrroooorrRRR6o.",
+            ".o9RrrrroooorrrRR6o.", ".o9RrrRrRooRrRRRR6o.",
+            ".o8RRRrRooooRRRRR6o.", ".o86iRRRRRRRRRRi66o.",
+            ".o9999999888888886o.", "..o66666555555555o..",
+            "...oooooooooooooo...", "....................",
+        }));
+
+    internal static Sprite Open => open != null ? open :
+        (open = AbilityHudArt.Render("PesoDelMundo_Open", new[]
+        {
+            ".........oooooo.....", ".......oo433332oo...",
+            "......ow43oooo322o..", "......oooo....o32o..",
+            "..............o21o..", "..............o21o..",
+            "..............o21o..", "..oooooooooooooooo..",
+            ".oiaaa999999999998o.", ".o966gggggggggg668o.",
+            ".o86ihgggooggghi68o.", ".o8GggggoooogggGG6o.",
+            ".o9GggggoooogggGG6o.", ".o9GggGgGoogGGGGG6o.",
+            ".o8GGGgGooooGGGGG6o.", ".o86iGGGGGGGGGGi66o.",
+            ".o9999999888888886o.", "..o66666555555555o..",
+            "...oooooooooooooo...", "....................",
+        }));
+
+    internal static Sprite Dagger => dagger != null ? dagger :
+        (dagger = AbilityHudArt.Render("PesoDelMundo_Dagger", new[]
+        {
+            "..........o..........", ".........o4o.........",
+            ".........owo.........", "........owj3o........",
+            "........owj2o........", "........owc2o........",
+            "........o4b3o........", "........o4C2o........",
+            "........ojB2o........", "........o3B1o........",
+            "....oo..o3C1o..oo....", "....oao.o7a7o.oko....",
+            "....o9aoancnaoa9o....", ".....o998nwn899o.....",
+            "......ooo989ooo......", "........o76Ro........",
+            "........o5R7o........", "........o7R5o........",
+            ".........o9o.........", ".........oao.........",
+            "..........o..........",
+        }));
+
+    internal static Sprite Meteor => meteor != null ? meteor :
+        (meteor = AbilityHudArt.Render("PesoDelMundo_Meteor", new[]
+        {
+            "....................", ".......oooooo.......",
+            ".....ootfkfrLoo.....", "....ofkafo324LLo....",
+            "...ofyfrL34o322Lo...", "..orkfLL3212okr1Io..",
+            "..ofrL2121112r1Okro.", ".oo12Lo111111L2rrro.",
+            ".o2L1okao111okaoJro.", ".o11oawo11I1oawoJ1o.",
+            ".oL1oao1J11J1oao1Io.", ".ooI1IIo1J1Jo1I1Joo.",
+            "..o1LoroJJJJoroJfroo", "..or1oakffffkaoRkfo.",
+            "...oR1okaaaaaoRkfro.", "...ofrRo9999oRkfrro.",
+            "....orkftRRRfkfro...", ".....oorffffroo.....",
+            ".......oooooo.......", "....................",
+        }));
+
+    private static readonly string[] Candelabra =
+    {
+        "..........t..........", ".........tf..........",
+        ".........faf.........", "....t...fawiR...f....",
+        "...tf....tkt...fkf...", "...faf...ooo...faf...",
+        "..fawiR.oideo.fawiR..", "...tkt..oiddo..tkt...",
+        "...ooo..oideo..ooo...", "..oideo.oa99o.oideo..",
+        "..oideo.o876o.oiddo..", ".ooa99oo.o9o.ooa99oo.",
+        ".o98776oooaooo67789o.", "..o99998oa9ao89999o..",
+        "...oooo9onwno9oooo...", ".......o8oco8o.......",
+        "........o9a6o........", "........o985o........",
+        ".......o8aa76o.......", ".....oo9999876oo.....",
+        ".....ooooooooooo.....",
+    };
+
+    internal static Sprite Candle(bool lit, bool flicker)
+    {
+        int frame = !lit ? 0 : flicker ? 2 : 1;
+        if (Candles[frame] != null) return Candles[frame];
+        string[] art = (string[])Candelabra.Clone();
+        if (!lit)
+        {
+            // Apagar las tres llamas sin mover la base ni sus mechas.
+            for (int y = 0; y < 8; y++)
+                art[y] = y < 5 ? "....................." : "........" + art[y].Substring(8, 5) + "........";
+            for (int y = 0; y < art.Length; y++)
+                art[y] = art[y].Replace('a', '3').Replace('9', '2').Replace('8', '1')
+                    .Replace('n', 'L').Replace('w', '3').Replace('c', 'I');
+        }
+        else if (flicker)
+        {
+            art[0] = ".....................";
+            art[1] = "..........ft.........";
+            art[2] = "...t.....fak.....t...";
+            art[3] = "...f....tfwir...tf...";
+            art[4] = "...fk....fkt...ft....";
+        }
+        return Candles[frame] = AbilityHudArt.Render("PesoDelMundo_Vela" + frame, art);
+    }
+
+    internal static Sprite DangerRing => danger != null ? danger : (danger = BuildRing(true));
+    internal static Sprite PushRing => push != null ? push : (push = BuildRing(false));
+
+    // La parte más externa mide exactamente el radio empleado por el golpe.
+    // Las marcas y los cuatro dientes apuntan hacia dentro del anillo.
+    private static Sprite BuildRing(bool harmful)
+    {
+        const int size = 64;
+        float radius = MeteorVisualFactory.RingUnitRadius * size;
+        Color32 ink = new Color32(37, 14, 30, 255);
+        Color32 copper = harmful ? new Color32(149, 43, 36, 255) : new Color32(132, 77, 31, 255);
+        Color32 fire = harmful ? new Color32(255, 94, 40, 255) : new Color32(255, 195, 49, 255);
+        Color32 core = harmful ? new Color32(255, 200, 101, 255) : new Color32(255, 255, 196, 255);
+        var pixels = new Color32[size * size];
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                float dx = Mathf.Abs(x + 0.5f - size / 2f);
+                float dy = Mathf.Abs(y + 0.5f - size / 2f);
+                float depth = radius - Mathf.Sqrt(dx * dx + dy * dy);
+                if (depth < 0f) continue;
+
+                float axis = Mathf.Min(dx, dy);
+                float diagonal = Mathf.Abs(dx - dy);
+                bool tooth = axis < 5f && depth + axis * 1.65f < 11f;
+                bool gem = diagonal + Mathf.Abs(depth - 3f) < 4f;
+                bool rune = depth > 5f && depth <= 6.5f && axis > 7f && diagonal > 5f;
+                if (depth >= 4f && !tooth && !gem && !rune) continue;
+                Color32 color = depth < 1f ? copper : depth < 2f ? core : depth < 3f ? fire : ink;
+                if (rune) color = fire;
+                if (tooth)
+                    color = depth + axis * 1.65f >= 9.5f ? ink :
+                        axis < 1f && depth < 7f ? core : axis < 3f ? fire : copper;
+                if (gem)
+                    color = diagonal + Mathf.Abs(depth - 3f) > 3f ? ink : diagonal < 1f ? core : fire;
+                pixels[y * size + x] = color;
+            }
+        }
+
+        Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
+        {
+            name = harmful ? "AvisoDeImpacto" : "AvisoDeEmpujon",
+            filterMode = FilterMode.Point,
+            wrapMode = TextureWrapMode.Clamp
+        };
+        texture.SetPixels32(pixels);
+        texture.Apply(false, true);
+        return Sprite.Create(texture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size,
+            0, SpriteMeshType.FullRect);
     }
 }

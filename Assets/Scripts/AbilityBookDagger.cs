@@ -69,10 +69,20 @@ public class AbilityBookDagger : MonoBehaviour
     private System.Action<Vector2> onHit;
 
     private SpriteRenderer art;
+
+    /// <summary>La linea de puntitos que muestra el tiro (ver
+    /// `MiniGameAimGuide`). Puede ser null: solo el minijuego 1 la usa, y los
+    /// demas siguen apuntando igual que siempre.</summary>
+    private MiniGameAimGuide guide;
+
+    public void SetAimGuide(MiniGameAimGuide value)
+    {
+        guide = value;
+    }
     private float cooldown;
 
     public static AbilityBookDagger Create(AbilityBookMiniCamera view, RectTransform viewport,
-        AbilityBookBall ball, Transform parent, System.Action<Vector2> onHit = null)
+        AbilityBookBall ball, Transform parent, System.Action<Vector2> onHit = null, Sprite blade = null)
     {
         GameObject obj = new GameObject("DagaDelMinijuego");
         obj.transform.SetParent(parent, true);
@@ -82,18 +92,17 @@ public class AbilityBookDagger : MonoBehaviour
         dagger.viewport = viewport;
         dagger.ball = ball;
         dagger.onHit = onHit;
-        dagger.Build();
+        dagger.Build(blade);
 
         return dagger;
     }
 
-    private void Build()
+    private void Build(Sprite blade)
     {
         art = gameObject.AddComponent<SpriteRenderer>();
 
-        // La misma daga que tira el mago (ver `ThrowingDaggersAbility`): es la
-        // que el jugador ya reconoce como "esto golpea".
-        art.sprite = ThrowingDaggersAbility.DaggerSprite;
+        // Los demás libros conservan el arma original.
+        art.sprite = blade != null ? blade : ThrowingDaggersAbility.DaggerSprite;
         art.sortingOrder = 8;
 
         transform.localScale = Vector3.one * 0.9f;
@@ -113,6 +122,7 @@ public class AbilityBookDagger : MonoBehaviour
         if (Time.timeScale <= 0f)
         {
             Hide();
+            if (guide != null) guide.Hide();
             return;
         }
 
@@ -130,6 +140,7 @@ public class AbilityBookDagger : MonoBehaviour
             // El ratón se fue de la página. La daga desaparece: dejarla clavada
             // en el último sitio haría creer que todavía se puede golpear ahí.
             Hide();
+            if (guide != null) guide.Hide();
             return;
         }
 
@@ -140,6 +151,16 @@ public class AbilityBookDagger : MonoBehaviour
 
         bool inReach = distance <= Reach && distance > 0.05f;
         art.color = inReach && cooldown <= 0f ? Ready : TooFar;
+
+        // LA GUIA SE VE EXACTAMENTE CUANDO EL GOLPE ES POSIBLE, ni antes ni
+        // despues: fuera de alcance o enfriando, la daga ya se pinta de otro
+        // color para decir "ahora no", y una trayectoria dibujada en ese
+        // momento prometeria un golpe que no va a salir.
+        if (guide != null)
+        {
+            if (inReach && cooldown <= 0f) guide.Show(toBall / distance);
+            else guide.Hide();
+        }
 
         if (!inReach || cooldown > 0f) return;
         // ====================== GOLPEAR CON EL DEDO ======================
@@ -212,6 +233,14 @@ public class AbilityBookDagger : MonoBehaviour
         // que el ángulo del vector coincida con la punta.
         float angle = Mathf.Atan2(towardBall.y, towardBall.x) * Mathf.Rad2Deg - 90f;
         transform.rotation = Quaternion.Euler(0f, 0f, angle);
+    }
+
+    private void OnDestroy()
+    {
+        // La guia cuelga del mapa y no de la daga, asi que no se va sola con
+        // ella: se la lleva el minijuego al cerrarse. Lo unico que hace falta
+        // es que deje de dibujar.
+        if (guide != null) guide.Hide();
     }
 
     private void Hide()

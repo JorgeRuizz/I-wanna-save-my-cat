@@ -52,6 +52,15 @@ public static class MiniGamePhrases
 
         /// <summary>Ya la encendió: hay red abajo, se puede seguir.</summary>
         CandleLit,
+
+        /// <summary>Nada en particular: el mago lo dice para levantar el
+        /// ánimo mientras el desafío sigue (ver `BalanceMiniGame`).
+        ///
+        /// ES LA ÚNICA QUE NO RESPONDE A UN HECHO, y por eso tiene su propio
+        /// reloj en vez de un disparador: las demás salen cuando pasa algo
+        /// —una caída, un meteorito, llegar a una vela— y ésta sale cuando NO
+        /// pasa nada, que es justo cuando hace falta.</summary>
+        Animo,
     }
 
     /// <summary>Cuántas frases recientes se recuerdan por situación. Tres:
@@ -203,6 +212,30 @@ public static class MiniGamePhrases
             "Juro que esta vez lo vi venir.",
             "Dos de dos. Vamos aprendiendo.",
             "Ese hueco y yo tenemos algo pendiente.",
+        });
+
+        // ====================== EL ANIMO ======================
+        //
+        // Pedido: "debe mostrar mensajes motivacionales". En la misma voz que
+        // el resto —el mago hablándole al Centro mientras lo empuja— porque
+        // son las frases de él y ahora además llevan su cara al lado.
+        //
+        // NI UNA SOLA PROMETE QUE FALTA POCO. El desafío puede ser largo y una
+        // frase que dice "ya casi" cuando faltan tres velas se siente como una
+        // burla. Lo que hacen es acompañar: miran lo que el jugador está
+        // haciendo bien, no lo que le falta.
+        Register(Game, Situation.Animo, new[]
+        {
+            "Vamos bien. Despacio, pero bien.",
+            "Ese último golpe estuvo fino.",
+            "Te tengo. Seguimos.",
+            "Mírame el pulso: ni tiembla.",
+            "Paso a paso, igual que siempre.",
+            "Esto se nos está dando.",
+            "Tranquilo. El piso no se mueve solo.",
+            "Un golpe más y vemos.",
+            "Me gusta cómo vas quedando.",
+            "No te apures. Nadie nos corre.",
         });
 
         Register(Game, Situation.MeteorHit, new[]

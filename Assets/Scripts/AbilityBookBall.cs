@@ -42,7 +42,7 @@ public class AbilityBookBall : MonoBehaviour
     /// diferencia entre empujar un carro y pegarle a un globo. Once casillas
     /// por segundo es cruzar la ventana de la página en un segundo — lo
     /// bastante rápido como para que un golpe mal apuntado se pague.</summary>
-    private const float HitSpeed = 11f;
+    public const float HitSpeed = 11f;
 
     /// <summary>Cuánta velocidad pierde por segundo sobre piso firme.
     ///
@@ -51,6 +51,17 @@ public class AbilityBookBall : MonoBehaviour
     /// hace a golpes sueltos y no empujando sin parar. Si fuera mucho menor,
     /// un solo golpe cruzaría medio mapa y no habría nada que calcular.</summary>
     private const float GroundDrag = 16f;
+
+    // ====================== LOS MISMOS NUMEROS PARA LA GUIA DE TIRO ======================
+    //
+    // `MiniGameAimGuide` dibuja a donde va a salir la bola, y para eso tiene
+    // que correr ESTA fisica — no una parecida. Se exponen los tres numeros
+    // que la gobiernan (la velocidad del golpe, el rozamiento del piso y el de
+    // la nieve) en vez de copiarlos alla: una guia que promete una trayectoria
+    // con numeros propios se desfasa el dia que alguien retoque uno, y una
+    // guia que miente es peor que no tener guia.
+    public static float GroundDragValue => GroundDrag;
+    public static float SnowDragValue => SnowDrag;
 
     /// <summary>Sobre nieve pierde cuatro veces menos: un golpe dado sobre
     /// hielo te lleva de largo. No cambia la fuerza del golpe a propósito — la
