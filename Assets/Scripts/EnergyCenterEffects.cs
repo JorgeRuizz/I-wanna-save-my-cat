@@ -805,8 +805,10 @@ public class EnergyCenterEffects : MonoBehaviour, IKnockbackable
     {
         if (coreRenderer == null) return;
 
+        // Rodando va DETRAS de todo lo que camina; flotando, delante. Ver
+        // `GroundDepth.RollingCenterOrder`.
         int wantedOrder = RollsOnTheFloor
-            ? GroundDepth.GroundOrder
+            ? GroundDepth.RollingCenterOrder
             : Mathf.Max(coreSortingOrder, GroundDepth.GroundOrder + 1);
 
         if (coreRenderer.sortingOrder != wantedOrder) coreRenderer.sortingOrder = wantedOrder;

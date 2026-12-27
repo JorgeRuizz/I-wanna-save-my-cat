@@ -405,7 +405,25 @@ public class ShadowCloneAbility : MonoBehaviour
         if (shadow != null)
         {
             if (jamEffect == null) jamEffect = ShadowJamEffect.Ensure(shadow);
-            if (jamEffect != null) jamEffect.SetAmount(jamAmount);
+
+            // ====================== EL ROBO DEL ESPEJO TAMBIEN SE VE ======================
+            //
+            // Pedido: "muestra el nivel de interferencia en el aspecto de la
+            // Sombra mientras se drena".
+            //
+            // Se le pasa el MAYOR de los dos y no la suma: son dos cosas que
+            // cuentan lo mismo —"esta Sombra se esta rompiendo"— y sumarlas
+            // saturaria el efecto con el librero a media distancia y un espejo
+            // apenas empezando.
+            //
+            // VA SOLO AL EFECTO, no al campo `jamAmount`. Ese campo es la
+            // puerta que decide si la Sombra ATACA (ver `IsActive`), y
+            // apagarle los ataques apenas un espejo empieza a chupar se comeria
+            // todo el diseño del robo: la gracia es que la Sombra pega cada vez
+            // MENOS, proporcional a lo que le sacaron, no que deje de pegar de
+            // golpe. La supresion al 100% ya la hace `shouldShow`.
+            if (jamEffect != null)
+                jamEffect.SetAmount(Mathf.Max(jamAmount, ShadowSiphon.Stolen));
         }
 
         if (!shouldShow) return;

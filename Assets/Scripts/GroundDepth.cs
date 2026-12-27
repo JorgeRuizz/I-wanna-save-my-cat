@@ -58,6 +58,37 @@ public static class GroundDepth
     /// </summary>
     public const int GroundOrder = 4;
 
+    /// <summary>El cuerpo del Centro de Energia CUANDO RUEDA (sin Levitacion).
+    ///
+    /// ====================== POR QUE NO ALCANZA CON `GroundOrder` ======================
+    ///
+    /// Estaba en 4, el mismo que los enemigos y el jugador. Y dentro de un
+    /// mismo orden Unity desempata por la Y (ver
+    /// `CameraFollow.ApplyTopDownDepthSorting`): el que esta mas abajo en
+    /// pantalla se dibuja adelante. O sea que un Centro que rueda medio paso
+    /// por debajo de un goblin le tapaba el cuerpo — y el Centro rodante es
+    /// una bolita chica que esta literalmente en el piso, asi que verla
+    /// adelante de alguien que camina se lee como un error de dibujo.
+    ///
+    /// Con un orden propio POR DEBAJO, la Y deja de tener voto: el Centro
+    /// rodante queda detras de todo lo que camina en cualquier nivel y en
+    /// cualquier posicion.
+    ///
+    /// ====================== Y POR QUE EL 2 ======================
+    ///
+    /// Porque 3 ya esta ocupado por las llamas, las sombras y las burbujas de
+    /// lava, y el Centro SI puede compartir celda con una llama (rueda sobre el
+    /// fuego). Empatar ahi dejaria que la Y decida, y eso se ve como parpadeo
+    /// — el mismo motivo que explica `FlameOrder`. En 2 no hay nadie, y queda
+    /// por encima del dibujo del piso (1).
+    ///
+    /// Con Levitacion comprada esto no se usa: un Centro que flota SI va
+    /// delante, y ese comportamiento no cambia.
+    ///
+    /// Solo toca el cuerpo. Su barra de vida, el HUD y sus efectos tienen sus
+    /// propios renderers y sus propios ordenes, y siguen adelante como antes.</summary>
+    public const int RollingCenterOrder = 2;
+
     /// <summary>LA GRIETA FLOTA, Y LO QUE FLOTA LE GANA A TODO.
     ///
     /// Pedido: "HP de la grieta debe estar por encima de todo: miré que un

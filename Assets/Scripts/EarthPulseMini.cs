@@ -10,7 +10,35 @@ public sealed class EarthPulseMini : MonoBehaviour
     internal const int Height = 56;
     private const int EarthRadius = 9;
     private const float EarthX = 0.42f;
-    private const float GapFromHud = 8f;
+    // ====================== ARRIBA Y AL CENTRO ======================
+    //
+    // Antes esto se colgaba del panel de vida: cada cuadro leía
+    // `TopHud.PanelRect` y se plantaba a su derecha. Funcionaba, pero ataba el
+    // pulso a la forma y la posición de OTRO elemento — y lo dejaba lejos del
+    // centro de atención, que es justo donde el jugador no mira cuando está
+    // peleando.
+    //
+    // Ahora cuelga del borde de arriba por anclas, centrado: eso lo deja en su
+    // sitio en cualquier resolución y proporción sin preguntarle nada a nadie
+    // cada cuadro, y en móviles se corre lo que haga falta para no quedar
+    // debajo de la muesca (ver `SafeAreaInsets`).
+    private const float TopMargin = 10f;
+
+    /// <summary>Cuanto crece el dibujo cuando lo golpean. Entra en la reserva
+    /// de espacio para las alertas: si se reservara solo la altura en reposo,
+    /// el empujón del golpe se metería en la franja de la alerta justo cuando
+    /// las dos cosas están pasando a la vez.</summary>
+    private const float HitScale = 1.12f;
+
+    /// <summary>Lo que se corre hacia abajo al recibir el golpe, y lo que
+    /// tarda en volver. Corto: es un golpe, no un rebote.</summary>
+    private const float HitPunch = 7f;
+    private const float HitSeconds = 0.28f;
+
+    /// <summary>Cuanto se queda encendida la flecha desde el ULTIMO golpe.</summary>
+    private const float ArrowSeconds = 3f;
+
+    private static readonly Color HitRed = new Color(1f, 0.26f, 0.22f);
     private const int ValleyY = EarthRadius + PulseScene.Inset;
     internal const int PeakY = Height - ValleyY;
     private const int Amplitude = PeakY - ValleyY;
@@ -20,6 +48,45 @@ public sealed class EarthPulseMini : MonoBehaviour
     private RectTransform root;
     private PulseScene scene;
     private RectTransform earth;
+    private Image frameImage;
+    private Color frameColor;
+    private Canvas canvas;
+
+    private RectTransform arrow;
+    private Image arrowImage;
+    private float arrowLeft;
+
+    private float hitLeft;
+    private Transform centerBody;
+
+    /// <summary>Le avisa que al Centro le pegaron. Lo llama `TopHud` desde
+    /// `Health.OnDamaged` del Centro — y SOLO desde ahí: `OnHealthChanged`
+    /// también se dispara al curarlo, y un destello rojo por recuperar vida
+    /// diría exactamente lo contrario de lo que pasó.
+    ///
+    /// ES UN RELOJ, NO UNA CORRUTINA. Tres golpes seguidos reinician el mismo
+    /// contador en vez de arrancar tres animaciones que se sumarían: el dibujo
+    /// no puede quedar corrido ni con la escala acumulada, y ese es justo el
+    /// defecto que se pidió evitar.</summary>
+    internal static void NotifyCenterHit(Transform center)
+    {
+        if (instance == null) return;
+
+        instance.hitLeft = HitSeconds;
+        instance.arrowLeft = ArrowSeconds;
+        instance.centerBody = center;
+    }
+
+    /// <summary>El Centro se murió o se fue: se apaga lo suyo sin dejar el
+    /// dibujo corrido ni teñido.</summary>
+    internal static void ForgetCenter()
+    {
+        if (instance == null) return;
+
+        instance.hitLeft = 0f;
+        instance.arrowLeft = 0f;
+        instance.centerBody = null;
+    }
 
     internal static void Ensure()
     {
@@ -42,14 +109,19 @@ public sealed class EarthPulseMini : MonoBehaviour
     private void Build()
     {
         root = (RectTransform)transform;
-        root.anchorMin = root.anchorMax = new Vector2(0f, 1f);
-        root.pivot = new Vector2(0f, 1f);
+        // Centrado arriba: ancla y pivote en el medio del borde superior, asi
+        // que la posicion no depende del tamanio de la pantalla.
+        root.anchorMin = root.anchorMax = new Vector2(0.5f, 1f);
+        root.pivot = new Vector2(0.5f, 1f);
         root.sizeDelta = new Vector2(Width, Height);
         root.gameObject.AddComponent<RectMask2D>();
 
-        Image frame = root.gameObject.AddComponent<Image>();
-        AbilityHudArt.StylePlate(frame, AbilityHudArt.PlateOn, 1f);
-        frame.raycastTarget = false;
+        canvas = root.GetComponentInParent<Canvas>();
+
+        frameImage = root.gameObject.AddComponent<Image>();
+        AbilityHudArt.StylePlate(frameImage, AbilityHudArt.PlateOn, 1f);
+        frameImage.raycastTarget = false;
+        frameColor = frameImage.color;
 
         GameObject art = new GameObject("MontañaYEstrellas", typeof(RectTransform));
         art.transform.SetParent(root, false);
@@ -73,6 +145,31 @@ public sealed class EarthPulseMini : MonoBehaviour
             new Color(0.16f, 0.42f, 0.78f), new Color(0.27f, 0.62f, 0.34f));
         planetaArt.sprite.texture.filterMode = FilterMode.Point;
         planetaArt.raycastTarget = false;
+
+        BuildArrow();
+    }
+
+    /// <summary>La flecha que apunta al Centro cuando no se lo ve.
+    ///
+    /// VA FUERA DE LA MASCARA, colgada del mismo padre que el pulso y no de
+    /// él: `root` lleva un `RectMask2D`, asi que cualquier hijo que asome del
+    /// recuadro se recorta — y una flecha que apunta hacia afuera asoma
+    /// siempre. Por eso es hermana y se coloca sobre el centro del pulso a
+    /// mano.</summary>
+    private void BuildArrow()
+    {
+        GameObject obj = new GameObject("FlechaAlCentro", typeof(RectTransform));
+        obj.transform.SetParent(root.parent, false);
+
+        arrow = (RectTransform)obj.transform;
+        arrow.anchorMin = arrow.anchorMax = root.anchorMin;
+        arrow.pivot = new Vector2(0.5f, 0.5f);
+        arrow.sizeDelta = new Vector2(22f, 22f);
+
+        arrowImage = obj.AddComponent<Image>();
+        arrowImage.sprite = QuickShopIconFactory.Spearhead(24, HitRed);
+        arrowImage.raycastTarget = false;
+        arrowImage.enabled = false;
     }
 
     // Tanto el relieve de la textura como el Centro leen esta misma curva.
@@ -85,13 +182,40 @@ public sealed class EarthPulseMini : MonoBehaviour
 
     private void LateUpdate()
     {
-        RectTransform panel = TopHud.PanelRect;
-        if (panel == null) return;
+        // ====================== EL GOLPE, CON RELOJ SIN ESCALAR ======================
+        //
+        // El pedido pide que se vea "tambien si el gameplay esta ralentizado",
+        // y con un minijuego abierto el mundo corre al 33%: con
+        // `Time.deltaTime` el destello duraria casi un segundo en vez de un
+        // cuarto. Y el pulso ya se animaba con el reloj sin escalar, asi que
+        // es el mismo de siempre.
+        float dt = Time.unscaledDeltaTime;
+        if (hitLeft > 0f) hitLeft = Mathf.Max(0f, hitLeft - dt);
+        if (arrowLeft > 0f) arrowLeft = Mathf.Max(0f, arrowLeft - dt);
 
-        Vector2 at = panel.anchoredPosition;
-        root.anchoredPosition = new Vector2(
-            at.x + panel.rect.width + GapFromHud,
-            at.y - panel.rect.height + Height);
+        float hit = HitSeconds > 0f ? hitLeft / HitSeconds : 0f;
+
+        // El margen de arriba, mas lo que la muesca del telefono se coma.
+        float safeTop = canvas != null ? SafeAreaInsets.TopRight(canvas).y : 0f;
+
+        // SE ESCRIBE SIEMPRE, no solo durante el golpe: asi vuelve EXACTO a su
+        // sitio, a su color y a su escala cuando el golpe termina, en vez de
+        // quedarse donde lo dejo la ultima animacion.
+        root.anchoredPosition = new Vector2(0f, -(TopMargin + safeTop) - HitPunch * hit);
+        root.localScale = Vector3.one * Mathf.Lerp(1f, HitScale, hit);
+
+        if (frameImage != null)
+        {
+            frameImage.color = hit > 0f
+                ? Color.Lerp(frameColor, HitRed, hit)
+                : frameColor;
+        }
+
+        // Y la franja que las alertas tienen que respetar: la altura del
+        // recuadro CON su crecimiento, no la de reposo. Ver `HitScale`.
+        BannerStack.PulseDrop = TopMargin + safeTop + Height * HitScale + 10f;
+
+        UpdateArrow(safeTop);
 
         float time = Time.unscaledTime;
         float scroll = Mathf.Repeat(time / CycleSeconds, 2f) * ToothWidth;
@@ -99,6 +223,83 @@ public sealed class EarthPulseMini : MonoBehaviour
         Vector2 position = new Vector2(x, SurfaceAt(x, scroll));
         earth.anchoredPosition = position;
         scene.SetPulse(time, scroll, position);
+    }
+
+    /// <summary>La flecha roja hacia el Centro, mientras el Centro no se vea.
+    ///
+    /// ====================== POR QUE SE PREGUNTA POR LA CAMARA Y NO POR LA DISTANCIA ======================
+    ///
+    /// "Fuera de la vista" no es "lejos": con la camara siguiendo al jugador,
+    /// un Centro a seis celdas puede estar en pantalla o fuera segun hacia
+    /// donde mire la camara y que tan ancha sea. Se le pregunta a la camara
+    /// (`WorldToViewportPoint`), que es la unica que sabe de verdad que entra
+    /// en el cuadro — y con eso la regla vale igual en cualquier resolucion.
+    ///
+    /// EL ANGULO SALE DEL JUGADOR, no de la camara: lo que el jugador necesita
+    /// saber es hacia donde CAMINAR. Cubre los 360 grados porque es el angulo
+    /// crudo del vector, sin recortes.</summary>
+    private void UpdateArrow(float safeTop)
+    {
+        if (arrow == null || arrowImage == null) return;
+
+        bool show = arrowLeft > 0f && centerBody != null && OffCamera(centerBody.position);
+
+        if (!show)
+        {
+            if (arrowImage.enabled) arrowImage.enabled = false;
+            return;
+        }
+
+        Transform player = PlayerAnchor();
+        Vector2 from = player != null ? (Vector2)player.position : (Vector2)centerBody.position;
+        Vector2 toCenter = (Vector2)centerBody.position - from;
+        if (toCenter.sqrMagnitude < 0.0001f) return;
+
+        float angle = Mathf.Atan2(toCenter.y, toCenter.x) * Mathf.Rad2Deg;
+
+        // El dibujo de la punta de lanza apunta hacia ARRIBA, asi que se le
+        // restan los 90 grados que separan "arriba" de "a la derecha".
+        arrow.localRotation = Quaternion.Euler(0f, 0f, angle - 90f);
+
+        // Pegada al costado del recuadro, del lado hacia el que apunta: asi no
+        // tapa el dibujo del pulso y de paso refuerza la direccion.
+        Vector2 dir = toCenter.normalized;
+        arrow.anchoredPosition = new Vector2(
+            dir.x * (Width * 0.5f + 16f),
+            -(TopMargin + safeTop) - Height * 0.5f + dir.y * (Height * 0.5f + 6f));
+
+        if (!arrowImage.enabled) arrowImage.enabled = true;
+    }
+
+    private static bool OffCamera(Vector3 worldPoint)
+    {
+        Camera camera = Camera.main;
+        if (camera == null) return false;
+
+        Vector3 view = camera.WorldToViewportPoint(worldPoint);
+
+        return view.z < 0f || view.x < 0f || view.x > 1f || view.y < 0f || view.y > 1f;
+    }
+
+    private Transform cachedPlayer;
+
+    private Transform PlayerAnchor()
+    {
+        if (cachedPlayer != null) return cachedPlayer;
+
+        GameObject player = GameObject.FindWithTag("Player");
+        if (player != null) cachedPlayer = player.transform;
+
+        return cachedPlayer;
+    }
+
+    private void OnDestroy()
+    {
+        if (instance == this) instance = null;
+
+        // La franja reservada se va con el: si no, las alertas seguirian
+        // bajando por un pulso que ya no esta.
+        BannerStack.PulseDrop = 0f;
     }
 }
 

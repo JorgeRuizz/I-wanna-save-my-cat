@@ -2,16 +2,9 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// HUD superior rediseñado — mismo estilo que `QuickShopBar` (ícono
-/// generado por código, recuadro oscuro, borde sutil): vida del jugador,
-/// vida del Centro de Energía, progreso de la ronda actual y munición, más
-/// dos botones chicos (Pausa / Tienda directa) a un lado. A pedido del
-/// usuario — reemplaza las barras planas de siempre (`PlayerBarBG`,
-/// `EnergyBarBG`/`EnergyHealthText`, `PlayerBarSkillLevel` — que a pesar del
-/// nombre es la barra de ronda, ver `RoundProgressUI`—, `AmmoBarBG`/
-/// `AmmoText`) y el botón viejo "Tienda" (que en realidad abre el MENÚ, ver
-/// su OnClick → `Shop.Open`), y quita el texto de monedas de arriba
-/// (`CoinText`) porque `QuickShopBar` ya muestra las monedas abajo.
+/// Panel del jugador, el Centro, la ronda y las flechas. Las cuatro filas
+/// usan los mismos iconos de la tienda y el selector. El valor numérico
+/// se lee sobre metal oscuro, sin tapar la parte de la barra que se vacía.
 ///
 /// Se arma 100% por código en `Awake()` — mismo patrón que
 /// `QuickShopBar`/`LevelTimerDisplay`; `Shop.Start()` agrega este
@@ -46,28 +39,14 @@ public class TopHud : MonoBehaviour
     [SerializeField] private string hudParentName = "Player HUD";
     [SerializeField] private Vector2 anchoredPosition = new Vector2(10f, -58f);
 
+    private const int IconSize = 22;
+
     [Header("Tamaños")]
-    [SerializeField] private int iconSize = 20;
     [Tooltip("Ancho de cada fila. El panel le suma 6 de padding por lado, así que el ancho TOTAL del HUD es esto + 12 = 137, el mismo que el del minimapa (Minimap.viewSize). Los dos están anclados en x=10, así que con el mismo total quedan alineados por los dos bordes. Si cambiás uno, cambiá el otro.")]
     [SerializeField] private float barWidth = 125f;
     [SerializeField] private float barHeight = 18f;
     [SerializeField] private float rowSpacing = 4f;
     [SerializeField] private int buttonSize = 32;
-
-    [Header("Colores")]
-    [SerializeField] private Color panelBackgroundColor = new Color(0.05f, 0.05f, 0.08f, 0.55f);
-    [SerializeField] private Color trackColor = new Color(0.1f, 0.1f, 0.14f, 0.9f);
-    [SerializeField] private Color playerHpColor = new Color(0.85f, 0.2f, 0.25f);
-    [SerializeField] private Color energyHpColor = new Color(0.2f, 0.75f, 0.85f);
-    [SerializeField] private Color roundColor = new Color(0.65f, 0.55f, 0.95f);
-    [SerializeField] private Color ammoColor = new Color(0.9f, 0.75f, 0.2f);
-    [SerializeField] private Color textColor = Color.white;
-    [SerializeField] private Color buttonBackgroundColor = new Color(0.12f, 0.12f, 0.17f, 0.95f);
-    [SerializeField] private Color pauseIconColor = Color.white;
-    [SerializeField] private Color shopIconColor = new Color(0.9f, 0.72f, 0.25f);
-
-    [Tooltip("Color del ícono de la tele vieja (el botón que prende el efecto CRT). Gris claro a propósito: es un botón de sistema, no una habilidad, así que no compite por atención con los de colores.")]
-    [SerializeField] private Color crtIconColor = new Color(0.82f, 0.84f, 0.88f);
 
     [Tooltip("Color del tilde que aparece sobre la tele cuando el efecto está prendido.")]
     [SerializeField] private Color crtCheckColor = new Color(0.35f, 0.95f, 0.4f);
@@ -78,6 +57,7 @@ public class TopHud : MonoBehaviour
 
     private struct BarParts
     {
+        public Image icon;
         public Image fill;
         public Text text;
         public GameObject row;
@@ -91,7 +71,8 @@ public class TopHud : MonoBehaviour
     private bool playerRowWasActiveBeforeRespawn;
     private bool ammoRowWasActiveBeforeRespawn;
 
-    private Image playerFill, energyFill, roundFill, ammoFill;
+    private Image playerFill, energyFill, roundFill, ammoFill, ammoIcon;
+    private ArrowType displayedArrow = ArrowType.Normal;
     private Text playerText, energyText, roundText, ammoText;
 
     private void Awake()
@@ -116,14 +97,46 @@ public class TopHud : MonoBehaviour
         if (energyCenterHealth != null)
         {
             energyCenterHealth.OnHealthChanged.AddListener(UpdateEnergyBar);
+            energyCenterHealth.OnDamaged.AddListener(PulseOnCenterDamage);
             UpdateEnergyBar(energyCenterHealth.CurrentHealth, energyCenterHealth.MaxHealth);
         }
+    }
+
+    // ====================== EL PULSO ACUSA EL GOLPE ======================
+    //
+    // Pedido: "el jugador debe notar el impacto aunque este lejos del Centro y
+    // no pueda ver claramente el efecto de golpe sobre el objeto del mundo".
+    //
+    // VA EN `OnDamaged` Y NO EN `OnHealthChanged`, y es la mitad del pedido:
+    // `OnHealthChanged` tambien se dispara al CURAR al Centro (la tienda, el
+    // gato, el regalo de vida maxima), y un destello rojo por recuperar vida
+    // diria lo contrario de lo que paso. `OnDamaged` solo sale cuando el golpe
+    // entro de verdad.
+    private void PulseOnCenterDamage(int amount, Vector2 from)
+    {
+        if (amount <= 0) return;
+
+        EarthPulseMini.NotifyCenterHit(
+            energyCenterHealth != null ? energyCenterHealth.transform : null);
+    }
+
+    /// <summary>Suelta lo del Centro anterior. Se llama al cambiar de Centro y
+    /// al destruirse el HUD, porque un listener sobre un `Health` muerto
+    /// seguiria avisando de golpes que ya no son de nadie.</summary>
+    private void ReleaseCenterListeners()
+    {
+        if (energyCenterHealth == null) return;
+
+        energyCenterHealth.OnHealthChanged.RemoveListener(UpdateEnergyBar);
+        energyCenterHealth.OnDamaged.RemoveListener(PulseOnCenterDamage);
     }
 
     private void OnDestroy()
     {
         if (playerHealth != null) playerHealth.OnHealthChanged.RemoveListener(UpdatePlayerBar);
-        if (energyCenterHealth != null) energyCenterHealth.OnHealthChanged.RemoveListener(UpdateEnergyBar);
+
+        ReleaseCenterListeners();
+        EarthPulseMini.ForgetCenter();
     }
 
     private void Update()
@@ -160,6 +173,7 @@ public class TopHud : MonoBehaviour
         if (energyCenterHealth == null) return;
 
         energyCenterHealth.OnHealthChanged.AddListener(UpdateEnergyBar);
+        energyCenterHealth.OnDamaged.AddListener(PulseOnCenterDamage);
         UpdateEnergyBar(energyCenterHealth.CurrentHealth, energyCenterHealth.MaxHealth);
     }
 
@@ -227,7 +241,8 @@ public class TopHud : MonoBehaviour
         PanelRect = panelRect;
 
         Image background = panelRoot.AddComponent<Image>();
-        background.color = panelBackgroundColor;
+        MedievalMenuArt.Style(background, MedievalMenuArt.Panel, Color.white);
+        background.pixelsPerUnitMultiplier = 2f; // El bisel ocupa cinco puntos de los seis de margen.
 
         VerticalLayoutGroup layout = panelRoot.AddComponent<VerticalLayoutGroup>();
         layout.spacing = rowSpacing;
@@ -246,12 +261,12 @@ public class TopHud : MonoBehaviour
 
         BuildButtonRow(panelRoot.transform);
 
-        BarParts playerBar = BuildStatBar(panelRoot.transform, QuickShopIconFactory.Heart(iconSize, playerHpColor), playerHpColor, HeartRow());
+        BarParts playerBar = BuildStatBar(panelRoot.transform, ShopStatIconFactory.Heart, BarRowSpriteFactory.Stat.Health);
         playerRow = playerBar.row;
         playerFill = playerBar.fill;
         playerText = playerBar.text;
 
-        BarParts energyBar = BuildStatBar(panelRoot.transform, QuickShopIconFactory.Heart(iconSize, energyHpColor), energyHpColor, HeartRow());
+        BarParts energyBar = BuildStatBar(panelRoot.transform, ShopStatIconFactory.CenterHeart, BarRowSpriteFactory.Stat.Core);
         energyFill = energyBar.fill;
         energyText = energyBar.text;
         energyRow = energyBar.row;
@@ -268,13 +283,14 @@ public class TopHud : MonoBehaviour
         // `TutorialLevel`), asi que esto vuelve a correr al entrar al nivel 1.
         if (!TutorialLevel.IsActive)
         {
-            BarParts roundBar = BuildStatBar(panelRoot.transform, QuickShopIconFactory.Hourglass(iconSize, roundColor), roundColor, RoundRow());
+            BarParts roundBar = BuildStatBar(panelRoot.transform, ShopStatIconFactory.Hourglass, BarRowSpriteFactory.Stat.Round);
             roundFill = roundBar.fill;
             roundText = roundBar.text;
             roundRow = roundBar.row;
         }
 
-        BarParts ammoBar = BuildStatBar(panelRoot.transform, QuickShopIconFactory.ArrowUp(iconSize, ammoColor), ammoColor, AmmoRow());
+        BarParts ammoBar = BuildStatBar(panelRoot.transform, ArrowSelectorIconFactory.Get(ArrowType.Normal), BarRowSpriteFactory.Stat.Ammo);
+        ammoIcon = ammoBar.icon;
         ammoRow = ammoBar.row;
         ammoFill = ammoBar.fill;
         ammoText = ammoBar.text;
@@ -288,8 +304,8 @@ public class TopHud : MonoBehaviour
         rowLayout.preferredHeight = buttonSize;
 
         HorizontalLayoutGroup rowGroup = row.AddComponent<HorizontalLayoutGroup>();
-        rowGroup.spacing = 6f;
-        rowGroup.childAlignment = TextAnchor.MiddleLeft;
+        rowGroup.spacing = 8f;
+        rowGroup.childAlignment = TextAnchor.MiddleCenter;
         rowGroup.childControlWidth = true;
         rowGroup.childControlHeight = true;
         rowGroup.childForceExpandWidth = false;
@@ -364,7 +380,7 @@ public class TopHud : MonoBehaviour
         iconRect.anchorMin = new Vector2(0.5f, 0.5f);
         iconRect.anchorMax = new Vector2(0.5f, 0.5f);
         iconRect.pivot = new Vector2(0.5f, 0.5f);
-        float iconDisplaySize = buttonSize * 0.6f;
+        float iconDisplaySize = 24f; // Dos puntos por píxel de los glifos de sistema.
         iconRect.sizeDelta = new Vector2(iconDisplaySize, iconDisplaySize);
         Image iconImg = iconObj.AddComponent<Image>();
         iconImg.sprite = icon;
@@ -374,122 +390,66 @@ public class TopHud : MonoBehaviour
         return buttonObj;
     }
 
-    /// <summary>Arma una fila del panel: ícono + barra.
-    ///
-    /// `rowSprite` le da forma: una fila del ícono de lo que mide, en vez de
-    /// un rectángulo liso (ver `BarRowSpriteFactory`). NO cambia cómo funciona:
-    /// sigue siendo un 0–100% continuo, lo único distinto es la silueta del
-    /// relleno.
-    ///
-    /// Va como parámetro y cada barra pasa el SUYO porque la gracia es
-    /// justamente que cada una se vea de lo que mide: corazones la vida,
-    /// flechas la munición, bloques las rondas. Una sola forma compartida sería
-    /// volver a tener tres rectángulos iguales de distinto color.</summary>
-    /// <summary>Las tres filas: corazones para la vida, bloques para las
-    /// rondas, flechas para la municion. Se piden a `BarRowSpriteFactory`, que
-    /// estampa el icono que ya existe en vez de redibujarlo.</summary>
-    private Sprite HeartRow()
-    {
-        return BarRowSpriteFactory.Row("corazones", HeartSpriteFactory.Build(16, Color.white, Color.white), 16);
-    }
-
-    private Sprite RoundRow()
-    {
-        return BarRowSpriteFactory.Row("rondas", QuickShopIconFactory.Block(9, Color.white), 9);
-    }
-
-    private Sprite AmmoRow()
-    {
-        return BarRowSpriteFactory.Row("flechas", QuickShopIconFactory.ArrowUp(11, Color.white), 11);
-    }
-
-    private BarParts BuildStatBar(Transform parent, Sprite icon, Color fillColor, Sprite rowSprite = null)
+    private BarParts BuildStatBar(Transform parent, Sprite icon, BarRowSpriteFactory.Stat stat)
     {
         GameObject row = CreateUIObject("StatRow", parent);
-
         LayoutElement rowLayout = row.AddComponent<LayoutElement>();
         rowLayout.preferredWidth = barWidth;
         rowLayout.preferredHeight = barHeight;
 
-        HorizontalLayoutGroup rowGroup = row.AddComponent<HorizontalLayoutGroup>();
-        rowGroup.spacing = 6f;
-        rowGroup.childAlignment = TextAnchor.MiddleLeft;
-        // true a propósito — mismo motivo que en QuickShopBar/BuildButtonRow:
-        // sin esto el grupo no aplica el preferredWidth/Height de Icon/Track.
-        rowGroup.childControlWidth = true;
-        rowGroup.childControlHeight = true;
-        rowGroup.childForceExpandWidth = false;
-        rowGroup.childForceExpandHeight = false;
+        // Las filas conservan su altura incluso al cambiar de flecha o de idioma.
+        bool isRound = stat == BarRowSpriteFactory.Stat.Round;
+        Image badge = CreateUIObject("Icon", row.transform).AddComponent<Image>();
+        badge.sprite = icon;
+        badge.raycastTarget = false;
+        badge.preserveAspect = true;
+        RectTransform badgeRect = badge.rectTransform;
+        badgeRect.anchorMin = badgeRect.anchorMax = new Vector2(0f, 0.5f);
+        badgeRect.anchoredPosition = new Vector2(IconSize / 2f, 0f);
+        badgeRect.sizeDelta = Vector2.one * (isRound ? 20f : IconSize);
 
-        GameObject iconObj = CreateUIObject("Icon", row.transform);
-        LayoutElement iconLayout = iconObj.AddComponent<LayoutElement>();
-        iconLayout.preferredWidth = iconSize;
-        iconLayout.preferredHeight = iconSize;
-        Image iconImg = iconObj.AddComponent<Image>();
-        iconImg.sprite = icon;
-        iconImg.preserveAspect = true;
-        iconImg.raycastTarget = false;
+        Image slot = CreateUIObject("Slot", row.transform).AddComponent<Image>();
+        AbilityHudArt.StylePlate(slot, AbilityHudArt.PlateOff, 1f);
+        slot.raycastTarget = false;
+        Stretch(slot.rectTransform, IconSize, 0f);
 
-        GameObject trackObj = CreateUIObject("Track", row.transform);
-        LayoutElement trackLayout = trackObj.AddComponent<LayoutElement>();
-        trackLayout.preferredWidth = barWidth - iconSize - 6f;
-        trackLayout.preferredHeight = barHeight;
-        Image trackImg = trackObj.AddComponent<Image>();
-        trackImg.color = trackColor;
+        Sprite meter = BarRowSpriteFactory.Row(stat, true);
+        Image track = CreateUIObject("Track", slot.transform).AddComponent<Image>();
+        track.sprite = BarRowSpriteFactory.Row(stat, false);
+        track.raycastTarget = false;
+        RectTransform trackRect = track.rectTransform;
+        trackRect.anchorMin = trackRect.anchorMax = trackRect.pivot = new Vector2(0f, 0.5f);
+        trackRect.anchoredPosition = new Vector2(4f, 0f);
+        trackRect.sizeDelta = meter.rect.size;
 
-        // EL FONDO SON LOS MISMOS CORAZONES, EN OSCURO. Es lo que hace que la
-        // fila entera se vea siempre —llena o vacía— y que lo único que cambie
-        // sea cuánto está pintado. Con un fondo rectangular, al bajar la vida
-        // se vería un rectángulo oscuro asomando detrás de los corazones, y el
-        // dibujo se rompería justo cuando más se lo mira.
-        if (rowSprite != null)
-        {
-            trackImg.sprite = rowSprite;
-            trackImg.type = Image.Type.Simple;
-            trackImg.preserveAspect = false;
-        }
+        Image fill = CreateUIObject("Fill", track.transform).AddComponent<Image>();
+        Stretch(fill.rectTransform, 0f, 0f);
+        fill.sprite = meter;
+        fill.type = Image.Type.Filled;
+        fill.fillMethod = Image.FillMethod.Horizontal;
+        fill.fillOrigin = (int)Image.OriginHorizontal.Left;
+        fill.raycastTarget = false;
 
-        GameObject fillObj = CreateUIObject("Fill", trackObj.transform);
-        RectTransform fillRect = fillObj.GetComponent<RectTransform>();
-        fillRect.anchorMin = Vector2.zero;
-        fillRect.anchorMax = Vector2.one;
-        fillRect.offsetMin = Vector2.zero;
-        fillRect.offsetMax = Vector2.zero;
-        Image fillImg = fillObj.AddComponent<Image>();
-        fillImg.color = fillColor;
-        fillImg.type = Image.Type.Filled;
-        fillImg.fillMethod = Image.FillMethod.Horizontal;
-        fillImg.fillOrigin = (int)Image.OriginHorizontal.Left;
-        fillImg.fillAmount = 1f;
-        fillImg.raycastTarget = false;
-
-        // Y el relleno, los mismos corazones del color de la barra. `Filled`
-        // horizontal los recorta por la izquierda, así que a media vida se ve
-        // media fila pintada —cortando un corazón por el medio si hace falta—,
-        // que es exactamente lo pedido: no se pierden corazones, baja el área.
-        if (rowSprite != null)
-        {
-            fillImg.sprite = rowSprite;
-            fillImg.preserveAspect = false;
-        }
-
-        GameObject textObj = CreateUIObject("Text", trackObj.transform);
-        RectTransform textRect = textObj.GetComponent<RectTransform>();
-        textRect.anchorMin = Vector2.zero;
-        textRect.anchorMax = Vector2.one;
-        textRect.offsetMin = Vector2.zero;
-        textRect.offsetMax = Vector2.zero;
-        Text text = textObj.AddComponent<Text>();
+        Text text = CreateUIObject("Text", slot.transform).AddComponent<Text>();
+        Stretch(text.rectTransform, 6f + trackRect.sizeDelta.x, 4f);
         text.font = UiFont.Pixel;
-        text.fontSize = 12;
+        text.fontSize = isRound ? 12 : 14;
+        text.resizeTextForBestFit = true;
+        text.resizeTextMaxSize = text.fontSize;
+        text.resizeTextMinSize = 8;
         text.alignment = TextAnchor.MiddleCenter;
-        text.color = textColor;
+        text.color = MedievalMenuArt.Text;
         text.raycastTarget = false;
-        Outline outline = textObj.AddComponent<Outline>();
-        outline.effectColor = new Color(0f, 0f, 0f, 0.85f);
-        outline.effectDistance = new Vector2(1f, -1f);
 
-        return new BarParts { fill = fillImg, text = text, row = row };
+        return new BarParts { icon = badge, fill = fill, text = text, row = row };
+    }
+
+    private static void Stretch(RectTransform rect, float left, float right)
+    {
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = Vector2.one;
+        rect.offsetMin = new Vector2(left, 0f);
+        rect.offsetMax = new Vector2(-right, 0f);
     }
 
     private GameObject CreateUIObject(string objName, Transform parent)
@@ -588,7 +548,11 @@ public class TopHud : MonoBehaviour
 
         if (roundFill == null || roundManager == null) return;
 
-        if (roundText != null) roundText.text = $"Ronda {roundManager.CurrentRound}/{roundManager.TotalRounds}";
+        if (roundText != null)
+        {
+            string label = GameLanguage.IsEnglish ? "Round" : "Ronda";
+            roundText.text = $"{label} {roundManager.CurrentRound}/{roundManager.TotalRounds}";
+        }
 
         if (waveManager != null)
         {
@@ -606,7 +570,12 @@ public class TopHud : MonoBehaviour
         if (ammoFill == null) return;
 
         ArrowType type = playerAttack != null ? playerAttack.EquippedType : PlayerAmmo.EquippedType;
-        int current = GetAmmoForType(type);
+        if (ammoIcon != null && displayedArrow != type)
+        {
+            ammoIcon.sprite = ArrowSelectorIconFactory.Get(type);
+            displayedArrow = type;
+        }
+        int current = PlayerAmmo.GetAmmo(type);
 
         if (type == ArrowType.Normal)
         {
@@ -618,25 +587,6 @@ public class TopHud : MonoBehaviour
         {
             ammoFill.fillAmount = current > 0 ? 1f : 0f;
             if (ammoText != null) ammoText.text = $"{current}";
-        }
-    }
-
-    private static int GetAmmoForType(ArrowType type)
-    {
-        switch (type)
-        {
-            case ArrowType.Fuego: return PlayerAmmo.FireAmmo;
-            case ArrowType.Veneno: return PlayerAmmo.PoisonAmmo;
-            case ArrowType.Explosiva: return PlayerAmmo.ExplosiveAmmo;
-            case ArrowType.Rayo: return PlayerAmmo.LightningAmmo;
-            case ArrowType.Hielo: return PlayerAmmo.IceAmmo;
-            case ArrowType.Perforante: return PlayerAmmo.PiercingAmmo;
-            case ArrowType.Viento: return PlayerAmmo.WindAmmo;
-            case ArrowType.Vortice: return PlayerAmmo.VortexAmmo;
-            case ArrowType.Luz: return PlayerAmmo.LightAmmo;
-            case ArrowType.Telarana: return PlayerAmmo.WebAmmo;
-            case ArrowType.Espejismo: return PlayerAmmo.MirageAmmo;
-            default: return PlayerAmmo.CurrentAmmo;
         }
     }
 }

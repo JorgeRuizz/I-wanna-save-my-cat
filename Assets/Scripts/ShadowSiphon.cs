@@ -65,12 +65,35 @@ public static class ShadowSiphon
         {
             switch (GameDifficulty.Current)
             {
-                case DifficultyLevel.Facil: return 0.09f;
-                case DifficultyLevel.Dificil: return 0.24f;
-                default: return 0.15f;
+                case DifficultyLevel.Facil: return 0.35f;
+                case DifficultyLevel.Dificil: return 0.70f;
+                default: return 0.50f;
             }
         }
     }
+
+    /// <summary>Lo que el espejo arranca DE UNA al entrar al rango.
+    ///
+    /// ====================== POR QUE HAY UN PISO INSTANTANEO ======================
+    ///
+    /// Pedido: "aunque el jugador pase rapidamente y apenas entre en el rango,
+    /// aplica de inmediato un drenaje minimo del 30 % y crea el reflejo
+    /// enemigo".
+    ///
+    /// Antes el espejo juntaba de a poco y recien fabricaba al llegar a un
+    /// minimo, asi que cruzar corriendo por el borde del rango no costaba nada:
+    /// el jugador salia antes de que el cristal juntara lo suyo y el reflejo no
+    /// nacia nunca. Ahora el cruce se cobra en el primer cuadro — pasar
+    /// enfrente de un espejo con la Sombra prendida SIEMPRE cuesta.</summary>
+    public const float EntryDrain = 0.30f;
+
+    /// <summary>Lo que tarda en vaciarla del todo desde que el jugador entra,
+    /// como tope. No es un numero que se use: es la promesa que los ritmos de
+    /// arriba tienen que cumplir, y lo que el simulador mide.
+    ///
+    /// Con el 30% de entrada, al ritmo mas lento (Facil, 0.35/s) el 70% que
+    /// queda tarda exactamente 2 segundos.</summary>
+    public const float FullDrainSeconds = 2f;
 
     /// <summary>Cuanta energia carga CADA particula negra. Es la unidad de
     /// todo el efecto: el espejo no emite "muchas particulas porque se ve
@@ -83,20 +106,28 @@ public static class ShadowSiphon
     public const float MoteEnergy = 0.01f;
 
     /// <summary>Energia minima para que el espejo pueda fabricar un reflejo.
-    /// Sin un piso, un jugador que pasa caminando dejaria un reflejo hecho con
-    /// migajas, que no hace nada y solo ocupa el tope de `MaxAlive`.</summary>
+    ///
+    /// YA NO ES UNA PUERTA: el cruce arranca `EntryDrain` (30%) en el primer
+    /// cuadro, que es mas del triple de esto, asi que todo reflejo nace con de
+    /// sobra. Se conserva como piso de seguridad por si algun dia la Sombra
+    /// llega al espejo ya vaciada por otro cristal — en ese caso el reflejo
+    /// nace igual, pero flojo.</summary>
     public const float BirthCost = 0.08f;
 
-    /// <summary>Y ademas tiene que durar: el chorro se tiene que VER antes de
-    /// que nazca nada. Es el pedido entero ("es raro la sombra apareciendo en
-    /// instantaneo atras de player"), y por eso es un tiempo y no solo
-    /// energia: en Dificil el espejo junta `BirthCost` en un tercio de
-    /// segundo, que en pantalla no alcanza a leerse como una transferencia.
+    /// <summary>Lo que el chorro de particulas tarda en contarse.
     ///
-    /// El efecto secundario es bueno: como sigue chupando durante la espera,
-    /// en Dificil el reflejo NACE con mas energia encima (0.18 contra los 0.08
-    /// de Facil). La dificultad no cambia solo el ritmo, cambia con cuanto
-    /// llega al mundo la criatura.</summary>
+    /// ====================== DEJO DE SER UNA PUERTA Y PASO A SER UN ADORNO ======================
+    ///
+    /// Era el tiempo que el espejo esperaba ANTES de fabricar el reflejo, para
+    /// que la transferencia se viera. Lo que se vio jugando es que esa espera
+    /// se comia el cruce entero: el jugador pasaba, el cristal todavia estaba
+    /// cargando, y no salia nada.
+    ///
+    /// El pedido nuevo es explicito — "debe generarse una sola sombra por
+    /// entrada al rango" y "de inmediato" —, asi que el reflejo nace en el
+    /// primer cuadro y las particulas cuentan la historia MIENTRAS tanto en vez
+    /// de antes. El numero se queda porque sigue siendo lo que dura el chorro
+    /// de la conversion; ya no frena nada.</summary>
     public const float MinChargeSeconds = 0.75f;
 
     /// <summary>Lo que tarda en volver TODA la energia. Proporcional: devolver

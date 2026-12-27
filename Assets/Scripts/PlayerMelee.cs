@@ -142,8 +142,46 @@ public class PlayerMelee : MonoBehaviour
     [Tooltip("Al llegar al nivel 5, el ángulo pasa a ser un giro completo (360°) sin importar el valor base — deja de ser un cono.")]
     [SerializeField] private float autoAngleAtLevel5 = 360f;
 
+    // ====================== UN SOLO RELOJ PARA LAS DOS DAGAS ======================
+    //
+    // Reporte: "los ataques manual y automatico tienen temporizadores
+    // independientes. Esto permite que la daga automatica ataque y que el
+    // jugador lance inmediatamente otro dagazo con clic derecho".
+    //
+    // Eran `cooldownTimer` y `autoCooldownTimer`, cada uno con su cuenta y su
+    // propio reinicio, asi que el jugador podia encadenar el doble de dagazos
+    // desbloqueando la pasiva. Ahora hay UNO, y los dos caminos lo consultan y
+    // lo reinician por los mismos dos metodos (`DaggerReady` y
+    // `StartDaggerCooldown`): mientras corra, ninguno de los dos ataca.
     private float cooldownTimer;
-    private float autoCooldownTimer;
+
+    /// <summary>El cooldown que vale AHORA para los dos ataques.
+    ///
+    /// Con la Daga Automatica desbloqueada es el MENOR de los dos efectivos,
+    /// como se pidio: la pasiva acelera la daga y esa aceleracion tambien se
+    /// la gana el clic derecho. Sin la pasiva es el manual de siempre, sin
+    /// cambios.</summary>
+    private float SharedCooldown
+    {
+        get
+        {
+            if (!PlayerProgress.AutoDaggerUnlocked) return attackCooldown;
+
+            return Mathf.Min(attackCooldown, GetEffectiveAutoCooldown());
+        }
+    }
+
+    /// <summary>La unica pregunta de "¿puedo dagear?". Que sea una sola es lo
+    /// que evita que manana una ruta nueva se olvide de mirar el reloj.</summary>
+    private bool DaggerReady => cooldownTimer <= 0f;
+
+    /// <summary>Y el unico reinicio. Se llama DESPUES de validar: un intento
+    /// rechazado —el Centro bloqueado por lectura, un clic sin blanco para la
+    /// pasiva— no gasta nada.</summary>
+    private void StartDaggerCooldown()
+    {
+        cooldownTimer = SharedCooldown;
+    }
     private float flashTimer;
     private float manualAttackVisualUntil;
     private PlayerAttack playerAttack;
@@ -280,7 +318,6 @@ public class PlayerMelee : MonoBehaviour
             || ElectrifyingTrapPlacer.IsPlacing || InsecticidePlacer.IsPlacing) return;
 
         if (cooldownTimer > 0f) cooldownTimer -= Time.deltaTime;
-        if (autoCooldownTimer > 0f) autoCooldownTimer -= Time.deltaTime;
         if (flashTimer > 0f) flashTimer -= Time.deltaTime;
 
         // Barato (un solo bool) — así la fila del HUD aparece sola apenas se
@@ -360,8 +397,11 @@ public class PlayerMelee : MonoBehaviour
         // `clickedOnUI` NO lo frena cuando viene del boton: el boton ES
         // interfaz, y preguntarse si el puntero esta sobre interfaz lo
         // anularia siempre.
+        // El mismo reloj para el clic derecho y para los dagazos que piden otros
+        // controles (el boton de escape del arpon entra por `promptSwing`): un
+        // toque no puede disparar dos ataques ni reiniciar el reloj dos veces.
         if ((promptSwing || (Input.GetMouseButtonDown(1) && !clickedOnUI))
-            && cooldownTimer <= 0f)
+            && DaggerReady)
         {
             // Durante la aproximación al libro, el Centro todavía conserva
             // su collider del mundo. Si ese fuera el único blanco del golpe,
@@ -369,7 +409,7 @@ public class PlayerMelee : MonoBehaviour
             // cooldown por un impacto que el estado de lectura rechaza.
             if (WouldOnlyHitBookLockedCenter(aim)) return;
 
-            cooldownTimer = attackCooldown;
+            StartDaggerCooldown();
 
             // Cuenta para soltarse del arpon de la Arania. Se registra ACA, en
             // el barrido y no en el impacto, porque lo que suelta la tela es
@@ -402,7 +442,7 @@ public class PlayerMelee : MonoBehaviour
                 manualAttack: !promptSwing);
             PerformShadowAttack(aim, EffectiveRange, EffectiveAngle);
         }
-        else if (PlayerProgress.AutoDaggerUnlocked && autoCooldownTimer <= 0f)
+        else if (PlayerProgress.AutoDaggerUnlocked && DaggerReady)
         {
             TryAutoAttack();
         }
@@ -463,7 +503,12 @@ public class PlayerMelee : MonoBehaviour
         Vector2 aimAtTarget = (Vector2)target.transform.position - (Vector2)transform.position;
         if (aimAtTarget.sqrMagnitude < 0.0001f) return;
 
-        autoCooldownTimer = GetEffectiveAutoCooldown();
+        // Recien aca, con blanco valido y el ataque a punto de salir: un
+        // barrido automatico que no encontro a nadie no gasta el cooldown
+        // compartido, porque si lo gastara le robaria el dagazo al jugador sin
+        // haber hecho nada.
+        StartDaggerCooldown();
+
         PerformAttack(transform.position, aimAtTarget.normalized, range, GetAutoAngle());
         PerformShadowAttack(aimAtTarget.normalized, range, GetAutoAngle());
     }

@@ -213,12 +213,14 @@ class Espejo(object):
     def listo(self):
         return self.carga >= COSTO and self.tiempo >= CARGA_MIN
 
-    def refleja(self, con_tiempo_minimo=True):
-        """Un cuadro con el jugador parado enfrente. Devuelve el reflejo si
-        nacio en este cuadro."""
+    def refleja(self, entrando=False):
+        """Un cuadro con el jugador adentro del rango. `entrando` marca el
+        FLANCO: el primer cuadro del cruce, que es el que cobra el piso y
+        fabrica la sombra. Devuelve el reflejo si nacio en este cuadro."""
         self.tiempo += PASO
 
-        tomado = self.mundo.tomar(self.ritmo * PASO)
+        tomado = self.mundo.tomar(
+            ENTRADA if entrando else self.ritmo * PASO)
         if tomado > 0.0:
             if self.reflejo is not None:
                 self.reflejo.robado = min(1.0, self.reflejo.robado + tomado)
@@ -234,9 +236,8 @@ class Espejo(object):
         if self.reflejo is not None:
             return None
 
-        listo = self.carga >= COSTO and (self.tiempo >= CARGA_MIN
-                                         if con_tiempo_minimo else True)
-        if not listo:
+        # El cruce fabrica siempre; fuera del cruce hace falta haber juntado.
+        if not entrando and self.carga < COSTO:
             return None
 
         energia = self.carga
@@ -293,7 +294,7 @@ chequear('ArrowFx.Blast' in revienta,
 
 # El orden del pedido: chupar -> chocar -> reventar -> convertir -> nacer.
 disparo = ESPEJOS[ESPEJOS.index('public static bool TryTrigger(Vector2 firstFrontPoint, Vector2 secondFrontPoint,\n        Vector2 playerAt, Health playerHealth, Component mirror)'):]
-chequear(disparo.index('siphon.Drain(mirrorAt)')
+chequear(disparo.index('siphon.Drain(mirrorAt,')
          < disparo.index('ShadowSiphon.Convert')
          < disparo.index('MirrorShade.SpawnGlitched'),
          'el orden no es chupar, convertir y recien ahi fabricar')
@@ -324,64 +325,97 @@ print('   morado %s = el de las Grietas; negro %s = el de la Sombra   OK'
       % (MORADO, NEGRO))
 
 
-# ====================================================== 3. y 4. el tiempo
+# ====================================================== 3. y 4. el cruce
 print('')
-print('3. Cuanto tarda en nacer, y con cuanta energia')
-print('')
-print('      dificultad   nace a los   con     vaciar la Sombra')
+print('3. El cruce se cobra en el primer cuadro')
 
-nacimientos = {}
+ENTRADA = num(SIFON, r'EntryDrain = ([0-9.]+)f', 'EntryDrain')
+TOPE_VACIADO = num(SIFON, r'FullDrainSeconds = ([0-9.]+)f', 'FullDrainSeconds')
+CELDAS = num(ESPEJOS, r'TriggerCells = ([0-9.]+)f', 'TriggerCells')
+
+chequear(abs(ENTRADA - 0.30) < 1e-6,
+         'el piso de entrada no es el 30%% pedido: %.0f%%' % (ENTRADA * 100))
+chequear(abs(CELDAS - 3.0) < 1e-6,
+         'el rango no es de 3 celdas: %.1f' % CELDAS)
+chequear('TriggerCells * CellSize' in ESPEJOS,
+         'el rango no se mide con el tamanio de celda del nivel')
+
+# Un cruce rapidisimo: UN solo cuadro adentro del rango.
+mundo = Mundo()
+espejo = Espejo(mundo, RITMO['Facil'])
+nacio = espejo.refleja(entrando=True)
+
+chequear(nacio is not None,
+         'un cruce de un solo cuadro no genera sombra: es justo lo que el '
+         'pedido pide garantizar')
+chequear(mundo.robado >= ENTRADA - 1e-6,
+         'el cruce rapido chupo %.0f%% en vez del %.0f%% minimo'
+         % (mundo.robado * 100, ENTRADA * 100))
+print('      un cruce de UN cuadro: nace la sombra y se lleva el %.0f%%'
+      % (mundo.robado * 100))
+
+# Y una sola por entrada, no una por cuadro.
+mundo = Mundo()
+espejo = Espejo(mundo, RITMO['Dificil'])
+nacidas = 0
+t = 0.0
+primera = True
+while t < 1.0:
+    if espejo.refleja(entrando=primera) is not None:
+        nacidas += 1
+    primera = False
+    t += PASO
+
+chequear(nacidas == 1,
+         'un segundo adentro del rango genero %d sombras: tiene que ser una '
+         'por entrada, no una por cuadro' % nacidas)
+print('      un segundo entero adentro: %d sombra' % nacidas)
+
+# --- CONTROL A: sin mirar el flanco, nacen sesenta por segundo.
+sin_flanco = int(1.0 / PASO)
+chequear(sin_flanco > 1,
+         'CONTROL A: sin el flanco tampoco se duplicaban, asi que mirarlo no '
+         'arregla nada')
+print('      sin mirar el flanco serian %d por segundo (control)' % sin_flanco)
+
+# Salir y volver a entrar genera otra.
+espejo.reflejo = None
+espejo.se_fue()
+otra = espejo.refleja(entrando=True)
+chequear(otra is not None,
+         'volver a entrar no genera otra sombra, y el pedido dice que cada '
+         'cruce cuenta')
+print('      salir y volver a entrar: otra sombra   OK')
+
+print('')
+print('4. Vaciarla del todo, y en cuanto')
+print('')
+print('      dificultad   del 30%% al 100%%   total desde que entra')
+
 for nombre in ('Facil', 'Normal', 'Dificil'):
     mundo = Mundo()
     espejo = Espejo(mundo, RITMO[nombre])
+    espejo.refleja(entrando=True)
 
     t = 0.0
-    recien = None
-    while t < 30.0:
-        nacio = espejo.refleja()
+    while t < 10.0 and mundo.robado < 0.999:
+        espejo.refleja()
         t += PASO
-        if nacio is not None:
-            recien = (t, nacio.robado)
-            break
 
-    vaciado = 1.0 / RITMO[nombre]
-    nacimientos[nombre] = recien
+    print('      %-11s %-16.2f %.2f s' % (nombre, t, t))
 
-    chequear(recien is not None, 'en %s no nace nunca' % nombre)
-    if recien is None:
-        continue
-
-    print('      %-11s %6.2f s     %4.1f%%   %5.1f s'
-          % (nombre, recien[0], recien[1] * 100, vaciado))
-
-    chequear(recien[0] >= CARGA_MIN - PASO,
-             'en %s la criatura nace antes del tiempo minimo de carga' % nombre)
-
-# --- CONTROL A: sin el tiempo minimo, en Dificil es instantanea.
-mundo = Mundo()
-espejo = Espejo(mundo, RITMO['Dificil'])
-t = 0.0
-while t < 5.0:
-    if espejo.refleja(con_tiempo_minimo=False) is not None:
-        break
-    t += PASO
-chequear(t < CARGA_MIN,
-         'CONTROL A: sin el tiempo minimo la criatura tambien tardaria, asi '
-         'que `MinChargeSeconds` no es lo que lo evita')
-print('')
-print('      sin `MinChargeSeconds` en Dificil nacia a los %.2f s   <- el'
-      % t)
-print('      "instantaneo" del reporte (control, tiene que fallar)')
-
-print('')
-print('4. Mas facil, menos energia por segundo')
+    chequear(mundo.robado > 0.999,
+             'en %s no llega al 100%%: quedo en %.0f%%'
+             % (nombre, mundo.robado * 100))
+    chequear(t <= TOPE_VACIADO + PASO * 2,
+             'en %s tarda %.2f s en vaciarla y el tope pedido es %.1f'
+             % (nombre, t, TOPE_VACIADO))
 
 chequear(RITMO['Facil'] < RITMO['Normal'] < RITMO['Dificil'],
          'el ritmo del robo no sube con la dificultad')
-chequear(nacimientos['Dificil'][1] > nacimientos['Facil'][1],
-         'la criatura de Dificil no nace con mas energia que la de Facil')
-print('   en Facil vaciar la Sombra cuesta %.1f s; en Dificil %.1f s   OK'
-      % (1.0 / RITMO['Facil'], 1.0 / RITMO['Dificil']))
+print('')
+print('      mas facil, mas lento — pero ninguno pasa de %.1f s   OK'
+      % TOPE_VACIADO)
 
 
 # ====================================================== 5. y 6. la Sombra

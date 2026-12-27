@@ -68,7 +68,42 @@ public static class MirrorReflectionShades
     /// <summary>A qué distancia de cualquiera de las dos losetas de enfrente
     /// se dispara. Se deja un margen pequeño porque el jugador nunca queda
     /// clavado en el centro exacto de una casilla.</summary>
-    public const float TriggerRange = 1.15f;
+    /// <summary>A cuantas CELDAS del espejo empieza a chupar.
+    ///
+    /// ====================== TRES CELDAS, Y SE MIDEN EN CELDAS ======================
+    ///
+    /// Era 1.15, que es "casi pegado": el jugador tenia que pararse encima de
+    /// la loseta de enfrente. El pedido pide 3 celdas alrededor del espejo, que
+    /// es una zona de verdad — se entra sin querer, que es justamente el punto.
+    ///
+    /// Se guarda en celdas y se convierte con el tamanio de celda del nivel
+    /// (ver `CellSize`) en vez de escribir "3" en unidades de mundo: la rejilla
+    /// de la escena mide 1x1 hoy, y el dia que un nivel use otra medida esto
+    /// sigue queriendo decir tres losetas.</summary>
+    public const float TriggerCells = 3f;
+
+    /// <summary>El tamanio de celda del nivel, preguntado a la rejilla de los
+    /// tilemaps en vez de escrito a mano. Si todavia no hay tilemap, 1 — que es
+    /// lo que mide la rejilla de la escena.</summary>
+    private static float CellSize
+    {
+        get
+        {
+            if (cachedCellSize > 0f) return cachedCellSize;
+
+            UnityEngine.Tilemaps.Tilemap map =
+                Object.FindObjectOfType<UnityEngine.Tilemaps.Tilemap>();
+
+            if (map != null && map.layoutGrid != null && map.layoutGrid.cellSize.x > 0f)
+                cachedCellSize = map.layoutGrid.cellSize.x;
+
+            return cachedCellSize > 0f ? cachedCellSize : 1f;
+        }
+    }
+
+    private static float cachedCellSize;
+
+    public static float TriggerRange => TriggerCells * CellSize;
 
     private static readonly List<MirrorShade> alive = new List<MirrorShade>();
 
@@ -150,15 +185,32 @@ public static class MirrorReflectionShades
         /// siguiente.</summary>
         public MirrorShade Shade;
 
-        public bool ReadyToConvert => charge >= ShadowSiphon.BirthCost
-            && chargeTime >= ShadowSiphon.MinChargeSeconds;
+        /// <summary>Si el jugador estaba adentro del rango el cuadro pasado.
+        ///
+        /// ES EL CORAZON DEL "UNA POR CRUCE": el reflejo nace en el FLANCO, o
+        /// sea en el cuadro en que esto pasa de false a true. Mirando solo "esta
+        /// adentro" nacerian sesenta por segundo; mirando el flanco nace uno por
+        /// entrada, y volver a entrar es un flanco nuevo.</summary>
+        public bool Inside;
 
-        /// <summary>Chupa lo que le toca a este cuadro, y lo muestra.</summary>
-        public void Drain(Vector2 mirrorAt)
+        /// <summary>Si ya junto para fabricar. Solo se consulta FUERA del
+        /// cruce: el cruce fabrica igual (ver `TryTrigger`). Sigue haciendo
+        /// falta para el caso del jugador que se queda adentro mientras su
+        /// reflejo se deshace — ahi el espejo junta de nuevo y el siguiente
+        /// nace cuando tiene con que.</summary>
+        public bool ReadyToConvert => charge >= ShadowSiphon.BirthCost;
+
+        /// <summary>Chupa lo que le toca a este cuadro, y lo muestra. Con
+        /// `instant` chupa el piso de entrada de una.</summary>
+        public void Drain(Vector2 mirrorAt, float instant = 0f)
         {
             chargeTime += Time.deltaTime;
 
-            float got = ShadowSiphon.Hold(ShadowSiphon.DrainPerSecond * Time.deltaTime);
+            float wanted = instant > 0f
+                ? instant
+                : ShadowSiphon.DrainPerSecond * Time.deltaTime;
+
+            float got = ShadowSiphon.Hold(wanted);
             if (got <= 0f) return;
 
             if (Shade != null) Shade.Feed(got);
@@ -350,6 +402,19 @@ public static class MirrorReflectionShades
         float firstDistance = Vector2.Distance(playerAt, firstFrontPoint);
         float secondDistance = Vector2.Distance(playerAt, secondFrontPoint);
 
+        // ====================== TRES CELDAS ALREDEDOR DEL ESPEJO ======================
+        //
+        // Se mide al CRISTAL y no solo a las losetas de enfrente, porque el
+        // pedido dice "alrededor del espejo". Las losetas de enfrente siguen
+        // contando —son las mas cercanas al jugador cuando se para a reparar—
+        // asi que vale la menor de las tres: entrar por cualquier lado cuenta
+        // como entrar.
+        float mirrorDistance = mirror != null
+            ? Vector2.Distance(playerAt, mirror.transform.position)
+            : float.MaxValue;
+
+        float closest = Mathf.Min(mirrorDistance, Mathf.Min(firstDistance, secondDistance));
+
         // ====================== UNA SOLA PREGUNTA: ¿TE ESTA REFLEJANDO? ======================
         //
         // Eran seis `return false` sueltos y ahora son una condicion, porque
@@ -372,10 +437,14 @@ public static class MirrorReflectionShades
             && PlayerProgress.ShadowCloneUnlocked
             && ShadowCloneAbility.IsSwitchedOn
             && ShadowClone.Active
-            && Mathf.Min(firstDistance, secondDistance) <= TriggerRange;
+            && closest <= TriggerRange;
 
         if (!reflecting)
         {
+            // SALIR DEL RANGO REARMA EL CRUCE. Es la otra mitad del flanco: sin
+            // esto, el jugador que entra, sale y vuelve a entrar no generaria
+            // una segunda sombra, y el pedido dice que cada cruce cuenta.
+            siphon.Inside = false;
             siphon.Stop();
             return false;
         }
@@ -387,13 +456,45 @@ public static class MirrorReflectionShades
             ? (Vector2)mirror.transform.position
             : firstFrontPoint - (secondFrontPoint - firstFrontPoint);
 
-        siphon.Drain(mirrorAt);
+        // ====================== EL CRUCE SE COBRA EN EL PRIMER CUADRO ======================
+        //
+        // `entering` es true solo en el cuadro en que el jugador pasa de estar
+        // afuera a estar adentro. Ese cuadro arranca el 30% de una (ver
+        // `ShadowSiphon.EntryDrain`) y fabrica la sombra; los siguientes siguen
+        // chupando al ritmo de la dificultad hasta vaciarla.
+        //
+        // Mirando "esta adentro" en vez del flanco saldria una sombra POR
+        // CUADRO — sesenta por segundo. El flanco es lo que convierte eso en
+        // "una por cruce" sin ningun cooldown de por medio.
+        bool entering = !siphon.Inside;
+        siphon.Inside = true;
+
+        siphon.Drain(mirrorAt, entering ? ShadowSiphon.EntryDrain : 0f);
 
         // Ya tiene el suyo: le sigue pasando energia a ese y no fabrica otro.
         if (siphon.Shade != null) return false;
 
-        if (!ReadyFor(mirror)) return false;
-        if (!siphon.ReadyToConvert) return false;
+        // ====================== EL CRUCE NO SE NEGOCIA ======================
+        //
+        // El descanso del espejo y el tope de reflejos sueltos se consultan
+        // SOLO fuera del cruce. Pedido: "ajusta el cooldown por espejo y
+        // MaxAlive para que no impidan generar la sombra garantizada en cada
+        // cruce".
+        //
+        // Y el tope sigue existiendo: lo que cambia es que en vez de cancelar
+        // la sombra nueva, se lleva a la MAS VIEJA. Asi la sala nunca se llena
+        // de perseguidores —que es para lo que el tope esta— y el cruce igual
+        // se cobra. La que se va devuelve su energia al deshacerse, asi que la
+        // cuenta de lo robado sigue cerrando.
+        if (!entering)
+        {
+            if (!ReadyFor(mirror)) return false;
+            if (!siphon.ReadyToConvert) return false;
+        }
+        else if (Alive >= MaxAlive)
+        {
+            MakeRoom();
+        }
 
         // NACE DONDE ESTÁ TU SOMBRA, no en el espejo: es ELLA la que el
         // cristal copió mal. Que aparezca encima de tu propia Sombra y recién
@@ -425,6 +526,20 @@ public static class MirrorReflectionShades
         if (mirror != null) readyAtPerMirror[mirror] = Time.time + Cooldown;
 
         return true;
+    }
+
+    /// <summary>Se lleva al reflejo mas viejo para dejar lugar al del cruce.
+    /// Ver el comentario de `TryTrigger`.</summary>
+    private static void MakeRoom()
+    {
+        for (int i = 0; i < alive.Count; i++)
+        {
+            if (alive[i] == null) continue;
+
+            alive[i].Dismiss();
+            alive.RemoveAt(i);
+            return;
+        }
     }
 
     private static Health ResolvePlayerHealth()

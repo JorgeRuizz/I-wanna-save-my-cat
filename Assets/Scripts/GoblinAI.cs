@@ -1516,6 +1516,10 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
             // La del piso tambien: esto acaba de escribir la vida cruda de la
             // ronda, asi que el peso del piso hay que volver a ponerlo encima.
             floorScaleApplied = false;
+
+            // Y los stats de la serpiente grande. Solo ESOS: el cuerpo ya
+            // crecio y no vuelve a crecer (ver `snakeBodyScaled`).
+            snakeStatsScaled = false;
         }
 
         // Esto acaba de PISAR velocidad y daño con los de la ronda, así que
@@ -2620,6 +2624,126 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
         difficultyScaleAppliedFor = GameDifficulty.Current;
 
         ApplyFloorScale();
+        ApplySnakeStature();
+    }
+
+    // ====================== LA SERPIENTE GRANDE PESA MAS ======================
+    //
+    // Pedido: "haz que una serpiente de mayor tamanio tenga mas vida y cause
+    // mas danio que una pequenia. La diferencia debe notarse jugando y crecer
+    // de forma monotonica con el tamanio efectivo de la instancia".
+    //
+    // Hasta ahora las serpientes salian TODAS del mismo tamanio: el sorteo de
+    // tamanios existia solo para la Rata (ver `RatAgility`). Asi que esto hace
+    // las dos cosas a la vez — sortea el tamanio y lo hace valer.
+    //
+    // ====================== UN SOLO NUMERO PARA LAS TRES COSAS ======================
+    //
+    // Cuerpo, danio y vida se multiplican por el MISMO factor. Es la unica
+    // forma de que el jugador pueda leer el peligro de un vistazo: una
+    // serpiente que se ve un 45% mas grande pega un 45% mas fuerte y aguanta un
+    // 45% mas. Con curvas distintas para cada cosa, el tamanio dejaria de
+    // informar.
+    //
+    // ====================== EL CUERPO UNA VEZ, LOS STATS CADA VEZ ======================
+    //
+    // Y son DOS marcas, no una, porque son dos cosas con vidas distintas:
+    //
+    //  - `ApplyBodyScale` MULTIPLICA `transform.localScale`. Llamarlo dos veces
+    //    deja una serpiente del doble de grande, asi que corre una sola vez en
+    //    la vida del bicho.
+    //  - La vida y el danio, en cambio, los PISA `ApplyStatOverride` con los
+    //    valores crudos de la ronda cada vez que la oleada los reescribe. Esos
+    //    hay que volver a ponerlos encima, igual que hacen la dificultad y el
+    //    piso.
+    //
+    // Con una sola marca pasaba una de las dos cosas mal: o la serpiente crecia
+    // en cada reescritura, o perdia su vida y su danio en la primera.
+    //
+    // El TAMANIO se sortea una sola vez y se guarda (`snakeStature`), asi que
+    // nada de esto puede cambiarle el tamanio a una serpiente ya nacida.
+
+    /// <summary>Los tamanios posibles. El 1 es la serpiente de siempre, con
+    /// sus valores actuales intactos: las variantes nuevas son las dos de
+    /// arriba.</summary>
+    private static readonly float[] SnakeStatures = { 1f, 1.2f, 1.45f };
+
+    private float snakeStature = -1f;
+    private bool snakeBodyScaled;
+    private bool snakeStatsScaled;
+
+    /// <summary>Si es una serpiente ENEMIGA. La Cobra aliada queda afuera: al
+    /// domarla, `CobraCompanion.Convert` DESTRUYE este componente, asi que de
+    /// ahi en mas nada de esto puede correrle. La bandera de aliado cubre el
+    /// otro camino, el de la flecha de luz, donde el componente sobrevive.</summary>
+    private bool IsEnemySnake
+    {
+        get
+        {
+            if (isConvertedAlly) return false;
+
+            ProceduralSpriteAnimator animator = GetComponent<ProceduralSpriteAnimator>();
+
+            return animator != null && animator.Kind == ProceduralEnemyKind.Snake;
+        }
+    }
+
+    private void ApplySnakeStature()
+    {
+        if (!IsEnemySnake) return;
+
+        if (snakeStature < 0f) snakeStature = RollSnakeStature();
+
+        // El 1 no cambia nada, y es el caso mas comun: ni se toca el cuerpo.
+        if (Mathf.Approximately(snakeStature, 1f)) return;
+
+        if (!snakeBodyScaled)
+        {
+            snakeBodyScaled = true;
+
+            // Cuerpo, collider y danio de una: `ApplyBodyScale` ya escala el
+            // golpe con el mismo factor.
+            ApplyBodyScale(snakeStature);
+            ScaleSnakeHealth();
+            snakeStatsScaled = true;
+
+            return;
+        }
+
+        if (snakeStatsScaled) return;
+        snakeStatsScaled = true;
+
+        // El cuerpo ya esta grande; lo que la ronda acaba de pisar es el danio
+        // y la vida.
+        minAttackDamage = Mathf.Max(1, Mathf.RoundToInt(minAttackDamage * snakeStature));
+        maxAttackDamage = Mathf.Max(minAttackDamage,
+            Mathf.RoundToInt(maxAttackDamage * snakeStature));
+
+        ScaleSnakeHealth();
+    }
+
+    /// <summary>`SetMaxHealth` la deja llena, que es lo correcto para un
+    /// enemigo que acaba de nacer, y la barra se arma leyendo `MaxHealth` — asi
+    /// que muestra el total final y no el de antes de crecer.</summary>
+    private void ScaleSnakeHealth()
+    {
+        if (health == null) return;
+
+        health.SetMaxHealth(Mathf.Max(1,
+            Mathf.RoundToInt(health.MaxHealth * snakeStature)));
+    }
+
+    /// <summary>El tamanio, sorteado con sesgo por ronda — mismo criterio que
+    /// la Rata: en las primeras rondas solo salen normales, y las enormes
+    /// recien aparecen cuando el jugador ya sabe lo que es una serpiente.</summary>
+    private float RollSnakeStature()
+    {
+        RoundManager rounds = FindObjectOfType<RoundManager>();
+        int round = rounds != null ? rounds.CurrentRound : 1;
+
+        int highest = round <= 2 ? 0 : (round <= 5 ? 1 : SnakeStatures.Length - 1);
+
+        return SnakeStatures[Random.Range(0, highest + 1)];
     }
 
     /// <summary>Y encima, lo que pesa el piso (ver `FloorProgression`).

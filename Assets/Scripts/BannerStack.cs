@@ -71,7 +71,37 @@ public static class BannerStack
     ///
     /// Lo escribe el propio HUD del espejo mientras vive, y lo devuelve a
     /// cero al irse.</summary>
-    public static float ExtraDrop { get; set; }
+    public static float ExtraDrop
+    {
+        get { return Mathf.Max(mirrorDrop, pulseDrop); }
+        set { mirrorDrop = value; }
+    }
+
+    // ====================== DOS COSAS RESERVAN ARRIBA, NO UNA ======================
+    //
+    // `ExtraDrop` era un campo con dueño único: el HUD del espejo roto lo
+    // escribía al nacer y lo ponía en cero al irse. Ahora el pulso del Centro
+    // vive arriba al centro y también necesita su franja, y dos escritores
+    // sobre el mismo campo se pisarían: el que escribiera último ganaría, y
+    // cuando el espejo se reparara pondría CERO encima de la reserva del pulso
+    // —que sigue ahí— y las alertas le caerían arriba.
+    //
+    // Cada uno tiene el suyo y lo que se lee es el MAYOR. No se suman a
+    // propósito: están en el mismo lugar de la pantalla, uno al lado del otro,
+    // así que bajar por los dos dejaría el doble de hueco vacío.
+    //
+    // `ExtraDrop` se conserva como propiedad para no tocar a sus tres lectores,
+    // y su `set` sigue siendo el del espejo — que es el único que lo escribía.
+    private static float mirrorDrop;
+    private static float pulseDrop;
+
+    /// <summary>Lo que el pulso del Centro ocupa arriba, con su animación
+    /// incluida. Lo escribe `EarthPulseMini` mientras existe.</summary>
+    public static float PulseDrop
+    {
+        get { return pulseDrop; }
+        set { pulseDrop = value; }
+    }
 
     /// <summary>Pide carril. Devuelve cuánto hay que BAJAR respecto de la
     /// altura de siempre (0 para el primero).
@@ -217,5 +247,11 @@ public static class BannerStack
         UnityEngine.SceneManagement.LoadSceneMode mode)
     {
         occupants.Clear();
+
+        // Y las reservas: un nivel nuevo empieza sin espejo roto y sin pulso
+        // hasta que cada uno se vuelva a anunciar. Sin esto, la franja del
+        // nivel anterior seguiria empujando las alertas de este.
+        mirrorDrop = 0f;
+        pulseDrop = 0f;
     }
 }
