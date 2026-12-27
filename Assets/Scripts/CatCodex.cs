@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using static CatManualText;
 
 /// <summary>
 /// El catálogo del Libro de Asistencia: qué entradas existen, en qué categoría
@@ -68,6 +69,7 @@ public static class CatCodex
         /// <summary>Qué minijuego abre el botón Play, o -1 si esta entrada no
         /// es un minijuego. Ver `CatCodexWindow`.</summary>
         public int PlayableGame = -1;
+        public SpecialAbilityType? Ability;
 
         /// <summary>Contenido propio de la entrada, dibujado después del
         /// cuerpo.
@@ -94,6 +96,8 @@ public static class CatCodex
 
     private static readonly List<Entry> entries = new List<Entry>();
     private static bool built;
+
+    static CatCodex() { GameLanguage.LanguageChanged += ResetAll; }
 
     /// <summary>Todas las entradas del catálogo, descubiertas o no. Quien las
     /// muestre tiene que filtrar por `Known` — ver `KnownIn`.</summary>
@@ -165,13 +169,13 @@ public static class CatCodex
     {
         switch (category)
         {
-            case Category.Mecanicas: return "Cómo funciona esto";
-            case Category.Flechas: return "Las flechas";
-            case Category.Habilidades: return "Lo que sabes hacer";
-            case Category.Libreros: return "Los libreros";
-            case Category.Minijuegos: return "Los desafíos";
-            case Category.Centros: return "Los centros";
-            default: return "La energía";
+            case Category.Mecanicas: return L("Cómo jugar", "How to play");
+            case Category.Flechas: return L("Flechas", "Arrows");
+            case Category.Habilidades: return L("Habilidades", "Abilities");
+            case Category.Libreros: return L("Libreros", "Bookshelves");
+            case Category.Minijuegos: return L("Desafíos", "Challenges");
+            case Category.Centros: return L("Centros", "Cores");
+            default: return L("Energía", "Energy");
         }
     }
 
@@ -225,13 +229,14 @@ public static class CatCodex
         {
             Id = "mec.piso",
             Category = Category.Mecanicas,
-            Title = "Apagar un piso",
+            Title = L("Cómo abrir la salida", "Opening the exit"),
             IsKnown = () => CenterLoreProgress.FloorToldOnce,
             Body = new[]
             {
-                "Un piso no se cruza: se apaga.",
-                "Mientras quede una grieta latiendo, la horda no se termina y la "
-                + "salida sigue sellada. No cuentes enemigos: cuenta grietas.",
+                L("Busca las grietas que aún laten. Mientras quede una abierta, seguirán llegando enemigos.",
+                    "Look for rifts that still pulse. Enemies keep coming while a rift remains open."),
+                L("Consulta la hoja de objetivos para ver cuánto te falta antes de bajar.",
+                    "Check the objectives sheet to see what remains before descending."),
             },
         });
 
@@ -239,13 +244,14 @@ public static class CatCodex
         {
             Id = "mec.grietas",
             Category = Category.Mecanicas,
-            Title = "Las grietas",
+            Title = L("Las grietas", "Rifts"),
             IsKnown = () => CenterLoreProgress.RiftsToldOnce,
             Body = new[]
             {
-                "Son de donde sale todo.",
-                "Cada grieta deja un guardián cuando cede, y ese guardián tiene "
-                + "lo que ella guardaba.",
+                L("Cada golpe aumenta la tensión de la grieta. Mira la barra morada y toma distancia antes de que se llene.",
+                    "Each hit raises the rift’s tension. Watch the purple bar and back away before it fills."),
+                L("Cuando se cierre, derrota al guardián y recoge la llave de su color.",
+                    "Once it closes, defeat the guardian and take the matching key."),
             },
         });
 
@@ -253,12 +259,14 @@ public static class CatCodex
         {
             Id = "mec.escolta",
             Category = Category.Mecanicas,
-            Title = "Por qué te siguen a ti",
+            Title = L("Protege al Centro", "Protect the Core"),
             IsKnown = () => CenterLoreProgress.HordeToldOnce,
             Body = new[]
             {
-                "No vienen por ti: vienen por el centro.",
-                "Él no sabe correr y no sabe defenderse. Eso te toca a ti.",
+                L("La horda también busca al Centro. Interponte entre él y los enemigos para cubrirlo.",
+                    "The horde hunts the Core too. Step between it and the enemies to protect it."),
+                L("Un golpe de daga puede sacarlo del peligro. Mira dónde va a aterrizar antes de empujarlo.",
+                    "A dagger strike can knock it out of harm’s way. Check where it will land first."),
             },
         });
 
@@ -266,14 +274,12 @@ public static class CatCodex
         {
             Id = "mec.muerte",
             Category = Category.Mecanicas,
-            Title = "Caer no cuesta nada",
+            Title = L("Volver a intentarlo", "Trying again"),
             IsKnown = () => CenterLoreProgress.ProgressToldOnce,
             Body = new[]
             {
-                "Lo que aprendes no se queda en el piso donde lo aprendiste.",
-                "Los gatos usan la caída para que la misión no se pierda: por eso "
-                + "morir cuesta tiempo y nada más. El fondo que hoy parece "
-                + "imposible, un día no lo va a ser.",
+                L("Conservas lo aprendido al caer. Antes de volver a la pelea, decide qué mejora podría ayudarte esta vez.",
+                    "You keep what you learned when you fall. Before going back, decide which upgrade could help this time."),
             },
         });
     }
@@ -284,13 +290,12 @@ public static class CatCodex
         {
             Id = "arma.flechas",
             Category = Category.Flechas,
-            Title = "El carcaj",
+            Title = L("El carcaj", "The quiver"),
             IsKnown = () => true,
             Body = new[]
             {
-                "Aquí puedes ordenar las flechas que ya conoces.",
-                "El orden también cambia el inventario del HUD y será el que use TAB.",
-                "Las fichas vacías conservan su lugar, pero no se podrán elegir con TAB.",
+                L("Arrastra una ficha sobre otra para cambiar el orden de tu inventario. Toca una flecha para ver su efecto.",
+                    "Drag a tile onto another to reorder your inventory. Tap an arrow to see its effect."),
             },
             ExtraContent = ArrowOrderCodexUI.Build,
         });
@@ -309,33 +314,16 @@ public static class CatCodex
         for (int i = 0; i < pool.Length; i++)
         {
             SpecialAbilityType type = pool[i];
-
-            Add(new Entry
+            Entry entry = new Entry
             {
                 Id = "hab." + (int)type,
                 Category = Category.Habilidades,
-                Title = AbilityPickup.GetLabel(type),
+                Ability = type,
                 IsKnown = () => AbilityPickup.IsUnlocked(type),
-                Body = BuildAbilityBody(type),
-            });
+            };
+            CatManualText.Describe(entry, type);
+            Add(entry);
         }
-    }
-
-    private static string[] BuildAbilityBody(SpecialAbilityType type)
-    {
-        List<string> lines = new List<string>();
-
-        if (AbilityUpgradeRegistry.HasUpgrade(type))
-        {
-            lines.Add("Tiene cinco niveles de mejora. Los suben los cofres, los "
-                + "libreros y la tienda.");
-        }
-        else
-        {
-            lines.Add("No tiene niveles: una vez que es tuya, es tuya entera.");
-        }
-
-        return lines.ToArray();
     }
 
     private static void BuildBookshelves()
@@ -344,16 +332,17 @@ public static class CatCodex
         {
             Id = "lib.que",
             Category = Category.Libreros,
-            Title = "Qué es un librero",
+            Title = L("Llave y clave", "Key and code"),
             // Se descubre al ganar el primero, que es cuando el jugador ya
             // sabe de qué se trata. Antes de eso el libro no se lo cuenta.
             IsKnown = () => AbilityBookProgress.DoneCount(
                 EnergyCenterBallLibrary.CurrentFloor) > 0,
             Body = new[]
             {
-                "Tres por piso, y cada uno guarda un desafío.",
-                "Ganar uno desbloquea la clave de siete cifras de un candado de "
-                + "la puerta — del mismo color que el librero.",
+                L("Los tres libreros guardan desafíos. Al vencer uno aprendes la clave del candado del mismo color.",
+                    "The three bookshelves hold challenges. Beat one to learn the code for the matching lock."),
+                L("También necesitas la llave física que suelta el guardián de la grieta de ese color.",
+                    "You also need the physical key dropped by the guardian of the matching rift."),
             },
         });
 
@@ -361,39 +350,38 @@ public static class CatCodex
         {
             Id = "lib.orden",
             Category = Category.Libreros,
-            Title = "Están encadenados",
+            Title = L("El orden de los libros", "Book order"),
             IsKnown = () => AbilityBookProgress.DoneCount(
                 EnergyCenterBallLibrary.CurrentFloor) > 0,
             Body = new[]
             {
-                "El segundo no se abre hasta que el primero cede, y el tercero "
-                + "hasta que el segundo.",
-                "Si encuentras uno sellado, no está roto: le falta el anterior.",
+                L("Vence el primer desafío para abrir el segundo y el segundo para abrir el tercero.",
+                    "Beat the first challenge to open the second, then the second to open the third."),
+                L("Si un libro sigue sellado, revisa el anterior. Puedes repetir los desafíos superados desde este manual.",
+                    "If a book is still sealed, check the previous one. You can replay completed challenges here."),
             },
         });
     }
 
     private static void BuildMiniGames()
     {
-        // SOLO EL PRIMERO, porque solo el primero existe. Los otros dos
-        // entran acá el día que tengan reglas; inventarles una ficha ahora
-        // sería prometerle al jugador algo que no puede jugar.
-        Add(new Entry
+        // Consultar el índice no debe sortear recompensas ni modificar partidas.
+        // La primera ficha enseña el recorrido y las siguientes son recuerdos.
+        for (int i = 0; i < AbilityBookProgress.GamesPerFloor; i++)
         {
-            Id = "mini.0",
-            Category = Category.Minijuegos,
-            Title = "El peso del mundo",
-            IsKnown = () => true,
-            PlayableGame = 0,
-            Body = new[]
+            int game = i;
+            Add(new Entry
             {
-                "El centro no se conduce: se golpea.",
-                "Cada dagazo lo lanza fuerte y se apaga enseguida, como un globo. "
-                + "Busca la llave y llévalo al candado.",
-                "Caerse no cuesta nada más que el camino andado: los intentos son "
-                + "ilimitados.",
-            },
-        });
+                Id = "mini." + game,
+                Category = Category.Minijuegos,
+                Title = L(BookshelfChallenge.TitleFor(game), game == 0 ? "The Weight of the World"
+                    : game == 1 ? "The Ash Bridge" : "The Key Circuit"),
+                PlayableGame = game,
+                IsKnown = () => game == 0 ||
+                    AbilityBookProgress.IsDone(EnergyCenterBallLibrary.CurrentFloor, game),
+                Body = CatManualText.Challenge(game),
+            });
+        }
     }
 
     private static void BuildCenters()
@@ -405,13 +393,14 @@ public static class CatCodex
         {
             Id = "centro.tierra",
             Category = Category.Centros,
-            Title = "La Tierra",
+            Title = L("La Tierra", "Earth"),
             IsKnown = () => true,
             Body = new[]
             {
-                "El que te acompaña desde el techo.",
-                "No sabe correr ni defenderse, pero abre los sellos que la fuerza "
-                + "no abre. Si lo apagan, se apaga lo que te trajo hasta aquí.",
+                L("Este Centro te acompaña desde lo alto de la torre. Acércalo al libro para entrar al desafío.",
+                    "This Core has been with you since the top of the tower. Bring it close to a book to enter a challenge."),
+                L("Mira su vida mientras peleas. Busca un lugar seguro antes de dejarlo solo.",
+                    "Watch its health during a fight. Find a safe spot before leaving it alone."),
             },
         });
 
@@ -419,13 +408,12 @@ public static class CatCodex
         {
             Id = "centro.luna",
             Category = Category.Centros,
-            Title = "La Luna",
+            Title = L("La Luna", "Moon"),
             IsKnown = () => DormantEnergyCenter.AlreadyDecidedThisRun,
             Body = new[]
             {
-                "Dormía en el pasillo de salida del primer piso.",
-                "Se despierta donando energía, y cuanta más le mandes más trae "
-                + "puesto. Por ahora hace lo mismo que la Tierra.",
+                L("La Luna espera en el pasillo de salida del primer piso. La energía que le dones al despertarla influye en sus mejoras iniciales.",
+                    "The Moon waits in the exit corridor on the first floor. The energy you donate when waking it affects its starting upgrades."),
             },
         });
     }
@@ -436,12 +424,14 @@ public static class CatCodex
         {
             Id = "ene.que",
             Category = Category.Energia,
-            Title = "Qué es la energía",
+            Title = L("Monedas y energía", "Coins and energy"),
             IsKnown = () => CenterLoreProgress.FloorToldOnce,
             Body = new[]
             {
-                "No son monedas: es energía, y no se pierde nunca.",
-                "Todo lo que se rompe allá abajo guarda algo así.",
+                L("Las monedas contienen energía. Recógelas para pagar mejoras o trampas desde la tienda.",
+                    "Coins hold energy. Collect them to buy upgrades or traps from the shop."),
+                L("Si el Centro recoge una moneda, búscala en el banco de la sección Centros.",
+                    "If the Core picks up a coin, look in the bank under Cores."),
             },
         });
 
@@ -449,15 +439,16 @@ public static class CatCodex
         {
             Id = "ene.muerte",
             Category = Category.Energia,
-            Title = "Lo que se te escapa al caer",
+            Title = L("Recuperar energía", "Recovering energy"),
             // Se descubre la primera vez que pasa, y eso lo sabe `RunStats`:
             // si ya moriste alguna vez, ya lo viste.
             IsKnown = () => PlayerProgress.FurthestClearedRound > 0,
             Body = new[]
             {
-                "Al caer, la energía que no gastaste se te escapa del cuerpo.",
-                "Sale volando en monedas y queda tirada donde caíste. Se puede "
-                + "recoger — pero la que termine en un hueco se perdió de verdad.",
+                L("Al caer, las monedas que llevabas salen volando. Vuelve al lugar de la caída para recuperar las que quedaron en el suelo.",
+                    "When you fall, your coins scatter. Return to where you fell to collect any coins still on the ground."),
+                L("Las que caen en un hueco se pierden. El banco guarda por separado lo que recoge el Centro.",
+                    "Coins that fall into pits are lost. The bank keeps the Core’s pickups separately."),
             },
         });
 

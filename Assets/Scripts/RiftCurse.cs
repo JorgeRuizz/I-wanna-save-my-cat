@@ -690,7 +690,7 @@ public static class RiftCurse
         // pantalla que la explique.
         BlessingCard.EndNow();
 
-        CurseStatusWindow.Show(Kind, HeadlineOf(Kind), DetailOf(Kind), phaseTimer);
+        CurseStatusWindow.Show(Kind, phaseTimer);
 
         Transform player = Player();
         if (player != null) ArrowFx.Burst(player.position, 24, Purple, 0.13f, 0.6f, 1.4f);
@@ -983,38 +983,6 @@ public static class RiftCurse
     /// `AbilityBookBall` y `AbilityBookDagger`: es la pausa de VERDAD, la
     /// pongan el menu, un libro o la mesa de apuestas.</summary>
     private static bool GamePaused => Time.timeScale <= 0f;
-
-    private static string HeadlineOf(RiftCurseKind kind)
-    {
-        switch (kind)
-        {
-            case RiftCurseKind.CamaraInvertida: return "EL MUNDO SE DIO VUELTA";
-            case RiftCurseKind.ControlesInvertidos: return "TUS MANOS NO TE OBEDECEN";
-            case RiftCurseKind.SinMejoras: return "OLVIDASTE LO QUE SABÍAS";
-            case RiftCurseKind.PasoBorracho: return "EL PISO SE MUEVE";
-            case RiftCurseKind.Empequenecido: return "TE HICIERON PEQUEÑO";
-            case RiftCurseKind.LavaCreciente: return "LA PIEDRA SE PUSO ROJA";
-            case RiftCurseKind.LenguaDesatada: return "SE TE SOLTÓ LA LENGUA";
-            case RiftCurseKind.SombraPropia: return "AHORA ERES SOLO TU SOMBRA";
-            default: return "ALGO SE LLEVA EL PISO";
-        }
-    }
-
-    private static string DetailOf(RiftCurseKind kind)
-    {
-        switch (kind)
-        {
-            case RiftCurseKind.CamaraInvertida: return "Lo de arriba dejó de estar arriba.";
-            case RiftCurseKind.ControlesInvertidos: return "Alguien más decide hacia dónde.";
-            case RiftCurseKind.SinMejoras: return "Todo lo aprendido se durmió un rato.";
-            case RiftCurseKind.PasoBorracho: return "Camina igual. Vas a llegar distinto.";
-            case RiftCurseKind.Empequenecido: return "Más chico, más lento, más lejos de todo.";
-            case RiftCurseKind.LavaCreciente: return "Los agujeros aprendieron a arder.";
-            case RiftCurseKind.LenguaDesatada: return "Cada cosa que digas te va a costar.";
-            case RiftCurseKind.SombraPropia: return "Puedes todo. Solo que pesas menos.";
-            default: return "Mira dónde pisas: no todo sigue ahí.";
-        }
-    }
 
     /// <summary>El objeto que hace correr el reloj. Igual que en `CenterVoice`:
     /// el estado es estático y hace falta algo vivo que le dé cuerda.</summary>

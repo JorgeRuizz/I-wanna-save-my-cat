@@ -12,8 +12,8 @@ LO QUE SE MIDE
 
   1. Donde esta la cara en la hoja (pixeles de piel) y donde la pelvis (la
      fila en que la silueta se parte en dos piernas).
-  2. Que el ancla vieja —el transform, o sea el centro del cuadro— caiga
-     dentro de la banda de la cara. Eso es el bug reportado.
+  2. Que descartar el ancla en el torso y en la cara siga siendo necesario
+     al cambiar la silueta del mago.
   3. Que el ancla nueva caiga en la pelvis y por debajo de la cara.
   4. Que el dibujo de la cuerda use el ancla, y que las cuentas de alcance
      NO la usen: mover el extremo visual no tiene que mover el tiron.
@@ -82,65 +82,56 @@ F = im.size[1]
 px = im.crop((0, 0, F, F)).load()
 
 
+# Paleta del guardián. Los tonos del pelo y de la hebilla no son piel.
+PIEL = {tuple(bytes.fromhex(rgb)) for rgb in
+        ('371320', '55222a', '80372d', '9b4931', 'bf6540')}
+
+
 def piel(p):
-    r, g, b, a = p
-    return a > 8 and r > 150 and g > 90 and b > 60 and r > g > b and (r - b) > 40
+    return p[3] > 8 and p[:3] in PIEL
 
 
-def corridas(y):
-    """Cuantos trozos separados de silueta hay en la fila."""
-    xs = [x for x in range(F) if px[x, y][3] > 8]
-    if not xs:
-        return 0
-    n = 1
-    for i in range(1, len(xs)):
-        if xs[i] != xs[i - 1] + 1:
-            n += 1
-    return n
+filas_piel = [y for y in range(F) if any(piel(px[x, y]) for x in range(F))]
+cara = [y for y in filas_piel if y < F // 2]
+manos = [y for y in filas_piel if y >= F // 2]
+if not cara or not manos:
+    sys.exit('FALLA: se esperaba piel en la cara y en las manos del mago')
+
+CARA = (min(cara), max(cara))
+MANOS = min(manos)
 
 
-caras = [y for y in range(F) if any(piel(px[x, y]) for x in range(F))]
-check(bool(caras), 'no se encontro piel en la hoja')
+def entre_las_piernas(y):
+    """La abertura central tiene silueta a ambos lados. La capa deja huecos laterales."""
+    mitad = F // 2
+    return (px[mitad, y][3] <= 8
+            and any(px[x, y][3] > 8 for x in range(F // 4, mitad))
+            and any(px[x, y][3] > 8 for x in range(mitad + 1, 3 * F // 4)))
 
-# La banda de arriba es la cara; la de abajo son las manos.
-cara_fin = caras[0]
-for y in caras[1:]:
-    if y != cara_fin + 1:
-        break
-    cara_fin = y
-CARA = (caras[0], cara_fin)
 
-# La pelvis: la primera fila de la mitad de abajo en que la silueta se
-# parte en dos piernas.
-piernas = [y for y in range(F // 2, F) if corridas(y) >= 2]
-check(bool(piernas), 'la silueta nunca se parte en piernas')
-PELVIS = piernas[0]
+# Seguir el espacio entre las botas hacia arriba evita detectar la capa
+# o una mota transparente aislada como la bifurcación de las piernas.
+pelvis = F - 2
+if not entre_las_piernas(pelvis):
+    sys.exit('FALLA: no se distinguen las dos botas en el reposo lateral')
+while pelvis > F // 2 and entre_las_piernas(pelvis - 1):
+    pelvis -= 1
+PELVIS = pelvis
+check(PELVIS > max(manos), 'la separación de piernas debe quedar debajo de las manos')
 
-CENTRO_CUADRO = F / 2.0
-
-print('     cara en las filas %d-%d' % CARA)
+print('     cara en las filas %d-%d, manos desde la %d' % (CARA[0], CARA[1], MANOS))
 print('     pelvis (se parten las piernas) en la fila %d' % PELVIS)
-print('     el transform cae en la fila %.0f' % CENTRO_CUADRO)
 
 
 # ======================================================================
-# 2. El ancla vieja caia en la cara
+# 2. Una salida a la altura de la cara reproduce el error.
 # ======================================================================
-print('')
-print('--- el bug reportado ---')
-
-
 def en_la_cara(fila):
     return CARA[0] <= fila <= CARA[1]
 
 
-check(en_la_cara(CENTRO_CUADRO),
-      'el centro del cuadro (fila %.0f) ya no cae en la cara (%d-%d): si el '
-      'arte cambio, este simulador hay que volver a medirlo'
-      % (CENTRO_CUADRO, CARA[0], CARA[1]))
-
-print('     anclar en el transform cae en la fila %.0f, dentro de la cara   '
-      'confirmado' % CENTRO_CUADRO)
+def en_la_raiz(fila):
+    return abs(fila - PELVIS) < 0.001
 
 
 # ======================================================================
@@ -159,7 +150,7 @@ if m:
     check(abs(alto_codigo - F) < 0.001,
           'el codigo cuenta sobre un cuadro de %.0f px y la hoja mide %d'
           % (alto_codigo, F))
-    check(abs(fila_codigo - PELVIS) < 0.001,
+    check(en_la_raiz(fila_codigo),
           'el codigo usa la fila %.0f y la pelvis medida sobre el arte esta '
           'en la %d' % (fila_codigo, PELVIS))
 
@@ -187,11 +178,13 @@ baja = 0.5 - (FILA_PIES - PELVIS) / float(F) * ALTO
 print('     baja %.3f unidades (%d px de arte) y queda en la pelvis   OK'
       % (baja, round(baja * F / ALTO)))
 
-control(en_la_cara(CENTRO_CUADRO),
-        'anclar en el transform: el rayo sale de la fila %.0f, o sea de la '
-        'cara del mago — que es exactamente lo reportado' % CENTRO_CUADRO)
-
-control(not (0 <= F - 1 <= PELVIS),
+fila_cara = cara[len(cara) // 2]
+fila_transform = FILA_PIES - 0.5 * F / ALTO
+control(en_la_cara(fila_cara) and not en_la_raiz(fila_cara),
+        'un ancla sobre la cara (fila %d) reproduce el fallo' % fila_cara)
+control(CARA[1] < fila_transform < MANOS and not en_la_raiz(fila_transform),
+        'anclar en el transform deja el rayo en el torso (fila %.1f)' % fila_transform)
+control(F - 1 > PELVIS and not en_la_raiz(F - 1),
         'anclar en los pies (fila %d): quedaria por debajo del cuerpo y el '
         'rayo se leeria saliendo del piso, no de la raiz' % (F - 1))
 
@@ -252,7 +245,7 @@ for c in controles:
     print('  falla esperada: %s' % c)
 
 print('')
-if not fallos and len(controles) >= 2:
+if not fallos and len(controles) >= 3:
     print('RESULTADO: OK (el nuevo pasa, los controles fallan)')
 else:
     print('RESULTADO: MAL')

@@ -47,7 +47,7 @@ public class MobileTouchHud : MonoBehaviour
     /// número elegido: todo el HUD de la escena está puesto en pixeles sobre
     /// una vista apaisada de 1280x720 (ver `PLAN_VERSION_MOVIL.md`), así que
     /// es la referencia que mantiene las proporciones que ya existen.</summary>
-    private static readonly Vector2 DesignResolution = new Vector2(1280f, 720f);
+    internal static readonly Vector2 DesignResolution = new Vector2(1280f, 720f);
 
     public static void Ensure(GameObject player)
     {

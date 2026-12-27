@@ -37,14 +37,8 @@ public class MirrorRepairHud : MonoBehaviour
 {
     private static MirrorRepairHud instance;
 
-    private static readonly Color Panel = new Color(0.07f, 0.06f, 0.10f, 0.94f);
-    private static readonly Color Edge = new Color(0.72f, 0.60f, 0.30f, 0.9f);
-    private static readonly Color Gold = new Color(1f, 0.86f, 0.35f);
-
-    /// <summary>Lo que falta va en un gris claro y no en dorado: el dorado es
-    /// lo que tenés, y dos números dorados pegados se leen como uno solo.
-    /// </summary>
-    private static readonly Color Pending = new Color(0.80f, 0.84f, 0.92f);
+    private static readonly Color Gold = MedievalMenuArt.Gold;
+    private static readonly Color Pending = MedievalMenuArt.Primary;
     private static bool repairModeActive;
 
     private Text coinsLabel;
@@ -57,29 +51,22 @@ public class MirrorRepairHud : MonoBehaviour
     private GameObject coinsReadout;
     private GameObject remainingReadout;
 
-    /// <summary>Cuánto late el botón de reparar mientras NO estás reparando.
-    ///
-    /// ====================== EL LATIDO ES LA INSTRUCCION ======================
-    ///
-    /// El espejo se rompe y de golpe hay pedazos corridos tapando la
-    /// pantalla. Nada dice qué hacer, y el botón de reparar era un cuadrito
-    /// gris igual que los otros dos. Lo que late se mira, y ahí está la
-    /// salida del problema.
-    ///
-    /// Deja de latir en cuanto entrás al modo: ya encontraste el botón, y
-    /// algo que sigue pulsando después de obedecerle se vuelve ruido.</summary>
-    /// <summary>Las medidas de la barra, nombradas porque las usa tambien el
-    /// margen que se les deja a los avisos. Ver donde se arma el rect.</summary>
-    private const float BarWidth = 240f;
-    private const float BarHeight = 30f;
+    private const float BarHeight = 44f;
     private const float BarTop = 8f;
-
-    /// <summary>Lo que se pidio de respiro entre la barra y el primer aviso:
-    /// quince pixeles.</summary>
+    private const float BarPadding = 6f;
+    private const float ButtonSize = 32f;
+    private const float ButtonGap = 4f;
+    private const float ReadoutWidth = 68f;
+    private const float TouchScale = 1.2f;
     private const float AlertBreathingRoom = 15f;
-
     private const float CallPulseSpeed = 3.4f;
-    private const float CallPulseAmount = 0.16f;
+    private const float CallPulseAmount = 0.08f;
+
+    private Image repairModeBackground;
+    private Image repairModeIcon;
+    private GameObject repairModeButtonRoot;
+    private bool paused;
+    private bool lastGameplayPaused;
     private Image pauseIcon;
     private Image muteIcon;
     private bool lastMuted;
@@ -95,14 +82,8 @@ public class MirrorRepairHud : MonoBehaviour
         bool muted = PlayerHeadphoneMusic.RadioMuted;
         if (muteIcon == null || muted == lastMuted) return;
         lastMuted = muted;
-        muteIcon.sprite = QuickShopIconFactory.Speaker(20, Color.white, muted);
+        muteIcon.sprite = AbilityHudArt.SystemIcon(muted ? "SpeakerMuted" : "Speaker");
     }
-    private Image repairModeBackground;
-    private Image repairModeIcon;
-    private Outline repairModeOutline;
-    private GameObject repairModeButtonRoot;
-    private bool paused;
-    private bool lastGameplayPaused;
 
     /// <summary>Por defecto el jugador permanece en combate y puede reunir
     /// las monedas que necesita. Los carteles de reparación solo aparecen
@@ -153,90 +134,60 @@ public class MirrorRepairHud : MonoBehaviour
         rect.anchorMin = new Vector2(0.5f, 1f);
         rect.anchorMax = new Vector2(0.5f, 1f);
         rect.pivot = new Vector2(0.5f, 1f);
-        rect.anchoredPosition = new Vector2(0f, -8f);
-
-        // El ancho incluye los dos contadores y los tres controles; así el
-        // interruptor de reparación queda separado de la lectura de coste.
-        rect.sizeDelta = new Vector2(BarWidth, BarHeight);
-
-        // ====================== LOS AVISOS SE CORREN DEBAJO ======================
-        //
-        // Esta barra vive pegada arriba y al centro, que es donde salen los
-        // avisos y la carta de maldicion: se empalmaban. Se corre el piso de
-        // todos ellos mientras este HUD exista (ver `BannerStack.ExtraDrop`).
-        //
-        // El margen SALE DE LA BARRA y no es un numero suelto: su posicion
-        // (8), su alto (30) y quince de respiro. Si mañana la barra cambia de
-        // alto, los avisos se corren solos.
-        BannerStack.ExtraDrop = BarTop + BarHeight + AlertBreathingRoom;
-
+        // Sólo los cuatro botones interceptan el puntero. En el marco y en los
+        // contadores el clic sigue llegando al pedazo de cristal que está debajo.
         Image background = barObject.GetComponent<Image>();
-        background.color = Panel;
-
-        // ====================== EL PANEL NO SE COME LOS CLICS ======================
-        //
-        // Reporte: "no me deja reparar el espejo en la seccion que coincide
-        // justo arriba en el medio con el hud del espejo roto (...) creo que
-        // una parte invisible del hud de pausa esta tapando al boton".
-        //
-        // Era esto, y era justo esta linea la que faltaba. Un `Image` de
-        // Unity recibe clics por omision, asi que este panel de 210x30 se
-        // comia todo lo que cayera adentro suyo — no solo donde hay un
-        // boton, tambien el tramo vacio de la izquierda, que en combate no
-        // tiene NADA (las dos lecturas solo existen reparando, ver
-        // `RefreshRepairModeVisual`). Y este Canvas esta deliberadamente por
-        // encima del de los pedazos (ver `TopmostCanvas.Order`), asi que el
-        // clic no llegaba al pedazo de abajo: la seccion de arriba al centro
-        // no se podia reparar por su parte alta.
-        //
-        // APAGARLO NO DESARMA EL MENU: los tres controles —reparar, pausa y
-        // salir— son `Image` + `Button` propios y siguen recibiendo el clic
-        // cada uno en sus 26x26. Lo unico que cambia es que el panel de
-        // atras deja de contar como superficie clickeable, que es lo que un
-        // panel nunca tendria que haber sido.
-        //
-        // Y de paso arregla la otra mitad, la que no se habia reportado: con
-        // el panel comiendose los clics tampoco se podia disparar hacia
-        // arriba al centro mientras el espejo estuviera roto, porque el arco
-        // pregunta `PointerOverUi.BlocksAttack()` antes de soltar la flecha.
+        AbilityHudArt.StylePlate(background, AbilityHudArt.PlateOn, 1.5f);
         background.raycastTarget = false;
 
-        Outline border = barObject.AddComponent<Outline>();
-        border.effectColor = Edge;
-        border.effectDistance = new Vector2(1f, -1f);
+        coinsLabel = BuildReadout(rect, 0, PauseMenuGlyphs.Coin, Gold, out coinsReadout);
+        remainingLabel = BuildReadout(rect, 1, MirrorRepairIconFactory.Build(), Pending,
+            out remainingReadout);
 
-        // ====================== LOS DATOS SOLO EN MODO REPARACION ======================
-        //
-        // Antes la barra mostraba SIEMPRE las monedas y cuanto falta, incluso
-        // peleando. Eran dos numeros encima de la pantalla que no servian
-        // para nada mientras esquivabas: la pregunta "me alcanza?" recien
-        // existe cuando ya decidiste ponerte a reparar.
-        //
-        // Ahora en combate la barra tiene lo minimo —reparar, pausa, salir—
-        // y los numeros aparecen al entrar en el modo.
-        coinsLabel = BuildReadout(rect, 10f, 46f,
-            QuickShopIconFactory.Coin(16, Gold), Gold, out coinsReadout);
+        repairModeIcon = BuildButton(rect, 3, QuickShopIconFactory.Repair(16, Color.white),
+            ToggleRepairMode);
+        repairModeButtonRoot = repairModeIcon.transform.parent.gameObject;
+        repairModeButtonRoot.name = "ModoReparacion";
+        repairModeBackground = repairModeButtonRoot.GetComponent<Image>();
+        pauseIcon = BuildButton(rect, 2, AbilityHudArt.SystemIcon("Pause"), TogglePause);
+        BuildButton(rect, 1, PauseMenuGlyphs.Exit, Quit);
+        lastMuted = PlayerHeadphoneMusic.RadioMuted;
+        muteIcon = BuildButton(rect, 0,
+            AbilityHudArt.SystemIcon(lastMuted ? "SpeakerMuted" : "Speaker"), ToggleRadioMute);
 
-        // ====================== Y CUÁNTO FALTA EN TOTAL ======================
-        //
-        // Las monedas que tenés solas no alcanzan para decidir nada: el
-        // jugador necesita saber si la obra entera le entra en el bolsillo o
-        // si le conviene arreglar un pedazo y salir a juntar más. Es el dato
-        // que convierte "clickeá hasta que se arregle" en una decisión.
-        remainingLabel = BuildReadout(rect, 72f, 46f,
-            MirrorRepairIconFactory.Build(), Pending, out remainingReadout);
-
-        BuildRepairModeButton(rect, new Vector2(-96f, 0f));
-
-        pauseIcon = BuildButton(rect, new Vector2(-68f, 0f),
-            QuickShopIconFactory.Pause(20, Color.white), TogglePause);
-
-        BuildButton(rect, new Vector2(-40f, 0f),
-            QuickShopIconFactory.Close(20, new Color(1f, 0.6f, 0.55f)), Quit);
-        muteIcon = BuildButton(rect, new Vector2(-12f, 0f),
-            QuickShopIconFactory.Speaker(20, Color.white, PlayerHeadphoneMusic.RadioMuted), ToggleRadioMute);
-
+        lastGameplayPaused = RepairSuspended;
         RefreshRepairModeVisual();
+    }
+
+    // El ancho se adapta a las lecturas y botones visibles. Al pausar, el
+    // borde derecho queda fijo para que Reanudar siga debajo del puntero.
+    private void LayoutBar()
+    {
+        int buttonCount = RepairSuspended ? 3 : 4;
+        float width = BarPadding * 2f + buttonCount * ButtonSize + (buttonCount - 1) * ButtonGap;
+        if (RepairModeActive) width += 2f * (ReadoutWidth + ButtonGap);
+        float scale = InputMode.IsTouch ? TouchScale : 1f;
+        float center = buttonCount == 3 ? (ButtonSize + ButtonGap) * 0.5f * scale : 0f;
+
+        bar.sizeDelta = new Vector2(width, BarHeight);
+        bar.localScale = Vector3.one * scale;
+        bar.anchoredPosition = new Vector2(center, -BarTop);
+        BannerStack.ExtraDrop = BarTop + BarHeight * scale + AlertBreathingRoom;
+        repairModeButtonRoot.SetActive(buttonCount == 4);
+    }
+
+    // Ambos canvas comparten la escala de TopmostCanvas. Los precios de
+    // arriba se desplazan solo si su propio recuadro toca esta barra.
+    internal static float BadgeDrop(float centerX, float badgeWidth, float badgeHeight, float rowHeight)
+    {
+        if (instance == null || instance.bar == null || !CanRepair) return 0f;
+        RectTransform rect = instance.bar;
+        float halfWidth = (rect.rect.width * rect.localScale.x + badgeWidth) * 0.5f;
+        if (Mathf.Abs(centerX - rect.anchoredPosition.x) >= halfWidth) return 0f;
+
+        float belowBar = BarTop + BarHeight * rect.localScale.y + 3f;
+        float drop = belowBar + (badgeHeight - rowHeight) * 0.5f;
+        return Mathf.Clamp(drop, 0f, Mathf.Max(0f, (rowHeight - badgeHeight) * 0.5f - 1f));
     }
 
     /// <summary>Cambia entre combate y reparación. El modo de reparación
@@ -264,217 +215,111 @@ public class MirrorRepairHud : MonoBehaviour
         SetRepairMode(!RepairModeActive);
     }
 
-    private void BuildRepairModeButton(RectTransform parent, Vector2 position)
-    {
-        GameObject obj = new GameObject("ModoReparacion", typeof(RectTransform),
-            typeof(Image), typeof(Button));
-        repairModeButtonRoot = obj;
-        obj.transform.SetParent(parent, false);
-
-        RectTransform rect = (RectTransform)obj.transform;
-        rect.anchorMin = new Vector2(1f, 0.5f);
-        rect.anchorMax = new Vector2(1f, 0.5f);
-        rect.pivot = new Vector2(0.5f, 0.5f);
-        rect.anchoredPosition = position;
-        rect.sizeDelta = new Vector2(26f, 26f);
-
-        repairModeBackground = obj.GetComponent<Image>();
-        repairModeBackground.color = new Color(0.14f, 0.13f, 0.18f, 0.95f);
-
-        Button button = obj.GetComponent<Button>();
-        button.targetGraphic = repairModeBackground;
-        button.transition = Selectable.Transition.None;
-        button.onClick.AddListener(ToggleRepairMode);
-
-        repairModeOutline = obj.AddComponent<Outline>();
-        repairModeOutline.effectDistance = new Vector2(1f, -1f);
-
-        GameObject iconObject = new GameObject("Icono", typeof(RectTransform));
-        iconObject.transform.SetParent(obj.transform, false);
-
-        RectTransform iconRect = (RectTransform)iconObject.transform;
-        iconRect.anchorMin = new Vector2(0.5f, 0.5f);
-        iconRect.anchorMax = new Vector2(0.5f, 0.5f);
-        iconRect.pivot = new Vector2(0.5f, 0.5f);
-        iconRect.sizeDelta = new Vector2(18f, 18f);
-
-        repairModeIcon = iconObject.AddComponent<Image>();
-        repairModeIcon.sprite = QuickShopIconFactory.Repair(20, Color.white);
-        repairModeIcon.raycastTarget = false;
-    }
-
-    /// <summary>El latido que llama la atención sobre el botón de reparar.
-    /// Sin escalar el tiempo: el espejo roto se puede mirar en pausa.</summary>
     private void TickCallPulse()
     {
-        if (repairModeButtonRoot == null || RepairModeActive) return;
+        if (repairModeIcon == null || RepairModeActive || RepairSuspended) return;
 
-        float pulse = 1f + Mathf.Sin(Time.unscaledTime * CallPulseSpeed)
-            * CallPulseAmount;
-
-        repairModeButtonRoot.transform.localScale = Vector3.one * pulse;
-
-        if (repairModeOutline == null) return;
-
-        // El borde late con él: la escala sola se pierde en un botón de
-        // veintiséis píxeles.
-        float glow = 0.55f + Mathf.Sin(Time.unscaledTime * CallPulseSpeed) * 0.45f;
-        repairModeOutline.effectColor = new Color(1f, 0.78f, 0.24f, glow);
+        // Late el dibujo interior. El marco y su zona de clic permanecen fijos.
+        float glow = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * CallPulseSpeed);
+        repairModeIcon.rectTransform.localScale = Vector3.one * (1f + CallPulseAmount * glow);
+        repairModeIcon.color = Color.Lerp(AbilityHudArt.PlateOff, Color.white, glow);
     }
 
     private void RefreshRepairModeVisual()
     {
         if (repairModeBackground == null) return;
 
-        // ====================== EL BOTON DICE QUE HACE AHORA ======================
-        //
-        // ====================== EL DIBUJO NO CAMBIA: PRENDE Y APAGA ======================
-        //
-        // Antes el icono cambiaba de llave a DAGA al entrar en modo
-        // reparación, con el criterio de "el icono anuncia lo que va a pasar
-        // al tocarlo". Se pidió lo contrario y tiene razón: dos dibujos
-        // distintos en el mismo botón se leen como dos botones, y el jugador
-        // pierde de vista cuál es.
-        //
-        // Ahora es siempre la herramienta de reparar, y lo que dice en cuál
-        // de los dos estados está es que esté PRENDIDO o APAGADO: fondo
-        // claro y borde fuerte reparando, fondo apagado en combate. Es la
-        // misma regla que el botón de la tele del HUD.
-        repairModeIcon.sprite = QuickShopIconFactory.Repair(20, Color.white);
-
+        // El martillo es el mismo en ambos modos. Al entrar en reparación
+        // se enciende el marco dorado y cesa el pulso.
         if (RepairModeActive)
         {
-            repairModeBackground.color = new Color(0.34f, 0.24f, 0.12f, 1f);
-            repairModeIcon.color = Gold;
-            repairModeOutline.effectColor = new Color(1f, 0.78f, 0.24f, 1f);
-            repairModeOutline.effectDistance = new Vector2(2f, -2f);
+            MedievalMenuArt.Style(repairModeBackground, MedievalMenuArt.RepairActive, Color.white);
+            repairModeBackground.pixelsPerUnitMultiplier = 2f;
         }
         else
         {
-            repairModeBackground.color = new Color(0.22f, 0.18f, 0.10f, 0.98f);
-
-            // Apagado: el mismo martillo, atenuado. El color es lo que dice
-            // que no está activo.
-            repairModeIcon.color = new Color(Gold.r, Gold.g, Gold.b, 0.55f);
-            repairModeOutline.effectColor = new Color(1f, 0.78f, 0.24f, 0.95f);
-            repairModeOutline.effectDistance = new Vector2(2f, -2f);
+            repairModeBackground.sprite = AbilityHudArt.Plate;
+            repairModeBackground.type = Image.Type.Simple;
+            repairModeBackground.color = AbilityHudArt.PlateOn;
         }
-
-        // Y las dos lecturas solo existen reparando.
-        if (coinsReadout != null && coinsReadout.activeSelf != RepairModeActive)
-            coinsReadout.SetActive(RepairModeActive);
-
-        if (remainingReadout != null && remainingReadout.activeSelf != RepairModeActive)
-            remainingReadout.SetActive(RepairModeActive);
-
-        // Y el botón deja de latir cuando ya lo encontraste.
-        if (!RepairModeActive) return;
-
-        if (repairModeButtonRoot != null)
-            repairModeButtonRoot.transform.localScale = Vector3.one;
+        repairModeIcon.rectTransform.localScale = Vector3.one;
+        repairModeIcon.color = AbilityHudArt.PlateIcon;
+        coinsReadout.SetActive(RepairModeActive);
+        remainingReadout.SetActive(RepairModeActive);
+        LayoutBar();
     }
 
-    /// <summary>Un ícono con su número al lado. Los dos lecturas de la barra
-    /// se arman igual, así que no hay forma de que queden desalineadas.</summary>
-    /// <summary>Un bloque de lectura: icono + numero.
-    ///
-    /// ====================== VAN AGRUPADOS, Y HACE FALTA ======================
-    ///
-    /// Antes el icono y el numero se colgaban SUELTOS de la barra, uno al
-    /// lado del otro. Funcionaba para mostrarlos, pero no para esconderlos:
-    /// apagar su padre habria apagado la barra entera, iconos de pausa y
-    /// salir incluidos.
-    ///
-    /// Ahora los dos cuelgan de un contenedor transparente que se devuelve
-    /// en `group`, y apagar eso apaga el bloque y nada mas.</summary>
-    private Text BuildReadout(RectTransform parent, float x, float width,
-        Sprite icon, Color ink, out GameObject group)
+    private Text BuildReadout(RectTransform parent, int slot, Sprite icon, Color ink,
+        out GameObject group)
     {
-        GameObject container = new GameObject("Lectura", typeof(RectTransform));
-        container.transform.SetParent(parent, false);
-        group = container;
+        group = new GameObject("Lectura", typeof(RectTransform), typeof(Image));
+        RectTransform container = (RectTransform)group.transform;
+        container.SetParent(parent, false);
+        container.anchorMin = container.anchorMax = container.pivot = new Vector2(0f, 0.5f);
+        container.anchoredPosition = new Vector2(BarPadding + slot * (ReadoutWidth + ButtonGap), 0f);
+        container.sizeDelta = new Vector2(ReadoutWidth, ButtonSize);
 
-        RectTransform containerRect = (RectTransform)container.transform;
-        containerRect.anchorMin = Vector2.zero;
-        containerRect.anchorMax = Vector2.one;
-        containerRect.offsetMin = Vector2.zero;
-        containerRect.offsetMax = Vector2.zero;
+        Image inset = group.GetComponent<Image>();
+        AbilityHudArt.StylePlate(inset, AbilityHudArt.PlateOff, 1f);
+        inset.raycastTarget = false;
 
-        parent = containerRect;
-
-        GameObject iconObject = new GameObject("Icono", typeof(RectTransform));
-        iconObject.transform.SetParent(parent, false);
-
-        RectTransform iconRect = (RectTransform)iconObject.transform;
-        iconRect.anchorMin = new Vector2(0f, 0.5f);
-        iconRect.anchorMax = new Vector2(0f, 0.5f);
-        iconRect.pivot = new Vector2(0f, 0.5f);
-        iconRect.anchoredPosition = new Vector2(x, 0f);
-        iconRect.sizeDelta = new Vector2(15f, 15f);
-
-        Image image = iconObject.AddComponent<Image>();
+        Image image = new GameObject("Icono", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+        RectTransform iconRect = image.rectTransform;
+        iconRect.SetParent(container, false);
+        iconRect.anchorMin = iconRect.anchorMax = iconRect.pivot = new Vector2(0f, 0.5f);
+        iconRect.anchoredPosition = new Vector2(4f, 0f);
+        iconRect.sizeDelta = new Vector2(24f, 24f);
         image.sprite = icon;
         image.raycastTarget = false;
 
-        GameObject labelObject = new GameObject("Numero", typeof(RectTransform));
-        labelObject.transform.SetParent(parent, false);
-
-        RectTransform labelRect = (RectTransform)labelObject.transform;
-        labelRect.anchorMin = new Vector2(0f, 0.5f);
-        labelRect.anchorMax = new Vector2(0f, 0.5f);
-        labelRect.pivot = new Vector2(0f, 0.5f);
-        labelRect.anchoredPosition = new Vector2(x + 18f, 0f);
-        labelRect.sizeDelta = new Vector2(width - 18f, 20f);
-
-        Text label = labelObject.AddComponent<Text>();
+        Text label = new GameObject("Numero", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
+        RectTransform labelRect = label.rectTransform;
+        labelRect.SetParent(container, false);
+        labelRect.anchorMin = Vector2.zero;
+        labelRect.anchorMax = Vector2.one;
+        labelRect.offsetMin = new Vector2(29f, 3f);
+        labelRect.offsetMax = new Vector2(-4f, -3f);
         label.font = UiFont.Pixel;
-        label.fontSize = 14;
+        label.fontSize = 15;
         label.fontStyle = FontStyle.Bold;
-        label.alignment = TextAnchor.MiddleLeft;
+        label.alignment = TextAnchor.MiddleCenter;
         label.color = ink;
         label.raycastTarget = false;
+        label.resizeTextForBestFit = true;
+        label.resizeTextMinSize = 7;
+        label.resizeTextMaxSize = 15;
+        label.horizontalOverflow = HorizontalWrapMode.Wrap;
 
-        Outline outline = labelObject.AddComponent<Outline>();
+        Outline outline = label.gameObject.AddComponent<Outline>();
         outline.effectColor = new Color(0.04f, 0.03f, 0.06f, 0.95f);
         outline.effectDistance = new Vector2(1f, -1f);
-
         return label;
     }
 
-    private Image BuildButton(RectTransform parent, Vector2 position, Sprite icon,
+    private Image BuildButton(RectTransform parent, int slot, Sprite icon,
         UnityEngine.Events.UnityAction onClick)
     {
         GameObject obj = new GameObject("Boton", typeof(RectTransform),
             typeof(Image), typeof(Button));
-        obj.transform.SetParent(parent, false);
-
         RectTransform rect = (RectTransform)obj.transform;
-        rect.anchorMin = new Vector2(1f, 0.5f);
-        rect.anchorMax = new Vector2(1f, 0.5f);
-        rect.pivot = new Vector2(0.5f, 0.5f);
-        rect.anchoredPosition = position;
-        rect.sizeDelta = new Vector2(26f, 26f);
+        rect.SetParent(parent, false);
+        rect.anchorMin = rect.anchorMax = new Vector2(1f, 0.5f);
+        rect.anchoredPosition = new Vector2(
+            -BarPadding - ButtonSize * 0.5f - slot * (ButtonSize + ButtonGap), 0f);
+        rect.sizeDelta = new Vector2(ButtonSize, ButtonSize);
 
         Image background = obj.GetComponent<Image>();
-        background.color = new Color(0.14f, 0.13f, 0.18f, 0.95f);
-
+        background.sprite = AbilityHudArt.Plate;
+        background.color = AbilityHudArt.PlateOn;
         Button button = obj.GetComponent<Button>();
         button.targetGraphic = background;
         button.onClick.AddListener(onClick);
 
-        GameObject iconObject = new GameObject("Icono", typeof(RectTransform));
-        iconObject.transform.SetParent(obj.transform, false);
-
-        RectTransform iconRect = (RectTransform)iconObject.transform;
-        iconRect.anchorMin = new Vector2(0.5f, 0.5f);
-        iconRect.anchorMax = new Vector2(0.5f, 0.5f);
-        iconRect.pivot = new Vector2(0.5f, 0.5f);
-        iconRect.sizeDelta = new Vector2(18f, 18f);
-
-        Image image = iconObject.AddComponent<Image>();
+        Image image = new GameObject("Icono", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+        image.rectTransform.SetParent(rect, false);
+        image.rectTransform.sizeDelta = new Vector2(24f, 24f);
         image.sprite = icon;
         image.raycastTarget = false;
-
         return image;
     }
 
@@ -490,8 +335,8 @@ public class MirrorRepairHud : MonoBehaviour
         if (pauseIcon != null)
         {
             pauseIcon.sprite = paused
-                ? QuickShopIconFactory.Play(20, Color.white)
-                : QuickShopIconFactory.Pause(20, Color.white);
+                ? PauseMenuGlyphs.Play
+                : AbilityHudArt.SystemIcon("Pause");
         }
     }
 
@@ -542,7 +387,8 @@ public class MirrorRepairHud : MonoBehaviour
 
     private void UpdateCursor()
     {
-        bool quiereMartillo = MirrorShardBlockers.BlocksCombatAt(Input.mousePosition);
+        bool quiereMartillo = !InputMode.IsTouch
+            && MirrorShardBlockers.BlocksCombatAt(Input.mousePosition);
         if (quiereMartillo == hammerShown) return;
 
         if (quiereMartillo)
@@ -579,7 +425,14 @@ public class MirrorRepairHud : MonoBehaviour
 
     private void Update()
     {
-        UpdateCursor();
+        // El canvas del espejo vive por encima del juego. El menú y la tienda
+        // deben ocultar también el cursor, que no es hijo de la barra.
+        bool hidden = FullScreenPanels.AnyOpen;
+        if (bar != null && bar.gameObject.activeSelf == hidden)
+            bar.gameObject.SetActive(!hidden);
+        if (hidden) RestoreCursor();
+        else UpdateCursor();
+
         RefreshMuteIcon();
 
         TickCallPulse();
@@ -588,12 +441,9 @@ public class MirrorRepairHud : MonoBehaviour
         if (gameplayPaused != lastGameplayPaused)
         {
             lastGameplayPaused = gameplayPaused;
+            LayoutBar();
             MirrorShardBlockers.Refresh();
         }
-        // La pausa y la reaparición suspenden los controles, conservando la
-        // elección de reparación hasta que el jugador vuelva a jugar.
-        if (repairModeButtonRoot != null && repairModeButtonRoot.activeSelf == gameplayPaused)
-            repairModeButtonRoot.SetActive(!gameplayPaused);
 
         int coins = Currency.Amount;
         if (coinsLabel != null && coins != lastCoinAmount)
@@ -616,14 +466,8 @@ public class MirrorRepairHud : MonoBehaviour
             // En rojo cuando no alcanza ni para el cristal entero: es la
             // señal de "andá a juntar monedas antes de seguir".
             remainingLabel.color = grid != null && Currency.Amount < grid.RemainingPrice
-                ? new Color(0.95f, 0.62f, 0.58f)
+                ? MedievalMenuArt.Danger
                 : Pending;
         }
-
-        // Este Canvas está deliberadamente por encima de todo, así que
-        // también quedaría encima del menú de Game Over y de la Tienda. Es
-        // el mismo bug que ya tuvieron los botones del mundo, y se contesta
-        // en el mismo lugar (ver `FullScreenPanels`).
-        if (bar != null) bar.gameObject.SetActive(!FullScreenPanels.AnyOpen);
     }
 }

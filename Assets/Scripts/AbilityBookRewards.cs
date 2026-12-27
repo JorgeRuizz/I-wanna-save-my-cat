@@ -61,6 +61,9 @@ public static class AbilityBookRewards
         int min, max;
         LevelRange(level, out min, out max);
 
+        if (GameLanguage.IsEnglish)
+            return min == max ? "+" + min + (min == 1 ? " level" : " levels")
+                : "+" + min + " to " + max + " levels";
         if (min == max) return "+" + min + (min == 1 ? " nivel" : " niveles");
 
         return "+" + min + " a " + max + " niveles";
@@ -71,11 +74,11 @@ public static class AbilityBookRewards
     /// mentir.</summary>
     public static string RewardText(SpecialAbilityType ability, DifficultyLevel level)
     {
-        if (!AbilityUpgradeRegistry.HasUpgrade(ability)) return "se aprende, sin niveles";
+        if (!AbilityUpgradeRegistry.HasUpgrade(ability)) return GameLanguage.IsEnglish ? "learned, no levels" : "se aprende, sin niveles";
 
         if (AbilityUpgradeRegistry.GetLevel(ability) >= AbilityUpgradeRegistry.MaxLevel)
         {
-            return "ya está al máximo";
+            return GameLanguage.IsEnglish ? "already at maximum" : "ya está al máximo";
         }
 
         return LevelRangeText(level);
@@ -86,9 +89,12 @@ public static class AbilityBookRewards
     /// un estado propio, pregunta.</summary>
     public static string StateText(SpecialAbilityType ability)
     {
-        if (!AbilityPickup.IsUnlocked(ability)) return "todavía sin aprender";
+        if (!AbilityPickup.IsUnlocked(ability)) return GameLanguage.IsEnglish ? "not learned yet" : "todavía sin aprender";
 
-        if (!AbilityUpgradeRegistry.HasUpgrade(ability)) return "aprendida";
+        if (!AbilityUpgradeRegistry.HasUpgrade(ability)) return GameLanguage.IsEnglish ? "learned" : "aprendida";
+
+        if (GameLanguage.IsEnglish) return "learned  ·  level " + AbilityUpgradeRegistry.GetLevel(ability)
+            + " of " + AbilityUpgradeRegistry.MaxLevel;
 
         return "aprendida  ·  nivel " + AbilityUpgradeRegistry.GetLevel(ability)
             + " de " + AbilityUpgradeRegistry.MaxLevel;

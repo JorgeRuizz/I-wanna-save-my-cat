@@ -12,7 +12,7 @@ using UnityEngine.UI;
 /// - Dos renglones: TITULAR en mayúsculas, dorado y en negrita, que dice QUÉ
 ///   pasa; y abajo, chico y en gris claro, un subtítulo que dice qué significa
 ///   o qué hacer. El subtítulo es opcional.
-/// - Franjas de acento rojas arriba y abajo del panel, al ancho completo.
+/// - Remates de bronce y cristal en los dos bordes. Las alertas los hacen palpitar.
 /// - Dos tamaños nada más: `Story*` para los carteles que acompañan algo que
 ///   el jugador está mirando (la presentación del nivel), y `Alert*` para los
 ///   avisos que tienen que interrumpir y no se pueden pasar por alto (Ronda
@@ -175,7 +175,11 @@ public static class ScreenBannerFactory
         parts.Rect.anchoredPosition = anchoredPosition;
 
         Image background = parts.Root.AddComponent<Image>();
-        background.color = backgroundColor;
+        // El color de fondo anterior era un relleno plano muy oscuro. Usarlo de
+        // tinte ocultaría el latón, así que sólo se conserva su transparencia.
+        Color plate = AbilityHudArt.PlateOn;
+        plate.a = backgroundColor.a;
+        MedievalMenuArt.Style(background, MedievalMenuArt.Panel, plate);
         background.raycastTarget = false;
 
         // ====================== UN CARTEL NO SE TOCA ======================
@@ -211,6 +215,9 @@ public static class ScreenBannerFactory
         fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
         parts.Headline = BuildLine(parts.Root.transform, headlineFontSize, FontStyle.Bold, headlineColor);
+        Shadow relief = parts.Headline.gameObject.AddComponent<Shadow>();
+        relief.effectColor = new Color32(10, 6, 19, 230);
+        relief.effectDistance = new Vector2(0f, -2f);
         parts.Subtitle = BuildLine(parts.Root.transform, subtitleFontSize, FontStyle.Normal, subtitleColor);
 
         parts.TopAccent = BuildAccent(parts.Root.transform, "AccentTop", 1f, accentColor);
@@ -265,8 +272,9 @@ public static class ScreenBannerFactory
         parts.Headline.fontSize = headlineFontSize;
         parts.Subtitle.fontSize = subtitleFontSize;
 
-        int padX = Mathf.RoundToInt(headlineFontSize * 0.85f);
-        int padY = Mathf.RoundToInt(headlineFontSize * 0.3f);
+        bool compact = panelWidth <= LivePlayPanelWidth;
+        int padX = compact ? 18 : Mathf.RoundToInt(headlineFontSize * 0.85f);
+        int padY = Mathf.Max(compact ? 12 : 15, Mathf.RoundToInt(headlineFontSize * 0.3f));
 
         VerticalLayoutGroup layout = parts.Root.GetComponent<VerticalLayoutGroup>();
         if (layout != null) layout.padding = new RectOffset(padX, padX, padY, padY + 2);
@@ -276,9 +284,9 @@ public static class ScreenBannerFactory
         // gameplay), y cada uno trae el suyo.
         parts.Rect.sizeDelta = new Vector2(panelWidth, parts.Rect.sizeDelta.y);
 
-        float thickness = Mathf.Max(3f, headlineFontSize * 0.075f);
-        parts.TopAccent.rectTransform.sizeDelta = new Vector2(0f, thickness);
-        parts.BottomAccent.rectTransform.sizeDelta = new Vector2(0f, thickness);
+        Vector2 trim = new Vector2(39f, 7f) * (compact ? 1.5f : 2f);
+        parts.TopAccent.rectTransform.sizeDelta = trim;
+        parts.BottomAccent.rectTransform.sizeDelta = trim;
     }
 
     /// <summary>Para latir las franjas de acento (lo usa la alerta de Ronda
@@ -299,21 +307,120 @@ public static class ScreenBannerFactory
         GameObject obj = CreateUIObject(name, parent);
 
         RectTransform rect = obj.GetComponent<RectTransform>();
-        rect.anchorMin = new Vector2(0f, anchorY);
-        rect.anchorMax = new Vector2(1f, anchorY);
-        rect.pivot = new Vector2(0.5f, anchorY);
+        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, anchorY);
         rect.anchoredPosition = Vector2.zero;
-
+        if (anchorY == 0f) rect.localScale = new Vector3(1f, -1f, 1f);
         Image image = obj.AddComponent<Image>();
-        image.color = color;
+        image.sprite = BannerSymbols.Crest;
+        image.color = Color.Lerp(Color.white, color, 0.22f);
         image.raycastTarget = false;
-
-        // Fuera del layout group: son decoración pegada a los bordes, no un
-        // renglón más de la pila (si no, el grupo les reservaría su lugar y
-        // empujaría los textos).
         obj.AddComponent<LayoutElement>().ignoreLayout = true;
 
         return image;
+    }
+
+    // Los cuadros de tamaño fijo comparten los remates de los carteles,
+    // sin añadir un grupo de layout ni cambiar su interacción.
+    internal static void StyleSelector(GameObject panel)
+    {
+        Image frame = panel.GetComponent<Image>();
+        if (frame == null) frame = panel.AddComponent<Image>();
+        MedievalMenuArt.Style(frame, MedievalMenuArt.Panel, Color.white);
+        BuildAccent(panel.transform, "AccentTop", 1f, Color.white).rectTransform.sizeDelta =
+            BuildAccent(panel.transform, "AccentBottom", 0f, Color.white).rectTransform.sizeDelta =
+                new Vector2(78f, 14f);
+    }
+
+    // Los dos selectores de arranque tienen canvas propios y se crean
+    // antes de que el jugador elija ratón o pantalla táctil.
+    internal static void ScaleStartup(Canvas canvas)
+    {
+        CanvasScaler scaler = canvas.GetComponent<CanvasScaler>();
+        if (scaler == null) return;
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = MobileTouchHud.DesignResolution;
+        scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
+    }
+
+    internal static void StyleSelectorButton(Image image, bool selected)
+    {
+        if (selected) MedievalMenuArt.Style(image, MedievalMenuArt.RepairActive, Color.white);
+        else AbilityHudArt.StylePlate(image, AbilityHudArt.PlateOn, AbilityHudArt.GamePixelPoints);
+    }
+
+    internal static void StyleButton(Image image, Color tint, bool locked = false)
+    {
+        MedievalMenuArt.Style(image, locked ? MedievalMenuArt.Slot : MedievalMenuArt.Button,
+            locked ? AbilityHudArt.PlateOff : Color.Lerp(Color.white, tint, 0.4f));
+    }
+
+    // El emblema queda anclado en su propia columna. Ni las traducciones largas
+    // ni un cambio de tamaño del texto pueden solaparlo o quitarle clics al botón.
+    internal static void AddEmblem(Transform parent, Sprite sprite, float side)
+    {
+        GameObject icon = CreateUIObject("Emblema", parent);
+        icon.AddComponent<LayoutElement>().ignoreLayout = true;
+        Image image = icon.AddComponent<Image>();
+        image.sprite = sprite;
+        image.raycastTarget = false;
+        image.preserveAspect = true;
+        RectTransform rect = image.rectTransform;
+        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0f, 0.5f);
+        rect.anchoredPosition = new Vector2(14f, 0f);
+        rect.sizeDelta = new Vector2(side, side);
+    }
+
+    internal static RectTransform AddChoice(Parts parts, string name, string title,
+        string description, Color tint, Sprite emblem, System.Action choose)
+    {
+        bool locked = choose == null;
+        GameObject obj = CreateUIObject(name, parts.Root.transform);
+        Image background = obj.AddComponent<Image>();
+        StyleButton(background, tint, locked);
+        Button button = obj.AddComponent<Button>();
+        button.targetGraphic = background;
+        button.interactable = !locked;
+        if (!locked) button.onClick.AddListener(() => choose());
+
+        obj.AddComponent<LayoutElement>().minHeight = 56f;
+        VerticalLayoutGroup group = obj.AddComponent<VerticalLayoutGroup>();
+        group.padding = new RectOffset(56, 15, 11, 11);
+        group.spacing = 2f;
+        group.childControlWidth = group.childControlHeight = true;
+        group.childForceExpandWidth = true;
+        group.childForceExpandHeight = false;
+        group.childAlignment = TextAnchor.MiddleLeft;
+        AddEmblem(obj.transform, emblem, 32f);
+        Text heading = BuildLine(obj.transform, InputMode.IsTouch ? 20 : 18, FontStyle.Bold,
+            locked ? MedievalMenuArt.Muted : MedievalMenuArt.Gold);
+        heading.alignment = TextAnchor.MiddleLeft;
+        heading.text = title;
+        Text detail = BuildLine(obj.transform, InputMode.IsTouch ? 16 : 14, FontStyle.Normal,
+            locked ? MedievalMenuArt.Muted : MedievalMenuArt.Text);
+        detail.alignment = TextAnchor.MiddleLeft;
+        detail.text = GameLanguage.Translate(description);
+        return background.rectTransform;
+    }
+
+    internal static void ShowChoices(Parts parts)
+    {
+        MakeInteractive(parts);
+        parts.Root.GetComponent<VerticalLayoutGroup>().spacing = 6f;
+        parts.Headline.text = GameLanguage.Translate(parts.Headline.text);
+        parts.Subtitle.text = GameLanguage.Translate(parts.Subtitle.text);
+        if (InputMode.IsTouch)
+            ApplySize(parts, StoryHeadlineFontSize, 19, 744f);
+        parts.Root.SetActive(true);
+        parts.Root.transform.SetAsLastSibling();
+        FitModal(parts);
+    }
+
+    // Los paneles con opciones crecen con el texto. En pantallas bajas
+    // aprovechar primero el margen superior y reducir la escala sólo al final.
+    internal static void FitModal(Parts parts)
+    {
+        LayoutRebuilder.ForceRebuildLayoutImmediate(parts.Rect);
+        parts.Rect.GetComponent<TopAlertMargin>().FitModal();
     }
 
     private static Text BuildLine(Transform parent, int fontSize, FontStyle style, Color color)
@@ -340,10 +447,6 @@ public static class ScreenBannerFactory
         text.horizontalOverflow = HorizontalWrapMode.Wrap;
         text.verticalOverflow = VerticalWrapMode.Overflow;
 
-        ContentSizeFitter fitter = obj.AddComponent<ContentSizeFitter>();
-        fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
-        fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-
         return text;
     }
 
@@ -353,4 +456,61 @@ public static class ScreenBannerFactory
         obj.transform.SetParent(parent, false);
         return obj;
     }
+}
+
+/// <summary>Emblemas de los carteles con la paleta y el muestreo del HUD.</summary>
+internal static class BannerSymbols
+{
+    private static Sprite crest, leaf, star, flame, grid, compass;
+
+    internal static Sprite Crest => crest ?? (crest = AbilityHudArt.Render("BannerBronze", new[]
+    {
+        ".................ooooo.................",
+        ".....oooooooooooo79997oooooooooooo.....",
+        "ooooot77777777779awwaa97777777777tooooo",
+        ".o59999ooooooo79a9xtt9a97ooooooo99995o.",
+        "..ooo55o.....oo769trt967oo.....o55ooo..",
+        "...............oo79r97oo...............",
+        ".................ooooo................."
+    }));
+
+    internal static Sprite Leaf => leaf ?? (leaf = AbilityHudArt.Render("TowerLeaf", new[]
+    {
+        "................", "............oo..", ".........ooogo..", "......ooohhhgo..",
+        ".....ohhhggggo..", "....ohhgggiggo..", "...ohhgggigGgo..", "...ohgggigGGgo..",
+        "...oggGigGGGo...", "...ogGigGGGo....", "...oGigGGoo.....", "....igooo.......",
+        "...igoo.........", "..ogo...........", "..oo............", "................"
+    }));
+
+    internal static Sprite Star => star ?? (star = AbilityHudArt.Render("TowerStar", new[]
+    {
+        ".......oo.......", "......o44o......", "......ojbo......", "....ooojbooo....",
+        "...o99o4jo99o...", "...o9o4nnjo9o...", ".oooo4nwncjoooo.", "o44j4nw4njcbbBBo",
+        "o4jjjn4njccbbbBo", ".oooobnjccBoooo.", "...o9objcco9o...", "...o99obBo99o...",
+        "....ooobBooo....", "......obBo......", "......oBBo......", ".......oo......."
+    }));
+
+    internal static Sprite Flame => flame ?? (flame = AbilityHudArt.Render("TowerFlame", new[]
+    {
+        ".......oo.......", "......oto.......", ".....otto.......", ".....otfto......",
+        "...o.otffto.o...", "..otoorrffoot...", "..otrrfffrtroo..", ".otrrfkkffrrto..",
+        ".orrffkakffrro..", ".orrkfkaaafrrro.", ".orrfkaiaafrrro.", "..orfkaiakfrro..",
+        "..oRrfkakfrrRo..", "...oRRfffrrRo...", "....ooRRRRoo....", "......oooo......"
+    }));
+
+    internal static Sprite Grid => grid ?? (grid = AbilityHudArt.Render("TowerGrid", new[]
+    {
+        "................", ".oooooooooooooo.", ".o443oo443oo443o", ".o322oo322oo322o",
+        ".o211oo211oo211o", ".ooooooooooooooo", ".o443oowqqoo443o", ".o322ooqppoo322o",
+        ".o211oopPPoo211o", ".ooooooooooooooo", ".o443oo443oo443o", ".o322oo322oo322o",
+        ".o211oo211oo211o", ".oooooooooooooo.", "................", "................"
+    }));
+
+    internal static Sprite Compass => compass ?? (compass = AbilityHudArt.Render("TowerCompass", new[]
+    {
+        "................", ".......oo.......", "......o9ao......", "....oo9aa9oo....",
+        "...oa9oooo9ajo..", "..oaooooobjooo..", "..o9oooobnbo9o..", ".o9aooowjbooa9o.",
+        ".o99oo24wooo99o.", "..o9o232oooo9o..", "..ooo32oooo9ao..", "..o2a9oooo99o...",
+        "....oo9999oo....", "......o99o......", ".......oo.......", "................"
+    }));
 }

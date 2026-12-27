@@ -1,10 +1,10 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Tilemaps;
 
 /// <summary>
 /// El mapa del minijuego del libro: un recorrido procedural de inicio a meta,
-/// construido lejos del mundo real y con tres superficies planas.
+/// construido lejos del mundo real.
 ///
 /// VIVE A 5000 UNIDADES DEL MAPA DE VERDAD, y esa es toda la separación que
 /// hace falta. Era la parte con más formas de salir mal —que la bola empuje a
@@ -42,11 +42,7 @@ using UnityEngine.Tilemaps;
 /// refactor posible: si algún día hay un tercer usuario, los cuatro pasos de
 /// arriba salen limpios a una clase estática.
 ///
-/// TRES SUPERFICIES Y NADA MÁS: piso negro, pared gris, nieve blanca. Tiles
-/// planos de un color, hechos con el mismo molde que usa el generador del
-/// juego cuando no tiene tileset (`CreateFlatTile`). Sin arte todavía, a
-/// propósito: lo que hay que poder juzgar en esta etapa es el recorrido y el
-/// movimiento, y el arte tapa los dos.
+/// AbilityBookTileFactory dibuja las losas sin alterar la semilla del mapa.
 ///
 /// NO SE LLAMA "Tilemap". Varios sistemas buscan los tilemaps de la partida
 /// por nombre (`GameObject.Find("Tilemap")` en `GridRails`, `DarkZone`,
@@ -115,39 +111,17 @@ public class AbilityBookMiniMap : MonoBehaviour
 
     // -------------------------------------------------------------- colores
 
-    /// <summary>LA PALETA SALE DE LA REFERENCIA DEL JUEGO, no de inventar
-    /// colores. Son los cuatro valores que se pidieron, y cada uno tiene un
-    /// trabajo distinto que hacer:
-    ///
-    /// - **Vacío** (el fondo de la cámara, ver `AbilityBookMiniCamera`): el
-    ///   azul casi negro del borde superior de la referencia. Es lo que hay
-    ///   MÁS ALLÁ del mapa, y tiene que leerse como "acá no hay nada".
-    /// - **Pared**: el gris azulado blanquecino. Es lo más claro de los
-    ///   cuatro a propósito — la pared es el límite y tiene que saltar a la
-    ///   vista antes que nada.
-    /// - **Piso**: el azul oscuro. Transitable, pero oscuro: el protagonista
-    ///   es la bola, no el suelo.
-    /// - **Hueco**: NEGRO PURO, y por eso funciona. Es el único color de la
-    ///   paleta sin nada de azul, así que no se puede confundir con el piso
-    ///   por oscuro que esté el monitor. Un hueco que se parece al suelo es
-    ///   una muerte que el jugador no entiende.</summary>
-    /// <summary>La cúpula del refugio: AZUL PÁLIDO, ya no verde.
-    ///
-    /// El verde se fue de todo el minijuego porque ensuciaba la lectura del
-    /// mapa. Lo que dice "acá hay techo" ahora es la LUZ: el piso del refugio
-    /// es el mismo azul encendido (ver `AbilityBookTileFactory`) y encima late
-    /// esta cúpula clara, como si la luz rebotara contra algo. Es la misma
-    /// información con la paleta que se pidió.</summary>
-    private static readonly Color ShelterRoofColor = new Color(0.72f, 0.86f, 1f);
+    private static readonly Color ShelterRoofColor = new Color32(166, 230, 251, 255);
+    public static readonly Color VoidColor = new Color32(13, 11, 26, 255);
 
-    /// <summary>La lava. Naranja encendido, que es el único color cálido de
-    /// toda la paleta: no se puede confundir con nada más de la pantalla.</summary>
-    private static readonly Color LavaColor = new Color(0.78f, 0.27f, 0.09f);
-    private static readonly Color LavaGlowColor = new Color(1f, 0.56f, 0.16f);
+    private struct Current
+    {
+        public SpriteRenderer Art;
+        public int Offset;
+    }
 
-    /// <summary>El vacío de afuera del mapa. Lo pinta la cámara, no un tile:
-    /// es lo que se ve donde el mapa se termina.</summary>
-    public static readonly Color VoidColor = new Color(0.07f, 0.09f, 0.14f);
+    private Current[] currents;
+    private int lavaFrame = -1;
 
     private Tilemap floorMap;
     private Tilemap wallMap;
@@ -354,10 +328,6 @@ public class AbilityBookMiniMap : MonoBehaviour
                 Vector2Int flat = new Vector2Int(x, y);
                 bool underWall = y + 1 < Height && solid[x, y + 1];
 
-                // EL HUECO NO LLEVA SOMBRA NI VARIANTE: es negro puro y vacío,
-                // y cualquier cosa dibujada adentro lo acercaría a la nieve
-                // —que ahora también es negra— justo cuando la diferencia
-                // entre los dos es perder el intento o no.
                 if (holes.Contains(flat))
                 {
                     floorMap.SetTile(cell, AbilityBookTileFactory.Hole());
@@ -368,7 +338,7 @@ public class AbilityBookMiniMap : MonoBehaviour
                 }
                 else if (shelters.Contains(flat))
                 {
-                    floorMap.SetTile(cell, AbilityBookTileFactory.Shelter(variant, underWall));
+                    floorMap.SetTile(cell, AbilityBookTileFactory.Shelter(shelterCores.Contains(flat) ? 1 : 0, underWall));
                 }
                 else if (snow.Contains(flat))
                 {
@@ -428,9 +398,15 @@ public class AbilityBookMiniMap : MonoBehaviour
     /// no toca el `Random` de nadie.</summary>
     private static int VariantFor(int x, int y)
     {
-        int hash = x * 73856093 ^ y * 19349663;
-
-        return Mathf.Abs(hash) % AbilityBookTileFactory.Variants;
+        // Mezclar también los bits altos para evitar diagonales repetidas.
+        unchecked
+        {
+            uint hash = (uint)x * 73856093u ^ (uint)y * 19349663u;
+            hash = (hash ^ (hash >> 16)) * 0x7feb352du;
+            hash = (hash ^ (hash >> 15)) * 0x846ca68bu;
+            hash ^= hash >> 16;
+            return (int)(hash % AbilityBookTileFactory.Variants);
+        }
     }
 
     // ============================================================ el recorrido
@@ -881,12 +857,8 @@ public class AbilityBookMiniMap : MonoBehaviour
 
     // ============================================================== auxiliares
 
-    /// <summary>El resplandor naranja encima de cada celda de lava.
-    ///
-    /// Va como sprite suelto y no como parte del tile porque LATE: un tile es
-    /// un dibujo quieto, y lo que hace que la lava se lea como lava es que
-    /// respire. Es el mismo recurso que usan los pozos del calabozo
-    /// (`LavaSpriteFactory.Glow`), así que no hay arte nuevo.</summary>
+    // La lava usa una sola animación de superficie para todos los charcos.
+    // Cada baldosa tiene su propia fase, sin tocar la semilla del recorrido.
     private void PaintLavaGlow(Transform parent)
     {
         if (lava.Count == 0) return;
@@ -894,6 +866,8 @@ public class AbilityBookMiniMap : MonoBehaviour
         GameObject holder = new GameObject("BrilloDeLava");
         holder.transform.SetParent(parent, false);
 
+        currents = new Current[lava.Count];
+        int index = 0;
         foreach (Vector2Int cell in lava)
         {
             GameObject glow = new GameObject("Brillo");
@@ -901,23 +875,24 @@ public class AbilityBookMiniMap : MonoBehaviour
             glow.transform.position = CellCenterWorld(cell);
 
             SpriteRenderer renderer = glow.AddComponent<SpriteRenderer>();
-            renderer.sprite = LavaSpriteFactory.Glow(0);
-            renderer.color = new Color(LavaGlowColor.r, LavaGlowColor.g, LavaGlowColor.b, 0.5f);
             renderer.sortingOrder = 2;
+            int offset = (cell.x * 5 + cell.y * 3) % AbilityBookTileFactory.LavaFrames;
+            renderer.sprite = AbilityBookTileFactory.Current(offset);
+            currents[index++] = new Current { Art = renderer, Offset = offset };
         }
     }
 
-    /// <summary>El techo de cada refugio: una cúpula verde encima de la cruz.
-    ///
-    /// NO ES ADORNO, ES LA EXPLICACIÓN. El color verde del piso ya dice
-    /// "seguro", pero no dice POR QUÉ, y lo que hay que entender es que el
-    /// peligro de arriba —el meteorito— no entra. Una cúpula dibujada sobre
-    /// las casillas es la forma de decir "esto tiene techo" sin una línea de
-    /// texto, que es lo que se pidió: la mecánica se descubre mirando.
-    ///
-    /// Mismo recurso que el resplandor de la lava y de la meta
-    /// (`GlowSpriteFactory.Halo`), así que no hay arte nuevo — y queda del
-    /// mismo verde que el candado abierto.</summary>
+    private void Update()
+    {
+        if (currents == null || !AbilityBookWindow.IsOpen) return;
+        int frame = Mathf.FloorToInt(BalanceMiniGame.ChallengeTime * 8f) % AbilityBookTileFactory.LavaFrames;
+        if (frame == lavaFrame) return;
+        lavaFrame = frame;
+        for (int i = 0; i < currents.Length; i++)
+            currents[i].Art.sprite = AbilityBookTileFactory.Current(frame + currents[i].Offset);
+    }
+
+    // Halo azul claro sobre el escudo y las cuatro piedras de la cruz.
     private void PaintShelterRoofs(Transform parent)
     {
         if (shelterCores.Count == 0) return;
@@ -937,7 +912,7 @@ public class AbilityBookMiniMap : MonoBehaviour
 
             SpriteRenderer renderer = roof.AddComponent<SpriteRenderer>();
             renderer.sprite = GlowSpriteFactory.Halo;
-            renderer.color = new Color(ShelterRoofColor.r, ShelterRoofColor.g, ShelterRoofColor.b, 0.26f);
+            renderer.color = new Color(ShelterRoofColor.r, ShelterRoofColor.g, ShelterRoofColor.b, 0.17f);
             renderer.sortingOrder = 2;
         }
     }

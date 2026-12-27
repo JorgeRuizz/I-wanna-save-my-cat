@@ -105,6 +105,7 @@ public class AshBridgeMiniMap : MonoBehaviour
         {
             Vector3Int at = new Vector3Int(cell.x, cell.y, 0);
             PlacePlatformTile(at);
+            PaintRim(cell);
         }
     }
 
@@ -113,6 +114,31 @@ public class AshBridgeMiniMap : MonoBehaviour
         Tile tile = levelArt != null ? levelArt.GetMiniGameFloorTile(Seed, at.x, at.y) : null;
         platformMap.SetTile(at, tile ?? AbilityBookTileFactory.Floor(Variant(at.x, at.y), false));
         platformMap.SetTileFlags(at, TileFlags.None);
+    }
+
+    private bool Exposed(Vector2Int cell)
+    {
+        return !platform.Contains(cell) || broken.Contains(cell);
+    }
+
+    // Incluye el tramo mientras se encoge para que la lava de debajo se vea viva.
+    internal bool ShowsLava(int x, int y)
+    {
+        Vector2Int here = new Vector2Int(x, y);
+        return Exposed(here) || ages.ContainsKey(here);
+    }
+
+    // La misma capa que recibe las grietas dibuja el canto de la piedra en
+    // reposo. Se calcula una vez y solo cambia si se rompe un vecino.
+    private void PaintRim(Vector2Int cell)
+    {
+        if (Exposed(cell) || ages.ContainsKey(cell)) return;
+        Tile rim = AshBridgeTileFactory.Rim(
+            Exposed(cell + Vector2Int.right), Exposed(cell + Vector2Int.up),
+            Exposed(cell + Vector2Int.left), Exposed(cell + Vector2Int.down),
+            protectedCells.Contains(cell));
+        Vector3Int at = new Vector3Int(cell.x, cell.y, 0);
+        if (crackMap.GetTile(at) != rim) crackMap.SetTile(at, rim);
     }
 
     internal bool IsEruptionLanding(Vector2 point)
@@ -532,34 +558,47 @@ public class AshBridgeMiniMap : MonoBehaviour
             {
                 ages.Remove(cell);
                 broken.Add(cell);
-                crackMap.SetTile(tile, null);
-                platformMap.SetTile(tile, null);
-                crackMap.SetTransformMatrix(tile, Matrix4x4.identity);
-                crackMap.SetColor(tile, Color.white);
+                ShowGap(cell, tile);
                 continue;
             }
 
             ages[cell] = age;
-            if (age < warningSeconds)
-            {
-                crackMap.SetTile(tile, AshBridgeTileFactory.CrackOverlay(AshBridgeTileFactory.VariantFor(cell)));
-                crackMap.SetTransformMatrix(tile, Matrix4x4.identity);
-                crackMap.SetColor(tile, Color.white);
-                platformMap.SetTransformMatrix(tile, Matrix4x4.identity);
-                platformMap.SetColor(tile, Color.white);
-                continue;
-            }
-
-            float t = Mathf.Clamp01((age - warningSeconds) / Mathf.Max(0.01f, sinkingSeconds));
-            Matrix4x4 sinkingTransform = Matrix4x4.TRS(
-                new Vector3(0f, -0.22f * t, 0f), Quaternion.identity,
-                Vector3.one * (1f - 0.16f * t));
-            crackMap.SetTile(tile, AshBridgeTileFactory.SinkingOverlay(AshBridgeTileFactory.VariantFor(cell)));
-            crackMap.SetTransformMatrix(tile, sinkingTransform);
-            crackMap.SetColor(tile, new Color(1f, 1f, 1f, 1f - 0.45f * t));
-            platformMap.SetTransformMatrix(tile, sinkingTransform);
-            platformMap.SetColor(tile, new Color(1f, 1f, 1f, 1f - 0.45f * t));
+            ShowFracture(cell, tile, age, warningSeconds, sinkingSeconds);
         }
+    }
+
+    private void ShowGap(Vector2Int cell, Vector3Int tile)
+    {
+        crackMap.SetTransformMatrix(tile, Matrix4x4.identity);
+        crackMap.SetColor(tile, Color.white);
+        platformMap.SetTransformMatrix(tile, Matrix4x4.identity);
+        platformMap.SetColor(tile, Color.white);
+        crackMap.SetTile(tile, null);
+        platformMap.SetTile(tile, null);
+        for (int i = 0; i < CellDirections.Length; i++) PaintRim(cell + CellDirections[i]);
+    }
+
+    // Misma imagen en vivo y al cargar una partida. El Tilemap solo cambia
+    // de dibujo al pasar de etapa, sin reconstruir la malla en cada cuadro.
+    private void ShowFracture(Vector2Int cell, Vector3Int tile, float age,
+        float warningSeconds, float sinkingSeconds)
+    {
+        int variant = AshBridgeTileFactory.VariantFor(cell);
+        Tile overlay = age < warningSeconds
+            ? AshBridgeTileFactory.CrackOverlay(variant, age >= warningSeconds * 0.55f)
+            : AshBridgeTileFactory.SinkingOverlay(variant);
+        if (crackMap.GetTile(tile) != overlay) crackMap.SetTile(tile, overlay);
+        if (age < warningSeconds) return;
+
+        float t = Mathf.Clamp01((age - warningSeconds) / Mathf.Max(0.01f, sinkingSeconds));
+        Matrix4x4 sinkingTransform = Matrix4x4.TRS(
+            new Vector3(0f, -0.22f * t, 0f), Quaternion.identity,
+            Vector3.one * (1f - 0.16f * t));
+        Color fade = new Color(1f, 1f, 1f, 1f - 0.45f * t);
+        crackMap.SetTransformMatrix(tile, sinkingTransform);
+        crackMap.SetColor(tile, fade);
+        platformMap.SetTransformMatrix(tile, sinkingTransform);
+        platformMap.SetColor(tile, fade);
     }
 
     public void ResetCrumbling()
@@ -582,7 +621,8 @@ public class AshBridgeMiniMap : MonoBehaviour
 
         ages.Clear();
         broken.Clear();
-        crackMap.ClearAllTiles();
+        // Las losas restauradas vuelven a compartir sus bordes.
+        foreach (Vector2Int cell in platformCells) PaintRim(cell);
     }
 
     public CellAge[] CaptureCellAges()
@@ -620,30 +660,13 @@ public class AshBridgeMiniMap : MonoBehaviour
             if (item.Broken || item.Age >= collapseAt)
             {
                 broken.Add(cell);
-                platformMap.SetTile(tile, null);
+                ShowGap(cell, tile);
                 continue;
             }
 
             float age = Mathf.Max(0f, item.Age);
             ages[cell] = age;
-            if (age < warningSeconds)
-            {
-                crackMap.SetTile(tile, AshBridgeTileFactory.CrackOverlay(AshBridgeTileFactory.VariantFor(cell)));
-                platformMap.SetTransformMatrix(tile, Matrix4x4.identity);
-                platformMap.SetColor(tile, Color.white);
-            }
-            else
-            {
-                float t = Mathf.Clamp01((age - warningSeconds) / Mathf.Max(0.01f, sinkingSeconds));
-                Matrix4x4 sinkingTransform = Matrix4x4.TRS(
-                    new Vector3(0f, -0.22f * t, 0f), Quaternion.identity,
-                    Vector3.one * (1f - 0.16f * t));
-                crackMap.SetTile(tile, AshBridgeTileFactory.SinkingOverlay(AshBridgeTileFactory.VariantFor(cell)));
-                crackMap.SetTransformMatrix(tile, sinkingTransform);
-                crackMap.SetColor(tile, new Color(1f, 1f, 1f, 1f - 0.45f * t));
-                platformMap.SetTransformMatrix(tile, sinkingTransform);
-                platformMap.SetColor(tile, new Color(1f, 1f, 1f, 1f - 0.45f * t));
-            }
+            ShowFracture(cell, tile, age, warningSeconds, sinkingSeconds);
         }
     }
 

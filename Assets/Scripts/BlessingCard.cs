@@ -167,7 +167,8 @@ internal sealed class BlessingCard : MonoBehaviour
         // La maldición se va en el acto, no cuando le toque.
         RiftCurse.EndNow();
 
-        CurseStatusWindow.ShowBlessing(Headline(), Detail(), seconds);
+        illustration = illustrations.Next(BlessingFolio.Count);
+        CurseStatusWindow.ShowBlessing(Title, Quote, seconds);
         CurseStatusWindow.SetRemaining(seconds);
 
         return true;
@@ -285,6 +286,12 @@ internal sealed class BlessingCard : MonoBehaviour
     }
 
     private int grantedLevels;
+    // El arte se sortea aparte para no cambiar los dados de la partida.
+    private static readonly System.Random illustrations = new System.Random();
+    private int illustration;
+    internal static string Title => BlessingFolio.Title(instance.illustration);
+    internal static string Quote => BlessingFolio.Quote(instance.illustration);
+    internal static Sprite Art() => instance != null ? BlessingFolio.Illustration(instance.illustration) : BlessingIconFactory.Heart;
 
     private static int PurchasesOf(int which)
     {
@@ -369,50 +376,58 @@ internal sealed class BlessingCard : MonoBehaviour
     /// préstamo.</summary>
     private void OnDestroy()
     {
-        if (remaining > 0f) Restore();
+        if (remaining > 0f)
+        {
+            Restore();
+            if (instance == this) CurseStatusWindow.HideBlessing();
+        }
         if (instance == this) instance = null;
     }
 
-    private string Headline()
+    internal static string BonusName
     {
-        if (kind == BlessingTargetKind.Ability)
-            return AbilityPickup.GetLabel(ability).ToUpperInvariant();
-
-        switch (stat)
+        get
         {
-            case StatMoveSpeed: return "PIES LIGEROS";
-            case StatArrowDamage: return "PULSO FIRME";
-            case StatChargeSpeed: return "CUERDA VIVA";
-            default: return "FILO AMABLE";
+            if (instance.kind == BlessingTargetKind.Ability)
+                return GameLanguage.Translate(AbilityPickup.GetLabel(instance.ability));
+            switch (instance.stat)
+            {
+                case StatMoveSpeed: return GameLanguage.IsEnglish ? "Speed" : "Velocidad";
+                case StatArrowDamage: return GameLanguage.IsEnglish ? "Arrow damage" : "Daño de flecha";
+                case StatChargeSpeed: return GameLanguage.IsEnglish ? "Draw speed" : "Carga del arco";
+                default: return GameLanguage.IsEnglish ? "Dagger damage" : "Daño de daga";
+            }
         }
     }
 
-    private string Detail()
+    internal static Sprite BonusIcon
     {
-        string niveles = grantedLevels == 1 ? "+1 nivel" : "+" + grantedLevels + " niveles";
-
-        if (kind == BlessingTargetKind.Ability)
+        get
         {
-            bool alTope = abilityLevelBefore + grantedLevels >= AbilityUpgradeRegistry.MaxLevel;
-
-            return alTope ? niveles + ", al máximo" : niveles + " prestados";
+            if (instance.kind == BlessingTargetKind.Ability)
+                return CatManualArt.Ability(instance.ability);
+            switch (instance.stat)
+            {
+                case StatMoveSpeed: return ShopStatIconFactory.WingedBoot;
+                case StatArrowDamage: return ShopStatIconFactory.Broadhead;
+                case StatChargeSpeed: return ShopStatIconFactory.Hourglass;
+                default: return ShopStatIconFactory.Dagger;
+            }
         }
-
-        return niveles + " prestados";
     }
 
-    /// <summary>El dibujo de la carta: el de la habilidad premiada, o el
-    /// corazón cuando lo premiado es una stat.
-    ///
-    /// La habilidad trae el suyo de la misma fábrica que la tienda y el HUD
-    /// (ver `AbilityIconRegistry`), así que la carta muestra exactamente el
-    /// dibujo que el jugador ya asocia con lo que acaba de mejorar.</summary>
-    internal static Sprite Art()
+    internal static void Levels(out int owned, out int extra, out int max)
     {
-        if (instance == null) return BlessingIconFactory.Heart;
+        bool skill = instance.kind == BlessingTargetKind.Ability;
+        max = skill ? AbilityUpgradeRegistry.MaxLevel : StatMaxLevel;
+        owned = Mathf.Clamp(skill ? instance.abilityLevelBefore : PurchasesOf(instance.stat), 0, max);
+        extra = Mathf.Min(max - owned, instance.grantedLevels);
+    }
 
-        return instance.kind == BlessingTargetKind.Ability
-            ? AbilityHudArt.Get(instance.ability, 24)
-            : BlessingIconFactory.Heart;
+    internal static void PreservePermanentUpgrade(SpecialAbilityType type, int amount)
+    {
+        if (!Active || instance.kind != BlessingTargetKind.Ability || instance.ability != type) return;
+        instance.abilityLevelBefore = Mathf.Min(AbilityUpgradeRegistry.MaxLevel,
+            instance.abilityLevelBefore + amount);
     }
 }

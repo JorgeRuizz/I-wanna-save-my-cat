@@ -37,6 +37,7 @@ public class AbilityBookPageMenu : MonoBehaviour
     public class Option
     {
         public string Label;
+        public Sprite Emblem;
         public Color Color;
         public System.Action Action;
 
@@ -115,6 +116,8 @@ public class AbilityBookPageMenu : MonoBehaviour
     private System.Action onClosed;
     private bool closed;
     private Text noteLabel;
+    private bool dungeonBinding;
+    private bool bridge, circuit;
 
     private void OnDestroy()
     {
@@ -143,7 +146,12 @@ public class AbilityBookPageMenu : MonoBehaviour
         // El mismo pergamino de la página, no un velo gris: el minijuego se
         // fue y lo que queda es la hoja del libro.
         Image sheet = gameObject.AddComponent<Image>();
-        sheet.sprite = BookPageSpriteFactory.Page;
+        AbilityBookWindow window = GetComponentInParent<AbilityBookWindow>();
+        dungeonBinding = window != null && window.HasDungeonBinding;
+        bridge = window != null && window.IsAshBridge;
+        circuit = window != null && window.IsCircuit;
+        sheet.sprite = circuit ? BalanceBookArt.CircuitSky : bridge ? BalanceBookArt.BridgeSky :
+            dungeonBinding ? BalanceBookArt.Sky : BookPageSpriteFactory.Page;
         sheet.color = Color.white;
 
         GameObject column = NewUI("Columna", transform);
@@ -162,7 +170,8 @@ public class AbilityBookPageMenu : MonoBehaviour
         layout.childForceExpandHeight = false;
         layout.childAlignment = TextAnchor.MiddleCenter;
 
-        Line(column.transform, title, 16, FontStyle.Bold, AbilityBookWindow.Heading);
+        Line(column.transform, title, dungeonBinding ? 19 : 16, FontStyle.Bold,
+            dungeonBinding ? MedievalMenuArt.Gold : AbilityBookWindow.Heading);
         Rule(column.transform);
 
         if (lines != null)
@@ -171,7 +180,8 @@ public class AbilityBookPageMenu : MonoBehaviour
             {
                 if (string.IsNullOrEmpty(lines[i])) continue;
 
-                Line(column.transform, lines[i], 12, FontStyle.Normal, AbilityBookWindow.Ink);
+                Line(column.transform, lines[i], dungeonBinding ? 13 : 12, FontStyle.Normal,
+                    dungeonBinding ? MedievalMenuArt.Text : AbilityBookWindow.Ink);
             }
 
             if (lines.Length > 0) Rule(column.transform);
@@ -188,7 +198,7 @@ public class AbilityBookPageMenu : MonoBehaviour
         // usar. Nace vacío: un cartel que avisa de algo que todavía no pasó
         // enseña a no leerlo.
         noteLabel = Line(column.transform, "", 12, FontStyle.Bold,
-            new Color(0.62f, 0.24f, 0.18f));
+            dungeonBinding ? MedievalMenuArt.Danger : new Color(0.62f, 0.24f, 0.18f));
     }
 
     private void BuildOption(Transform parent, Option option)
@@ -199,7 +209,7 @@ public class AbilityBookPageMenu : MonoBehaviour
 
         LayoutElement element = obj.AddComponent<LayoutElement>();
         element.minHeight = 28f;
-        element.preferredHeight = 28f;
+        element.preferredHeight = dungeonBinding ? 40f : 28f;
 
         Image background = obj.AddComponent<Image>();
 
@@ -214,6 +224,14 @@ public class AbilityBookPageMenu : MonoBehaviour
         // cierre se quedaría con la variable del bucle y los tres botones
         // harían lo mismo — el clásico de las listas de botones armadas en un
         // `for`.
+        if (dungeonBinding)
+        {
+            ScreenBannerFactory.StyleButton(background, background.color, option.Locked);
+            background.pixelsPerUnitMultiplier = 1.25f;
+            if (!option.Locked)
+                ScreenBannerFactory.AddEmblem(obj.transform, option.Emblem ?? (circuit ? CircuitBookArt.Amber : bridge ? BalanceBookArt.Sapphire : BalanceBookArt.Clasp), 20f);
+        }
+
         System.Action action = option.Action;
         bool locked = option.Locked;
         string note = option.LockedNote;
@@ -241,6 +259,15 @@ public class AbilityBookPageMenu : MonoBehaviour
         label.color = option.Locked ? new Color(0.78f, 0.76f, 0.72f) : new Color(0.95f, 0.96f, 0.94f);
         label.alignment = TextAnchor.MiddleCenter;
         label.raycastTarget = false;
+        if (dungeonBinding)
+        {
+            label.rectTransform.offsetMin = new Vector2(39f, 3f);
+            label.rectTransform.offsetMax = new Vector2(-39f, -3f);
+            label.color = option.Locked ? MedievalMenuArt.Muted : MedievalMenuArt.Text;
+            label.resizeTextForBestFit = true;
+            label.resizeTextMinSize = 10;
+            label.resizeTextMaxSize = label.fontSize = 14;
+        }
         label.text = option.Label;
 
         if (!option.Locked) return;
@@ -365,7 +392,7 @@ public class AbilityBookPageMenu : MonoBehaviour
 
     /// <summary>Una línea fina de tinta, para separar bloques. Es lo que hace
     /// que el cartel se lea como una página y no como una lista.</summary>
-    private static void Rule(Transform parent)
+    private void Rule(Transform parent)
     {
         GameObject obj = NewUI("Regla", parent);
 
@@ -374,7 +401,13 @@ public class AbilityBookPageMenu : MonoBehaviour
         element.preferredHeight = 2f;
 
         Image image = obj.AddComponent<Image>();
-        image.color = new Color(AbilityBookWindow.InkSoft.r, AbilityBookWindow.InkSoft.g,
+        if (dungeonBinding)
+        {
+            element.minHeight = element.preferredHeight = 10f;
+            image.sprite = BalanceBookArt.Rule;
+            image.preserveAspect = true;
+        }
+        else image.color = new Color(AbilityBookWindow.InkSoft.r, AbilityBookWindow.InkSoft.g,
             AbilityBookWindow.InkSoft.b, 0.45f);
         image.raycastTarget = false;
     }

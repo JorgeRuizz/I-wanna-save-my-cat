@@ -108,16 +108,18 @@ public static class MiniGameLightArrow
 
     /// <summary>La flecha en vuelo: un objeto chiquito y brillante que deja
     /// estela. Lo mueve quien lo creo.</summary>
-    public static GameObject CreateArrow(Transform parent, Vector2 at)
+    public static GameObject CreateArrow(Transform parent, Vector2 at, Vector2 to)
     {
         GameObject obj = new GameObject("FlechaDeLuzDelLibro");
         obj.transform.SetParent(parent, true);
         obj.transform.position = at;
         obj.transform.localScale = Vector3.one * 0.5f;
 
+        // El glifo del selector apunta a la diagonal superior derecha.
+        Vector2 delta = to - at;
+        obj.transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg - 45f);
         SpriteRenderer renderer = obj.AddComponent<SpriteRenderer>();
-        renderer.sprite = GlowSpriteFactory.Halo;
-        renderer.color = LightColor;
+        renderer.sprite = ArrowSelectorIconFactory.Get(ArrowType.Luz);
         renderer.sortingOrder = 9;
 
         return obj;

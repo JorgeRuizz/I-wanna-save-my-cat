@@ -49,7 +49,9 @@ public class AbilityPreviewPad : MonoBehaviour
     /// pocas a la vez.</summary>
     private const int MaxShown = 6;
 
-    private static readonly Color Face = new Color(0.12f, 0.11f, 0.16f, 0.62f);
+    // A partir de la sexta placa la siguiente columna pisaría la flecha
+    // izquierda del pad. Los seis objetivos táctiles conservan sus 22 puntos.
+    private const int Columns = 5;
 
     private class Mirror
     {
@@ -106,6 +108,8 @@ public class AbilityPreviewPad : MonoBehaviour
             if (mirror.Fill == null || mirror.SourceFill == null) continue;
 
             mirror.Fill.fillAmount = mirror.SourceFill.fillAmount;
+            mirror.Icon.color = mirror.Fill.fillAmount >= 0.999f
+                ? AbilityHudArt.PlateIcon : AbilityHudArt.PlateOff;
         }
     }
 
@@ -159,20 +163,18 @@ public class AbilityPreviewPad : MonoBehaviour
 
         mirrors.Clear();
 
-        float x = 0f;
-
+        float step = ButtonSize + Gap;
         for (int i = 0; i < wanted.Count; i++)
         {
-            Mirror mirror = BuildOne(wanted[i], x);
+            Vector2 position = new Vector2((i % Columns) * step, (i / Columns) * step);
+            Mirror mirror = BuildOne(wanted[i], position);
             if (mirror != null) mirrors.Add(mirror);
-
-            x += ButtonSize + Gap;
         }
-
-        row.sizeDelta = new Vector2(Mathf.Max(ButtonSize, x - Gap), ButtonSize);
+        int cols = Mathf.Clamp(wanted.Count, 1, Columns);
+        row.sizeDelta = new Vector2(cols * step - Gap, wanted.Count > Columns ? step + ButtonSize : ButtonSize);
     }
 
-    private Mirror BuildOne(Transform source, float x)
+    private Mirror BuildOne(Transform source, Vector2 position)
     {
         Image sourceIcon = SourceIcon(source);
         if (sourceIcon == null) return null;
@@ -185,10 +187,11 @@ public class AbilityPreviewPad : MonoBehaviour
         rect.anchorMin = new Vector2(0f, 0f);
         rect.anchorMax = new Vector2(0f, 0f);
         rect.pivot = new Vector2(0f, 0f);
-        rect.anchoredPosition = new Vector2(x, 0f);
+        rect.anchoredPosition = position;
         rect.sizeDelta = new Vector2(ButtonSize, ButtonSize);
 
-        obj.GetComponent<Image>().color = Face;
+        Image face = obj.GetComponent<Image>();
+        face.sprite = AbilityHudArt.Plate;
 
         // El relleno del enfriamiento, debajo del dibujo: se copia del
         // original cuadro a cuadro (ver `Update`).
@@ -199,11 +202,13 @@ public class AbilityPreviewPad : MonoBehaviour
         RectTransform fillRect = (RectTransform)fillObject.transform;
         fillRect.anchorMin = Vector2.zero;
         fillRect.anchorMax = Vector2.one;
-        fillRect.offsetMin = Vector2.one;
-        fillRect.offsetMax = -Vector2.one;
+        fillRect.offsetMin = Vector2.zero;
+        fillRect.offsetMax = Vector2.zero;
 
         Image fill = fillObject.GetComponent<Image>();
-        fill.color = new Color(0.35f, 0.78f, 1f, 0.3f);
+        fill.sprite = AbilityHudArt.Charge;
+        Image sourceFill = FindFill(source);
+        fill.fillAmount = sourceFill != null ? sourceFill.fillAmount : 0f;
         fill.type = Image.Type.Filled;
         fill.fillMethod = Image.FillMethod.Radial360;
         fill.raycastTarget = false;
@@ -221,11 +226,12 @@ public class AbilityPreviewPad : MonoBehaviour
         Image icon = iconObject.GetComponent<Image>();
         icon.sprite = sourceIcon.sprite;
         icon.preserveAspect = true;
-        icon.color = new Color(1f, 1f, 1f, 0.92f);
+        icon.color = fill.fillAmount >= 0.999f ? AbilityHudArt.PlateIcon : AbilityHudArt.PlateOff;
         icon.raycastTarget = false;
 
         Button sourceButton = source.GetComponentInChildren<Button>(true);
         Button button = obj.GetComponent<Button>();
+        button.targetGraphic = face;
 
         // El clic se reenvia al boton de verdad. Ver el comentario de la
         // clase: aca no hay una segunda copia de ninguna activacion.
@@ -238,7 +244,7 @@ public class AbilityPreviewPad : MonoBehaviour
             Root = obj,
             Icon = icon,
             Fill = fill,
-            SourceFill = FindFill(source),
+            SourceFill = sourceFill,
             SourceButton = sourceButton,
         };
     }

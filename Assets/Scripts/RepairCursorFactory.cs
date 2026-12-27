@@ -23,16 +23,15 @@ using UnityEngine;
 /// como si lo tuviera agarrado. Mismo criterio que `HandCursorFactory`, que
 /// apunta con la punta del dedo y no con el puño.
 ///
-/// Se pone y se saca en `MirrorRepairHud.SetRepairMode`, que es el único
-/// lugar donde el modo cambia, y se devuelve con `GameCursor.Apply`.</summary>
+/// El HUD lo muestra únicamente sobre los fragmentos pendientes.</summary>
 public static class RepairCursorFactory
 {
     /// <summary>Lado del dibujo. El mismo que usa `GameCursor`: a 24 el
     /// martillo pierde la cabeza y se lee como un palo.</summary>
     private const int Size = 32;
 
-    private static readonly Color Steel = new Color(0.78f, 0.80f, 0.86f);
-    private static readonly Color Ink = new Color(0.05f, 0.03f, 0.04f);
+    private static readonly Color Steel = new Color(0.96f, 0.99f, 1.00f);
+    private static readonly Color Ink = new Color(0.04f, 0.02f, 0.08f);
 
     private static Texture2D texture;
 
@@ -40,8 +39,8 @@ public static class RepairCursorFactory
     ///
     /// En píxeles desde la esquina SUPERIOR izquierda, que es como los cuenta
     /// `Cursor.SetCursor`. La cabeza que dibuja `QuickShopIconFactory.Repair`
-    /// está arriba a la derecha del cuadro.</summary>
-    public static readonly Vector2 Hotspot = new Vector2(Size * 0.63f, Size * 0.30f);
+    /// tiene su gema en el texel (9, 5), ampliado al doble para el cursor.</summary>
+    public static readonly Vector2 Hotspot = new Vector2(19f, 11f);
 
     public static Texture2D Texture => texture != null ? texture : (texture = Build());
 

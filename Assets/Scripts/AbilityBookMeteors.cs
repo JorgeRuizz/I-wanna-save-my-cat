@@ -16,7 +16,7 @@ using UnityEngine;
 /// quieto es una decisión del jugador.
 ///
 /// Es la misma regla que usa el juego grande para la Lluvia de Meteoros y el
-/// mismo arte (`MeteorVisualFactory`): círculo de aviso primero, piedra
+/// mismo radio de aviso con los glifos del libro: círculo primero, piedra
 /// después.
 ///
 /// NO SOBREVIVE A LA PAUSA, PERO SÍ AL CIERRE DEL LIBRO, y la diferencia es
@@ -250,8 +250,8 @@ public class AbilityBookMeteors : MonoBehaviour
         markObj.transform.position = where;
 
         SpriteRenderer mark = markObj.AddComponent<SpriteRenderer>();
-        mark.sprite = MeteorVisualFactory.Ring;
-        mark.color = new Color(1f, 0.45f, 0.2f, 0.75f);
+        mark.sprite = BalanceRelics.DangerRing;
+        mark.color = new Color(1f, 1f, 1f, 0.75f);
         mark.sortingOrder = 3;
 
         // --- la piedra ---
@@ -264,7 +264,8 @@ public class AbilityBookMeteors : MonoBehaviour
         rockObj.transform.SetParent(transform, false);
 
         SpriteRenderer rock = rockObj.AddComponent<SpriteRenderer>();
-        rock.sprite = SmilingMeteorSpriteFactory.Meteor;
+        rock.sprite = BalanceRelics.Meteor;
+        rock.transform.localScale = Vector3.one * BalanceRelics.MeteorScale;
 
         // DE DONDE SALE LA PIEDRA NO SE SABE TODAVIA, y por eso no se le pone
         // posicion aca. El punto de partida depende de donde este el borde de
@@ -280,7 +281,7 @@ public class AbilityBookMeteors : MonoBehaviour
 
         // Cuanto mide la piedra de su centro para arriba. Hay que sumarlo al
         // margen o el CENTRO queda sobre el borde y media piedra asoma.
-        float rockHalfHeight = rock.sprite != null ? rock.sprite.bounds.extents.y : 0f;
+        float rockHalfHeight = rock.sprite != null ? rock.sprite.bounds.extents.y * BalanceRelics.MeteorScale : 0f;
 
         // Cuando empieza a caer. Se decide por caida y no es fijo: ver
         // `FallFractionFor`.
@@ -365,7 +366,7 @@ public class AbilityBookMeteors : MonoBehaviour
             // toca `BlastRadius`, el aviso lo sigue solo.
             markObj.transform.localScale = Vector3.one
                 * Mathf.Lerp(FinalRingScale * OpeningRingFactor, FinalRingScale, t);
-            mark.color = new Color(1f, 0.45f, 0.2f, 0.4f + t * 0.5f);
+            mark.color = new Color(1f, 1f, 1f, 0.4f + t * 0.5f);
 
             yield return null;
         }
@@ -390,7 +391,7 @@ public class AbilityBookMeteors : MonoBehaviour
             && mark != null
             && mark.enabled
             && mark.gameObject.activeInHierarchy
-            && mark.sprite == MeteorVisualFactory.Ring
+            && mark.sprite == BalanceRelics.DangerRing
             && mark.color.a > 0f
             && (Vector2)markObj.transform.position == where;
 
@@ -398,7 +399,7 @@ public class AbilityBookMeteors : MonoBehaviour
             && rock != null
             && rock.enabled
             && rock.gameObject.activeInHierarchy
-            && rock.sprite == SmilingMeteorSpriteFactory.Meteor
+            && rock.sprite == BalanceRelics.Meteor
             && Vector2.Distance(rockObj.transform.position, where) <= 0.001f;
 
         Destroy(rockObj);
@@ -443,7 +444,7 @@ public class AbilityBookMeteors : MonoBehaviour
         {
             fade += BalanceMiniGame.ChallengeDeltaTime;
 
-            mark.color = new Color(1f, 0.45f, 0.2f,
+            mark.color = new Color(1f, 1f, 1f,
                 Mathf.Lerp(0.9f, 0f, fade / RingAfterImpactSeconds));
 
             yield return null;

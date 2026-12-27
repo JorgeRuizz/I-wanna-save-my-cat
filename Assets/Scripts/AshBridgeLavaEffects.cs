@@ -25,6 +25,7 @@ internal sealed class AshBridgeLavaEffects
 
     private static Tile[] surfaceFrames;
     private static Tile[] glowFrames;
+    private static Tile[] currents;
     private readonly AshBridgeMiniMap board;
     private readonly Tilemap glow;
     private readonly System.Random random;
@@ -52,6 +53,10 @@ internal sealed class AshBridgeLavaEffects
         {
             surfaceFrames = CreateTiles(LavaSpriteFactory.SurfaceVariants, LavaSpriteFactory.Surface);
             glowFrames = CreateTiles(LavaSpriteFactory.GlowFrames, LavaSpriteFactory.Glow);
+            // Solo algunos puntos del lago tienen corrientes. Las demás
+            // celdas conservan el rescoldo y las chispas de la mazmorra.
+            currents = CreateTiles(AbilityBookTileFactory.LavaFrames, AbilityBookTileFactory.Current);
+            foreach (Tile tile in currents) tile.color = new Color(1f, 0.93f, 1f, 0.55f);
         }
 
         for (int y = 0; y < bounds.height; y++)
@@ -60,10 +65,10 @@ internal sealed class AshBridgeLavaEffects
             Vector3Int cell = new Vector3Int(x, y, 0);
             glowOffsets[x, y] = random.Next(glowFrames.Length);
             surface.SetTile(cell, surfaceFrames[random.Next(surfaceFrames.Length)]);
-            glow.SetTile(cell, glowFrames[glowOffsets[x, y]]);
+            glow.SetTile(cell, GlowAt(x, y, 0));
             Matrix4x4 rotation = Matrix4x4.Rotate(Quaternion.Euler(0f, 0f, random.Next(4) * 90f));
             surface.SetTransformMatrix(cell, rotation);
-            glow.SetTransformMatrix(cell, rotation);
+            if (glowOffsets[x, y] != 0) glow.SetTransformMatrix(cell, rotation);
         }
 
         eruptionTimer = NextEruptionDelay();
@@ -92,7 +97,7 @@ internal sealed class AshBridgeLavaEffects
         if (glowTimer >= GlowInterval)
         {
             glowTimer %= GlowInterval;
-            glowTick = (glowTick + 1) % (glowFrames.Length * 2);
+            glowTick = (glowTick + 1) % (currents.Length * 2);
             AnimateGlow(VisibleCells(view, 1f));
         }
 
@@ -124,15 +129,24 @@ internal sealed class AshBridgeLavaEffects
             Mathf.Max(0, Mathf.Min(bounds.height, max.y + 1) - bottom));
     }
 
+    private Tile GlowAt(int x, int y, int frame)
+    {
+        int offset = glowOffsets[x, y];
+        return offset == 0 ? currents[(frame + x * 5 + y * 3) % currents.Length]
+            : glowFrames[(frame + offset) % glowFrames.Length];
+    }
+
     private void AnimateGlow(RectInt visible)
     {
         for (int y = visible.yMin; y < visible.yMax; y++)
         for (int x = visible.xMin; x < visible.xMax; x++)
         {
+            if (!board.ShowsLava(x, y)) continue;
             // Dos cadencias locales para evitar que toda la lava pulse al unísono.
             int cadence = (x + y * 3) % 5 == 0 ? 2 : 1;
-            int frame = (glowTick / cadence + glowOffsets[x, y]) % glowFrames.Length;
-            glow.SetTile(new Vector3Int(x, y, 0), glowFrames[frame]);
+            Vector3Int at = new Vector3Int(x, y, 0);
+            Tile next = GlowAt(x, y, glowTick / cadence);
+            if (glow.GetTile(at) != next) glow.SetTile(at, next);
         }
     }
 
@@ -189,7 +203,7 @@ internal sealed class AshBridgeLavaEffects
 
     private void AddPiece(Vector2 landing, bool meteor)
     {
-        SpriteRenderer art = board.CreateMarker(meteor ? MeteorVisualFactory.Rock : StormSpriteFactory.Fireball,
+        SpriteRenderer art = board.CreateMarker(meteor ? BalanceRelics.Meteor : StormSpriteFactory.Fireball,
             vent, meteor ? 1.12f : Range(0.55f, 0.86f), Color.white, meteor ? "MeteoritoDeCeniza" : "BombaDeLava");
         art.sortingOrder = 9;
         art.enabled = false;
@@ -197,9 +211,9 @@ internal sealed class AshBridgeLavaEffects
         SpriteRenderer warning = null;
         if (meteor)
         {
-            warning = board.CreateMarker(MeteorVisualFactory.Ring, landing,
+            warning = board.CreateMarker(BalanceRelics.DangerRing, landing,
                 ImpactRadius / MeteorVisualFactory.RingUnitRadius,
-                new Color(1f, 0.34f, 0.13f, 0.84f), "AvisoMeteoritoDeCeniza");
+                new Color(1f, 1f, 1f, 0.84f), "AvisoMeteoritoDeCeniza");
             warning.sortingOrder = 4;
             warning.enabled = false;
         }
@@ -230,7 +244,7 @@ internal sealed class AshBridgeLavaEffects
             if (piece.Warning != null)
             {
                 piece.Warning.enabled = time < FlightTime;
-                piece.Warning.color = new Color(1f, 0.34f, 0.13f, 0.68f + 0.25f * Mathf.Sin(sinceBurst * 14f));
+                piece.Warning.color = new Color(1f, 1f, 1f, 0.68f + 0.25f * Mathf.Sin(sinceBurst * 14f));
             }
 
             piece.Art.enabled = time >= 0f && time < FlightTime + ImpactTime;

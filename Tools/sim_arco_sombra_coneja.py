@@ -86,22 +86,23 @@ F = im.size[1]
 px = im.crop((0, 0, F, F)).load()
 
 
+# Paleta del guardián. Los tonos del pelo y de la hebilla no son piel.
+PIEL = {tuple(bytes.fromhex(rgb)) for rgb in
+        ('371320', '55222a', '80372d', '9b4931', 'bf6540')}
+
+
 def piel(p):
-    r, g, b, a = p
-    return a > 8 and r > 150 and g > 90 and b > 60 and r > g > b and (r - b) > 40
+    return p[3] > 8 and p[:3] in PIEL
 
 
 filas_piel = [y for y in range(F) if any(piel(px[x, y]) for x in range(F))]
-check(bool(filas_piel), 'no se encontro piel en la hoja')
+cara = [y for y in filas_piel if y < F // 2]
+manos = [y for y in filas_piel if y >= F // 2]
+if not cara or not manos:
+    sys.exit('FALLA: se esperaba piel en la cara y en las manos del mago')
 
-# La banda de arriba es la cara; la de abajo, las manos.
-cara_fin = filas_piel[0]
-for y in filas_piel[1:]:
-    if y != cara_fin + 1:
-        break
-    cara_fin = y
-CARA = (filas_piel[0], cara_fin)
-MANOS = min(y for y in filas_piel if y > cara_fin + 1)
+CARA = (min(cara), max(cara))
+MANOS = min(manos)
 
 ALTO = float(re.search(r'GoblinReferenceWorldHeight = ([\d.]+)f', JUGADOR).group(1))
 ESCALA_RAIZ = 2.0            # el GameObject "Player" en la escena
@@ -113,7 +114,9 @@ ESCALA_RAIZ = 2.0            # el GameObject "Player" en la escena
 m_pies = re.search(r'FeetRowFraction = ([\d.]+)f / ([\d.]+)f', JUGADOR)
 check(m_pies is not None, 'no se pudo leer la fila de los pies')
 FILA_PIES = float(m_pies.group(1)) if m_pies else 0.0
-FILA_TRANSFORM = FILA_PIES + 0.5 - 0.5 * F / ALTO
+# Índices de fila desde 0. El medio píxel del pivote ya está incluido al
+# medir desde el centro de la fila de los pies.
+FILA_TRANSFORM = FILA_PIES - 0.5 * F / ALTO
 
 
 def fila_del_arco(local_y):
@@ -131,7 +134,10 @@ if m:
           'el codigo cuenta sobre un cuadro de %.0f px y la hoja mide %d'
           % (alto_codigo, F))
 
-    local_nuevo = ALTO * (0.5 - fila_codigo / alto_codigo) / ESCALA_RAIZ
+    check('return -BelowTransform(ChestRowFraction) / rootScale;' in JUGADOR,
+          'el arco dejó de usar el mismo pivote que la raíz del jugador')
+    baja = 0.5 - (FILA_PIES - fila_codigo) * ALTO / alto_codigo
+    local_nuevo = -baja / ESCALA_RAIZ
     fila_nueva = fila_del_arco(local_nuevo)
 
     check(fila_nueva > CARA[1],

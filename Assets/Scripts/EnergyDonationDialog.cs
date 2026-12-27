@@ -191,6 +191,7 @@ public class EnergyDonationDialog : MonoBehaviour
 
         parts.Root.SetActive(true);
         parts.Root.transform.SetAsLastSibling();
+        ScreenBannerFactory.FitModal(parts);
     }
 
     /// <summary>Un botón que solo cierra. Mismo armado que `AddOption` para que
@@ -201,7 +202,8 @@ public class EnergyDonationDialog : MonoBehaviour
         obj.transform.SetParent(parts.Root.transform, false);
 
         Image background = obj.AddComponent<Image>();
-        background.color = new Color(0.18f, 0.42f, 0.28f, 0.92f);
+        ScreenBannerFactory.StyleButton(background, RecommendedColor);
+        ScreenBannerFactory.AddEmblem(obj.transform, PauseMenuGlyphs.Play, 20f);
 
         Button button = obj.AddComponent<Button>();
         button.targetGraphic = background;
@@ -289,6 +291,7 @@ public class EnergyDonationDialog : MonoBehaviour
 
         parts.Root.SetActive(true);
         parts.Root.transform.SetAsLastSibling();
+        ScreenBannerFactory.FitModal(parts);
 
         pauseCaptured = true;
         GameplayTimeScale.RequestPause(this);
@@ -328,7 +331,7 @@ public class EnergyDonationDialog : MonoBehaviour
         obj.transform.SetParent(parts.Root.transform, false);
 
         Image background = obj.AddComponent<Image>();
-        background.color = color;
+        ScreenBannerFactory.StyleButton(background, color);
 
         Button button = obj.AddComponent<Button>();
         // Ver el mismo comentario en `DifficultyPrompt.AddOption`: por código

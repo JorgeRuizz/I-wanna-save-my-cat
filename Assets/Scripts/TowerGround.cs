@@ -1,39 +1,8 @@
 using UnityEngine;
 using UnityEngine.UI;
 
-/// <summary>
-/// La LAVA sobre la que se para la torre de progreso del HUD (ver
-/// `TowerProgressHud`): una tira del ancho del minimapa, sin nada debajo, con
-/// brasas moviéndose adentro y partículas de calor subiendo.
-///
-/// HUBO ANTES UNA LOSA DE PIEDRA Y SE TIRÓ ENTERA. La idea era una plataforma
-/// de roca con pozos de lava excavados a los costados, para que la torre
-/// quedara sobre piso sólido con los alrededores ardiendo. En pantalla no
-/// funcionó: a este tamaño la piedra gris azulada se confundía con los
-/// ladrillos de la propia torre, el conjunto se leía como un bloque más de
-/// torre y los pozos quedaban como dos manchitas naranjas sin peso.
-///
-/// Lo que sí funciona es lo contrario: sacar el piso del todo. Sin piedra, la
-/// lava es lo ÚNICO que hay debajo de la torre y no compite con nada — se lee
-/// de un vistazo que la torre está parada sobre lava, que es una imagen mucho
-/// más fuerte que "parada sobre piso con lava al lado".
-///
-/// El dibujo lo pide prestado a `LavaSpriteFactory` en vez de tener el suyo
-/// propio, así la lava del HUD y la de los pozos del mapa son la misma cosa y
-/// no dos que se parecen.
-///
-/// DOS CAPAS Y LAS PARTÍCULAS, el mismo reparto que la lava del mapa:
-///
-/// 1. La tira de roca derretida, fija.
-/// 2. Las brasas, que cambian de cuadro: unos pocos píxeles encendidos
-///    moviéndose por la tira.
-/// 3. Las partículas que suben y se apagan. Son las que de verdad venden el
-///    calor, porque son lo único que SALE del dibujo.
-///
-/// NO SE POSICIONA SOLA. El HUD de la torre la coloca y la estira al ancho
-/// real del minimapa (ver `Fit`), porque es él quien sabe dónde está el
-/// minimapa. Acá adentro solo se dibuja y se anima.
-/// </summary>
+/// <summary>Río de lava y brasas bajo la torre. Las corrientes del HUD tienen
+/// su propio ciclo para no alterar el ritmo de los pozos del mapa.</summary>
 public class TowerGround : MonoBehaviour
 {
     /// <summary>Ancho de la tira en píxeles del dibujo. Es solo la proporción:
@@ -52,7 +21,7 @@ public class TowerGround : MonoBehaviour
     /// atención a las ventanas de la torre, que son la información de verdad.</summary>
     private const int EmberPoolSize = 14;
 
-    private const float LavaFrameTime = 0.22f;
+    private const float LavaFrameTime = 0.10f;
 
     private static readonly Vector2 EmberSpawnInterval = new Vector2(0.14f, 0.42f);
     private static readonly Vector2 EmberLifetime = new Vector2(0.6f, 1.3f);
@@ -161,7 +130,7 @@ public class TowerGround : MonoBehaviour
         // el que los pide es el que tiene que quedárselos — pedirlos en cada
         // cambio de cuadro generaría una textura nueva cuatro veces por
         // segundo, para siempre.
-        glowFrames = new Sprite[LavaSpriteFactory.GlowFrames];
+        glowFrames = new Sprite[LavaSpriteFactory.StripFrames];
         for (int i = 0; i < glowFrames.Length; i++)
         {
             glowFrames[i] = LavaSpriteFactory.StripGlow(PixelWidth, PixelHeight, i);
@@ -183,6 +152,7 @@ public class TowerGround : MonoBehaviour
         lavaLayer.sprite = glowFrames[0];
         lavaLayer.raycastTarget = false;
 
+        lavaTimer = LavaFrameTime;
         ready = true;
     }
 
@@ -240,7 +210,7 @@ public class TowerGround : MonoBehaviour
         lavaTimer -= delta;
         if (lavaTimer <= 0f)
         {
-            lavaTimer = LavaFrameTime;
+            lavaTimer = LavaFrameTime + lavaTimer % LavaFrameTime;
             lavaFrame = (lavaFrame + 1) % glowFrames.Length;
             lavaLayer.sprite = glowFrames[lavaFrame];
         }

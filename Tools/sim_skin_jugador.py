@@ -84,7 +84,15 @@ GUIDS = mapa_de_guids()
 # ======================================================================
 print('--- lo que el codigo corta ---')
 
-CAMPOS = re.findall(r'\w+Frames = SliceHorizontalSheet\((\w+), nameof\(', CODIGO)
+# También se cortan las caídas, que pasan null al parámetro de diagnóstico.
+CAMPOS = re.findall(r'\w+Frames = SliceHorizontalSheet\((\w+), (?:nameof\(|null\))', CODIGO)
+if re.search(r'deathSideSheet: \{fileID: 0\}', ESC):
+    check('deathSideSheet' in CAMPOS and 'chosen = deathSideFrames;' in CODIGO
+          and '? deathDownFrames' in CODIGO,
+          'la caída lateral necesita su hoja o la alternativa frontal')
+    ACTIVOS = [c for c in CAMPOS if c != 'deathSideSheet']
+else:
+    ACTIVOS = CAMPOS
 
 # ====================== SE MIDE LA RELACION, NO LA CUENTA ======================
 #
@@ -117,8 +125,7 @@ check(re.search(r'SliceHorizontalSheet\(\w+, \d+', CODIGO) is None,
 check('int frameCount = texture.width / frameHeight;' in CODIGO,
       'la cantidad de cuadros dejo de deducirse de la imagen')
 
-print('     %d hojas (las 6 de siempre y el dagazo), y los cuadros '
-      'salen de cada imagen (ancho / alto)' % len(CAMPOS))
+print('     %d hojas activas y los cuadros salen de cada imagen (ancho / alto)' % len(ACTIVOS))
 
 
 # ======================================================================
@@ -128,7 +135,7 @@ print('')
 print('--- lo que la escena tiene puesto ---')
 
 carpetas = set()
-for campo in sorted(CAMPOS):
+for campo in sorted(ACTIVOS):
     m = re.search(re.escape(campo) + r': \{fileID: \d+, guid: ([0-9a-f]{32})', ESC)
     check(m is not None, '`%s` quedo sin asignar en la escena' % campo)
     if m is None:
@@ -216,7 +223,7 @@ check(len(carpetas) == 1,
       'aspecto al pasar de caminar a quedarse quieto'
       % (len(carpetas), ', '.join(sorted(carpetas))))
 
-print('     las seis de `%s`   OK' % ', '.join(sorted(carpetas)))
+print('     las %d hojas de %s   OK' % (len(ACTIVOS), ', '.join(sorted(carpetas))))
 
 # CONTROL: la mezcla. Se modela el estado en que quedaria el juego si solo
 # se cambiaran las caminatas y el reposo siguiera apuntando a la skin vieja,
@@ -246,43 +253,41 @@ check('spriteRenderer.flipX = facingDirection.x < 0;' in CODIGO,
       'cambio la regla de volteo; hay que revisar hacia donde miran las hojas')
 
 
+# Paleta del guardián. Los tonos del pelo y de la hebilla no son piel.
+PIEL = {tuple(bytes.fromhex(rgb)) for rgb in
+        ('371320', '55222a', '80372d', '9b4931', 'bf6540')}
+
+
 def piel(p):
-    r, g, b = p[:3]
-    return r > 150 and g > 90 and b > 60 and r > g > b and (r - b) > 40
+    return p[3] > 8 and p[:3] in PIEL
 
 
-m = re.search(r'walkSideSheet: \{fileID: \d+, guid: ([0-9a-f]{32})', ESC)
-lateral = GUIDS.get(m.group(1)) if m else None
-
-check(lateral is not None, 'no se encontro la hoja lateral')
-
-if lateral and os.path.exists(lateral):
+for campo in ('walkSideSheet', 'idleSideSheet'):
+    m = re.search(campo + r': \{fileID: \d+, guid: ([0-9a-f]{32})', ESC)
+    lateral = GUIDS.get(m.group(1)) if m else None
+    if not lateral or not os.path.exists(lateral):
+        check(False, 'no se encontró la hoja lateral ' + campo)
+        continue
     im = Image.open(lateral).convert('RGBA')
     px = im.load()
     F = im.size[1]
-
-    cuerpo = [x for y in range(F) for x in range(F) if px[x, y][3] > 8]
-    cara = [x for y in range(F) for x in range(F)
-            if px[x, y][3] > 8 and piel(px[x, y])]
-
-    check(bool(cuerpo) and bool(cara), 'no se pudo medir hacia donde mira')
-
-    if cuerpo and cara:
+    cuadros = im.size[0] // F
+    for i in range(cuadros):
+        inicio = i * F
+        cuerpo = [x for y in range(F) for x in range(F) if px[inicio+x, y][3] > 8]
+        # El puño se adelanta y retrocede durante la marcha. Medir solo la cara.
+        cara = [x for y in range(F // 2) for x in range(F) if piel(px[inicio+x, y])]
+        if not cuerpo or not cara:
+            check(False, 'no se pudo medir la cara de %s, cuadro %d' % (campo, i))
+            continue
         centro = (min(cuerpo) + max(cuerpo)) / 2.0
         rostro = sum(cara) / float(len(cara))
-
-        check(rostro >= centro,
-              'la hoja lateral mira a la IZQUIERDA (piel en %.1f, centro en '
-              '%.1f). El juego voltea con `flipX = facing.x < 0`, asi que la '
-              'base tiene que mirar a la derecha o el mago camina de espaldas'
-              % (rostro, centro))
-
-        print('     piel en %.1f contra un centro de %.1f: mira a la derecha   OK'
-              % (rostro, centro))
-
-        control(not (centro >= rostro),
-                'una lateral espejada: con `flipX = facing.x < 0`, el mago '
-                'caminaria mirando al reves en las dos direcciones')
+        check(rostro > centro, '%s cuadro %d mira al revés (cara %.1f, centro %.1f)'
+              % (campo, i, rostro, centro))
+        if i == 0:
+            control(F - 1 - rostro < F - 1 - centro,
+                    'espejar %s invierte la mirada del mago' % campo)
+    print('     %s: %d cuadros comprobados' % (campo, cuadros))
 
 
 # ======================================================================

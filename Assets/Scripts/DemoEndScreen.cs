@@ -103,6 +103,7 @@ public class DemoEndScreen : MonoBehaviour
 
         parts.Root.SetActive(true);
         parts.Root.transform.SetAsLastSibling();
+        ScreenBannerFactory.FitModal(parts);
     }
 
     private Text Line(string content, Color? color = null, int size = 17)
@@ -112,7 +113,7 @@ public class DemoEndScreen : MonoBehaviour
 
         Text text = obj.AddComponent<Text>();
         text.text = content;
-        text.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+        text.font = UiFont.Pixel;
         text.fontSize = size;
         text.color = color ?? Body;
         text.alignment = TextAnchor.MiddleCenter;
@@ -128,7 +129,8 @@ public class DemoEndScreen : MonoBehaviour
         obj.transform.SetParent(parts.Root.transform, false);
 
         Image background = obj.AddComponent<Image>();
-        background.color = new Color(0.16f, 0.14f, 0.1f, 0.95f);
+        ScreenBannerFactory.StyleButton(background, MedievalMenuArt.Gold);
+        ScreenBannerFactory.AddEmblem(obj.transform, PauseMenuGlyphs.Play, 20f);
 
         Button button = obj.AddComponent<Button>();
         button.targetGraphic = background;
@@ -149,7 +151,7 @@ public class DemoEndScreen : MonoBehaviour
 
         Text label = labelObj.AddComponent<Text>();
         label.text = "SEGUIR EXPLORANDO";
-        label.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+        label.font = UiFont.Pixel;
         label.fontSize = 17;
         label.fontStyle = FontStyle.Bold;
         label.color = Gold;

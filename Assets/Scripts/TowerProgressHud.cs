@@ -1,43 +1,10 @@
 using UnityEngine;
 using UnityEngine.UI;
 
-/// <summary>
-/// La torre de progreso del HUD: se dibuja arriba del minimapa y muestra, de
-/// un vistazo, hasta qué piso de la torre llegó el jugador en ESTA partida.
-///
-/// Siete pisos, uno por nivel, con una ventana cada uno. Las ventanas
-/// arrancan TODAS PRENDIDAS en morado brillante — la torre entera está viva y
-/// en manos del enemigo — y se van APAGANDO de arriba hacia abajo a medida
-/// que el jugador limpia cada piso: la ventana se rompe (ver
-/// `TowerSpriteFactory.BrokenGlass`) y la luz se corta.
-///
-/// Ojo con la dirección: el jugador empieza ARRIBA y baja, así que el primer
-/// piso que se apaga es el de más arriba del dibujo (índice 6) y el último es
-/// el de abajo (índice 0). Por eso `clearedFloors` cuenta pisos LIMPIADOS y
-/// no "en qué piso estoy" — si fuera lo segundo habría que acordarse de
-/// invertirlo en cada lugar que lo lea.
-///
-/// El progreso NO se detecta solo todavía — el juego no sabe en qué nivel de
-/// la torre va (eso se programa después). Por eso `clearedFloors` es un campo
-/// editable que arranca en 0, y hay un `SetClearedFloors` público listo para
-/// que lo llame quien maneje la progresión cuando exista. Mientras tanto se
-/// puede probar cualquier avance cambiando el número en el Inspector en pleno
-/// juego.
-///
-/// La torre está parada sobre una capa de LAVA del ancho del minimapa, con
-/// brasas moviéndose adentro y partículas de calor subiendo (ver
-/// `TowerGround`). Sin nada abajo, la torre flotaba arriba del minimapa y se
-/// leía como un ícono pegado, no como un lugar.
-///
-/// Se arma solo, por código, igual que el minimapa (`Minimap`): no hace falta
-/// poner nada a mano en la escena.
-/// </summary>
+/// <summary>Los siete pisos se recorren hacia abajo desde el tejado.
+/// La altura y el acceso de la radio siguen anclados al minimapa.</summary>
 public class TowerProgressHud : MonoBehaviour
 {
-    [Header("Progreso")]
-    [Tooltip("Cuántos pisos limpió el jugador (0 a 7). Se apagan de ARRIBA hacia abajo, porque se empieza por el techo de la torre y se baja. 0 = todas prendidas (recién empieza). Por ahora se edita a mano: el juego todavía no sabe en qué nivel de la torre va. Cambiarlo en pleno juego actualiza las luces al instante.")]
-    [SerializeField] [Range(0, TowerSpriteFactory.FloorCount)] private int clearedFloors = 0;
-
     [Header("Ubicación")]
     [Tooltip("Nombre del objeto del minimapa en el Canvas — la torre se acomoda sola justo encima de él. Si no lo encuentra, usa Fallback Anchored Position.")]
     [SerializeField] private string minimapObjectName = "Minimap";
@@ -46,7 +13,7 @@ public class TowerProgressHud : MonoBehaviour
     [Tooltip("Dónde se pone el conjunto si no aparece el minimapa. La X es el CENTRO, por eso no es 10: es donde cae el centro del minimapa con su posición y tamaño por defecto (10 + 137/2 = 78.5). La Y es el borde de ABAJO DE LA LAVA — o sea el borde de arriba del minimapa (10 + 137) más el aire. La torre queda encima de la lava, no acá.")]
     [SerializeField] private Vector2 fallbackAnchoredPosition = new Vector2(78.5f, 157f);
 
-    [Tooltip("Cuántos píxeles de pantalla mide cada píxel del sprite de la torre. El sprite es de 48×76, así que con 1.9 la torre ocupa unos 91×144 en pantalla — más angosta que el minimapa para que se lea como un elemento aparte y no como una barra más del HUD.")]
+    [Tooltip("Cuántos píxeles de pantalla mide cada píxel del sprite de la torre. La escena de 71×76 ocupa unos 135×144 puntos a escala 1.9.")]
     [SerializeField] private float pixelScale = 1.9f;
 
     [Tooltip("Cuántos píxeles del dibujo se hunde la torre en la lava. Un par alcanza: con 0 la torre queda APOYADA encima, y una línea perfecta entre dos sprites se lee como dos dibujos pegados. Hundida un poquito, se lee como plantada EN la lava.")]
@@ -54,13 +21,13 @@ public class TowerProgressHud : MonoBehaviour
 
     [Header("Ventanas")]
     [Tooltip("Color de un piso que todavía NO visitaste: morado apagado, el color de lo que sigue en manos del enemigo (misma familia que las partículas de las Grietas). Opaco a propósito — el brillo fuerte está reservado para el piso donde estás parado.")]
-    [SerializeField] private Color litColor = new Color(0.46f, 0.22f, 0.7f);
+    [SerializeField] private Color litColor = new Color(0.78f, 0.43f, 1f);
 
     [Tooltip("Color del piso donde el jugador está peleando AHORA. Amarillo cálido, y no es un color cualquiera: es el mismo del halo del gatito rescatado, o sea el color del jugador. Una ventana amarilla significa literalmente \"acá estoy yo\".")]
     [SerializeField] private Color currentFloorColor = new Color(1f, 0.82f, 0.35f);
     [Tooltip("Qué tan grande es el resplandor alrededor de una ventana prendida, como múltiplo del tamaño de la ventana.")]
     [SerializeField] private float glowScale = 2.6f;
-    [SerializeField] [Range(0f, 1f)] private float glowAlpha = 0.33f;
+    [SerializeField] [Range(0f, 1f)] private float glowAlpha = 0.26f;
 
     [Tooltip("Cuánto más brilla el resplandor del piso actual respecto de los que todavía no visitaste. Es lo que lo hace saltar a la vista entre seis ventanas apagadas.")]
     [SerializeField] private float currentFloorGlowBoost = 2.4f;
@@ -93,15 +60,15 @@ public class TowerProgressHud : MonoBehaviour
     private RectTransform minimapRect;
     private bool snappedToMinimap;
 
-    private int appliedCleared = -1;
+    private Image marker;
+    private int activeWindow = -2;
 
-    /// <summary>Para cuando exista la progresión de verdad. Recibe cuántos
-    /// pisos se limpiaron, NO en cuál está parado el jugador. Clampa solo,
-    /// así quien la llame no tiene que preocuparse por pasarse de 7.</summary>
-    public void SetClearedFloors(int cleared)
-    {
-        clearedFloors = Mathf.Clamp(cleared, 0, TowerSpriteFactory.FloorCount);
-    }
+    // En el tejado aún no se ha entrado en la torre. Tras el séptimo
+    // piso quedan las siete ventanas rotas y desaparece el medallón.
+    private static int CurrentWindow => TutorialLevel.IsActive
+        ? TowerSpriteFactory.FloorCount
+        : Mathf.Clamp(TowerSpriteFactory.FloorCount - FloorProgression.Floor,
+            -1, TowerSpriteFactory.FloorCount - 1);
 
     private void Start()
     {
@@ -116,7 +83,7 @@ public class TowerProgressHud : MonoBehaviour
         shopPanel = UiFind.InCanvas("ShopPanel");
 
         Build(canvasObj.transform);
-        ApplyFloorLights();
+        ApplyFloorLights(CurrentWindow);
     }
 
     private void Build(Transform canvas)
@@ -134,8 +101,8 @@ public class TowerProgressHud : MonoBehaviour
         ground = TowerGround.Create(canvas, pixelScale);
 
         root = CreateUIObject("TorreDeProgreso", canvas);
-        TowerRect = root.GetComponent<RectTransform>();
         rootRect = root.GetComponent<RectTransform>();
+        TowerRect = rootRect;
 
         // Mismo anclaje que el minimapa (abajo a la izquierda) para que los
         // dos se muevan juntos al cambiar el tamaño de la ventana.
@@ -170,10 +137,14 @@ public class TowerProgressHud : MonoBehaviour
         {
             BuildWindow(i);
         }
+
+        marker = CreateUIObject("PisoActual", root.transform).AddComponent<Image>();
+        marker.raycastTarget = false;
+        SetupWindowRect(marker.rectTransform, Vector2.zero,
+            TowerSpriteFactory.MarkerWidth * pixelScale, TowerSpriteFactory.MarkerHeight * pixelScale);
     }
 
-    /// <summary>Arma las dos capas de una ventana: el resplandor difuso
-    /// detrás y la luz nítida encima. Se crean para TODOS los pisos, incluso
+    /// <summary>Arma el resplandor, la vidriera y las grietas de una ventana. Se crean para TODOS los pisos, incluso
     /// los apagados — prender uno después es solo cambiarle el alfa, no
     /// instanciar nada en pleno juego.</summary>
     private void BuildWindow(int floorIndex)
@@ -198,6 +169,7 @@ public class TowerProgressHud : MonoBehaviour
         SetupWindowRect(lightRect, anchored, lightWidth, lightHeight);
 
         Image light = lightObj.AddComponent<Image>();
+        light.sprite = TowerSpriteFactory.Glass;
         light.raycastTarget = false;
         windowLights[floorIndex] = light;
 
@@ -253,7 +225,8 @@ public class TowerProgressHud : MonoBehaviour
 
         if (paused) return;
 
-        if (clearedFloors != appliedCleared) ApplyFloorLights();
+        int current = CurrentWindow;
+        if (current != activeWindow) ApplyFloorLights(current);
 
         PulseCurrentFloor();
     }
@@ -317,38 +290,18 @@ public class TowerProgressHud : MonoBehaviour
             bottomY + groundHeight - towerSinkPixels * pixelScale);
     }
 
-    /// <summary>Las ventanas tienen TRES estados, no dos:
-    ///
-    /// - **Sin visitar** — morado apagado. Ese piso sigue en manos del enemigo.
-    /// - **El piso actual** — amarillo cálido y brillante. Estás peleando ahí.
-    /// - **Limpiado** — negra y con el vidrio roto. Lo limpiaste y te fuiste.
-    ///
-    /// El del medio es el que faltaba y es el más importante de los tres: es lo
-    /// único que le dice al jugador DÓNDE ESTÁ sin que tenga que acordarse. Con
-    /// solo dos estados, el piso actual se veía idéntico a los cinco que
-    /// todavía no pisó.
-    ///
-    /// Se apagan de ARRIBA hacia abajo (se empieza por el techo y se baja), así
-    /// que los que siguen prendidos son los de ABAJO: con 2 pisos limpiados de
-    /// 7, sobreviven los índices 0 a 4, y el 4 es el actual.</summary>
-    private void ApplyFloorLights()
+    private void ApplyFloorLights(int currentIndex)
     {
-        appliedCleared = Mathf.Clamp(clearedFloors, 0, TowerSpriteFactory.FloorCount);
-
-        int currentIndex = TowerSpriteFactory.FloorCount - appliedCleared - 1;
-
-        // EN EL TECHO NO HAY PISO ACTUAL: las siete ventanas quedan moradas.
-        //
-        // El jugador todavia no entro a la torre — esta parado afuera, arriba
-        // del ultimo piso— asi que ninguna ventana puede decir "aca estoy yo".
-        // Siete moradas significa exactamente lo que tiene que significar: la
-        // torre entera sigue en manos del enemigo y todavia no empezaste.
-        //
-        // Un indice fuera de rango es la forma mas limpia de decirlo: ningun
-        // `i` lo iguala, asi que no hay ventana amarilla, y como la condicion
-        // de "limpiada" es `i > currentIndex`, tiene que quedar por ARRIBA del
-        // ultimo indice y no por debajo — si no, apagaria las siete.
-        if (TutorialLevel.IsActive) currentIndex = TowerSpriteFactory.FloorCount;
+        activeWindow = currentIndex;
+        bool hasFloor = currentIndex >= 0 && currentIndex < TowerSpriteFactory.FloorCount;
+        marker.enabled = hasFloor;
+        if (hasFloor)
+        {
+            marker.sprite = TowerSpriteFactory.Marker(TowerSpriteFactory.FloorCount - currentIndex);
+            // El arco ocupa la columna 9 del marcador (su centro está en la 20).
+            Vector2 center = TowerSpriteFactory.GetWindowCenterPixels(currentIndex);
+            marker.rectTransform.anchoredPosition = (center + new Vector2(11f, 0f)) * pixelScale;
+        }
 
         Color transparent = new Color(0f, 0f, 0f, 0f);
 
@@ -390,7 +343,7 @@ public class TowerProgressHud : MonoBehaviour
     {
         if (currentFloorPulseAmount <= 0f) return;
 
-        int index = TowerSpriteFactory.FloorCount - appliedCleared - 1;
+        int index = activeWindow;
         if (index < 0 || index >= windowGlows.Length) return;
 
         float pulse = 1f + Mathf.Sin(Time.unscaledTime * currentFloorPulseSpeed) * currentFloorPulseAmount;

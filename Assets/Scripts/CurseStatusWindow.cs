@@ -16,16 +16,8 @@ using UnityEngine.UI;
 /// Ahora es UNA carta y responde las cuatro preguntas juntas: qué me cayó,
 /// cómo se ve, qué me hace, y cuánto falta.
 ///
-/// ====================== POR QUE UNA CARTA Y NO UN PANEL MAS LINDO ======================
-///
-/// Porque el juego ya tiene un idioma para "esto que te tocó": las cartas
-/// verticales de las habilidades (`AbilityCardFactory`, la ruleta de los
-/// huevos). Una maldición es exactamente eso con el signo cambiado — algo que
-/// te tocó y modifica cómo jugás — así que usa el mismo marco.
-///
-/// Lo único que cambia es la paleta: morado oscuro en vez del color de
-/// familia. Y eso basta, porque el color ES el idioma: en este juego el
-/// morado es de las Grietas y de lo que sale de ellas.
+/// Reutiliza el naipe de habilidades y la distribución de las bendiciones.
+/// La ilustración narra la maldición y el sello al pie resume su efecto.
 ///
 /// ====================== LA BARRA SIGUE SIENDO UNA BARRA ======================
 ///
@@ -123,10 +115,9 @@ public class CurseStatusWindow : MonoBehaviour
     /// igual de separados.</summary>
     private const float GapOverSheet = 8f;
 
-    /// <summary>Lo que ocupa la carta de punta a punta: el naipe y la barrita
-    /// de tiempo que le cuelga debajo (ver donde se arma la pista, que se
-    /// ancla en `-CardHeight`).</summary>
-    private static float CardTotalHeight => AbilityCardFactory.CardHeight + BarHeight;
+    // La fila inferior solo ocupa espacio cuando hay maldiciones en espera.
+    private static float CardTotalHeight => AbilityCardFactory.CardHeight + BarHeight
+        + (!showingBlessing && waitingCount > 0 ? PipRowHeight : 0f);
 
     /// <summary>Lo más arriba que puede quedar: lo de siempre.</summary>
     private const float DefaultY = -108f;
@@ -150,8 +141,7 @@ public class CurseStatusWindow : MonoBehaviour
     /// de bien que se está acabando algo bueno.</summary>
     private static readonly Color BlessingFull = Color.Lerp(Blessing, Color.white, 0.2f);
 
-    private static readonly Color BarFull = new Color(0.72f, 0.42f, 1f);
-    private static readonly Color BarLow = new Color(1f, 0.52f, 0.35f);
+    private static readonly Color BarLow = new Color(1f, 0.72f, 0.44f);
 
     /// <summary>El hueco de la barra y su marco: la piedra morada de los
     /// espejos de pared (`MirrorSpriteFactory.FrameDark`/`Frame`), para que
@@ -177,6 +167,11 @@ public class CurseStatusWindow : MonoBehaviour
     private RectTransform rect;
     private AbilityCardFactory.Card card;
     private BlessingFace blessingFace;
+    private RiftCurseKind kind;
+    private Image seal;
+    private Text attribute, value;
+    private bool english;
+    private float shadowDamage;
 
     private void SwitchFace(bool blessing)
     {
@@ -187,13 +182,15 @@ public class CurseStatusWindow : MonoBehaviour
         track.offsetMax = new Vector2(blessing ? -44f : -2f, track.offsetMax.y);
         track.GetComponent<Outline>().effectColor = blessing ? BlessingIconFactory.Deep : BarFrame;
         barCap.color = blessing ? MedievalMenuArt.Gold : BarCap;
-        barFill.sprite = blessing ? BlessingFolio.TimeBar : null;
-        barFill.type = blessing ? Image.Type.Filled : Image.Type.Simple;
+        barFill.sprite = blessing ? BlessingFolio.TimeBar : CurseFolio.TimeBar;
+        barFill.type = Image.Type.Filled;
         barFill.fillMethod = Image.FillMethod.Horizontal;
         barFill.fillOrigin = (int)Image.OriginHorizontal.Left;
         barFill.fillAmount = 1f;
         barCap.rectTransform.anchorMin = new Vector2(1f,0f);
         barCap.rectTransform.anchorMax = Vector2.one;
+        barCap.enabled = true;
+        barFill.color = Color.white;
     }
     private Image barFill;
 
@@ -215,9 +212,6 @@ public class CurseStatusWindow : MonoBehaviour
         if (current != null) current.RefreshVisibility();
     }
 
-    /// <summary>Prende (o actualiza) la carta de la maldición en curso.
-    /// Idempotente: llamarla con otra maldición reemplaza el contenido en vez
-    /// de abrir una segunda carta.</summary>
     /// <summary>Si lo que hay en pantalla ahora es una bendición y no una
     /// maldición. Las dos comparten carta, carril y posición: la que llega
     /// pisa a la que estaba.</summary>
@@ -272,8 +266,7 @@ public class CurseStatusWindow : MonoBehaviour
         Hide();
     }
 
-    public static void Show(RiftCurseKind kind, string headline, string detail,
-        float seconds)
+    public static void Show(RiftCurseKind kind, float seconds)
     {
         showingBlessing = false;
         if (current == null) current = Build();
@@ -284,30 +277,45 @@ public class CurseStatusWindow : MonoBehaviour
         if (AbilityBookWindow.IsOpen) miniGameBookSuppressed = true;
 
         current.SwitchFace(false);
-        AbilityCardFactory.FillPlain(current.card, "MALDICIÓN", headline, detail,
-            IconOf(kind), Curse);
-
-        // ====================== LA VENTANA A LA GRIETA ======================
-        //
-        // `FillPlain` pinta la banda de la ilustración del color de la
-        // familia, que para una maldición es un morado plano. Acá se le pone
-        // encima el fondo en penumbra con sus chispas (ver
-        // `CurseIconFactory.Backdrop`), y por eso el color vuelve a blanco:
-        // un `Image` multiplica su sprite por su color, y teñido de morado el
-        // fondo perdería su propia graduación.
-        //
-        // Va DESPUES de `FillPlain` porque esa es la que pisa el color cada
-        // vez que aparece una maldición nueva.
-        if (current.card != null && current.card.ArtBand != null)
-        {
-            current.card.ArtBand.sprite = CurseIconFactory.Backdrop;
-            current.card.ArtBand.type = Image.Type.Simple;
-            current.card.ArtBand.color = Color.white;
-        }
-
+        current.kind = kind;
+        current.PaintCurse();
         current.RefreshVisibility();
         current.ApplyPosition();
         current.RefreshWaitingPips();
+    }
+
+    private void PaintCurse()
+    {
+        english = GameLanguage.IsEnglish;
+        CurseFolio.Inscription text = CurseFolio.TextFor(kind);
+        AbilityCardFactory.FillPlain(card, english ? "CURSE" : "MALDICIÓN",
+            text.title, text.story, CurseFolio.Illustration(kind), Curse);
+
+        // FillPlain tiñe el fondo. El nuevo marco y el cielo ya llevan su propia paleta.
+        card.Frame.color = Color.white;
+        card.ArtBand.sprite = CurseIconFactory.Backdrop;
+        card.ArtBand.color = Color.white;
+        card.Family.color = value.color = new Color32(255,220,130,255);
+        card.Name.color = new Color32(255,236,255,255);
+        card.Effect.color = new Color32(36,21,52,255);
+        attribute.color = new Color32(229,185,255,255);
+        seal.sprite = CurseIconFactory.For(kind);
+        attribute.text = text.attribute;
+        value.text = text.value;
+        if (kind == RiftCurseKind.SombraPropia)
+            shadowDamage = ShadowFormCurse.DamageMultiplier;
+    }
+
+    private void RefreshCurse()
+    {
+        if (english != GameLanguage.IsEnglish) PaintCurse();
+        if (kind != RiftCurseKind.SombraPropia) return;
+
+        // Se puede comprar otro nivel de Sombra sin pausar la partida.
+        float damage = ShadowFormCurse.DamageMultiplier;
+        if (Mathf.Approximately(shadowDamage, damage)) return;
+        shadowDamage = damage;
+        value.text = CurseFolio.Percent(damage);
     }
 
     /// <summary>Cuántas marcas hay haciendo cola detrás de esta.
@@ -384,35 +392,15 @@ public class CurseStatusWindow : MonoBehaviour
 
         if (showingBlessing && BlessingCard.Active && current.blessingFace != null)
             current.blessingFace.Tick(seconds);
+        else if (!showingBlessing) current.RefreshCurse();
         float fraction = Mathf.Clamp01(seconds / current.total);
 
         if (current.barFill != null)
         {
-            // ====================== SE VACIA CON ANCLAS, NO CON fillAmount ======================
-            //
-            // `Image.Type.Filled` NO HACE NADA SIN SPRITE. Una `Image` sin
-            // sprite dibuja un rectangulo liso y se saltea el tipo entero:
-            // `fillAmount` se podia escribir todo lo que uno quisiera y la
-            // barra se quedaba llena. Ese era el defecto reportado.
-            //
-            // Con anclas no hace falta ningun sprite: el relleno va pegado al
-            // borde IZQUIERDO y su borde derecho se corre hacia la izquierda
-            // a medida que baja el tiempo. Es la misma forma que usan las dos
-            // barras del Lazo (`LassoStatusBars.SetBar`), y es lo que se pidio
-            // para todas: que se vacien de derecha a izquierda contra un fondo
-            // oscuro, en vez de encogerse hacia el centro.
-            RectTransform fillRect = (RectTransform)current.barFill.transform;
-            fillRect.anchorMin = new Vector2(0f, 0f);
-            if (showingBlessing)
-            {
-                fillRect.anchorMax = Vector2.one;
-                current.barFill.fillAmount = fraction;
-                current.barCap.rectTransform.anchorMin = new Vector2(fraction,0f);
-                current.barCap.rectTransform.anchorMax = new Vector2(fraction,1f);
-            }
-            else fillRect.anchorMax = new Vector2(fraction, 1f);
-            fillRect.offsetMin = Vector2.zero;
-            fillRect.offsetMax = Vector2.zero;
+            // El corte conserva el tamaño de los píxeles mientras se vacía.
+            current.barFill.fillAmount = fraction;
+            current.barCap.rectTransform.anchorMin = new Vector2(fraction, 0f);
+            current.barCap.rectTransform.anchorMax = new Vector2(fraction, 1f);
 
             // El último quinto avisa con el color: el "ya casi" se lee sin
             // medir la barra con la vista.
@@ -420,7 +408,7 @@ public class CurseStatusWindow : MonoBehaviour
                 ? Color.Lerp(BlessingFull, Color.white, Mathf.Clamp01(fraction * 5f))
                 : fraction <= 0.2f
                 ? BarLow
-                : Color.Lerp(BarLow, BarFull,
+                : Color.Lerp(BarLow, Color.white,
                     Mathf.InverseLerp(0.2f, 0.45f, fraction));
 
             // La punta se esconde cuando ya no queda nada: una punta
@@ -441,24 +429,6 @@ public class CurseStatusWindow : MonoBehaviour
     private void ApplyPosition()
     {
         if (rect != null) BannerStack.Slide(this, rect, BasePositionFor(rect));
-    }
-
-    /// <summary>El dibujo de cada maldición.
-    ///
-    /// ====================== YA NO SON ICONOS DE TIENDA ======================
-    ///
-    /// Acá había nueve siluetas de `QuickShopIconFactory` —una pantalla, un
-    /// imán, un bloque— elegidas porque ya existían. Servían para una fila de
-    /// 24 píxeles de la tienda rápida; en una carta de 150 se veían como lo
-    /// que eran: señales de tránsito en un juego de magia oscura.
-    ///
-    /// Ahora cada maldición tiene su dibujo propio de 40x40, pintado pixel
-    /// por pixel con la paleta de los espejos de pared y de las Grietas. Ver
-    /// `CurseIconFactory`, que además explica por qué cada dibujo es lo que
-    /// es.</summary>
-    private static Sprite IconOf(RiftCurseKind kind)
-    {
-        return CurseIconFactory.For(kind);
     }
 
     private static CurseStatusWindow Build()
@@ -487,17 +457,12 @@ public class CurseStatusWindow : MonoBehaviour
         window.rect.sizeDelta = new Vector2(AbilityCardFactory.CardWidth,
             AbilityCardFactory.CardHeight + BarHeight + PipRowHeight);
 
-        // ---- la carta, la misma de las habilidades ----
         window.card = AbilityCardFactory.Build(root.transform);
-
-        if (window.card != null && window.card.Root != null)
-        {
-            // Pegada arriba: lo que queda abajo es para la barra.
-            window.card.Root.anchorMin = new Vector2(0.5f, 1f);
-            window.card.Root.anchorMax = new Vector2(0.5f, 1f);
-            window.card.Root.pivot = new Vector2(0.5f, 1f);
-            window.card.Root.anchoredPosition = Vector2.zero;
-        }
+        RectTransform face = window.card.Root;
+        StatusCardLayout.Prepare(window.card, "NaipeDeMaldicion", CurseFolio.Frame, true);
+        window.seal = StatusCardLayout.Picture(face, "Sello", 14, 186, 32, 32);
+        window.attribute = StatusCardLayout.Label(face, "Atributo", 49, 183, 92, 19);
+        window.value = StatusCardLayout.Label(face, "EfectoActual", 49, 203, 92, 18);
 
         window.barFill = BuildBar(root.transform, out window.barCap);
         window.waitingPips = BuildWaitingPips(root.transform);
@@ -532,7 +497,7 @@ public class CurseStatusWindow : MonoBehaviour
     ///   - UN MARCO de piedra morada, el mismo de los espejos de pared.
     ///   - UNA PUNTA ENCENDIDA en el borde del relleno, que es por donde se
     ///     está consumiendo: ahí es donde el ojo mira para ver si baja.
-    ///   - CUATRO MUESCAS fijas, en los cuartos. Sin ellas, una barra que se
+    ///   - CUATRO MUESCAS fijas, una cada quinto. Sin ellas, una barra que se
     ///     vacía despacio parece quieta; contra una muesca se ve avanzar.</summary>
     private static Image BuildBar(Transform parent, out Image cap)
     {
@@ -570,19 +535,14 @@ public class CurseStatusWindow : MonoBehaviour
         RectTransform fillRect = fillObject.GetComponent<RectTransform>();
         fillRect.anchorMin = Vector2.zero;
         fillRect.anchorMax = Vector2.one;
-        fillRect.offsetMin = new Vector2(1f, 1f);
-        fillRect.offsetMax = new Vector2(-1f, -1f);
+        fillRect.offsetMin = fillRect.offsetMax = Vector2.zero;
         fillRect.pivot = new Vector2(0f, 0.5f);
 
-        // Sin `Image.Type.Filled`: se estira con anclas (ver `SetRemaining`).
-        // El fondo oscuro es el padre `track`, que se ve por el hueco que el
-        // relleno deja al encogerse.
+        // Las dos caras tienen un sprite de barra. Se recorta con fillAmount.
         Image fill = fillObject.GetComponent<Image>();
-        fill.color = BarFull;
         fill.raycastTarget = false;
 
-        // la punta encendida, pegada al borde derecho del relleno: como es
-        // hija suya, lo sigue sola a medida que el relleno se achica
+        // La punta sigue la fracción visible mediante sus anclas.
         GameObject capObject = new GameObject("Punta",
             typeof(RectTransform), typeof(Image));
         capObject.transform.SetParent(fillObject.transform, false);
@@ -620,26 +580,10 @@ public class CurseStatusWindow : MonoBehaviour
         return fill;
     }
 
-    /// <summary>Alto del renglón de los rombos. Doce: el rombo mide nueve en
-    /// diagonal y necesita un píxel de aire arriba y abajo para que no se
-    /// toque ni con la barra ni con el borde.</summary>
     private const float PipRowHeight = 12f;
+    private const float PipSize = 11f;
 
-    /// <summary>Lo que mide un rombo de lado. Nueve rotado cuarenta y cinco
-    /// grados entra justo en el renglón.</summary>
-    private const float PipSize = 9f;
-
-    /// <summary>Un rombo por marca en espera.
-    ///
-    /// SON CUADRADOS GIRADOS, no un dibujo nuevo. A nueve píxeles, un sprite
-    /// pintado a mano no se distingue de una figura geométrica — y un rombo
-    /// ya es la forma que el juego usa para "algo pendiente de la Grieta".
-    /// Se crean los tres de una vez y se prenden y apagan: construirlos y
-    /// destruirlos cada vez que cambia la cuenta sería basura por cuadro.
-    ///
-    /// Se arman tantos como marcas puedan esperar, y ese número lo dice
-    /// `RiftCurse`: dos listas que se tienen que mantener iguales a mano
-    /// terminan distintas.</summary>
+    /// <summary>Una gema por marca pendiente. Se reutilizan mientras exista la ventana.</summary>
     private static Image[] BuildWaitingPips(Transform parent)
     {
         Image[] pips = new Image[RiftCurse.MaxWaitingMarks];
@@ -661,16 +605,9 @@ public class CurseStatusWindow : MonoBehaviour
             pipRect.sizeDelta = new Vector2(PipSize, PipSize);
             pipRect.anchoredPosition = new Vector2(-8f - i * (PipSize + 5f),
                 PipRowHeight * 0.5f);
-            pipRect.localEulerAngles = new Vector3(0f, 0f, 45f);
-
             Image pip = pipObject.GetComponent<Image>();
-            pip.color = BarFull;
+            pip.sprite = CurseFolio.WaitingMark;
             pip.raycastTarget = false;
-
-            Outline edge = pipObject.AddComponent<Outline>();
-            edge.effectColor = BarSocket;
-            edge.effectDistance = new Vector2(1f, -1f);
-
             pip.enabled = false;
             pips[i] = pip;
         }

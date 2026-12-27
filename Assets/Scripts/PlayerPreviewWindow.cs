@@ -227,10 +227,11 @@ public class PlayerPreviewWindow : MonoBehaviour
         rect.anchoredPosition = new Vector2(Margin, Margin);
         rect.sizeDelta = new Vector2(Width, Height);
 
-        // El marco. Mismo dorado apagado que el borde del minimapa, para que
-        // la ventana se lea como parte del mismo HUD y no como un parche.
+        // Un píxel de arte por punto de interfaz. El bisel conserva el hueco
+        // original de la cámara y la misma superficie de clic.
         Image border = uiRoot.AddComponent<Image>();
-        border.color = new Color(0.75f, 0.68f, 0.35f, 0.9f);
+        MedievalMenuArt.Style(border, MedievalMenuArt.Panel, Color.white);
+        border.pixelsPerUnitMultiplier = 2f;
 
         // En los minijuegos la preview solo observa: la pausa pertenece al
         // botón azul del desafío. Otros paneles pueden conservar su acción
@@ -273,6 +274,14 @@ public class PlayerPreviewWindow : MonoBehaviour
         blood = bloodObj.AddComponent<Image>();
         blood.raycastTarget = false;
         blood.enabled = false;
+
+        Image crest = NewUi("Filete", uiRoot.transform).AddComponent<Image>();
+        crest.sprite = BalanceBookArt.Rule;
+        crest.raycastTarget = false;
+        RectTransform crestRect = crest.rectTransform;
+        crestRect.anchorMin = crestRect.anchorMax = crestRect.pivot = new Vector2(0.5f, 1f);
+        crestRect.sizeDelta = crest.sprite.rect.size;
+        crestRect.anchoredPosition = new Vector2(0f, -1f);
 
         BuildStatusOverlay(uiRoot.transform);
 
@@ -317,119 +326,113 @@ public class PlayerPreviewWindow : MonoBehaviour
         panelRect.sizeDelta = new Vector2(190f, 43f);
 
         Image panelImage = panel.AddComponent<Image>();
-        panelImage.color = new Color(0.025f, 0.035f, 0.065f, 0.88f);
+        MedievalMenuArt.Style(panelImage, MedievalMenuArt.Header, Color.white);
+        panelImage.pixelsPerUnitMultiplier = 2f;
         panelImage.raycastTarget = false;
 
-        CreateStatusRow(panel.transform, "Vida", "HP", 23f,
-            new Color(0.92f, 0.24f, 0.28f), out healthFill, out healthValue);
-        CreateStatusRow(panel.transform, "Ronda", "RONDA", 4f,
-            new Color(0.35f, 0.78f, 1f), out roundFill, out roundValue);
+        CreateStatusRow(panel.transform, "Vida", "HP", 22f,
+            BarRowSpriteFactory.Stat.Health, out healthFill, out healthValue);
+        CreateStatusRow(panel.transform, "Ronda", GameLanguage.IsEnglish ? "ROUND" : "RONDA", 5f,
+            BarRowSpriteFactory.Stat.Round, out roundFill, out roundValue);
         waveManager = FindObjectOfType<WaveManager>();
         roundManager = FindObjectOfType<RoundManager>();
         RefreshStatusOverlay();
     }
 
     private void CreateStatusRow(Transform parent, string objectName, string title, float y,
-        Color fillColor, out Image fill, out Text value)
+        BarRowSpriteFactory.Stat stat, out Image fill, out Text value)
     {
-        GameObject row = NewUi(objectName, parent);
-        RectTransform rowRect = row.GetComponent<RectTransform>();
-        rowRect.anchorMin = new Vector2(0f, 0f);
-        rowRect.anchorMax = new Vector2(1f, 0f);
-        rowRect.pivot = new Vector2(0.5f, 0f);
-        rowRect.anchoredPosition = new Vector2(0f, y);
-        rowRect.sizeDelta = new Vector2(-10f, 13f);
+        bool isRound = stat == BarRowSpriteFactory.Stat.Round;
+        RectTransform row = (RectTransform)NewUi(objectName, parent).transform;
+        row.anchorMin = row.anchorMax = row.pivot = Vector2.zero;
+        row.anchoredPosition = new Vector2(5f, y);
+        row.sizeDelta = new Vector2(180f, 16f);
 
-        Text titleText = CreateOverlayText(row.transform, title,
-            new Vector2(0f, 0f), new Vector2(0.25f, 1f), TextAnchor.MiddleLeft);
-        titleText.fontSize = 8;
-        titleText.color = new Color(0.82f, 0.86f, 0.94f);
+        Image badge = NewUi("Sello", row).AddComponent<Image>();
+        badge.sprite = isRound ? ShopStatIconFactory.Hourglass : ShopStatIconFactory.Heart;
+        badge.preserveAspect = true;
+        badge.raycastTarget = false;
+        badge.rectTransform.anchorMin = badge.rectTransform.anchorMax = badge.rectTransform.pivot = Vector2.zero;
+        badge.rectTransform.sizeDelta = new Vector2(16f, 16f);
 
-        GameObject trackObject = NewUi("Barra", row.transform);
-        RectTransform trackRect = trackObject.GetComponent<RectTransform>();
-        trackRect.anchorMin = new Vector2(0.28f, 0.2f);
-        trackRect.anchorMax = new Vector2(0.69f, 0.8f);
-        trackRect.offsetMin = Vector2.zero;
-        trackRect.offsetMax = Vector2.zero;
-        Image track = trackObject.AddComponent<Image>();
-        track.color = new Color(0.07f, 0.09f, 0.13f, 1f);
+        Image slot = NewUi("Placa", row).AddComponent<Image>();
+        AbilityHudArt.StylePlate(slot, AbilityHudArt.PlateOn, 1f);
+        slot.raycastTarget = false;
+        slot.rectTransform.anchorMin = Vector2.zero;
+        slot.rectTransform.anchorMax = Vector2.one;
+        slot.rectTransform.offsetMin = new Vector2(18f, 0f);
+        slot.rectTransform.offsetMax = Vector2.zero;
+
+        // Como en TopHud, los corazones y las gemas se recortan sobre su
+        // silueta apagada. El título de ronda gana el ancho de dos sellos.
+        Sprite meter = BarRowSpriteFactory.Row(stat, true);
+        Image track = NewUi("Barra", row).AddComponent<Image>();
+        track.sprite = BarRowSpriteFactory.Row(stat, false);
         track.raycastTarget = false;
+        RectTransform trackRect = track.rectTransform;
+        trackRect.anchorMin = trackRect.anchorMax = trackRect.pivot = new Vector2(0f, 0.5f);
+        trackRect.sizeDelta = meter.rect.size;
+        float left = 107f - meter.rect.width;
+        trackRect.anchoredPosition = new Vector2(left, 0f);
 
-        GameObject fillObject = NewUi("Relleno", trackObject.transform);
-        RectTransform fillRect = fillObject.GetComponent<RectTransform>();
-        fillRect.anchorMin = Vector2.zero;
-        fillRect.anchorMax = Vector2.one;
-        fillRect.offsetMin = new Vector2(1f, 1f);
-        fillRect.offsetMax = new Vector2(-1f, -1f);
-        fill = fillObject.AddComponent<Image>();
+        fill = NewUi("Relleno", trackRect).AddComponent<Image>();
+        fill.sprite = meter;
+        fill.rectTransform.anchorMin = Vector2.zero;
+        fill.rectTransform.anchorMax = Vector2.one;
+        fill.rectTransform.offsetMin = fill.rectTransform.offsetMax = Vector2.zero;
         fill.type = Image.Type.Filled;
         fill.fillMethod = Image.FillMethod.Horizontal;
         fill.fillOrigin = (int)Image.OriginHorizontal.Left;
-        fill.color = fillColor;
         fill.raycastTarget = false;
 
-        value = CreateOverlayText(row.transform, "--",
-            new Vector2(0.72f, 0f), new Vector2(1f, 1f), TextAnchor.MiddleRight);
-        value.fontSize = 8;
-        value.color = Color.white;
+        CreateOverlayText(row, title, 24f, left - 3f, TextAnchor.MiddleLeft, 10, MedievalMenuArt.Gold);
+        value = CreateOverlayText(row, "--", 111f, 174f, TextAnchor.MiddleRight, 11, MedievalMenuArt.Text);
     }
 
-    private Text CreateOverlayText(Transform parent, string text,
-        Vector2 anchorMin, Vector2 anchorMax, TextAnchor alignment)
+    private Text CreateOverlayText(Transform parent, string text, float left, float right,
+        TextAnchor alignment, int fontSize, Color color)
     {
-        GameObject obj = NewUi("Texto", parent);
-        RectTransform rect = obj.GetComponent<RectTransform>();
-        rect.anchorMin = anchorMin;
-        rect.anchorMax = anchorMax;
-        rect.offsetMin = Vector2.zero;
-        rect.offsetMax = Vector2.zero;
-
-        Text label = obj.AddComponent<Text>();
+        Text label = NewUi("Texto", parent).AddComponent<Text>();
+        RectTransform rect = label.rectTransform;
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = new Vector2(0f, 1f);
+        rect.offsetMin = new Vector2(left, 0f);
+        rect.offsetMax = new Vector2(right, 0f);
         label.font = UiFont.Pixel;
+        label.fontSize = label.resizeTextMaxSize = fontSize;
+        label.resizeTextMinSize = 8;
+        label.resizeTextForBestFit = true;
         label.fontStyle = FontStyle.Bold;
+        label.color = color;
         label.alignment = alignment;
-        label.horizontalOverflow = HorizontalWrapMode.Overflow;
-        label.verticalOverflow = VerticalWrapMode.Overflow;
+        label.horizontalOverflow = HorizontalWrapMode.Wrap;
+        label.verticalOverflow = VerticalWrapMode.Truncate;
         label.raycastTarget = false;
         label.text = text;
         return label;
     }
 
+    private static Sprite clockSprite;
+
     private void BuildSlowClockIcon(Transform parent)
     {
         slowClockIcon = NewUi("RelojDeCamaraLenta", parent);
-        RectTransform rect = slowClockIcon.GetComponent<RectTransform>();
-        rect.anchorMin = Vector2.one;
-        rect.anchorMax = Vector2.one;
-        rect.pivot = Vector2.one;
+        RectTransform rect = (RectTransform)slowClockIcon.transform;
+        rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.one;
         rect.anchoredPosition = new Vector2(-7f, -7f);
         rect.sizeDelta = new Vector2(20f, 20f);
 
+        if (clockSprite == null)
+            clockSprite = AbilityHudArt.Render("RelojDeBronce", new[] {
+                ".....oooooo.....", "...oo9iaa99oo...", "..o9a97777999o..", ".o9a7ooccoo789o.",
+                ".oa7oCBBBCCo78o.", "o97oCBjwBBCCo78o", "o97oBBjwBBBCo78o", "oa7cBBjwBBBCc68o",
+                "o97cBBjwwwnCc68o", "o97oCCBjjjBCo68o", "o87oCCBBBBCCo68o", ".o87oCCCCCCo68o.",
+                ".o887ooccoo668o.", "..o8866666888o..", "...oo888888oo...", ".....oooooo....."
+            });
         Image face = slowClockIcon.AddComponent<Image>();
-        face.color = new Color(0.035f, 0.045f, 0.08f, 0.94f);
+        face.sprite = clockSprite;
         face.raycastTarget = false;
-
-        Outline outline = slowClockIcon.AddComponent<Outline>();
-        outline.effectColor = new Color(0.42f, 0.82f, 1f, 0.95f);
-        outline.effectDistance = new Vector2(1f, -1f);
-
-        AddClockPixel(slowClockIcon.transform, new Vector2(-1f, 1f), new Vector2(2f, 7f));
-        AddClockPixel(slowClockIcon.transform, new Vector2(1.5f, -1f), new Vector2(5f, 2f));
-        AddClockPixel(slowClockIcon.transform, Vector2.zero, new Vector2(2f, 2f));
         slowClockIcon.SetActive(false);
-    }
-
-    private void AddClockPixel(Transform parent, Vector2 position, Vector2 size)
-    {
-        GameObject pixel = NewUi("Manecilla", parent);
-        RectTransform rect = pixel.GetComponent<RectTransform>();
-        rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
-        rect.pivot = new Vector2(0.5f, 0.5f);
-        rect.anchoredPosition = position;
-        rect.sizeDelta = size;
-        Image image = pixel.AddComponent<Image>();
-        image.color = new Color(0.77f, 0.91f, 1f, 1f);
-        image.raycastTarget = false;
     }
 
     private void RefreshStatusOverlay()
@@ -516,7 +519,8 @@ public class PlayerPreviewWindow : MonoBehaviour
         tooltipRect.sizeDelta = new Vector2(TooltipWidth, TooltipHeight);
 
         Image background = tooltipObject.AddComponent<Image>();
-        background.color = new Color(0.035f, 0.045f, 0.09f, 0.96f);
+        MedievalMenuArt.Style(background, MedievalMenuArt.Panel, Color.white);
+        background.pixelsPerUnitMultiplier = 2f;
         background.raycastTarget = false;
 
         GameObject labelObject = NewUi("Texto", tooltipObject.transform);
@@ -530,12 +534,15 @@ public class PlayerPreviewWindow : MonoBehaviour
         label.font = UiFont.Pixel;
         label.fontSize = 12;
         label.fontStyle = FontStyle.Bold;
-        label.color = new Color(1f, 0.9f, 0.62f);
+        label.color = MedievalMenuArt.Gold;
+        label.resizeTextForBestFit = true;
+        label.resizeTextMinSize = 8;
+        label.resizeTextMaxSize = 12;
         label.alignment = TextAnchor.MiddleCenter;
-        label.horizontalOverflow = HorizontalWrapMode.Overflow;
+        label.horizontalOverflow = HorizontalWrapMode.Wrap;
         label.verticalOverflow = VerticalWrapMode.Overflow;
         label.raycastTarget = false;
-        label.text = previewTooltipText;
+        label.text = GameLanguage.Translate(previewTooltipText);
 
         Outline outline = labelObject.AddComponent<Outline>();
         outline.effectColor = new Color(0f, 0f, 0f, 0.9f);

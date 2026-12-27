@@ -56,7 +56,7 @@ public class MirrorShardBlockers : MonoBehaviour
     // Ocupa la mitad y dice más.
 
     /// <summary>Alto de la pastilla, en puntos de interfaz.</summary>
-    private const float BadgeHeight = 18f;
+    private const float BadgeHeight = 22f;
 
     /// <summary>Lado de cada pip y aire entre ellos.</summary>
     private const float PipSize = 7f;
@@ -99,31 +99,12 @@ public class MirrorShardBlockers : MonoBehaviour
     private const float CountWidth = 18f;
     private const float CountGap = 3f;
 
-    private const float CoinSize = 12f;
+    private const float CoinSize = 16f;
     private const float BadgePadding = 5f;
 
-    /// <summary>El fondo del cartel, SEMITRANSPARENTE: el pedazo roto ya se
-    /// oscurece por su cuenta en el shader, así que la pastilla no necesita
-    /// tapar nada para leerse.</summary>
-    private static readonly Color Badge = new Color(0.06f, 0.05f, 0.09f, 0.62f);
-    private static readonly Color BadgeEdge = new Color(0.86f, 0.72f, 0.36f, 0.55f);
-    private static readonly Color Gold = new Color(1f, 0.86f, 0.35f);
-
-    /// <summary>Pip pagado y pip pendiente.
-    ///
-    /// EL PENDIENTE TIENE QUE VERSE. La primera versión lo dejaba en blanco
-    /// al 18% de opacidad, razonando que lo importante era cuánto llevabas
-    /// pagado y que el hueco se deducía solo. En pantalla no se deducía nada:
-    /// los pips sin pagar eran invisibles y la pastilla se leía como una
-    /// cajita vacía, como si fuera un espacio reservado para un precio que
-    /// nunca llegó.
-    ///
-    /// Un pip pendiente ES información —"esto te va a costar cuatro"— y para
-    /// darla tiene que estar a la vista. Ahora es un gris azulado sólido, que
-    /// contrasta contra el fondo oscuro de la pastilla y a la vez no compite
-    /// con el dorado de los pagados.</summary>
-    private static readonly Color PipPaid = new Color(1f, 0.84f, 0.3f);
-    private static readonly Color PipDue = new Color(0.46f, 0.50f, 0.62f, 0.95f);
+    // El marco comparte los remaches y el bisel del HUD. El cristal sigue
+    // viéndose detrás del cartel y las gemas se encienden al pagar.
+    private static readonly Color Badge = new Color(1f, 1f, 1f, 0.92f);
 
     private class Cell
     {
@@ -315,6 +296,18 @@ public class MirrorShardBlockers : MonoBehaviour
             int column = i % grid.Columns;
             int row = i / grid.Columns;
 
+            // En rejillas de cinco filas el precio puede quedar justo bajo la
+            // barra. Mover sólo el cartel conserva el área de clic de la pieza.
+            if (row == grid.Rows - 1)
+            {
+                RectTransform badge = (RectTransform)cell.BadgeRoot.transform;
+                float centerX = ((column + 0.5f) / grid.Columns - 0.5f) * self.rect.width;
+                float drop = MirrorRepairHud.BadgeDrop(centerX, badge.sizeDelta.x,
+                    BadgeHeight, self.rect.height / grid.Rows);
+                if (!Mathf.Approximately(badge.anchoredPosition.y, -drop))
+                    badge.anchoredPosition = new Vector2(badge.anchoredPosition.x, -drop);
+            }
+
             Rect cellRect = new Rect(column * cellWidth, row * cellHeight,
                 cellWidth, cellHeight);
 
@@ -390,21 +383,7 @@ public class MirrorShardBlockers : MonoBehaviour
         repararTodo.targetGraphic = blocker;
         repararTodo.onClick.AddListener(() => Pay(paraElClic));
 
-        // ====================== TAPA, PERO NO SE APRIETA ======================
-        //
-        // El pedazo entero sigue comiéndose los clics para inutilizar el HUD
-        // que tenga detrás, pero YA NO ES EL BOTÓN DE PAGAR: el botón es la
-        // pastilla, y nada más.
-        //
-        // Antes el pedazo entero cobraba, y eso rompía el juego de dos
-        // maneras a la vez: un clic en cualquier parte de la pantalla pagaba
-        // una moneda sin querer, y —peor— el arco y la daga preguntan
-        // `IsPointerOverGameObject` antes de atacar, así que con la pantalla
-        // cubierta de bloqueadores no se podía ni disparar ni dar un dagazo.
-        // El juego se quedaba sin ataques mientras el espejo estuviera roto.
-        //
-        // La marca es lo que le dice al ataque que esto no cuenta como
-        // interfaz (ver `PointerOverUi`).
+        // No interceptar el combate en los puntos que ya se pueden atravesar.
         obj.AddComponent<ClickThroughMarker>();
 
         Cell cell = new Cell { Blocker = blocker };
@@ -439,11 +418,10 @@ public class MirrorShardBlockers : MonoBehaviour
             rect.anchoredPosition = new Vector2(-4f, 0f);
         }
 
-        // LA PASTILLA ES EL BOTÓN, y la única parte que paga. Su fondo recibe
-        // el clic; el ícono y los pips no, así toda la pastilla se comporta
-        // como una sola pieza.
+        // El cartel y el resto del fragmento conducen al mismo pago.
+        // Solo el fondo recibe el clic dentro del cartel.
         Image background = badge.GetComponent<Image>();
-        background.color = Badge;
+        AbilityHudArt.StylePlate(background, Badge, 1f);
         background.raycastTarget = true;
 
         int captured = index;
@@ -452,10 +430,6 @@ public class MirrorShardBlockers : MonoBehaviour
         button.targetGraphic = background;
         button.transition = Selectable.Transition.None;
         button.onClick.AddListener(() => Pay(captured));
-
-        Outline border = badge.AddComponent<Outline>();
-        border.effectColor = BadgeEdge;
-        border.effectDistance = new Vector2(1f, -1f);
 
         GameObject coinObject = new GameObject("Moneda", typeof(RectTransform));
         coinObject.transform.SetParent(badge.transform, false);
@@ -468,7 +442,7 @@ public class MirrorShardBlockers : MonoBehaviour
         coinRect.sizeDelta = new Vector2(CoinSize, CoinSize);
 
         Image coin = coinObject.AddComponent<Image>();
-        coin.sprite = QuickShopIconFactory.Coin(16, Gold);
+        coin.sprite = PauseMenuGlyphs.Coin;
         coin.raycastTarget = false;
 
         cell.Pips = new Image[pips];
@@ -487,7 +461,7 @@ public class MirrorShardBlockers : MonoBehaviour
             pipRect.sizeDelta = new Vector2(PipSize, PipSize);
 
             Image image = pip.AddComponent<Image>();
-            image.color = PipDue;
+            image.sprite = MirrorRepairIconFactory.Pip(false);
             image.raycastTarget = false;
 
             cell.Pips[i] = image;
@@ -534,7 +508,7 @@ public class MirrorShardBlockers : MonoBehaviour
         count.font = UiFont.Pixel;
         count.fontSize = 12;
         count.fontStyle = FontStyle.Bold;
-        count.color = PipPaid;
+        count.color = MedievalMenuArt.Gold;
         count.alignment = TextAnchor.MiddleCenter;
         count.raycastTarget = false;
         count.horizontalOverflow = HorizontalWrapMode.Overflow;
@@ -673,7 +647,7 @@ public class MirrorShardBlockers : MonoBehaviour
             {
                 if (cell.Pips[pip] == null) continue;
 
-                cell.Pips[pip].color = pip < lit ? PipPaid : PipDue;
+                cell.Pips[pip].sprite = MirrorRepairIconFactory.Pip(pip < lit);
             }
 
             if (cell.Count == null) continue;

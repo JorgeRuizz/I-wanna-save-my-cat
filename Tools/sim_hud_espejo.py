@@ -1,122 +1,114 @@
 # -*- coding: utf-8 -*-
-"""El HUD del espejo roto: primero el boton, los datos despues.
+"""Pruebas de estado del HUD del espejo. Ejecutar con python Tools/sim_hud_espejo.py.
 
-QUE CAMBIA, Y POR QUE:
-
-1. EN COMBATE LA BARRA TIENE LO MINIMO. Antes mostraba SIEMPRE las monedas
-   y cuanto falta reparar, incluso esquivando. Son dos numeros que no
-   sirven para nada hasta que decidiste ponerte a reparar: la pregunta
-   "me alcanza?" no existe antes de eso.
-
-2. EL BOTON DE REPARAR LATE mientras no lo usaste. El espejo se rompe y de
-   golpe hay pedazos tapando la pantalla; nada decia que hacer, y ese boton
-   era un cuadrito gris igual a los otros dos.
-
-3. EL ICONO DICE QUE VA A PASAR AL TOCARLO, no en que estado estas: llave
-   en combate ("clic para reparar"), DAGA reparando ("clic para volver a
-   pelear"). Un boton con llave mientras ya estas reparando no dice nada.
-
-4. LOS DOS BLOQUES VAN AGRUPADOS. Antes el icono y el numero colgaban
-   sueltos de la barra: apagar su padre habria apagado la barra entera,
-   pausa y salir incluidos.
-
-El CONTROL es la barra de antes y tiene que FALLAR.
+El martillo conserva su identidad al alternar entre combate y reparación.
+Los contadores dependen del modo. El permiso para reparar además depende
+de la pausa y de la reanimación. Los controles negativos simulan regresiones
+sobre las mismas instrucciones del HUD que se comprueban en el caso válido.
 """
-import io, os, re, sys
+from pathlib import Path
+import re
+import sys
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SRC = os.path.join(ROOT, 'Assets', 'Scripts')
-
-HUD = io.open(os.path.join(SRC, 'MirrorRepairHud.cs'), encoding='utf-8').read()
-SHARDS = io.open(os.path.join(SRC, 'MirrorShardBlockers.cs'), encoding='utf-8').read()
+SRC = Path(__file__).resolve().parents[1] / 'Assets' / 'Scripts'
 
 
-def visible(repair_mode, old):
-    """Que se ve en la barra segun el modo."""
-    always = {'boton modo', 'pausa', 'salir'}
-
-    if old:
-        return always | {'monedas', 'faltan'}
-
-    return always | ({'monedas', 'faltan'} if repair_mode else set())
+def fuente(nombre):
+    texto = (SRC / nombre).read_text(encoding='utf-8')
+    return ' '.join(re.sub(r'//[^\n]*', '', texto).split())
 
 
-def icon(repair_mode, old):
-    if old:
-        return 'llave'
-    return 'daga' if repair_mode else 'llave'
+HUD = fuente('MirrorRepairHud.cs')
+PIEZAS = fuente('MirrorShardBlockers.cs')
+CURSOR = fuente('RepairCursorFactory.cs')
 
 
-def pulsing(repair_mode, old):
-    return False if old else not repair_mode
+def comprobar_martillo():
+    """Reproducir el muestreo del icono con el origen de Cursor.SetCursor."""
+    fabrica = fuente('QuickShopIconFactory.cs')
+    datos = re.search(r'HammerArt\s*=\s*\{([^}]+)\}', fabrica)
+    lado = re.search(r'const int Size = (\d+);', CURSOR)
+    punto = re.search(r'Hotspot = new Vector2\(([\d.]+)f, ([\d.]+)f\)', CURSOR)
+    if not (datos and lado and punto):
+        return ['No se pudo localizar el dibujo o el punto de impacto del martillo.']
+    filas = re.findall(r'"([^"]+)"', datos[1])
+    paleta = set(re.findall(r"'(.)', new Color32", fuente('AbilityHudArt.cs')))
+    if not filas or any(len(f) != len(filas) for f in filas):
+        return ['El dibujo del martillo debe ser cuadrado.']
+    sin_color = set(''.join(filas)) - paleta - {'.'}
+    if sin_color:
+        return ['El martillo contiene píxeles sin color en la paleta del HUD.']
+    x, y = (int(float(v) * len(filas) / int(lado[1])) for v in punto.groups())
+    if not (len(filas) // 2 <= x < len(filas) and 0 <= y < len(filas) // 2
+            and filas[y][x] != '.'):
+        return ['El cursor debe golpear en la cabeza del martillo.']
+    return []
 
 
-def shard_buttons(repair_mode):
-    # Ya estaban atados a CanRepair desde antes.
-    return repair_mode
+def verificar(hud):
+    fallos = []
 
+    def exigir(condicion, detalle):
+        if not condicion:
+            fallos.append(detalle)
 
-def run(old):
-    bad = []
-    label = 'viejo' if old else 'nuevo'
-
-    for mode in (False, True):
-        name = 'reparando' if mode else 'en combate'
-        shown = sorted(visible(mode, old))
-        print('     %-6s %-10s se ve: %s | icono %s | late %s | botones %s'
-              % (label, name, ', '.join(shown), icon(mode, old),
-                 'si' if pulsing(mode, old) else 'no',
-                 'si' if shard_buttons(mode) else 'no'))
-
-    combat = visible(False, old)
-    if 'monedas' in combat or 'faltan' in combat:
-        bad.append('%s: en combate la barra muestra numeros que no sirven' % label)
-
-    repairing = visible(True, old)
-    if 'monedas' not in repairing or 'faltan' not in repairing:
-        bad.append('%s: reparando faltan los datos para decidir' % label)
-
-    if not pulsing(False, old):
-        bad.append('%s: el boton de reparar no se distingue de los otros' % label)
-    if pulsing(True, old):
-        bad.append('%s: sigue latiendo despues de que lo usaste' % label)
-
-    if icon(True, old) != 'daga':
-        bad.append('%s: reparando el boton no muestra la daga de volver' % label)
-    if icon(False, old) != 'llave':
-        bad.append('%s: en combate el boton no muestra la llave' % label)
-
-    if not old:
-        if 'out GameObject group' not in HUD:
-            bad.append('nuevo: las lecturas no estan agrupadas')
-        if 'TickCallPulse' not in HUD:
-            bad.append('nuevo: falta el latido')
-        if 'QuickShopIconFactory.Blade' not in HUD:
-            bad.append('nuevo: el boton nunca muestra la daga')
-        if 'Time.unscaledTime' not in HUD:
-            bad.append('nuevo: el latido se congela en pausa')
-        if 'MirrorRepairHud.CanRepair' not in SHARDS:
-            bad.append('nuevo: los botones de los fragmentos no respetan el modo')
-    else:
-        bad.append('viejo: el boton de reparar no se distinguia de pausa ni salir')
-
-    return bad
+    exigir('QuickShopIconFactory.Repair(' in hud and
+           'QuickShopIconFactory.Repair(' in CURSOR and
+           'QuickShopIconFactory.Blade(' not in hud,
+           'El botón debe compartir el martillo del cursor en ambos modos.')
+    exigir('TickCallPulse();' in hud and 'Time.unscaledTime' in hud and
+           re.search(r'void TickCallPulse\(\)[^}]*RepairModeActive \|\| RepairSuspended\) return;', hud),
+           'El martillo debe llamar la atención en combate y dejar de pulsar al reparar.')
+    exigir('SetRepairMode(!RepairModeActive)' in hud and
+           'if (active && RepairSuspended) active = false;' in hud,
+           'El interruptor debe alternar el modo y respetar la suspensión.')
+    exigir('CanRepair => RepairModeActive && !RepairSuspended;' in hud and
+           'RepairSuspended => GameplayPaused || RespawnCatCinematic.IsPlaying;' in hud,
+           'No debe ser posible reparar en pausa o durante la reanimación.')
+    exigir('buttonCount = RepairSuspended ? 3 : 4;' in hud and
+           'repairModeButtonRoot.SetActive(buttonCount == 4)' in hud and
+           'lastGameplayPaused = gameplayPaused; LayoutBar();' in hud,
+           'El martillo también se oculta mientras se suspende la reparación.')
+    exigir('!InputMode.IsTouch && MirrorShardBlockers.BlocksCombatAt(Input.mousePosition)' in hud
+           and 'bool hidden = FullScreenPanels.AnyOpen;' in hud
+           and 'bar.gameObject.SetActive(!hidden);' in hud
+           and 'if (hidden) RestoreCursor(); else UpdateCursor();' in hud,
+           'El cursor de reparación es de ratón y debe ocultarse con la barra al abrir un panel.')
+    exigir('pending && MirrorRepairHud.CanRepair' in PIEZAS and
+           'if (grid == null || !MirrorRepairHud.CanRepair) return;' in PIEZAS,
+           'Las piezas y el cobro deben respetar el mismo permiso.')
+    exigir('out GameObject group' in hud and 'Currency.Amount' in hud and
+           'grid.RemainingPrice' in hud,
+           'Cada contador debe conservar su grupo y su valor real.')
+    for grupo in ('coinsReadout', 'remainingReadout'):
+        exigir('out ' + grupo in hud and grupo + '.SetActive(RepairModeActive)' in hud,
+               'El contador %s debe mostrarse solo al reparar.' % grupo)
+    exigir('PlayerHeadphoneMusic.ToggleRadioMute()' in hud and
+           'PlayerHeadphoneMusic.RadioMuted' in hud and 'RefreshMuteIcon();' in hud,
+           'El control de sonido debe reflejar el estado de la radio.')
+    exigir('GameplayTimeScale.RequestPause(this)' in hud and
+           'GameplayTimeScale.Release(this)' in hud,
+           'La pausa de la barra debe poder soltarse.')
+    exigir('MirrorShardBlockers.Refresh();' in hud and
+           'SetRepairMode(false);' in hud and 'RestoreCursor();' in hud,
+           'Al salir deben restaurarse el puntero y la interacción con el cristal.')
+    return fallos
 
 
 if __name__ == '__main__':
-    print('--- HUD del espejo, codigo nuevo ---')
-    nuevo = run(False)
-    for b in nuevo: print('  FALLA', b)
-    if not nuevo:
-        print('  OK: en combate solo los tres botones, el de reparar late,')
-        print('      y al entrar aparecen los datos y el icono pasa a daga')
-
-    print('--- CONTROL: la barra de antes, que TIENE que fallar ---')
-    viejo = run(True)
-    for b in viejo: print('  falla esperada:', b)
-
-    if nuevo:
-        print('\nRESULTADO: el nuevo no pasa'); sys.exit(1)
-    if not viejo:
-        print('\nRESULTADO: el control no fallo'); sys.exit(1)
-    print('\nRESULTADO: OK (el nuevo pasa, el control falla)')
+    errores = verificar(HUD) + comprobar_martillo()
+    cambios = [
+        ('QuickShopIconFactory.Repair(', 'QuickShopIconFactory.Blade(', 'cambiar el martillo por una daga'),
+        ('coinsReadout.SetActive(RepairModeActive)', 'coinsReadout.SetActive(true)', 'monedas siempre visibles'),
+        ('TickCallPulse();', '', 'quitar el pulso'),
+        ('if (hidden) RestoreCursor();', 'if (hidden) return;', 'dejar el martillo sobre el menú'),
+        ('RepairModeActive && !RepairSuspended', 'RepairModeActive', 'cobrar durante la pausa'),
+    ]
+    for antes, despues, caso in cambios:
+        if antes not in HUD or not verificar(HUD.replace(antes, despues)):
+            errores.append('No se detectó el control negativo de ' + caso)
+    for fallo in errores:
+        print('  FALLA:', fallo)
+    if errores:
+        sys.exit(1)
+    print('RESULTADO: OK (combate, reparación, pausa, reanimación, audio y %d controles)' % len(cambios))

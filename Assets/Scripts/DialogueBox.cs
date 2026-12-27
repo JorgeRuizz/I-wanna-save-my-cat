@@ -132,7 +132,8 @@ public class DialogueBox : MonoBehaviour
         obj.transform.SetParent(parts.Root.transform, false);
 
         Image background = obj.AddComponent<Image>();
-        background.color = color;
+        ScreenBannerFactory.StyleButton(background, color);
+        ScreenBannerFactory.AddEmblem(obj.transform, PauseMenuGlyphs.Play, 20f);
 
         Button button = obj.AddComponent<Button>();
 
@@ -153,7 +154,7 @@ public class DialogueBox : MonoBehaviour
         layout.preferredWidth = 560f;
 
         VerticalLayoutGroup group = obj.AddComponent<VerticalLayoutGroup>();
-        group.padding = new RectOffset(12, 12, 6, 6);
+        group.padding = new RectOffset(40, 14, 8, 8);
         group.childControlWidth = true;
         group.childControlHeight = true;
         group.childForceExpandWidth = true;
@@ -165,7 +166,7 @@ public class DialogueBox : MonoBehaviour
         Text text = textObj.AddComponent<Text>();
         text.font = UiFont.Pixel;
         text.fontSize = 15;
-        text.color = new Color(0.95f, 0.96f, 1f);
+        text.color = MedievalMenuArt.Text;
         text.alignment = TextAnchor.MiddleLeft;
         text.horizontalOverflow = HorizontalWrapMode.Wrap;
         text.verticalOverflow = VerticalWrapMode.Overflow;
@@ -201,6 +202,7 @@ public class DialogueBox : MonoBehaviour
 
         parts.Root.SetActive(true);
         parts.Root.transform.SetAsLastSibling();
+        ScreenBannerFactory.FitModal(parts);
 
         IsOpen = true;
 

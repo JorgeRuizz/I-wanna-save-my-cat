@@ -1112,8 +1112,7 @@ public class LevelExitDoor : MonoBehaviour
         panelRect.anchoredPosition = Vector2.zero;
         panelRect.sizeDelta = new Vector2(420f, 320f);
 
-        Image background = panel.AddComponent<Image>();
-        background.color = new Color(0f, 0f, 0f, 0.75f);
+        ScreenBannerFactory.StyleSelector(panel);
 
         GameObject textObj = new GameObject("LevelResultsText");
         textObj.transform.SetParent(panel.transform, false);
@@ -1127,7 +1126,7 @@ public class LevelExitDoor : MonoBehaviour
         Text text = textObj.AddComponent<Text>();
         text.font = UiFont.Pixel;
         text.fontSize = 22;
-        text.color = Color.white;
+        text.color = MedievalMenuArt.Text;
         text.alignment = TextAnchor.UpperLeft;
         text.verticalOverflow = VerticalWrapMode.Overflow;
 

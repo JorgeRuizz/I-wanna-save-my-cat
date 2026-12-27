@@ -23,6 +23,7 @@ internal static class MedievalMenuArt
     private static Sprite button;
     private static Sprite slot;
     private static Sprite magicPanel;
+    private static Sprite repairActive;
     private static Sprite magicHeader;
     private static Sprite speech;
     private static Sprite radioPanel;
@@ -42,6 +43,9 @@ internal static class MedievalMenuArt
 
     internal static Sprite MagicPanel => magicPanel ?? (magicPanel = Frame("MedievalMagicPanel",
         0x090612, 0x372248, 0x9063B3, 0x241631, 0x4B3260, 0x1B1227, 0xCDADF0));
+
+    internal static Sprite RepairActive => repairActive ?? (repairActive = Frame("RepairActive",
+        0x170D20, 0x925430, 0xFFD05A, 0x663928, 0x80536F, 0x452154, 0xFFF6C2));
 
     internal static Sprite MagicHeader => magicHeader ?? (magicHeader = Frame("MedievalMagicHeader",
         0x10091B, 0x442857, 0x9D6BC9, 0x2C1A39, 0x684084, 0x3C2350, 0xDFB7FA));

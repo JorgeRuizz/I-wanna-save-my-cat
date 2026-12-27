@@ -24,6 +24,8 @@
 public class AbilityBookGameInfo
 {
     /// <summary>El nombre del minijuego, arriba de la página.</summary>
+    // Las fichas informativas y los libros sellados no tienen índice.
+    public int GameIndex = -1;
     public string Title = "Minijuego";
 
     /// <summary>Carátula pixel art propia del desafío. Se muestra junto al

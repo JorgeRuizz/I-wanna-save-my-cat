@@ -32,8 +32,9 @@ public class BookEscortPad : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
     /// <summary>Semitransparentes a propósito: están ENCIMA de la pelea, y lo
     /// que hay debajo es más importante que ellas. Se ven lo suficiente para
     /// apuntarles y lo bastante poco para no esconder a un goblin.</summary>
-    private static readonly Color Face = new Color(0.12f, 0.11f, 0.16f, 0.45f);
-    private static readonly Color Ink = new Color(0.92f, 0.90f, 0.98f, 0.6f);
+    private static readonly Color Face = new Color(1f, 1f, 1f, 0.76f);
+    private static Sprite tipSprite;
+    private Image plate;
 
     /// <summary>Alto del panel de barras de la ventanita, y su margen: el pad
     /// tiene que quedar por encima. Salen de
@@ -98,11 +99,8 @@ public class BookEscortPad : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
         rect.sizeDelta = new Vector2(ButtonSize, ButtonSize);
 
         Image face = obj.GetComponent<Image>();
+        face.sprite = AbilityHudArt.Plate;
         face.color = Face;
-
-        Outline outline = obj.AddComponent<Outline>();
-        outline.effectColor = new Color(0f, 0f, 0f, 0.9f);
-        outline.effectDistance = new Vector2(1f, -1f);
 
         // El triángulo adentro, girado. Reusa el dibujo que ya existe en vez
         // de dibujar cuatro flechas distintas: una sola apunta arriba y las
@@ -114,15 +112,21 @@ public class BookEscortPad : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
         tipRect.anchorMin = new Vector2(0.5f, 0.5f);
         tipRect.anchorMax = new Vector2(0.5f, 0.5f);
         tipRect.pivot = new Vector2(0.5f, 0.5f);
-        tipRect.sizeDelta = new Vector2(ButtonSize * 0.55f, ButtonSize * 0.55f);
+        tipRect.sizeDelta = new Vector2(9f, 9f);
         tipRect.localRotation = Quaternion.Euler(0f, 0f, spin);
 
         Image tipImage = tip.GetComponent<Image>();
-        tipImage.sprite = QuickShopIconFactory.ArrowUp(20, Color.white);
-        tipImage.color = Ink;
+        if (tipSprite == null)
+            tipSprite = AbilityHudArt.Render("FlechaDeEscolta", new[] {
+                "....o....", "...oio...", "..oka9o..", ".oiaa99o.", "oka9a998o",
+                "ooo9a8ooo", "...998...", "...798...", "...ooo..."
+            });
+        tipImage.sprite = tipSprite;
         tipImage.raycastTarget = false;
 
-        obj.AddComponent<BookEscortPad>().direction = direction;
+        BookEscortPad control = obj.AddComponent<BookEscortPad>();
+        control.direction = direction;
+        control.plate = face;
     }
 
     /// <summary>Avisa UNA VEZ por partida que el pad recibio un clic.
@@ -147,21 +151,25 @@ public class BookEscortPad : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
             Debug.Log("BookEscortPad: el clic SI llega al boton (" + direction + ").", this);
         }
 
+        if (plate != null) plate.color = Color.white;
         BookEscortInput.Set(direction, true);
     }
 
     public void OnPointerUp(PointerEventData eventData)
     {
+        if (plate != null) plate.color = Face;
         BookEscortInput.Set(direction, false);
     }
 
     public void OnPointerExit(PointerEventData eventData)
     {
+        if (plate != null) plate.color = Face;
         BookEscortInput.Set(direction, false);
     }
 
     private void OnDisable()
     {
+        if (plate != null) plate.color = Face;
         BookEscortInput.Set(direction, false);
     }
 }

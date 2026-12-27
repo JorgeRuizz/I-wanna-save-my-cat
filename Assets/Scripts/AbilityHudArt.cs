@@ -131,6 +131,16 @@ internal static class AbilityHudArt
                     "..1341.1341.", "..1231.1231.", "..1341.1341.", "..1341.1341.",
                     "..1221.1221.", "...11...11..", "............", "............" };
                 break;
+            case "Speaker":
+                art = new[] { "............", ".....oo.....", "....o4o..j..", "...o43o...b.",
+                    ".oo433o.b.j.", ".o4232o.j.j.", ".o3232o.j.j.", ".oo322o.b.j.",
+                    "...o32o...b.", "....o2o..j..", ".....oo.....", "............" };
+                break;
+            case "SpeakerMuted":
+                art = new[] { "............", ".....oo.....", "....o3o.....", "...o32o.....",
+                    ".oo322o.t.t.", ".o3221o..t..", ".o3221o.t.t.", ".oo221o.....",
+                    "...o21o.....", "....o1o.....", ".....oo.....", "............" };
+                break;
             case "Shop":
                 art = new[] { "............", "....5555....", "...567765...", "...56..65...",
                     "..55555555..", "..56777765..", "..56799765..", "..56789765..",
@@ -186,20 +196,26 @@ internal static class AbilityHudArt
             new Vector4(border, border, border, border));
     }
 
-    private static Sprite Render(string name, string[] art)
+    // El martillo usa el mismo dibujo para el botón y el cursor de 32 px.
+    // Sólo la copia que necesita contorno para el ratón conserva los píxeles en CPU.
+    internal static Sprite Render(string name, string[] art, int size = 0,
+        Color? tint = null, bool readable = false)
     {
-        int width = art[0].Length;
-        int height = art.Length;
+        int width = size > 0 ? size : art[0].Length;
+        int height = size > 0 ? size : art.Length;
         Color32[] pixels = new Color32[width * height];
 
         for (int y = 0; y < height; y++)
         {
-            string row = art[y];
+            string row = art[size > 0 ? y * art.Length / height : y];
             int offset = (height - 1 - y) * width;
             for (int x = 0; x < width; x++)
             {
-                char pixel = row[x];
-                if (pixel != '.') pixels[offset + x] = Palette[pixel];
+                char pixel = row[size > 0 ? x * row.Length / width : x];
+                if (pixel == '.') continue;
+                Color32 ink = Palette[pixel];
+                pixels[offset + x] = tint.HasValue
+                    ? (Color32)((Color)ink * tint.Value) : ink;
             }
         }
 
@@ -210,7 +226,7 @@ internal static class AbilityHudArt
             wrapMode = TextureWrapMode.Clamp
         };
         texture.SetPixels32(pixels);
-        texture.Apply(false, true);
+        texture.Apply(false, !readable);
         Sprite sprite = Sprite.Create(texture, new Rect(0, 0, width, height),
             new Vector2(0.5f, 0.5f), width, 0, SpriteMeshType.FullRect);
         sprite.name = name;

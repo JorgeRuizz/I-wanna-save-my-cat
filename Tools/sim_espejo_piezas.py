@@ -780,8 +780,8 @@ exigir('GameplayTimeScale.RequestPause' in tablero and
 exigir('Application.Quit' in tablero, 'tendria que poder salir del juego')
 
 # El mismo boton cambia de cara.
-exigir('QuickShopIconFactory.Play' in tablero and
-       'QuickShopIconFactory.Pause' in tablero,
+exigir('PauseMenuGlyphs.Play' in tablero and
+       'AbilityHudArt.SystemIcon("Pause")' in tablero,
        'el boton de pausa tendria que cambiar a reanudar')
 
 # Y NO abre el menu, que es lo que daria acceso a la Tienda.
@@ -805,15 +805,17 @@ exigir('MirrorRepairIconFactory' in tablero,
        'el total tendria que llevar el icono de reparar, para no confundirse '
        'con las monedas que tenes')
 
-m = re.search(r'sizeDelta = new Vector2\(([\d.]+)f, ([\d.]+)f\);', tablero)
-exigir(m is not None and float(m.group(1)) <= 190,
-       'la barra tendria que ser compacta: con 220 quedaba un hueco vacio '
-       'en el medio')
-print('   y cuanto falta en total, en una barra de %.0fx%.0f'
-      % (float(m.group(1)), float(m.group(2))))
+# Medir la barra de combate y la de reparación, no el primer icono del HUD.
+def medida_hud(nombre):
+    return float(re.search(r'const float ' + nombre + r' = ([\d.]+)f;', tablero)[1])
 
-control(float(m.group(1)) >= 220, 'la barra vieja (220) deberia ser rechazada')
-print('   control ok: la barra vieja de 220 no pasa')
+
+_al_jugar = 2 * medida_hud('BarPadding') + 4 * medida_hud('ButtonSize') + 3 * medida_hud('ButtonGap')
+_al_reparar = _al_jugar + 2 * (medida_hud('ReadoutWidth') + medida_hud('ButtonGap'))
+exigir(_al_jugar <= 190 and _al_reparar < 960 / 3,
+       'la barra de combate debe ser compacta y la de reparación caber en el tercio central')
+print('   barra en combate %.0f, en reparación %.0f' % (_al_jugar, _al_reparar))
+control(_al_jugar >= 220, 'la barra vieja (220) deberia ser rechazada')
 
 # Se esconde bajo una ventana grande: es el bug que ya se arreglo una vez.
 exigir('FullScreenPanels.AnyOpen' in tablero,
@@ -871,9 +873,9 @@ if m:
            'sin numero, un pedazo de mas de diez no dice cuanto falta')
 
     # La moneda queda; el espejito no, que era redundante.
-    exigir('QuickShopIconFactory.Coin' in cuerpo_badge,
+    exigir('PauseMenuGlyphs.Coin' in cuerpo_badge,
            'tendria que quedar la moneda: es la mitad que informa')
-    exigir('MirrorRepairIconFactory' not in cuerpo_badge,
+    exigir('MirrorRepairIconFactory.Build(' not in cuerpo_badge,
            'el espejito adentro de cada pedazo es redundante: la pantalla '
            'entera es el espejo')
 
@@ -1047,47 +1049,41 @@ print('--- 9c. la pastilla no puede parecer vacia ---')
 # pastilla se leia como una cajita vacia, como un espacio reservado para un
 # precio que nunca llego.
 
-m = re.search(r'PipDue = new Color\(([\d.]+)f, ([\d.]+)f, ([\d.]+)f, ([\d.]+)f\)',
-              bloques)
-exigir(m is not None, 'tendria que haber un color de pip pendiente')
+# Las gemas usan varios colores. Medir su interior, excluyendo el
+# contorno y la transparencia, contra los dos fondos reales de la placa.
+arte_hud = sin_comentarios(leer('AbilityHudArt.cs'))
+gemas = sin_comentarios(leer('MirrorRepairIconFactory.cs'))
+paleta = {clave: tuple(float(v) / 255 for v in rgba.split(','))
+          for clave, rgba in re.findall(r"'(.)', new Color32\(([\d, ]+)\)", arte_hud)}
 
-if m:
-    _r, _g, _b, _a = [float(m.group(i)) for i in (1, 2, 3, 4)]
 
-    exigir(_a >= 0.6,
-           'el pip pendiente tiene que verse: con alfa %.2f la pastilla '
-           'parece vacia' % _a)
+def luminosidad(color):
+    return sum(k * valor for k, valor in zip((0.299, 0.587, 0.114), color))
 
-    # Y tiene que contrastar contra el fondo de la pastilla.
-    mf = re.search(r'Badge = new Color\(([\d.]+)f, ([\d.]+)f, ([\d.]+)f, ([\d.]+)f\)',
-                   bloques)
-    if mf:
-        _fondo = [float(mf.group(i)) for i in (1, 2, 3)]
-        _luz_pip = 0.299 * _r + 0.587 * _g + 0.114 * _b
-        _luz_fondo = 0.299 * _fondo[0] + 0.587 * _fondo[1] + 0.114 * _fondo[2]
 
-        exigir(abs(_luz_pip - _luz_fondo) > 0.2,
-               'el pip pendiente no contrasta con el fondo de la pastilla '
-               '(%.2f contra %.2f)' % (_luz_pip, _luz_fondo))
+def medir_gema(nombre):
+    fuente = gemas.split('Render("' + nombre + '"', 1)[1].split('}', 1)[0]
+    filas = re.findall(r'"([^"]+)"', fuente)
+    exigir(len(filas) == _pip and all(len(f) == _pip for f in filas),
+           'la gema no coincide con su tamaño en la pastilla')
+    colores = [paleta[c] for c in ''.join(filas) if c not in '.o']
+    exigir(len(colores) >= 9 and min(c[3] for c in colores) >= 0.6,
+           'la gema tiene pocos pixeles visibles o queda transparente')
+    return sum(map(luminosidad, colores)) / len(colores)
 
-        print('   pip pendiente con alfa %.2f y luminancia %.2f contra fondo %.2f'
-              % (_a, _luz_pip, _luz_fondo))
 
-    # Pero sin competir con el pagado: el dorado tiene que seguir saltando.
-    mp = re.search(r'PipPaid = new Color\(([\d.]+)f, ([\d.]+)f, ([\d.]+)f\)', bloques)
-    if mp:
-        _pagado = [float(mp.group(i)) for i in (1, 2, 3)]
-        _luz_pagado = 0.299 * _pagado[0] + 0.587 * _pagado[1] + 0.114 * _pagado[2]
-
-        exigir(_luz_pagado > _luz_pip + 0.2,
-               'el pip pagado tiene que saltar mas que el pendiente '
-               '(%.2f contra %.2f)' % (_luz_pagado, _luz_pip))
-        print('   y el pagado salta mas (%.2f): se ve cual es cual'
-              % _luz_pagado)
-
-    # CONTROL: el valor viejo.
-    control(0.18 >= 0.6, 'el alfa viejo (0.18) deberia ser rechazado')
-    print('   control ok: el alfa viejo de 0.18 no pasa')
+_luz_pip = medir_gema('RepairDue')
+_luz_pagado = medir_gema('RepairPaid')
+_fondo = max(luminosidad(paleta[c]) for c in 'JK')
+exigir('AbilityHudArt.StylePlate(background, Badge' in bloques
+       and 'MirrorRepairIconFactory.Pip(pip < lit)' in bloques,
+       'el cartel debe mostrar las gemas segun el pago')
+exigir(_luz_pip > _fondo + 0.2, 'la gema pendiente no se distingue del fondo')
+exigir(_luz_pagado > _luz_pip + 0.2, 'la gema pagada no se distingue de la pendiente')
+control(_luz_pip * 0.18 + _fondo * 0.82 > _fondo + 0.2,
+        'la opacidad antigua deberia ser rechazada')
+print('   luminancia de fondo %.2f, pendiente %.2f y pagado %.2f'
+      % (_fondo, _luz_pip, _luz_pagado))
 
 
 # ============================================================

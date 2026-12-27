@@ -479,12 +479,11 @@ public class BalanceMiniGame : MonoBehaviour
             // mismo que usa la entrega de la recompensa, así que los tres no
             // pueden decir cosas distintas — que es exactamente lo que se
             // pidió evitar.
-            Label = DifficultyName(level).ToUpper()
+            Label = GameLanguage.Translate(DifficultyName(level)).ToUpperInvariant()
                 + "   ·   " + Clock(TimeLimit(level))
                 + "   ·   " + CompactRange(level),
             Color = color,
-            Emblem = level == DifficultyLevel.Facil ? BannerSymbols.Leaf
-                : level == DifficultyLevel.Normal ? BannerSymbols.Star : BannerSymbols.Flame,
+            Emblem = BookChallengeHud.Difficulty(level),
 
             // SEMILLA NUEVA. Elegir dificultad es empezar de cero: el largo
             // del recorrido sale de la dificultad, así que el mapa de Fácil no
@@ -545,7 +544,7 @@ public class BalanceMiniGame : MonoBehaviour
         int min, max;
         AbilityBookRewards.LevelRange(level, out min, out max);
 
-        return min == max ? "+" + min : "+" + min + " a " + max;
+        return min == max ? "+" + min : "+" + min + (GameLanguage.IsEnglish ? " to " : " a ") + max;
     }
 
     /// <summary>El Game Over del desafío.
@@ -1823,7 +1822,7 @@ public class BalanceMiniGame : MonoBehaviour
         dagger.SetAimGuide(MiniGameAimGuide.Create(map.transform, ballBrain, map, BallBounciness));
 
         BuildTimer(host.transform);
-        BuildProgressBar(host.transform);
+        progressBarFill = BookChallengeHud.Progress(host.transform, currentProgress, false);
         BuildPauseButton(host.transform);
         BuildExitButton(host.transform);
 
@@ -2039,103 +2038,9 @@ public class BalanceMiniGame : MonoBehaviour
     /// menos posible del tablero.</summary>
     private void BuildTimer(Transform parent)
     {
-        timeLabel = HudPlate(parent, "Reloj", 6f, 76f, ShopStatIconFactory.Hourglass,
+        timeLabel = BookChallengeHud.Plate(parent, "Reloj", 6f, 76f, ShopStatIconFactory.Hourglass,
             Color.white, null);
         RefreshTimer();
-    }
-
-    // Las tres placas comparten arte y tipografía. Solo los dos botones
-    // interceptan pulsaciones; la esquina del reloj sigue siendo jugable.
-    private static Text HudPlate(Transform parent, string name, float offset, float width,
-        Sprite glyph, Color tint, UnityEngine.Events.UnityAction press)
-    {
-        GameObject obj = new GameObject(name, typeof(RectTransform), typeof(Image));
-        obj.transform.SetParent(parent, false);
-        Image background = obj.GetComponent<Image>();
-        RectTransform rect = background.rectTransform;
-        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(offset > 0f ? 0f : 1f, 1f);
-        rect.anchoredPosition = new Vector2(offset, -6f);
-        rect.sizeDelta = new Vector2(width, 28f);
-        MedievalMenuArt.Style(background, press == null ? MedievalMenuArt.Slot : MedievalMenuArt.Button, tint);
-        background.pixelsPerUnitMultiplier = 1.8f;
-        background.raycastTarget = press != null;
-        if (press != null)
-        {
-            Button button = obj.AddComponent<Button>();
-            button.targetGraphic = background;
-            button.onClick.AddListener(press);
-        }
-
-        Image icon = new GameObject("Emblema", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
-        icon.transform.SetParent(rect, false);
-        icon.rectTransform.anchorMin = icon.rectTransform.anchorMax = new Vector2(0f, 0.5f);
-        icon.rectTransform.anchoredPosition = new Vector2(16f, 0f);
-        icon.rectTransform.sizeDelta = Vector2.one * 16f;
-        icon.sprite = glyph;
-        icon.preserveAspect = true;
-        icon.raycastTarget = false;
-
-        Text label = new GameObject("Texto", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
-        label.transform.SetParent(rect, false);
-        Stretch(label.rectTransform);
-        label.rectTransform.offsetMin = new Vector2(24f, 2f);
-        label.rectTransform.offsetMax = new Vector2(-7f, -2f);
-        label.font = UiFont.Pixel;
-        label.fontStyle = FontStyle.Bold;
-        label.alignment = TextAnchor.MiddleCenter;
-        label.color = MedievalMenuArt.Text;
-        label.raycastTarget = false;
-        label.resizeTextForBestFit = true;
-        label.resizeTextMinSize = 9;
-        label.resizeTextMaxSize = label.fontSize = press == null ? 13 : 11;
-        return label;
-    }
-
-    private void BuildProgressBar(Transform parent)
-    {
-        GameObject trackObject = new GameObject("ProgresoDelRecorrido", typeof(RectTransform), typeof(Image));
-        trackObject.transform.SetParent(parent, false);
-
-        RectTransform trackRect = trackObject.GetComponent<RectTransform>();
-        // Los botones de pausa y salida ocupan la franja superior. El progreso
-        // ahora vive centrado en el borde inferior para no quedar debajo de
-        // ninguno de ellos.
-        trackRect.anchorMin = new Vector2(0.2f, 0f);
-        trackRect.anchorMax = new Vector2(0.8f, 0f);
-        trackRect.pivot = new Vector2(0.5f, 0f);
-        trackRect.anchoredPosition = new Vector2(0f, 7f);
-        trackRect.sizeDelta = new Vector2(0f, 13f);
-
-        Image track = trackObject.GetComponent<Image>();
-        MedievalMenuArt.Style(track, MedievalMenuArt.Slot, Color.white);
-        track.pixelsPerUnitMultiplier = 3f;
-        track.raycastTarget = false;
-
-        GameObject fillObject = new GameObject("Relleno", typeof(RectTransform), typeof(Image));
-        fillObject.transform.SetParent(trackObject.transform, false);
-        RectTransform fillRect = fillObject.GetComponent<RectTransform>();
-        fillRect.anchorMin = Vector2.zero;
-        fillRect.anchorMax = Vector2.one;
-        fillRect.offsetMin = new Vector2(6f, 3f);
-        fillRect.offsetMax = new Vector2(-6f, -3f);
-
-        progressBarFill = fillObject.GetComponent<Image>();
-        progressBarFill.type = Image.Type.Filled;
-        progressBarFill.fillMethod = Image.FillMethod.Horizontal;
-        progressBarFill.fillOrigin = (int)Image.OriginHorizontal.Left;
-        progressBarFill.fillAmount = currentProgress;
-        progressBarFill.sprite = BalanceBookArt.Progress;
-        progressBarFill.raycastTarget = false;
-        for (int end = 0; end < 2; end++)
-        {
-            Image jewel = new GameObject("Rubí", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
-            jewel.transform.SetParent(trackRect, false);
-            jewel.rectTransform.anchorMin = jewel.rectTransform.anchorMax = new Vector2(end, 0.5f);
-            jewel.rectTransform.anchoredPosition = Vector2.zero;
-            jewel.rectTransform.sizeDelta = Vector2.one * 15f;
-            jewel.sprite = BalanceBookArt.Clasp;
-            jewel.raycastTarget = false;
-        }
     }
 
     // ==================================================== los checkpoints
@@ -2855,7 +2760,7 @@ public class BalanceMiniGame : MonoBehaviour
         // tiene que traer el botón de vuelta.
         if (finished) return;
 
-        Text label = HudPlate(parent, "Pausa", -6f, 84f, AbilityHudArt.SystemIcon("Pause"),
+        Text label = BookChallengeHud.Plate(parent, "Pausa", -6f, 84f, AbilityHudArt.SystemIcon("Pause"),
             MedievalMenuArt.Primary, PauseFromButton);
         label.text = "PAUSAR";
         pauseButton = label.transform.parent.gameObject;
@@ -2864,7 +2769,7 @@ public class BalanceMiniGame : MonoBehaviour
     private void BuildExitButton(Transform parent)
     {
         if (finished) return;
-        Text label = HudPlate(parent, "SalirDelMinijuego", -94f, 76f, PauseMenuGlyphs.Exit,
+        Text label = BookChallengeHud.Plate(parent, "SalirDelMinijuego", -94f, 76f, PauseMenuGlyphs.Exit,
             MedievalMenuArt.Danger, ExitToFight);
         label.text = "SALIR";
     }
@@ -2928,8 +2833,9 @@ public class BalanceMiniGame : MonoBehaviour
             // La dificultad va acá y no en el tablero: se elige una vez y
             // después no cambia, así que no hace falta tenerla delante de los
             // ojos como el reloj — alcanza con poder consultarla.
-            window.AttemptsLabel.text = DifficultyName(difficulty)
-                + "   ·   intentos ilimitados   ·   caídas:  " + falls;
+            window.AttemptsLabel.text = GameLanguage.Translate(DifficultyName(difficulty))
+                + (GameLanguage.IsEnglish ? "   ·   Unlimited attempts   ·   Falls  "
+                    : "   ·   intentos ilimitados   ·   caídas:  ") + falls;
         }
 
         if (window.ResultLabel == null) return;
@@ -2938,19 +2844,7 @@ public class BalanceMiniGame : MonoBehaviour
         else if (hasKey) window.ResultLabel.text = "Resultado:  tienes la llave — al candado";
         else window.ResultLabel.text = "Resultado:  busca la llave";
 
-        // EL ESTADO DE LA HABILIDAD Y SU RECOMPENSA, leídos del progreso de
-        // verdad en cada refresco (ver `AbilityBookRewards`). No hay una copia
-        // que se pueda quedar vieja: al ganar, la misma línea que entregó la
-        // mejora es la que después se lee acá.
-        if (window.AbilityStateLabel != null)
-        {
-            window.AbilityStateLabel.text = AbilityBookRewards.StateText(ability);
-        }
-
-        if (window.RewardLabel == null) return;
-
-        window.RewardLabel.text = "Al vencer en " + DifficultyName(difficulty) + ":  "
-            + AbilityBookRewards.RewardText(ability, difficulty);
+        window.RefreshRewards(difficulty, DifficultyName(difficulty));
     }
 
     private void ShowResult(string text)

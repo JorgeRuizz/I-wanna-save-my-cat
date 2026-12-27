@@ -34,11 +34,8 @@ using UnityEngine;
 /// Haber llegado sigue siendo necesario para poder comprarla, pero eso no se
 /// dibuja: se cuenta solo, porque llegar es lo que abre el cartel.
 ///
-/// Se reusan `CandelabraSpriteFactory.Unlit` y `.Lit`, que son los dibujos del
-/// candelabro que el juego ya tiene en los pasillos de la torre. No es por
-/// ahorro: es que el jugador ya aprendio en la torre que un candelabro apagado
-/// se puede encender y que uno encendido marca un lugar: aca no tiene que
-/// aprender nada nuevo.
+/// El candelabro del libro lleva la misma incrustación que la llave.
+/// El cambio de mechas a llamas y el halo señalan el retorno activo.
 ///
 /// ====================== EL ESTADO NO VIVE ACA ======================
 ///
@@ -64,8 +61,6 @@ public class MiniGameCandle : MonoBehaviour
     /// menu una y otra vez.</summary>
     private const float LeaveDistance = 1.15f;
 
-    private static readonly Color UnlitColor = new Color(0.42f, 0.44f, 0.52f);
-    private static readonly Color LitColor = new Color(1f, 0.88f, 0.55f);
     private static readonly Color HaloColor = new Color(1f, 0.82f, 0.35f, 0.33f);
 
     private BalanceMiniGame game;
@@ -113,8 +108,7 @@ public class MiniGameCandle : MonoBehaviour
         bodyObj.transform.SetParent(transform, false);
 
         body = bodyObj.AddComponent<SpriteRenderer>();
-        body.sprite = CandelabraSpriteFactory.Unlit;
-        body.color = UnlitColor;
+        body.sprite = BalanceRelics.Candle(false, false);
 
         // Un escalon por encima de la llave y el candado del minijuego, que
         // estan en 4: la vela marca un lugar del camino y no puede quedar
@@ -212,8 +206,7 @@ public class MiniGameCandle : MonoBehaviour
 
         if (body != null)
         {
-            body.sprite = lit ? CandelabraSpriteFactory.Lit : CandelabraSpriteFactory.Unlit;
-            body.color = lit ? LitColor : UnlitColor;
+            body.sprite = BalanceRelics.Candle(lit, (int)(Time.time * 6f) % 2 == 1);
         }
 
         if (halo == null) return;

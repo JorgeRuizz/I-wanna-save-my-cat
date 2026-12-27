@@ -44,7 +44,7 @@ public static class LooseTongueCurse
     /// sobre la que le queda. Es lo que se pidio, y ademas es lo correcto: un
     /// castigo proporcional a lo que te queda nunca te mata y se vuelve
     /// inofensivo justo cuando deberia dar miedo.</summary>
-    private const float FractionPerWord = 0.03f;
+    internal const float FractionPerWord = 0.03f;
 
     /// <summary>Cuantas palabras censuradas puede tener una frase.</summary>
     private static readonly Vector2Int WordsPerPhrase = new Vector2Int(1, 5);

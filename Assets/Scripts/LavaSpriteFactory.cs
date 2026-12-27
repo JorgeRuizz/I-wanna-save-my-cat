@@ -101,95 +101,71 @@ public static class LavaSpriteFactory
     /// saber cuándo soltar la erupción, y tiene que vivir en un solo lado.</summary>
     public const int BubbleBurstFrame = 4;
 
-    // ------------------------------------------------------------- TIRA HUD
-    //
-    // Lo mismo pero para el HUD: una tira de lava larga y baja, en vez de una
-    // celda cuadrada del mapa. La usa la base de la torre de progreso (ver
-    // `TowerGround`), donde la torre se apoya directamente sobre la lava.
-    //
-    // Se pide acá y no se dibuja allá para que haya UN SOLO lugar donde vive
-    // el aspecto de la lava: si mañana se cambia un color o la densidad de las
-    // manchitas, la del mapa y la del HUD siguen pareciéndose. Lo único que
-    // cambia es el tamaño del lienzo y los Pixels Per Unit.
+    // Tira del HUD. Solo cambian las corrientes y las burbujas entre cuadros.
+    // Usar un ciclo distinto evita cambiar la animación de cada pozo del mapa.
+    public const int StripFrames = 16;
+    private static readonly Color StripCrust = new Color32(35, 16, 34, 255);
+    private static readonly Color StripRim = new Color32(101, 35, 39, 255);
+    private static readonly Color StripSpark = new Color32(255, 213, 93, 255);
 
-    /// <summary>La tira de roca derretida, plana y con sus manchitas.
-    ///
-    /// Las dos filas de ABAJO van en el tono más oscuro: la tira no tiene piso
-    /// debajo, así que sin eso su borde inferior se vería como un corte limpio
-    /// —como si alguien hubiera recortado un rectángulo— en vez de como lava
-    /// que sigue hacia abajo y se pierde.
-    ///
-    /// No se cachea a propósito: el tamaño es un parámetro, y un caché que
-    /// ignorara el tamaño devolvería la tira equivocada al segundo que la
-    /// pidiera distinta. Quien la usa la pide una vez y se la guarda.</summary>
     public static Sprite Strip(int width, int height)
     {
         Texture2D tex = ProceduralSpriteUtils.NewTransparentTexture(width, height);
-
-        for (int y = 0; y < height; y++)
+        for (int x = 0; x < width; x++)
         {
-            Color baseColor = y < 2 ? LavaSink : LavaDeep;
-            for (int x = 0; x < width; x++) tex.SetPixel(x, y, baseColor);
+            int rock = 1 + (x / 5 + x / 11) % 3;
+            for (int y = 0; y < height; y++)
+            {
+                Color c = y == 0 ? LavaSink : y < rock ? StripCrust :
+                    y == rock ? StripRim : y == rock + 1 ? LavaHot :
+                    y == height - 1 ? LavaDark : y > height - 4 ? LavaMid : LavaDeep;
+                tex.SetPixel(x, y, c);
+            }
         }
-
-        System.Random rng = new System.Random(7777);
-
-        // La misma densidad de manchitas que una celda del mapa, reescalada al
-        // área de la tira — así las dos se ven igual de "sucias" por más que
-        // una sea mucho más grande que la otra.
-        float scale = width * height / 256f;
-
-        ScatterIn(tex, width, height, rng, Mathf.RoundToInt(9 * scale), LavaDark, 2);
-        ScatterIn(tex, width, height, rng, Mathf.RoundToInt(5 * scale), LavaMid, 1);
-        ScatterIn(tex, width, height, rng, Mathf.RoundToInt(2 * scale), LavaHot, 1);
-
-        tex.Apply();
-
-        // Pixels Per Unit = 1: en un Canvas el tamaño final lo decide el
-        // RectTransform, no el sprite (misma convención que `TowerSpriteFactory`).
+        tex.Apply(false, true);
         return Sprite.Create(tex, new Rect(0f, 0f, width, height), new Vector2(0.5f, 1f), 1f);
     }
 
-    /// <summary>Un cuadro de brasas para la tira. Mismo criterio que `Glow`:
-    /// pocos píxeles encendidos, repartidos distinto en cada cuadro.</summary>
     public static Sprite StripGlow(int width, int height, int frame)
     {
         Texture2D tex = ProceduralSpriteUtils.NewTransparentTexture(width, height);
-        System.Random rng = new System.Random(8800 + frame);
-
-        float scale = width * height / 256f;
-        int embers = Mathf.Max(2, Mathf.RoundToInt((3 + frame % 2) * scale));
-
-        for (int i = 0; i < embers; i++)
+        for (int x = 0; x < width; x++)
         {
-            int x = rng.Next(0, width);
-
-            // Nunca en las dos filas de abajo: ahí la tira se está apagando
-            // hacia la profundidad, y una brasa viva en el borde inferior
-            // rompería justamente esa lectura.
-            int y = rng.Next(2, Mathf.Max(3, height));
-
-            SetPixelInTex(tex, width, height, x, y, LavaGlow);
-
-            if (rng.Next(0, 2) == 0) SetPixelInTex(tex, width, height, x + 1, y, LavaHot);
+            // Dos corrientes en sentidos opuestos con costras que se abren.
+            int back = (x + frame) % StripFrames;
+            int front = (x + StripFrames - frame) % StripFrames;
+            int y = height - 3 + (back < 4 ? 1 : back < 10 ? 0 : -1);
+            SetPixelInTex(tex, width, height, x, y, back < 6 ? LavaGlow : LavaHot);
+            if (back < 3) SetPixelInTex(tex, width, height, x, y - 1, LavaHot);
+            int edge = 2 + (x / 5 + x / 11) % 3;
+            if (front < 6) SetPixelInTex(tex, width, height, x, edge, front < 2 ? StripSpark : LavaGlow);
+            if (front > 9 && front < 14) SetPixelInTex(tex, width, height, x, edge + 1, LavaMid);
         }
-
-        tex.Apply();
-
+        for (int x = 5; x < width; x += 19)
+        {
+            int age = (frame + x * 3) % StripFrames;
+            if (age > 6) continue;
+            int y = height - 3;
+            if (age < 4)
+            {
+                int r = 1 + age / 2;
+                for (int i = -r; i <= r; i++)
+                {
+                    int dy = r - Mathf.Abs(i);
+                    SetPixelInTex(tex, width, height, x + i, y + dy, i <= 0 ? StripSpark : LavaGlow);
+                    SetPixelInTex(tex, width, height, x + i, y + dy - 1, LavaHot);
+                }
+            }
+            else
+            {
+                int offset = age - 2;
+                y += 6 - age;
+                SetPixelInTex(tex, width, height, x + offset, y, LavaGlow);
+                SetPixelInTex(tex, width, height, x - offset, y, StripSpark);
+            }
+        }
+        tex.Apply(false, true);
         return Sprite.Create(tex, new Rect(0f, 0f, width, height), new Vector2(0.5f, 1f), 1f);
-    }
-
-    private static void ScatterIn(Texture2D tex, int width, int height, System.Random rng,
-        int count, Color color, int maxRun)
-    {
-        for (int i = 0; i < count; i++)
-        {
-            int x = rng.Next(0, width);
-            int y = rng.Next(2, Mathf.Max(3, height));
-            int run = rng.Next(1, maxRun + 1);
-
-            for (int d = 0; d < run; d++) SetPixelInTex(tex, width, height, x + d, y, color);
-        }
     }
 
     private static void SetPixelInTex(Texture2D tex, int width, int height, int x, int y, Color color)

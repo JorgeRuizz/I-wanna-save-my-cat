@@ -262,9 +262,8 @@ def pixeles_del_mago():
     """Todos los pixeles opacos de la hoja de caminata, con su repeticion.
 
     SE MIRA EL DIBUJO ENTERO y no un color elegido a dedo. El mas repetido es
-    el contorno casi negro, contra el que cualquier cosa parece una mejora; y
-    el mas claro de todos es un dorado del baston, que ya era dorado antes de
-    la compra. Lo que decide si el efecto "se nota" es como se lee el
+    el contorno oscuro y el pelo ya tiene brillos dorados antes de la
+    compra. Lo que decide si el efecto "se nota" es como se lee el
     personaje completo, o sea el promedio pesado por cuantas veces aparece
     cada color."""
     try:
@@ -272,9 +271,16 @@ def pixeles_del_mago():
     except ImportError:
         return None
 
-    ruta = os.path.join(RAIZ, 'Assets', '1 Characters', '3',
-                        'Purple_Wizard_Walk_sheet.png')
-    if not os.path.exists(ruta):
+    # Resolver la misma caminata que usa la escena evita probar una hoja archivada.
+    escena = leer('Assets/Scenes/SampleScene.unity')
+    ref = re.search(r'walkDownSheet: \{fileID: \d+, guid: ([0-9a-f]{32})', escena)
+    if not chequear(ref, 'no se encontró walkDownSheet en la escena'):
+        return None
+    carpeta = os.path.join(RAIZ, 'Assets', '1 Characters', '3')
+    ruta = next((os.path.join(carpeta, f[:-5]) for f in os.listdir(carpeta)
+                 if f.endswith('.png.meta') and 'guid: ' + ref.group(1)
+                 in leer(os.path.join(carpeta, f))), None)
+    if not chequear(ruta and os.path.isfile(ruta), 'falta la caminata activa del mago'):
         return None
 
     hoja = Image.open(ruta).convert('RGBA')

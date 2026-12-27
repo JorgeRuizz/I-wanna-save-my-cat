@@ -1,10 +1,8 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-/// <summary>Carátulas pixel art de los tres desafíos del libro. La primera
-/// usa el sprite real del Centro de Energía junto a un pozo de lava dibujado
-/// con la paleta de LavaSpriteFactory. Las otras dos son conceptos temporales
-/// hasta que se definan sus minijuegos.</summary>
+/// <summary>Carátulas del librero, del objeto en el suelo y de las fichas
+/// del archivo. Todas conservan el mismo tamaño, pivote y escala.</summary>
 public static class AbilityBookCoverFactory
 {
     private const int Width = 72;
@@ -17,11 +15,7 @@ public static class AbilityBookCoverFactory
     private static Sprite circuitCover;
 
     private static readonly Color LeatherDark = new Color(0.12f, 0.07f, 0.06f);
-    private static readonly Color Leather = new Color(0.27f, 0.15f, 0.10f);
-    private static readonly Color LeatherLight = new Color(0.39f, 0.22f, 0.13f);
     private static readonly Color Gold = new Color(0.78f, 0.58f, 0.22f);
-    private static readonly Color Page = new Color(0.85f, 0.77f, 0.60f);
-    private static readonly Color Void = new Color(0.06f, 0.07f, 0.12f);
     private static readonly Color LavaDeep = new Color(0.29f, 0.07f, 0.05f);
     private static readonly Color LavaMid = new Color(0.56f, 0.16f, 0.05f);
     private static readonly Color LavaHot = new Color(0.94f, 0.42f, 0.09f);
@@ -87,48 +81,110 @@ public static class AbilityBookCoverFactory
         return tex;
     }
 
+    // Latón sobre cuero berenjena. Cada punto de la tapa ocupa 2×2 píxeles
+    // en el sprite final. El círculo negro aloja el Centro que corresponde
+    // al piso y el candado rojo identifica el primer desafío.
+    private static Sprite worldBinding;
+    private static readonly string[] WorldArt =
+    {
+        "....................................",
+        "...oooooooooooooooooooooooooooooo...",
+        "..o57777aaaaa57o777777777o75aaaaao..",
+        "..o7976oa7a657oOOooOoOooOOo756a77o..",
+        "..o8765oa9o57o66o76oao67o66o75o97o..",
+        "..o5555oa657oooo7559a9557oooo7567o..",
+        "..oLNIoNa57oJJJJJo9iwiaoJJNJJo756o..",
+        "..oLNIoN57oJJJJJo669a966oJNJJJo75o..",
+        "..oLNIoN7ooJJJJJJoo8a8ooJJNJJJoo7o..",
+        "..oLNIoNo6oJ3JJooaaao999ooNJ3Jo6oo..",
+        "..o7976oO6o4w3oaa555555599o4w3o6Ko..",
+        "..o8765oO6oJ3oa55ooooooo559o3Jo6Ko..",
+        "..o5555oO6oooa5ooooooooooo57ooo6Ko..",
+        "..oLNIoNO6ooa5ooooooooooooo57oo6Ko..",
+        "..oLLIoNO6oa5ooooooooooooooo57o6Ko..",
+        "..oLNIoNO6oa5ooooooooooooooo57o6Ko..",
+        "..oLNIoNOoa5ooooooooooooooooo57oKo..",
+        "..oLIIoNOoo5ooooooooooooooooo5ooKo..",
+        "..oLNIoNOo7ooooooooooooooooooo7oKo..",
+        "..oLNIoNOoaoooooooooooooooooooaoKo..",
+        "..oLNIoNOo7ooooooooooooooooooo7oKo..",
+        "..oLNIoNOoo5ooooooooooooooooo5ooKo..",
+        "..o7976oOo95ooooooooooooooooo56oKo..",
+        "..o8765oO6o95ooooooooooooooo56o6Ko..",
+        "..o5555oO6o95ooooooooooooooo56o6Ko..",
+        "..oLNIoNO6oo95ooooooooooooo56oo6Ko..",
+        "..oLLIoNO6ooo75ooooooooooo56ooo6Ko..",
+        "..oLNIoNO6oJoo755ooooooo556ooJo6Ko..",
+        "..oLNIoNO6oJJoo77oiia97o66ooJJo6Ko..",
+        "..oLIIoNO6oNNNNooiao6o87ooNNNNo6Ko..",
+        "..oLNIoNO6oJJ5JJoa7ooo76oJ5JJJo6Ko..",
+        "..oLNIoNO6oJJJJJoa7oJo76oJNJJ5o6Ko..",
+        "..oLNIoNO6oJJ9JoaaaaaaaaaoNfJJo6Ko..",
+        "..oLNIoNO6oJJJfoattttttt9oNrJJo6Ko..",
+        "..o7976oO6orJ7ro9ttrorrt7oNrJro6Ko..",
+        "..o8765oO6ofrrfo9rtooorr7offrfo6Ko..",
+        "..o5555oO6o9ff9o9rrooorr7oftffo6Ko..",
+        "..oLNIoNo6ofaaao7rrrorrr7oa9aao6oo..",
+        "..oLNIoN7oorttfo7RrrotrR7otrffoo7o..",
+        "..oLNIoN57oJJrRo776666667oRrJJo75o..",
+        "..oLNIoNa57oJJRRooo9a9oooRRJJo756o..",
+        "..oLNIoNa657ooooooooaoooooooo7567o..",
+        "..o7976oa9o57o6666667666666o75o97o..",
+        "..o8765oa7a657oOOOOOOOOOOOo756a77o..",
+        "..o5555oa777657oKKKKKKKKKo7567777o..",
+        "..o555555555555555555555555555555o..",
+        "...oooooooooooooooooooooooooooooo...",
+        "....................................",
+    };
+
     private static Sprite BuildCenterAndLava(Sprite centerSprite)
     {
-        Texture2D tex = NewCover(Leather, LeatherLight);
+        if (worldBinding == null)
+            worldBinding = AbilityHudArt.Render("PesoDelMundo", WorldArt, readable: true);
 
-        // El planeta sale del mismo sprite que usa el Centro de Energía en
-        // este piso, no de una ilustración aproximada.
-        DrawSprite(tex, centerSprite, 17, 48, 30, 30);
-
-        // Un hueco oscuro con borde de roca y brillo incandescente, colocado
-        // cerca del Centro como en la escena solicitada.
-        DrawLavaHole(tex, 51, 28, 12, 15);
-
-        // Dos chispas separan visualmente el pozo del borde de la carátula.
-        Plot(tex, 46, 44, LavaGlow);
-        Plot(tex, 47, 57, Gold);
-
+        Texture2D tex = ProceduralSpriteUtils.NewTransparentTexture(Width, Height);
+        tex.wrapMode = TextureWrapMode.Clamp;
+        DrawSprite(tex, worldBinding, 0, 0, Width / 2, Height / 2);
+        DrawSprite(tex, centerSprite, 10, 18, 21, 21);
         return Finish(tex);
     }
 
+    // El mismo cuero y los mismos cantos que el primer tomo. En el lugar
+    // del planeta, un puente de piedra sobre lava y los tres sellos de la clave.
     private static Sprite BuildAshBridge()
     {
-        Texture2D tex = NewCover(new Color(0.22f, 0.23f, 0.27f), new Color(0.43f, 0.45f, 0.48f));
-
-        // Canal de lava y sus grietas.
-        Rect(tex, 17, 34, 42, 15, LavaDeep);
-        Rect(tex, 19, 35, 38, 3, LavaMid);
-        for (int x = 20; x < 57; x += 8)
+        string[] bridge =
         {
-            Plot(tex, x, 39 + (x % 3), LavaHot);
-            Plot(tex, x + 2, 43 - (x % 2), LavaGlow);
+            "JJJJJJJ", "JcJJnJJcJ", "JnwJJwjJJwn", "JcJJnJJnJJcJJ",
+            "1J1JJJJJJJJJ1J1", "333JJJJJJJJJ333", "121JJJJJJJJJ121",
+            "1n13333333331n1", "1B13222222231B1", "1O11111111111O1",
+            "J11111ooroo11111J", "J111oRrftfRRo111J", "J11oRrfkafrRo11J",
+            "o11rRfkaaafRr11o", "RfrrftkfftkfrrR", "ffkaafttrfaaf",
+            "9aatf9ffa99", "rfaaaaafr", "rffrRrf"
+        };
+        return BuildInlay(bridge, false);
+    }
+
+    private static Sprite BuildInlay(string[] motif, bool circuit)
+    {
+        string[] binding = (string[])WorldArt.Clone();
+        for (int row = 0; row < motif.Length; row++)
+        {
+            string inlay = motif[row];
+            int x = 20 - inlay.Length / 2;
+            binding[row + 11] = binding[row + 11].Remove(x, inlay.Length).Insert(x, inlay);
         }
-
-        // Losas del puente, con juntas desplazadas para que se lean como una
-        // pasarela frágil y no como una barra lisa.
-        Rect(tex, 19, 48, 38, 7, new Color(0.53f, 0.55f, 0.57f));
-        Rect(tex, 22, 55, 32, 3, new Color(0.33f, 0.35f, 0.38f));
-        Rect(tex, 24, 51, 1, 4, LeatherDark);
-        Rect(tex, 38, 48, 1, 7, LeatherDark);
-        Rect(tex, 50, 51, 1, 4, LeatherDark);
-        Plot(tex, 34, 60, Gold);
-        Plot(tex, 39, 62, LavaGlow);
-
+        for (int y = 33; y <= 38; y++)
+        {
+            string enamel = binding[y].Substring(17, 7);
+            enamel = circuit ? enamel.Replace('t', 'i').Replace('r', 'a').Replace('R', '8')
+                : enamel.Replace('t', 'n').Replace('r', 'c').Replace('R', 'B');
+            binding[y] = binding[y].Remove(17, 7).Insert(17, enamel);
+        }
+        Sprite stamp = AbilityHudArt.Render(circuit ? "CircuitoDeLaClave" : "PuenteDeCeniza", binding, readable: true);
+        Texture2D tex = ProceduralSpriteUtils.NewTransparentTexture(Width, Height);
+        tex.wrapMode = TextureWrapMode.Clamp;
+        DrawSprite(tex, stamp, 0, 0, Width / 2, Height / 2);
         return Finish(tex);
     }
 
@@ -183,58 +239,15 @@ public static class AbilityBookCoverFactory
 
     private static Sprite BuildCircuit()
     {
-        Texture2D tex = NewCover(new Color(0.16f, 0.18f, 0.27f),
-            new Color(0.34f, 0.37f, 0.52f));
-        Color stone = new Color(0.45f, 0.50f, 0.61f);
-        Color line = new Color(1f, 0.78f, 0.31f);
-
-        // Tablero de losas y circuito pixelado, siguiendo la paleta del
-        // calabozo. El trazo dobla por celdas y visita cinco nodos.
-        for (int x = 21; x <= 53; x += 8)
-            Rect(tex, x, 31, 1, 36, stone);
-        for (int y = 31; y <= 67; y += 8)
-            Rect(tex, 21, y, 33, 1, stone);
-        Rect(tex, 25, 58, 1, 1, line);
-        Rect(tex, 25, 42, 13, 1, line);
-        Rect(tex, 37, 42, 1, 17, line);
-        Rect(tex, 37, 58, 9, 1, line);
-        Rect(tex, 45, 42, 1, 17, line);
-        Rect(tex, 45, 42, 5, 1, line);
-        Plot(tex, 25, 58, new Color(1f, 0.94f, 0.66f));
-        Plot(tex, 25, 42, new Color(1f, 0.94f, 0.66f));
-        Plot(tex, 37, 42, new Color(1f, 0.94f, 0.66f));
-        Plot(tex, 45, 58, new Color(1f, 0.94f, 0.66f));
-        Plot(tex, 49, 42, new Color(1f, 0.94f, 0.66f));
-        return Finish(tex);
-    }
-
-    private static void DrawLavaHole(Texture2D tex, int cx, int cy, int rx, int ry)
-    {
-        for (int y = cy - ry; y <= cy + ry; y++)
+        return BuildInlay(new[]
         {
-            for (int x = cx - rx; x <= cx + rx; x++)
-            {
-                float nx = (x - cx) / (float)rx;
-                float ny = (y - cy) / (float)ry;
-                float distance = nx * nx + ny * ny;
-                float roughness = Mathf.Abs((x * 17 + y * 31) % 7) * 0.015f;
-
-                if (distance > 1f + roughness) continue;
-                if (distance > 0.72f) Plot(tex, x, y, LeatherDark);
-                else if (distance > 0.48f) Plot(tex, x, y, LavaMid);
-                else Plot(tex, x, y, LavaDeep);
-            }
-        }
-
-        // Grietas cálidas hacia el centro: a este tamaño el borde naranja por
-        // sí solo podría parecer una insignia; las vetas lo convierten en lava.
-        for (int i = 0; i < 5; i++)
-        {
-            int x = cx - 5 + i * 2;
-            int y = cy + (i % 2 == 0 ? 1 : -1);
-            Plot(tex, x, y, i % 2 == 0 ? LavaHot : LavaGlow);
-            Plot(tex, x + 1, y - 2, LavaMid);
-        }
+            "JJ9a9JJ", "JJ9aia9JJ", "JJJJ9a9JJJJ", "JJJJJJiJJJJJJ",
+            "JJJJJJ9a9JJJJJJ", "J9a999aia999a9J", "JaiJJJJJJJJJiaJ",
+            "J9aJJ9aaaa9Ja9J", "JJiJJaJJJJaJiJJ", "J9a9JaJwJJa9a9J",
+            "JaiaJaJJJJaia9J", "J9a9JaJJJa9JaJJ", "JJaJJaJJJJJJaJJ",
+            "JJa9ai9JJJ9aiJJ", "JJJJ9a9JJJ9a9JJ", "JJJJJ9aaaaJJJ",
+            "JJJJ9aiJJJJ", "JJJ9a9JJJ", "JJ9a9JJ"
+        }, true);
     }
 
     private static void DrawSprite(Texture2D target, Sprite sprite, int left, int bottom, int width, int height)
@@ -249,12 +262,12 @@ public static class AbilityBookCoverFactory
 
         for (int y = 0; y < height; y++)
         {
-            int sourceY = Mathf.Clamp(Mathf.FloorToInt(y / (float)height * sourceHeight), 0, sourceHeight - 1);
+            int sourceY = Mathf.Clamp(Mathf.FloorToInt((y + 0.5f) * sourceHeight / height), 0, sourceHeight - 1);
             for (int x = 0; x < width; x++)
             {
-                int sourceX = Mathf.Clamp(Mathf.FloorToInt(x / (float)width * sourceWidth), 0, sourceWidth - 1);
+                int sourceX = Mathf.Clamp(Mathf.FloorToInt((x + 0.5f) * sourceWidth / width), 0, sourceWidth - 1);
                 Color color = pixels[sourceY * sourceWidth + sourceX];
-                if (color.a > 0.05f) Plot(target, left + x, bottom + y, color);
+                if (color.a > 0.05f) Rect(target, 2 * (left + x), 2 * (bottom + y), 2, 2, color);
             }
         }
     }

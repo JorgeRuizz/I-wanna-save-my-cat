@@ -1,332 +1,257 @@
 using UnityEngine;
 
-/// <summary>
-/// La torre de 7 pisos que se dibuja arriba del minimapa (ver
-/// `TowerProgressHud`) — ladrillo azulado, un poco piramidal (los pisos de
-/// abajo más anchos que los de arriba) y con una ventana por piso.
-///
-/// Las ventanas se dibujan acá SIEMPRE APAGADAS (un hueco oscuro con su
-/// marco). Prenderlas no se hace regenerando la textura: el HUD pone encima
-/// de cada hueco una imagen chiquita que se tiñe del color del Centro de
-/// Energía. Por eso esta clase expone además `GetWindowCenterPixels` — así
-/// las dos mitades (dónde se DIBUJA el hueco y dónde se PONE la luz) salen
-/// del mismo cálculo y no pueden desalinearse si mañana se cambia el alto de
-/// un piso o lo piramidal de la silueta.
-///
-/// Los anchos de cada piso están escritos a mano (`FloorHalfWidths`) en vez
-/// de interpolados: con 7 pisos, una interpolación redondeada da saltos
-/// desparejos (dos pisos seguidos del mismo ancho y después uno que baja de
-/// golpe), y a esta escala eso se nota como un escalón mal hecho en vez de
-/// como una pirámide.
-/// </summary>
+/// <summary>La torre en el desfiladero. La fachada es estática. Las luces, el
+/// medallón de piso y el río de lava se superponen en TowerProgressHud.</summary>
 public static class TowerSpriteFactory
 {
-    public const int FloorCount = 7;
-
-    public const int CanvasWidth = 48;
+    public const int FloorCount = FloorProgression.TowerFloors;
+    public const int CanvasWidth = 71;
     public const int CanvasHeight = 76;
-
-    /// <summary>Alto de cada piso. Son 9 píxeles para que entren EXACTAMENTE
-    /// tres hiladas de ladrillo de 3 (ver `BrickRowHeight`): si no dividiera
-    /// justo, la última hilada de cada piso quedaría cortada por la mitad.</summary>
-    private const int FloorHeight = 9;
-    private const int BrickRowHeight = 3;
-    private const int BrickLength = 6;
-
-    /// <summary>Alto del zócalo de abajo, antes del primer piso.</summary>
+    public const int WindowWidth = 5;
+    public const int WindowHeight = 6;
+    public const int MarkerWidth = 41;
+    public const int MarkerHeight = 11;
+    private const int CenterX = CanvasWidth / 2;
+    private const int FloorHeight = 8;
     private const int BaseHeight = 3;
 
-    /// <summary>Eje de simetría de toda la torre. Los anchos son impares
-    /// (2 × halfWidth + 1) justamente para que queden centrados exactos acá,
-    /// sin el medio píxel de corrimiento que daría un ancho par.</summary>
-    private const int CenterX = 24;
-
-    private static readonly int[] FloorHalfWidths = { 19, 18, 16, 15, 13, 12, 10 };
-
-    public const int WindowWidth = 5;
-    public const int WindowHeight = 5;
-
-    /// <summary>A qué altura DENTRO de su piso arranca la ventana.</summary>
-    private const int WindowBottomInFloor = 2;
-
-    private static readonly Color BrickLight = new Color(0.34f, 0.44f, 0.64f);
-    private static readonly Color BrickDark = new Color(0.26f, 0.35f, 0.54f);
-    private static readonly Color Mortar = new Color(0.16f, 0.21f, 0.34f);
-    private static readonly Color Outline = new Color(0.07f, 0.09f, 0.16f);
-    private static readonly Color BaseStone = new Color(0.2f, 0.26f, 0.4f);
-    private static readonly Color WindowHole = new Color(0.04f, 0.05f, 0.09f);
-    private static readonly Color WindowFrame = new Color(0.13f, 0.17f, 0.27f);
-
-    private static readonly Color CrackColor = new Color(0.78f, 0.82f, 0.92f);
-
-    private static Sprite tower;
-    private static Sprite brokenGlass;
-
+    private static Sprite tower, glass, brokenGlass;
+    private static readonly Sprite[] markers = new Sprite[FloorCount];
     public static Sprite Tower => tower != null ? tower : (tower = Build());
+    public static Sprite Glass => glass != null ? glass : (glass = AbilityHudArt.Render(
+        "Vidriera", new[] { "..w..", ".4w4.", "3w4w3", "34343", "34243", "23232" }));
+    public static Sprite BrokenGlass => brokenGlass != null ? brokenGlass :
+        (brokenGlass = AbilityHudArt.Render("VidrieraRota",
+            new[] { "..I..", ".K2K.", "3I1Ko", "o2oI1", "I1o2K", "2KKI1" }));
 
-    /// <summary>Las grietas del vidrio reventado, del tamaño exacto de una
-    /// ventana. Se dibuja ENCIMA del hueco de las ventanas ya apagadas (ver
-    /// `TowerProgressHud`), no dentro del sprite de la torre: una ventana
-    /// pasa de prendida a rota en pleno juego, así que tiene que poder
-    /// aparecer y desaparecer sin regenerar la textura entera.</summary>
-    public static Sprite BrokenGlass => brokenGlass != null ? brokenGlass : (brokenGlass = BuildBrokenGlass());
-
-    /// <summary>Tres rajaduras saliendo de un punto de impacto descentrado.
-    /// Descentrado a propósito: una estrella perfectamente simétrica se lee
-    /// como un adorno, y una asimétrica se lee como algo que se rompió de un
-    /// golpe.</summary>
-    private static Sprite BuildBrokenGlass()
+    public static Vector2 GetWindowCenterPixels(int index)
     {
-        Texture2D tex = NewTransparent(WindowWidth, WindowHeight);
-
-        int impactX = 1;
-        int impactY = 3;
-
-        tex.SetPixel(impactX, impactY, CrackColor);
-
-        // Cada rajadura es una tirada de pasos cortos en una dirección fija;
-        // con 5x5 píxeles no hay lugar para curvas, así que la variedad sale
-        // de que las tres salgan hacia lados bien distintos.
-        DrawCrack(tex, impactX, impactY, 1, -1, 3);
-        DrawCrack(tex, impactX, impactY, 1, 1, 2);
-        DrawCrack(tex, impactX, impactY, 0, -1, 2);
-
-        tex.Apply();
-
-        return Sprite.Create(tex, new Rect(0, 0, WindowWidth, WindowHeight), new Vector2(0.5f, 0.5f), WindowWidth);
+        int floor = Mathf.Clamp(index, 0, FloorCount - 1);
+        return new Vector2(CenterX + 0.5f, BaseHeight + floor * FloorHeight + 1 + WindowHeight * 0.5f);
     }
 
-    private static void DrawCrack(Texture2D tex, int startX, int startY, int stepX, int stepY, int length)
+    // Número en relieve a la derecha. Las dos puntas doradas señalan el arco
+    // incluso cuando el color de la luz no se distingue.
+    private static readonly string[] Numbers = {
+        ".#.##..#..#.###", "###..#####..###", "###..####..####",
+        "#.##.####..#..#", "####..###..####", "####..####.####", "###..#..#.#..#."
+    };
+
+    public static Sprite Marker(int floor)
     {
-        for (int i = 1; i <= length; i++)
+        int index = Mathf.Clamp(floor - 1, 0, FloorCount - 1);
+        if (markers[index] != null) return markers[index];
+        // El centro del arco queda en la columna 9, y el número en la 35.
+        string[] art = {
+            "................................ooooooo..",
+            "...............................o7aaaa97o.",
+            "ooo.............ooo...........o9o55555o7o",
+            ".o9oo.........oo9o............oao55555o7o",
+            "..oiao.......oaio.ooooooooooooo9o55555o6o",
+            "...oiao.....oaioo999a9999999999ao55555o6o",
+            "..o99o.......o99o.ooooooooooooo9o55555o6o",
+            ".o6oo.........oo6o............o9o55555o6o",
+            "ooo.............ooo...........o7o55555o6o",
+            "...............................o6777776o.",
+            "................................ooooooo.."
+        };
+        for (int y = 0; y < 5; y++)
         {
-            int x = startX + stepX * i;
-            int y = startY + stepY * i;
-
-            if (x < 0 || x >= WindowWidth || y < 0 || y >= WindowHeight) return;
-
-            tex.SetPixel(x, y, CrackColor);
+            char[] row = art[y + 3].ToCharArray();
+            for (int x = 0; x < 3; x++)
+                if (Numbers[index][y * 3 + x] == '#') row[34 + x] = 'i';
+            art[y + 3] = new string(row);
         }
+        return markers[index] = AbilityHudArt.Render("Piso" + (index + 1), art);
     }
 
-    /// <summary>Dónde cae el piso 0-indexado dentro del lienzo (su fila de
-    /// píxeles más baja).</summary>
-    private static int GetFloorBottom(int floorIndex)
+    // Tinta, piedra de pizarra a la luz de la luna, cobre, nieve y brasas.
+    private static readonly Color32[] Palette = MakePalette();
+    private static Color32[] MakePalette()
     {
-        return BaseHeight + floorIndex * FloorHeight;
-    }
-
-    /// <summary>El centro de la ventana de ese piso, en píxeles del sprite y
-    /// medido desde abajo a la izquierda. Se devuelve en coordenadas
-    /// CONTINUAS (el +0.5f) porque quien lo consume posiciona una imagen por
-    /// su centro, no por su esquina — sin ese medio píxel la luz queda
-    /// corrida respecto del hueco.</summary>
-    public static Vector2 GetWindowCenterPixels(int floorIndex)
-    {
-        floorIndex = Mathf.Clamp(floorIndex, 0, FloorCount - 1);
-
-        float x = CenterX + 0.5f;
-        float y = GetFloorBottom(floorIndex) + WindowBottomInFloor + WindowHeight * 0.5f;
-
-        return new Vector2(x, y);
+        var colors = new Color32[128];
+        const string keys = "o0123456789awdijklmhnpqrsuvxyzt";
+        int[] rgb = {
+            0x0b0817, 0x131122, 0x211e38, 0x302d4e, 0x454262, 0x5e6284, 0x9198b6,
+            0x4a2926, 0x955334, 0xc88546, 0xf5b555, 0xffdf8b, 0xfff3d3, 0xaddaff,
+            0x11112a, 0x191b39, 0x25284f, 0x363966, 0x535185, 0x88688a, 0x7cabe6,
+            0x4a2466, 0x8c4aab, 0xb7421e, 0xfe7827, 0x2c1c37, 0x643039, 0x5b86c3,
+            0xffb43c, 0xffebb0, 0x321941
+        };
+        for (int i = 0; i < keys.Length; i++)
+        {
+            int c = rgb[i];
+            colors[keys[i]] = new Color32((byte)(c >> 16), (byte)(c >> 8), (byte)c, 255);
+        }
+        return colors;
     }
 
     private static Sprite Build()
     {
-        Texture2D tex = NewTransparent(CanvasWidth, CanvasHeight);
+        var pixels = new Color32[CanvasWidth * CanvasHeight];
+        DrawValley(pixels);
+        DrawBastions(pixels);
+        for (int i = 0; i < FloorCount; i++) DrawFloor(pixels, i);
+        DrawCrown(pixels);
+        DrawFoot(pixels);
 
-        DrawBase(tex);
-
-        for (int i = 0; i < FloorCount; i++)
+        Texture2D tex = new Texture2D(CanvasWidth, CanvasHeight, TextureFormat.RGBA32, false)
         {
-            DrawFloor(tex, i);
-        }
-
-        DrawRoof(tex);
-        OutlineSilhouette(tex);
-
-        tex.Apply();
-
-        // Pixels Per Unit = 1: así el sprite mide tantas "unidades" como
-        // píxeles tiene, y quien lo muestra en el Canvas decide el tamaño
-        // final con su propio RectTransform (ver `TowerProgressHud`).
-        return Sprite.Create(tex, new Rect(0f, 0f, CanvasWidth, CanvasHeight), new Vector2(0.5f, 0f), 1f);
+            name = "TorreDelDesfiladero", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp
+        };
+        tex.SetPixels32(pixels);
+        tex.Apply(false, true);
+        return Sprite.Create(tex, new Rect(0, 0, CanvasWidth, CanvasHeight),
+            new Vector2(0.5f, 0), 1f, 0, SpriteMeshType.FullRect);
     }
 
-    /// <summary>El zócalo: un poco más ancho que el primer piso y de piedra
-    /// más oscura, para que la torre se vea apoyada en algo en vez de
-    /// flotando.</summary>
-    private static void DrawBase(Texture2D tex)
+    private static void Dot(Color32[] pixels, int x, int y, char ink)
     {
-        int halfWidth = FloorHalfWidths[0] + 1;
+        if ((uint)x < CanvasWidth && (uint)y < CanvasHeight)
+            pixels[y * CanvasWidth + x] = Palette[ink];
+    }
 
-        for (int y = 0; y < BaseHeight; y++)
+    private static void Stamp(Color32[] pixels, int cx, int top, params string[] rows)
+    {
+        for (int y = 0; y < rows.Length; y++)
         {
-            for (int x = CenterX - halfWidth; x <= CenterX + halfWidth; x++)
-            {
-                SetPixel(tex, x, y, BaseStone);
-            }
+            string row = rows[y];
+            for (int x = 0; x < row.Length; x++)
+                if (row[x] != '.') Dot(pixels, cx + x - row.Length / 2, top - y, row[x]);
         }
     }
 
-    private static void DrawFloor(Texture2D tex, int floorIndex)
+    // Cielo recortado en arco, como una ventana abierta al mismo macizo del pulso.
+    private static void DrawValley(Color32[] pixels)
     {
-        int halfWidth = FloorHalfWidths[floorIndex];
-        int bottom = GetFloorBottom(floorIndex);
-
-        for (int localY = 0; localY < FloorHeight; localY++)
+        var rng = new System.Random(713);
+        for (int x = 0; x < CanvasWidth; x++)
         {
-            int y = bottom + localY;
-
-            int brickRow = localY / BrickRowHeight;
-
-            // Las hiladas se van corriendo media ladrillo, que es lo que hace
-            // que se lea como mampostería y no como una grilla.
-            int rowOffset = (brickRow % 2) * (BrickLength / 2);
-
-            // La fila de abajo de cada hilada es la junta horizontal.
-            bool mortarRow = localY % BrickRowHeight == 0;
-
-            for (int x = CenterX - halfWidth; x <= CenterX + halfWidth; x++)
+            int dx = x - CenterX;
+            int top = 37 + (int)Mathf.Sqrt(35 * 35 - dx * dx);
+            int peak = Mathf.Max(38 - Mathf.Abs(x - 8), 45 - Mathf.Abs(x - 60));
+            int ridge = peak - (x % 5 == 1 ? 1 : 0);
+            int foreground = 1 + (int)(0.46f * Mathf.Abs(dx)) + rng.Next(3);
+            for (int y = 2; y <= top; y++)
             {
-                Color color;
-
-                if (mortarRow)
+                char c = y > 60 ? 'i' : y > 50 ? 'j' : y > 42 ? 'k' : y > 37 ? 'l' : 'm';
+                if (y == top || x == 0 || x == CanvasWidth - 1) c = 'o';
+                else if (y == top - 1) c = dx < -8 ? '3' : '2';
+                else if (y > ridge && rng.Next(40) == 0) c = rng.Next(4) == 0 ? 'd' : '4';
+                if (y <= ridge)
                 {
-                    color = Mortar;
+                    bool lit = x < 8 || (x > 36 && x < 60);
+                    int snow = (x > 36 ? 39 : 33) + rng.Next(-2, 2);
+                    c = y > snow ? (lit ? 'd' : 'n') : lit ? 'l' : 'k';
+                    if (y > snow && y == ridge) c = 'w';
+                    if (y < ridge - 9) c = 'j';
                 }
-                else
+                if (y <= foreground) c = y < 7 ? 'u' : 'i';
+                Dot(pixels, x, y, c);
+            }
+        }
+        Stamp(pixels, 13, 60, "...aa..", "..aw...", ".aww...", ".awa...", ".awaa..", "..aaa9a", "...999.");
+        Stamp(pixels, 9, 48, ".n.", "dwd", ".n.");
+        Stamp(pixels, 54, 61, ".n.", "dwd", ".n.");
+        Stamp(pixels, 58, 49, ".5.", "5d5", ".5.");
+        for (int side = -1; side <= 1; side += 2)
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                int x = CenterX + side * (20 + i * 4);
+                int top = 13 + i * 2 + rng.Next(1, 7);
+                Stamp(pixels, x, top, "...0...", "...0...", "..01...", "..100..",
+                    "...0...", "..100..", ".01000.", "..000..", ".01000.", "0110000", "...0...");
+            }
+        }
+    }
+
+    private static void DrawBastions(Color32[] pixels)
+    {
+        for (int side = -1; side <= 1; side += 2)
+        {
+            int x = CenterX + side * 15;
+            for (int y = 2; y < 50; y++)
+            {
+                int width = y < 9 ? 7 : y < 14 ? 6 : y < 28 ? 5 : 4;
+                for (int dx = -width; dx <= width; dx++)
                 {
-                    int brickIndex = Mathf.FloorToInt((x + rowOffset + 1000f) / BrickLength);
-                    bool mortarColumn = (x + rowOffset + 1000) % BrickLength == 0;
-
-                    if (mortarColumn) color = Mortar;
-                    else color = (brickIndex + brickRow) % 2 == 0 ? BrickLight : BrickDark;
+                    bool seam = y % 4 == 0 || (dx + 15 + y / 4 * 3) % 6 == 0;
+                    char c = seam ? '1' : dx < -1 ? '3' : dx > 0 ? '1' : '2';
+                    if (Mathf.Abs(dx) == width) c = 'o';
+                    else if (dx == 1 - width) c = y % 4 == 0 ? '2' : '4';
+                    if (y < 7 && c != 'o') c = y == 2 ? 'r' : seam ? 'u' : 'v';
+                    Dot(pixels, x + dx, y, c);
                 }
-
-                SetPixel(tex, x, y, color);
             }
+            Stamp(pixels, x, 58,
+                "....o....", "...oao...", "....7....", "...o3o...", "...o42o..",
+                "..o531o..", "..o432o..", ".o54321o.", ".o43211o.", "o5543221o",
+                "o9877876o", ".o21110o.", ".o43221o.");
+            Stamp(pixels, x, 43, ".o...o.", "o87776o", ".oqppo.", ".optpo.", ".optpo.",
+                ".opapo.", ".op8po.", ".optpo.", ".optpo.", ".optpo.", ".opopo.", ".oo.oo.");
+            Stamp(pixels, x, 29, "o55543332o", "o33222211o", ".oo00000o.");
+            Stamp(pixels, x, 21, ".ooo.", "oo6oo", "o0y0o", "o0s0o", "o0r0o", "o111o");
+            Stamp(pixels, x, 14, "o777877776o", ".o2111100o.");
         }
-
-        DrawWindow(tex, floorIndex);
     }
 
-    /// <summary>La ventana apagada: el hueco negro más un marco un tono más
-    /// claro alrededor. El marco importa — sin él, a este tamaño el hueco se
-    /// confunde con una junta de ladrillo más oscura.</summary>
-    private static void DrawWindow(Texture2D tex, int floorIndex)
+    private static void DrawFloor(Color32[] pixels, int floor)
     {
-        int bottom = GetFloorBottom(floorIndex) + WindowBottomInFloor;
-        int left = CenterX - WindowWidth / 2;
-
-        for (int y = bottom - 1; y < bottom + WindowHeight + 1; y++)
+        int half = 10 + (FloorCount - 1 - floor) / 2;
+        int bottom = BaseHeight + floor * FloorHeight;
+        for (int y = 0; y < FloorHeight; y++)
         {
-            for (int x = left - 1; x < left + WindowWidth + 1; x++)
+            for (int dx = -half; dx <= half; dx++)
             {
-                bool isFrame = y < bottom || y >= bottom + WindowHeight
-                    || x < left || x >= left + WindowWidth;
-
-                SetPixel(tex, x, y, isFrame ? WindowFrame : WindowHole);
+                int column = (dx + 30 + (y / 3 + floor) * 3) % 6;
+                int edge = half - Mathf.Abs(dx);
+                char c = dx < 0 ? '3' : '2';
+                if (y == 0 || y == 4 || column == 0) c = '1';
+                else if (y == 1 || y == 5) c = dx < 0 ? '4' : '3';
+                if (edge == 0) c = 'o';
+                if (edge == 1) c = y == 0 ? '1' : dx < 0 ? '5' : '3';
+                if (edge == 2) c = y == 0 ? '0' : dx < 0 ? '3' : '1';
+                if (edge == 3) c = '0';
+                if (y == 0 && edge > 0) c = edge <= 3 ? '7' : '1';
+                if (floor == 0 && y < 3 && c != 'o') c = y == 0 ? '7' : c == '1' ? 'u' : 'v';
+                Dot(pixels, CenterX + dx, bottom + y, c);
             }
         }
+        Stamp(pixels, CenterX, bottom + 7,
+            "...487...", "..70o06..", ".70ooo06.", ".4ooooo2.", ".3ooooo2.", ".3ooooo2.",
+            ".2ooooo1.", "o5777766o");
     }
 
-    /// <summary>La corona: una cornisa que sobresale y almenas encima.</summary>
-    private static void DrawRoof(Texture2D tex)
+    private static void DrawCrown(Color32[] pixels)
     {
-        int roofBottom = GetFloorBottom(FloorCount - 1) + FloorHeight;
-        int halfWidth = FloorHalfWidths[FloorCount - 1] + 2;
-
-        // Cornisa.
-        for (int y = roofBottom; y < roofBottom + 3; y++)
+        for (int side = -1; side <= 1; side += 2)
         {
-            for (int x = CenterX - halfWidth; x <= CenterX + halfWidth; x++)
-            {
-                SetPixel(tex, x, y, y == roofBottom ? Mortar : BrickLight);
-            }
+            int x = CenterX + side * 10;
+            Stamp(pixels, x, 71,
+                "...o...", "..o9o..", "...7...", "..o4o..", "..o3o..", ".o532o.",
+                ".o431o.", "o54321o", "o87876o", ".o310o.", ".o410o.", ".o321o.", ".o210o.");
         }
+        Stamp(pixels, CenterX, 75,
+            ".......o.......", "......oao......", ".......7oooooo.", ".......7qptpo..",
+            ".......7ptppo..", ".......7pptppo.", ".......7.ooooo.", ".......7.......",
+            "..oooo.o.oooo..", "..o54o.o.o53o..", "ooo43oo9oo32ooo", "o54443a8a33322o",
+            "o33228zay82211o", "o1111198911110o", "o5544437333322o", "o8877777777766o",
+            ".ooooooooooooo.");
+    }
 
-        // Almenas: bloques sí, bloques no. NO se reparten sobre el ancho de
-        // la cornisa sino sobre uno propio y más angosto, elegido para que el
-        // patrón cierre simétrico: con bloques y huecos de 3, un ancho de 21
-        // (= 2 × 10 + 1) da exactamente 4 almenas empezando y terminando en
-        // bloque. Repartirlas sobre los 25 de la cornisa dejaba la última
-        // almena de 1px colgando del borde derecho.
-        const int merlonHalfWidth = 10;
-        const int merlonBlock = 3;
-
-        int merlonBottom = roofBottom + 3;
-        int merlonTop = Mathf.Min(CanvasHeight - 2, merlonBottom + 3);
-
-        for (int x = CenterX - merlonHalfWidth; x <= CenterX + merlonHalfWidth; x++)
+    private static void DrawFoot(Color32[] pixels)
+    {
+        for (int x = -24; x <= 24; x++)
         {
-            int indexFromLeft = x - (CenterX - merlonHalfWidth);
-            bool solid = (indexFromLeft / merlonBlock) % 2 == 0;
-            if (!solid) continue;
-
-            for (int y = merlonBottom; y <= merlonTop; y++)
+            int height = Mathf.Abs(x) > 20 ? 2 : 3;
+            for (int y = 0; y < height; y++)
             {
-                SetPixel(tex, x, y, y == merlonTop ? BrickLight : BrickDark);
+                bool split = (x + 25) % 7 == 0;
+                char c = y == 2 ? (split ? '0' : 'v') : y == 1 ? 'u' : 'r';
+                if (y == 0 && (x + 26) % 9 < 3) c = 's';
+                Dot(pixels, CenterX + x, y, c);
             }
         }
-    }
-
-    /// <summary>Un contorno negro de 1px alrededor de toda la silueta.
-    /// Trabaja sobre una COPIA del estado anterior (igual que
-    /// `ProceduralSpriteUtils.ApplyOutline`) para que el borde no se pise a
-    /// sí mismo y termine engordando hacia adentro en vez de quedar de un
-    /// píxel parejo.</summary>
-    private static void OutlineSilhouette(Texture2D tex)
-    {
-        Color[] before = tex.GetPixels();
-
-        for (int y = 0; y < CanvasHeight; y++)
-        {
-            for (int x = 0; x < CanvasWidth; x++)
-            {
-                if (before[y * CanvasWidth + x].a > 0.01f) continue;
-                if (!TouchesSolid(before, x, y)) continue;
-
-                tex.SetPixel(x, y, Outline);
-            }
-        }
-    }
-
-    private static bool TouchesSolid(Color[] pixels, int x, int y)
-    {
-        for (int dy = -1; dy <= 1; dy++)
-        {
-            for (int dx = -1; dx <= 1; dx++)
-            {
-                if (dx == 0 && dy == 0) continue;
-
-                int nx = x + dx;
-                int ny = y + dy;
-                if (nx < 0 || nx >= CanvasWidth || ny < 0 || ny >= CanvasHeight) continue;
-
-                if (pixels[ny * CanvasWidth + nx].a > 0.01f) return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static Texture2D NewTransparent(int width, int height)
-    {
-        Texture2D tex = new Texture2D(width, height, TextureFormat.RGBA32, false);
-        tex.filterMode = FilterMode.Point;
-        tex.wrapMode = TextureWrapMode.Clamp;
-
-        Color[] clear = new Color[width * height];
-        for (int i = 0; i < clear.Length; i++) clear[i] = new Color(0f, 0f, 0f, 0f);
-        tex.SetPixels(clear);
-
-        return tex;
-    }
-
-    private static void SetPixel(Texture2D tex, int x, int y, Color color)
-    {
-        if (x < 0 || x >= CanvasWidth || y < 0 || y >= CanvasHeight) return;
-        tex.SetPixel(x, y, color);
     }
 }

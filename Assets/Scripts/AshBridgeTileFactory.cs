@@ -24,9 +24,12 @@ public static class AshBridgeTileFactory
     /// en memoria para una diferencia que ya no se nota.</summary>
     private const int Variants = 6;
 
+    private static readonly Tile[] rims = new Tile[32];
     private static readonly Tile[] crackOverlays = new Tile[Variants];
+    private static readonly Tile[] hotOverlays = new Tile[Variants];
     private static readonly Tile[] sinkingOverlays = new Tile[Variants];
-    private static Sprite exit;
+    private static readonly Sprite[] exits = new Sprite[8];
+    private static Sprite[] vampires;
     private static readonly Sprite[,] digits = new Sprite[3, 10];
 
     /// <summary>Qué dibujo le toca a esa celda.
@@ -48,20 +51,66 @@ public static class AshBridgeTileFactory
         return Mathf.Abs(hash) % Variants;
     }
 
-    public static Tile CrackOverlay(int variant)
+    // La máscara comparte las cuatro direcciones de AshBridgeMiniMap. Los
+    // tramos protegidos llevan grapas de bronce en vez de grietas.
+    internal static Tile Rim(bool east, bool north, bool west, bool south, bool reinforced)
+    {
+        int mask = (east ? 1 : 0) | (north ? 2 : 0) | (west ? 4 : 0)
+            | (south ? 8 : 0) | (reinforced ? 16 : 0);
+        if (mask == 0) return null;
+        if (rims[mask] != null) return rims[mask];
+
+        Color[] px = new Color[Size * Size];
+        Color ink = new Color32(17, 12, 29, 255);
+        Color edge = new Color32(120, 128, 163, 255);
+        Color face = new Color32(55, 54, 83, 255);
+        Color reflected = new Color32(123, 54, 53, 255);
+        for (int i = 0; i < Size; i++)
+        {
+            if (east) { Set(px, 14, i, face); Set(px, 15, i, ink); }
+            if (west) { Set(px, 0, i, ink); Set(px, 1, i, edge); }
+            if (north) { Set(px, i, 15, ink); Set(px, i, 14, edge); }
+            if (south)
+            {
+                Set(px, i, 3, i == 0 ? ink : edge);
+                Set(px, i, 2, i % 8 == 0 ? ink : face);
+                Set(px, i, 1, i % 8 == 0 ? ink : reflected);
+                Set(px, i, 0, ink);
+            }
+        }
+        if (reinforced)
+        {
+            Color bronze = new Color32(180, 122, 67, 255);
+            Color gold = new Color32(255, 224, 153, 255);
+            for (int k = 0; k < 4; k++)
+            {
+                int dx = k % 2 == 0 ? 1 : -1, dy = k < 2 ? 1 : -1;
+                int x = dx > 0 ? 1 : 14, y = dy > 0 ? 1 : 14;
+                for (int i = 0; i < 4; i++)
+                {
+                    Set(px, x + i * dx, y, bronze);
+                    Set(px, x, y + i * dy, bronze);
+                }
+                Set(px, x + dx, y + dy, ink);
+                Set(px, x, y, gold);
+            }
+        }
+        return rims[mask] = MakeTile(px);
+    }
+
+    public static Tile CrackOverlay(int variant, bool hot = false)
     {
         int i = Mathf.Abs(variant) % Variants;
-
-        if (crackOverlays[i] == null) crackOverlays[i] = MakeTile(MakeCracks(i, false));
-
-        return crackOverlays[i];
+        Tile[] cache = hot ? hotOverlays : crackOverlays;
+        if (cache[i] == null) cache[i] = MakeTile(MakeCracks(i, hot ? 1 : 0));
+        return cache[i];
     }
 
     public static Tile SinkingOverlay(int variant)
     {
         int i = Mathf.Abs(variant) % Variants;
 
-        if (sinkingOverlays[i] == null) sinkingOverlays[i] = MakeTile(MakeCracks(i, true));
+        if (sinkingOverlays[i] == null) sinkingOverlays[i] = MakeTile(MakeCracks(i, 2));
 
         return sinkingOverlays[i];
     }
@@ -74,12 +123,26 @@ public static class AshBridgeTileFactory
     // El dibujo quedaba vivo y sin usar: nadie lo pedia ya. Ver tambien
     // `MakeCheckpoint`, borrado por el mismo motivo.
 
-    public static Sprite Exit
+    // Un terminal por cada estado visible de la combinación, sin mostrar
+    // de nuevo los números una vez recogidos.
+    internal static Sprite Terminal(int digitMask)
+    {
+        // El mismo orden que en la banda superior, incluso si la tercera
+        // cifra fue la primera que se encontró.
+        int mask = digitMask & 7;
+        return exits[mask] != null ? exits[mask] : (exits[mask] = MakeExit(mask));
+    }
+
+    internal static Sprite[] Vampires
     {
         get
         {
-            if (exit == null) exit = MakeSprite(MakeExit());
-            return exit;
+            if (vampires == null)
+            {
+                Sprite level = Bat(0);
+                vampires = new[] { level, Bat(1), level, Bat(-1) };
+            }
+            return vampires;
         }
     }
 
@@ -88,7 +151,7 @@ public static class AshBridgeTileFactory
         value = Mathf.Clamp(value, 0, 9);
         order = Mathf.Clamp(order, 0, 2);
         if (digits[order, value] == null)
-            digits[order, value] = MakeSprite(MakeCodeDigit(value, order));
+            digits[order, value] = MakeCodeDigit(value, order);
         return digits[order, value];
     }
 
@@ -97,6 +160,8 @@ public static class AshBridgeTileFactory
         Tile tile = ScriptableObject.CreateInstance<Tile>();
         tile.sprite = MakeSprite(pixels);
         tile.colliderType = Tile.ColliderType.None;
+        tile.flags = TileFlags.None;
+        tile.color = Color.white;
         return tile;
     }
 
@@ -117,181 +182,171 @@ public static class AshBridgeTileFactory
         return sprite;
     }
 
-    /// <summary>Dibuja una losa partiéndose.
-    ///
-    /// ====================== UNA FISURA QUE CAMINA, NO UNA LÍNEA ======================
-    ///
-    /// La versión anterior era una recta con dos codos escritos a mano
-    /// (`x = 4 + (i > 8 ? 1 : 0) ...`): servía, pero era literalmente la misma
-    /// grieta siempre y se notaba.
-    ///
-    /// Ahora la fisura es un RECORRIDO: entra por un borde, avanza hacia el
-    /// opuesto y en cada paso se desvía un píxel a un lado o al otro. Eso es lo
-    /// que hace una grieta de verdad en la piedra, y como el azar viene de una
-    /// semilla fija por variante, cada una sale distinta y siempre igual a sí
-    /// misma.
-    ///
-    /// LAS RAMAS SALEN DE LA FISURA y no de coordenadas sueltas, así que
-    /// siempre nacen pegadas a ella. Antes eran dos diagonales fijas que a
-    /// veces quedaban flotando sin tocar la grieta principal.
-    ///
-    /// ====================== Y EL HUNDIMIENTO SE VE DISTINTO ======================
-    ///
-    /// Agrietada es un aviso: líneas oscuras y un par de píxeles cálidos
-    /// asomando. Hundiéndose ya es piedra cediendo: la fisura se ABRE (dos
-    /// píxeles de ancho), el brillo de la lava sube por ella, y el borde de
-    /// abajo se come la losa. Dos estados que el jugador tiene que poder
-    /// distinguir de reojo mientras corre, porque uno todavía se puede pisar y
-    /// el otro no.</summary>
-    private static Color[] MakeCracks(int variant, bool sinking)
+    // Tres lecturas de la MISMA rotura. Primero astillas frías, después
+    // un filo encendido y por último un boquete que se llena de magma.
+    private static Color[] MakeCracks(int variant, int stage)
     {
         Color[] px = new Color[Size * Size];
+        Color ink = new Color32(14, 8, 25, 255);
+        Color chip = new Color32(132, 136, 170, 255);
+        Color coal = new Color32(113, 34, 41, 255);
+        Color lava = new Color32(239, 89, 33, 255);
+        Color sun = new Color32(255, 210, 93, 255);
 
-        Color dark = sinking ? new Color(0.10f, 0.07f, 0.09f, 0.85f)
-            : new Color(0.045f, 0.065f, 0.095f, 0.95f);
-        Color glow = new Color(1f, 0.43f, 0.12f, sinking ? 0.9f : 0.75f);
-        Color ember = new Color(1f, 0.66f, 0.22f, sinking ? 0.95f : 0.5f);
-
-        // Semilla fija por variante: misma variante, mismo dibujo, siempre.
         System.Random rng = new System.Random(variant * 7919 + 13);
-
-        // POR DÓNDE ENTRA. Alternar entre vertical y horizontal duplica la
-        // variedad percibida sin un solo píxel más de código: dos losas con la
-        // fisura en ejes distintos se leen como muy diferentes aunque el
-        // recorrido sea el mismo.
         bool vertical = variant % 2 == 0;
-
-        int cross = 4 + rng.Next(0, 8);     // por dónde cruza
         int[] spine = new int[Size];
-
+        int cross = 4 + rng.Next(8);
         for (int i = 0; i < Size; i++)
         {
             spine[i] = cross;
-
-            // El paso al costado. Dos de cada tres veces se desvía, y eso es
-            // lo que la hace ver quebrada en vez de dibujada con regla.
-            int step = rng.Next(0, 3) - 1;
-            cross = Mathf.Clamp(cross + step, 2, Size - 3);
+            cross = Mathf.Clamp(cross + rng.Next(3) - 1, 3, Size - 4);
         }
 
-        for (int i = 1; i < Size - 1; i++)
+        for (int i = 0; i < Size; i++)
         {
-            int a = vertical ? spine[i] : i;
-            int b = vertical ? i : spine[i];
-
-            Set(px, a, b, dark);
-
-            // Hundiéndose la fisura se abre: un segundo píxel al lado, con el
-            // naranja de la lava asomando por debajo.
-            if (sinking)
+            int x = vertical ? spine[i] : i;
+            int y = vertical ? i : spine[i];
+            int dx = vertical ? 1 : 0, dy = 1 - dx;
+            if (i % 4 < 2) Set(px, x - dx, y - dy, stage == 2 ? coal : chip);
+            Set(px, x, y, ink);
+            Set(px, x + dx, y + dy, stage == 0 ? ink : i % 4 == 0 ? sun : lava);
+            if (stage == 2)
             {
-                int wa = vertical ? a + 1 : a;
-                int wb = vertical ? b : b + 1;
-
-                Set(px, wa, wb, glow);
+                Set(px, x + 2 * dx, y + 2 * dy, i % 3 == 0 ? lava : sun);
+                Set(px, x + 3 * dx, y + 3 * dy, ink);
             }
         }
-
-        // DOS O TRES RAMAS, nacidas de la fisura.
-        int branches = 2 + rng.Next(0, 2);
-
-        for (int n = 0; n < branches; n++)
+        for (int fork = 0; fork < 3; fork++)
         {
-            int at = 3 + rng.Next(0, Size - 6);
-            int dir = rng.Next(0, 2) == 0 ? 1 : -1;
-            int length = 2 + rng.Next(0, 3);
-
-            for (int k = 1; k <= length; k++)
+            int at = 2 + 4 * fork + rng.Next(3);
+            int dir = (fork + variant) % 2 == 0 ? 1 : -1;
+            int len = 3 + rng.Next(3);
+            for (int i = 1; i <= len; i++)
             {
-                int a = vertical ? spine[at] + dir * k : at + dir * k;
-                int b = vertical ? at + k / 2 : spine[at] + k / 2;
-
-                Set(px, a, b, k == length ? ember : dark);
+                int side = spine[at] + dir * i;
+                int along = at + (i + 1) / 2;
+                int x = vertical ? side : along;
+                int y = vertical ? along : side;
+                Set(px, x, y, stage == 2 ? lava : ink);
+                if (i == len) Set(px, x, y, stage == 0 ? lava : sun);
             }
         }
-
-        if (!sinking) return px;
-
-        // EL BORDE DE ABAJO SE DESMORONA. Es lo que dice "esto ya se está
-        // yendo" sin depender del movimiento de la losa, que el jugador puede
-        // no llegar a ver si está mirando a otro lado.
-        for (int x = 0; x < Size; x++)
+        if (stage == 2)
         {
-            int depth = 1 + rng.Next(0, 3);
-
-            for (int y = 0; y < depth; y++)
+            // Al desaparecer la piedra, un canto de brasas la separa del lago.
+            for (int x = 0; x < Size; x++)
             {
-                Set(px, x, y, y == depth - 1
-                    ? new Color(1f, 0.28f, 0.06f, 0.8f)
-                    : new Color(0.04f, 0.04f, 0.06f, 0.95f));
+                int depth = 2 + rng.Next(3);
+                for (int y = 0; y < depth; y++)
+                    Set(px, x, y, y == depth - 1 ? lava : y == 0 ? ink : coal);
             }
         }
-
         return px;
     }
 
-    private static Color[] MakeExit()
+    // Los números se mantienen en sus casillas. El esmalte de abajo indica
+    // la posición en la clave aun si el jugador encuentra la tercera primero.
+    private static Sprite MakeCodeDigit(int value, int order)
     {
-        Color[] px = new Color[Size * Size];
-        Color dark = new Color(0.04f, 0.08f, 0.14f, 1f);
-        Color blue = new Color(0.33f, 0.72f, 0.92f, 1f);
-        Color gold = new Color(1f, 0.73f, 0.23f, 1f);
-        for (int x = 2; x <= 13; x++)
+        string[] plate =
         {
-            Set(px, x, 2, dark); Set(px, x, 3, blue);
-            Set(px, x, 12, blue); Set(px, x, 13, dark);
-        }
-        for (int y = 3; y <= 12; y++)
-        {
-            Set(px, 2, y, dark); Set(px, 3, y, blue);
-            Set(px, 12, y, blue); Set(px, 13, y, dark);
-        }
-        Set(px, 7, 7, gold); Set(px, 8, 7, gold);
-        Set(px, 7, 8, gold); Set(px, 8, 8, gold);
-        return px;
-    }
+            "...oooooooooooo...", "..oa99999999998o..",
+            ".oa6KKKKKKKKKK68o.", ".o8KKKKKKKKKKKK8o.",
+            ".o8KKKKKKKKKKKK8o.", ".o8KKKKKKKKKKKK8o.",
+            ".o9KKKKKKKKKKKK9o.", "oiaKKKKKKKKKKKKa9o",
+            "o98KKKKKKKKKKKK88o", ".o6KKKKKKKKKKKK6o.",
+            ".o8KKKKKKKKKKKK8o.", ".o8KKKKKKKKKKKK8o.",
+            ".o86KKKKKKKKKK66o.", ".oa9655555555698o.",
+            "..o86oooooooo68o..", "..o686666666686o..",
+            "...o6899999986o...", "....oooooooooo...."
+        };
 
-    private static Color[] MakeCodeDigit(int value, int order)
-    {
-        Color[] px = new Color[Size * Size];
-        Color shadow = new Color(0.035f, 0.045f, 0.075f, 1f);
-        Color frame = new Color(0.32f, 0.24f, 0.13f, 1f);
-        Color gold = new Color(1f, 0.78f, 0.3f, 1f);
-        Color glow = new Color(1f, 0.94f, 0.62f, 1f);
-
-        for (int y = 1; y <= 14; y++)
-        {
-            for (int x = 2; x <= 13; x++)
-            {
-                bool border = x == 2 || x == 13 || y == 1 || y == 14;
-                Set(px, x, y, border ? frame : shadow);
-            }
-        }
-
-        // Numeral pixelada de 3x5, ampliada al centro de la placa.
         string[] glyph = DigitGlyph(value);
         for (int row = 0; row < glyph.Length; row++)
         {
-            for (int col = 0; col < glyph[row].Length; col++)
+            int y = 3 + row * 2;
+            char[] top = plate[y].ToCharArray();
+            char[] bottom = plate[y + 1].ToCharArray();
+            for (int col = 0; col < 3; col++)
             {
                 if (glyph[row][col] != '1') continue;
-                int x = 5 + col * 2;
-                int y = 4 + (4 - row) * 2;
-                Set(px, x, y, gold);
-                Set(px, x + 1, y, gold);
-                Set(px, x, y + 1, glow);
-                Set(px, x + 1, y + 1, gold);
+                int x = 6 + col * 2;
+                top[x + 1] = top[x] = row == 0 ? 'w' : 'i';
+                bottom[x] = bottom[x + 1] = 'a';
             }
+            plate[y] = new string(top);
+            plate[y + 1] = new string(bottom);
         }
-
-        // Uno, dos o tres puntos marcan el orden del dígito en la clave.
         for (int i = 0; i <= order; i++)
-        {
-            int x = 7 + i * 2;
-            Set(px, x, 2, gold);
-        }
+            Inlay(plate, 8 - order * 2 + i * 4, 14, true);
+        return AbilityHudArt.Render("CifraDeCeniza_" + order + "_" + value, plate);
+    }
 
-        return px;
+    // El segundo candado es cian. Al completarlo también se levanta el
+    // grillete para que no sea necesario distinguir el cambio de color.
+    private static Sprite MakeExit(int mask)
+    {
+        bool open = mask == 7;
+        string[] lockArt =
+        {
+            ".......oooooo.......", ".....oo44ii22oo.....",
+            "....o4woooooo32o....", "....o42o....o32o....",
+            open ? "....o42o....oooo...." : "....o42o....o32o....",
+            open ? "....o32o............" : "....o32o....o22o....",
+            "...oooooooooooooo...", "..oia999999999998o..",
+            ".oa6nnnnnnnnnnnn68o.", ".o9nncCcKooKccCcc8o.",
+            ".o9ncCCooiiooCCCc8o.", ".o8ncCCooiiooCCCc8o.",
+            ".o8ccCCCo99oCCCCB8o.", ".o8cBCBoo88ooCBBB8o.",
+            ".o9BBBBBooooBBBBB9o.", ".oa896555555556898o.",
+            "..o886oooooooo688o..", "..o68666666666668o..",
+            "...o688888888886o...", "....oooooooooooo...."
+        };
+        if (open)
+            for (int row = 8; row <= 14; row++)
+                lockArt[row] = lockArt[row].Replace('n', 'h').Replace('c', 'g')
+                    .Replace('C', 'G').Replace('B', 'G');
+        for (int i = 0; i < 3; i++) Inlay(lockArt, 5 + i * 4, 16, (mask & (1 << i)) != 0);
+        return AbilityHudArt.Render("CandadoDeCeniza_" + mask, lockArt);
+    }
+
+    private static void Inlay(string[] plate, int x, int y, bool lit)
+    {
+        plate[y] = plate[y].Remove(x, 2).Insert(x, lit ? "wn" : "21");
+        plate[y + 1] = plate[y + 1].Remove(x, 2).Insert(x, lit ? "nc" : "1K");
+    }
+
+    // El cuerpo ocupa los mismos píxeles en los cuatro tiempos del vuelo.
+    // Solo cambian los dedos y la membrana de las alas.
+    private static Sprite Bat(int pose)
+    {
+        string[] wing = pose > 0 ? new[]
+        {
+            ".ooo...", ".oqpoo.", ".opPqpo", ".oPpPqp", "oPpoPpq", "oPpoPpP",
+            "oPooPpP", "oo.oPpo", "...ooo.", ".......", ".......", "......."
+        } : pose < 0 ? new[]
+        {
+            ".......", ".......", ".......", ".......", ".....oo", "...oopq",
+            "..opqpP", ".opqPpP", "oPpPpPP", "oppPOoP", "opPoo.o", "oopO..."
+        } : new[]
+        {
+            ".......", ".......", ".......", "..oooo.", "ooqppqo", "opPqpPq",
+            "oPPpPpP", "oPopPPo", "oo.ooo.", ".......", ".......", "......."
+        };
+        string[] body =
+        {
+            "...", "...", "o..", "poo", "PNL", "oNN",
+            "tRo", "oKo", "owo", ".oK", "..o", "..."
+        };
+        string[] art = new string[wing.Length];
+        for (int i = 0; i < art.Length; i++)
+        {
+            string half = wing[i] + body[i];
+            char[] other = half.ToCharArray();
+            System.Array.Reverse(other);
+            art[i] = half + new string(other);
+        }
+        return AbilityHudArt.Render("VampiroDeCeniza_" + pose, art);
     }
 
     private static string[] DigitGlyph(int value)
@@ -319,22 +374,41 @@ public static class AshBridgeTileFactory
 
     public static void Clear()
     {
+        for (int i = 0; i < rims.Length; i++)
+        {
+            DestroyTile(rims[i]);
+            rims[i] = null;
+        }
+
         for (int i = 0; i < Variants; i++)
         {
+            DestroyTile(hotOverlays[i]);
+            hotOverlays[i] = null;
             DestroyTile(crackOverlays[i]);
             DestroyTile(sinkingOverlays[i]);
             crackOverlays[i] = null;
             sinkingOverlays[i] = null;
         }
 
-        DestroySprite(exit);
+        for (int i = 0; i < exits.Length; i++)
+        {
+            DestroySprite(exits[i]);
+            exits[i] = null;
+        }
+        if (vampires != null)
+        {
+            // El primer y tercer fotograma comparten la pose horizontal.
+            DestroySprite(vampires[0]);
+            DestroySprite(vampires[1]);
+            DestroySprite(vampires[3]);
+            vampires = null;
+        }
         for (int order = 0; order < 3; order++)
             for (int digit = 0; digit < 10; digit++)
             {
                 DestroySprite(digits[order, digit]);
                 digits[order, digit] = null;
             }
-        exit = null;
     }
 
     private static void DestroyTile(Tile tile)

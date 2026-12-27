@@ -57,7 +57,11 @@ public static class AbilityUpgradeRegistry
 
         int levelsToAdd = Mathf.Max(0, amount);
         int result = SetLevel(type, GetLevel(type) + levelsToAdd);
-        if (levelsToAdd > 0) LuckyCatBuff.PreservePermanentUpgrade(type, levelsToAdd);
+        if (levelsToAdd > 0)
+        {
+            LuckyCatBuff.PreservePermanentUpgrade(type, levelsToAdd);
+            BlessingCard.PreservePermanentUpgrade(type, levelsToAdd);
+        }
         return result;
     }
 

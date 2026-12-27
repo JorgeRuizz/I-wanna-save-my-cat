@@ -46,6 +46,7 @@ public sealed class InputModePrompt : MonoBehaviour
         Canvas canvas = TopmostCanvas.GetMatchingGameCanvas("SelectorControlesCanvas",
             TopmostCanvas.Order.Menu + 110);
         if (canvas == null) return false;
+        ScreenBannerFactory.ScaleStartup(canvas);
         alreadyShownThisSession = true;
 
         GameObject host = new GameObject("SelectorControlesInicial", typeof(RectTransform));
@@ -66,16 +67,12 @@ public sealed class InputModePrompt : MonoBehaviour
 
         GameObject panel = Rect("Panel", transform);
         Center(panel.GetComponent<RectTransform>(), new Vector2(620f, 330f));
-        panel.AddComponent<Image>().color = new Color(0.65f, 0.48f, 0.18f, 1f);
-
-        GameObject inner = Rect("Fondo", panel.transform);
-        StretchInset(inner.GetComponent<RectTransform>(), 4f);
-        inner.AddComponent<Image>().color = new Color(0.065f, 0.075f, 0.12f, 1f);
+        ScreenBannerFactory.StyleSelector(panel);
 
         AddText(panel.transform, "Titulo", "¿CÓMO VAS A JUGAR?",
-            new Vector2(0f, 118f), new Vector2(570f, 45f), 25, new Color(1f, 0.83f, 0.28f), FontStyle.Bold);
+            new Vector2(0f, 118f), new Vector2(570f, 45f), 25, MedievalMenuArt.Gold, FontStyle.Bold);
         AddText(panel.transform, "Ayuda", "Elige los controles de esta partida",
-            new Vector2(0f, 79f), new Vector2(570f, 32f), 15, new Color(0.85f, 0.89f, 0.98f), FontStyle.Normal);
+            new Vector2(0f, 79f), new Vector2(570f, 32f), 15, MedievalMenuArt.Text, FontStyle.Normal);
 
         CreateModeButton(panel.transform, "Computadora", "COMPUTADORA", "TECLADO Y MOUSE",
             BuildDesktopIcon(), new Vector2(-145f, -14f), InputModeKind.Pointer);
@@ -83,7 +80,7 @@ public sealed class InputModePrompt : MonoBehaviour
             BuildPhoneIcon(), new Vector2(145f, -14f), InputModeKind.Touch);
 
         AddText(panel.transform, "Pie", "Puedes cambiar esta elección la próxima vez que abras el juego",
-            new Vector2(0f, -137f), new Vector2(570f, 28f), 13, new Color(0.62f, 0.68f, 0.8f), FontStyle.Normal);
+            new Vector2(0f, -137f), new Vector2(570f, 28f), 13, MedievalMenuArt.Muted, FontStyle.Normal);
 
         IsOpen = true;
         MobileTouchHud.HideForStartupSelection();
@@ -104,17 +101,7 @@ public sealed class InputModePrompt : MonoBehaviour
 
         Image background = buttonObject.AddComponent<Image>();
         bool preferred = InputMode.Preferred == mode;
-        background.color = preferred
-            ? new Color(0.23f, 0.25f, 0.19f, 1f)
-            : new Color(0.15f, 0.2f, 0.31f, 1f);
-
-        if (preferred)
-        {
-            Outline outline = buttonObject.AddComponent<Outline>();
-            outline.effectColor = new Color(1f, 0.82f, 0.28f, 0.95f);
-            outline.effectDistance = new Vector2(2f, 2f);
-        }
-
+        ScreenBannerFactory.StyleSelectorButton(background, preferred);
         Button button = buttonObject.AddComponent<Button>();
         button.targetGraphic = background;
         button.onClick.AddListener(() => Choose(mode));
@@ -304,11 +291,4 @@ public sealed class InputModePrompt : MonoBehaviour
         rect.offsetMin = rect.offsetMax = Vector2.zero;
     }
 
-    private static void StretchInset(RectTransform rect, float inset)
-    {
-        rect.anchorMin = Vector2.zero;
-        rect.anchorMax = Vector2.one;
-        rect.offsetMin = new Vector2(inset, inset);
-        rect.offsetMax = new Vector2(-inset, -inset);
-    }
 }

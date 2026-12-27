@@ -22,13 +22,8 @@ using UnityEngine.UI;
 /// piso— y volver a preguntar "¿qué partida querés?" cada vez sería
 /// insoportable.
 ///
-/// MISMO VESTIDO QUE EL RESTO DE LOS MENÚS, y eso tampoco es decoración: un
-/// panel que se ve distinto al de pausa se lee como de otro juego. Se copian
-/// las tres cosas que definen a los paneles de `MenuPanelUI` — el borde claro
-/// de 3px con relleno azul muy oscuro, la barra de título dorada de ancho
-/// completo, y la tipografía de píxeles — y los colores de botón que el jugador
-/// ya aprendió ahí: azul para la acción principal, verde para empezar, rojo
-/// para borrar.
+/// El selector comparte el marco del menú de pausa y conserva los colores
+/// de las acciones de empezar, continuar y borrar.
 ///
 /// LO QUE PASA SI NO HAY NADA GUARDADO: no se muestra nada y el juego arranca
 /// como siempre. Una pantalla de selección con tres ranuras vacías es un
@@ -36,19 +31,13 @@ using UnityEngine.UI;
 /// </summary>
 public class SaveSlotPanel : MonoBehaviour
 {
-    // La paleta sale de `MenuPanelUI`, no de la nada.
-    private static readonly Color PanelBorder = new Color(0.32f, 0.34f, 0.44f, 1f);
-    private static readonly Color PanelFill = new Color(0.07f, 0.08f, 0.12f, 0.98f);
-    private static readonly Color TitleBar = new Color(0.55f, 0.42f, 0.12f, 1f);
-    private static readonly Color TitleText = new Color(1f, 0.86f, 0.35f);
-
     private static readonly Color SlotColor = new Color(0.22f, 0.45f, 0.78f);
     private static readonly Color EmptyColor = new Color(0.2f, 0.32f, 0.5f);
     private static readonly Color NewColor = new Color(0.18f, 0.5f, 0.28f);
     private static readonly Color DeleteColor = new Color(0.72f, 0.18f, 0.18f);
 
     private const float PanelWidth = 380f;
-    private const float BorderThickness = 3f;
+    private const float BorderThickness = 10f;
     private const float TitleBarHeight = 34f;
     private const float RowHeight = 38f;
     private const float RowSpacing = 6f;
@@ -259,19 +248,7 @@ public class SaveSlotPanel : MonoBehaviour
         panelRect.anchoredPosition = Vector2.zero;
         panelRect.sizeDelta = new Vector2(PanelWidth, panelHeight);
 
-        panel.AddComponent<Image>().color = PanelBorder;
-
-        GameObject fill = NewUI("PanelFill", panel.transform);
-
-        RectTransform fillRect = fill.GetComponent<RectTransform>();
-        fillRect.anchorMin = Vector2.zero;
-        fillRect.anchorMax = Vector2.one;
-        fillRect.offsetMin = new Vector2(BorderThickness, BorderThickness);
-        fillRect.offsetMax = new Vector2(-BorderThickness, -BorderThickness);
-
-        Image fillImage = fill.AddComponent<Image>();
-        fillImage.color = PanelFill;
-        fillImage.raycastTarget = false;
+        MedievalMenuArt.Style(panel.AddComponent<Image>(), MedievalMenuArt.Panel, Color.white);
 
         BuildTitleBar(panel.transform);
         BuildRows(panel.transform, viewHeight, contentHeight);
@@ -290,9 +267,9 @@ public class SaveSlotPanel : MonoBehaviour
         rect.anchoredPosition = new Vector2(0f, -BorderThickness);
         rect.sizeDelta = new Vector2(-BorderThickness * 2f, TitleBarHeight);
 
-        bar.AddComponent<Image>().color = TitleBar;
+        MedievalMenuArt.Style(bar.AddComponent<Image>(), MedievalMenuArt.Header, Color.white);
 
-        AddLabel(bar.transform, "ELIGE TU PARTIDA", 17, TitleText, TextAnchor.MiddleCenter);
+        AddLabel(bar.transform, "ELIGE TU PARTIDA", 17, MedievalMenuArt.Gold, TextAnchor.MiddleCenter);
     }
 
     /// <summary>Las filas, apiladas desde abajo del título.
@@ -508,7 +485,7 @@ public class SaveSlotPanel : MonoBehaviour
         rect.sizeDelta = new Vector2(-inset, RowHeight);
 
         Image background = field.AddComponent<Image>();
-        background.color = new Color(0.1f, 0.12f, 0.18f);
+        MedievalMenuArt.Style(background, MedievalMenuArt.Slot, Color.white);
 
         GameObject textObj = NewUI("Texto", field.transform);
 
@@ -751,13 +728,13 @@ public class SaveSlotPanel : MonoBehaviour
         }
 
         Image background = obj.AddComponent<Image>();
-        background.color = color;
+        ScreenBannerFactory.StyleButton(background, color);
 
         Button button = obj.AddComponent<Button>();
         button.targetGraphic = background;
         button.onClick.AddListener(() => onClick?.Invoke());
 
-        AddLabel(obj.transform, text, 13, new Color(0.95f, 0.96f, 1f), TextAnchor.MiddleCenter);
+        AddLabel(obj.transform, text, 13, MedievalMenuArt.Text, TextAnchor.MiddleCenter);
 
         return obj;
     }

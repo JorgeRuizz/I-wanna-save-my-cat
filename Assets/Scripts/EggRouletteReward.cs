@@ -420,13 +420,15 @@ public class EggRouletteReward : MonoBehaviour
         rowRect.anchoredPosition = new Vector2(0f, 26f);
         rowRect.sizeDelta = new Vector2(420f, 34f);
 
-        MiniGameButton.Build(choiceRow.transform, "Recoger", "RECOGER RECOMPENSA",
+        GameObject collect = MiniGameButton.Build(choiceRow.transform, "Recoger", "RECOGER RECOMPENSA",
             new Vector2(0f, 0.5f), new Vector2(0f, 0f), new Vector2(200f, 30f),
-            new Color(0.16f, 0.34f, 0.20f, 0.95f), CollectAll);
+            Color.white, CollectAll);
+        AbilityHudArt.StylePlate(collect.GetComponent<Image>(), MedievalMenuArt.Success, 2f);
 
-        MiniGameButton.Build(choiceRow.transform, "Apostar", "APOSTAR EN LA RULETA",
+        GameObject bet = MiniGameButton.Build(choiceRow.transform, "Apostar", "APOSTAR EN LA RULETA",
             new Vector2(1f, 0.5f), new Vector2(0f, 0f), new Vector2(200f, 30f),
-            new Color(0.34f, 0.16f, 0.42f, 0.95f), GambleAll);
+            Color.white, GambleAll);
+        AbilityHudArt.StylePlate(bet.GetComponent<Image>(), MedievalMenuArt.Magic, 2f);
     }
 
     private void CollectAll()

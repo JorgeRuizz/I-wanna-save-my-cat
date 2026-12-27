@@ -1,5 +1,5 @@
 using UnityEngine;
-using UnityEngine.UI;
+using static CatManualText;
 
 /// <summary>
 /// La página de la coneja en el libro del Gato: su carta, su explicación, y la
@@ -35,7 +35,6 @@ public static class RabbitCodexEntry
     /// <summary>El color de la carta. El rosa del lazo de la coneja, el mismo
     /// que ya usa su dibujo (`RabbitSpriteFactory`): la carta tiene que
     /// leerse como ELLA antes de que se lea el nombre.</summary>
-    private static readonly Color Pink = new Color(0.95f, 0.62f, 0.74f);
 
     /// <summary>La entrada, lista para registrar en `CatCodex`.</summary>
     public static CatCodex.Entry Build()
@@ -44,7 +43,7 @@ public static class RabbitCodexEntry
         {
             Id = Id,
             Category = CatCodex.Category.Mecanicas,
-            Title = "La coneja",
+            Title = L("La coneja", "The rabbit"),
 
             // Se conoce en cuanto el jugador la tiene de compañera. Es la
             // misma pregunta que decide si la coneja aparece en el piso (ver
@@ -52,93 +51,52 @@ public static class RabbitCodexEntry
             // exactamente cuando hay coneja a la que hacerle clic.
             IsKnown = () => PlayerProgress.RabbitGuideUnlocked,
 
-            Body = new[]
-            {
-                "No pelea, no carga nada y no te obedece. Lo único que hace es "
-                + "saber dónde están las cosas antes que tú.",
-
-                "Va un paso adelante y mira hacia lo que vale la pena. Si la "
-                + "ves doblar, dobla.",
-            },
-
             ExtraContent = Draw,
         };
     }
 
     private static void Draw(Transform page)
     {
-        DrawCard(page);
-
-        CatCodexWindow.Line(page, "Lo que busca, en orden", 12,
-            FontStyle.Bold, AbilityBookWindow.Heading);
-
-        CatCodexWindow.Line(page,
-            "Toca un renglón para subirlo. Lo de arriba es lo que mira "
-            + "primero.", 11, FontStyle.Italic, AbilityBookWindow.InkSoft);
-
+        CatCodexWindow.IllustratedRow(page, RabbitSpriteFactory.Idle,
+            L("La coneja", "The rabbit"), L("Sabe dónde está. Síguela.", "She knows the way. Follow her."), null, true);
+        CatCodexWindow.Line(page, L("La coneja busca lo primero de la lista. Si no lo encuentra, pasa a lo siguiente.",
+            "She searches for the first item on the list. If she cannot find it, she tries the next one."),
+            14, FontStyle.Normal, AbilityBookWindow.Ink);
+        if (MirrorShatterEffect.Active)
+            CatCodexWindow.Line(page, L("Mientras el espejo siga roto, primero te guiará a las monedas.",
+                "While the mirror is broken, she leads you to coins first."), 13, FontStyle.Bold, AbilityBookWindow.Heading);
+        CatCodexWindow.Rule(page);
+        CatCodexWindow.Line(page, L("Toca una fila para subirla un lugar.", "Tap a row to move it up one place."),
+            13, FontStyle.Bold, AbilityBookWindow.Heading);
         for (int i = 0; i < RabbitHelpOrder.Count; i++)
         {
             int index = i;
             RabbitHelpKind kind = RabbitHelpOrder.At(i);
-
-            string label = string.Format("{0}.  {1}", i + 1,
-                RabbitHelpOrder.NameOf(kind));
-
-            // El primero no tiene a dónde subir, así que no es un botón: un
-            // renglón que se puede tocar y no hace nada enseña que la lista
-            // no responde.
-            if (index == 0)
+            Sprite sprite;
+            string english;
+            switch (kind)
             {
-                CatCodexWindow.Line(page, label, 12, FontStyle.Bold,
-                    CatCodexWindow.GoldOnPage);
+                case RabbitHelpKind.Huevos:
+                    sprite = EggSpriteFactory.Get(0); english = "Easter eggs"; break;
+                case RabbitHelpKind.Candelabros:
+                    sprite = BalanceRelics.Candle(false, false); english = "Unlit candelabras"; break;
+                case RabbitHelpKind.GatitosYCofres:
+                    sprite = ArcaneChestSpriteFactory.Frames[0]; english = "Kittens and chests"; break;
+                default:
+                    sprite = CatManualArt.Crate; english = "Loot crates"; break;
+            }
+            string label = (i + 1) + ".  " + L(RabbitHelpOrder.NameOf(kind), english);
+            if (i == 0)
+            {
+                CatCodexWindow.IllustratedRow(page, sprite, label, null, null, true);
                 continue;
             }
-
-            CatCodexWindow.TextButton(page, label, 12, FontStyle.Normal,
-                AbilityBookWindow.Ink,
+            CatCodexWindow.IllustratedRow(page, sprite, label, null,
                 () =>
                 {
                     RabbitHelpOrder.MoveUp(index);
                     CatCodexWindow.RefreshCurrent();
-                });
+                }, moveUp: true);
         }
-    }
-
-    private static void DrawCard(Transform page)
-    {
-        // ====================== LA CARTA NO LA MANEJA EL LAYOUT ======================
-        //
-        // La página es un `VerticalLayoutGroup` con `childControlWidth` y
-        // `childForceExpandWidth`: cualquier hijo directo sale estirado al
-        // ancho de la página y con el alto que diga su `LayoutElement`. Una
-        // carta estirada deja de ser una carta.
-        //
-        // Así que va adentro de una FILA. La fila sí la maneja el layout —se
-        // estira a lo ancho y pide el alto de la carta— y la carta vive
-        // adentro de la fila, que no tiene layout, así que conserva sus
-        // medidas.
-        GameObject row = new GameObject("FilaDeLaCarta", typeof(RectTransform));
-        row.transform.SetParent(page, false);
-
-        LayoutElement size = row.AddComponent<LayoutElement>();
-        size.minHeight = AbilityCardFactory.CardHeight;
-        size.preferredHeight = AbilityCardFactory.CardHeight;
-
-        AbilityCardFactory.Card card = AbilityCardFactory.Build(row.transform);
-        if (card == null || card.Root == null) return;
-
-        card.Root.anchorMin = new Vector2(0.5f, 0.5f);
-        card.Root.anchorMax = new Vector2(0.5f, 0.5f);
-        card.Root.pivot = new Vector2(0.5f, 0.5f);
-        card.Root.anchoredPosition = Vector2.zero;
-        card.Root.sizeDelta = new Vector2(AbilityCardFactory.CardWidth,
-            AbilityCardFactory.CardHeight);
-
-        // `FillPlain` y no `Fill`: `Fill` toma una `SpecialAbilityType` y la
-        // coneja no es una habilidad. Esta sobrecarga existe justamente para
-        // los premios que traen su propio nombre y su propio color.
-        AbilityCardFactory.FillPlain(card, "COMPAÑERA", "La coneja",
-            "Sabe dónde están las cosas. No te lo dice: va.",
-            RabbitSpriteFactory.Idle, Pink);
     }
 }
