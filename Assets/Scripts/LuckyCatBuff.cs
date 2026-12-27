@@ -407,6 +407,15 @@ public class LuckyCatBuff : MonoBehaviour
         freeCatSongSource.clip = freeCatSongClip;
         freeCatSongSource.Stop();
         freeCatSongSource.time = 0f;
+
+        // Esta cancion acompania la ayuda del gato, asi que corre al reloj del
+        // mundo: en camara lenta se arrastra con el, y en pausa se detiene
+        // donde esta. Ver `GameplaySongClock`.
+        //
+        // SE REGISTRA ANTES DEL `Play` para que el primer instante ya salga a
+        // la velocidad correcta: rescatando un gato con el minijuego abierto,
+        // la cancion tiene que nacer lenta, no acelerar despues.
+        GameplaySongClock.Register(freeCatSongSource);
         freeCatSongStartedForBuff = true;
         freeCatSongPausedByGameplay = false;
         freeCatSongSource.Play();

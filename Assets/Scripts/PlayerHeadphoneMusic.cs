@@ -261,6 +261,21 @@ public sealed class PlayerHeadphoneMusic : MonoBehaviour
     {
         if (CatSongActive) return;
 
+        // ====================== ESTA CANCION ES UN RELOJ ======================
+        //
+        // Por este canal pasan las dos canciones que miden algo que esta
+        // pasando en el juego: la del gato atrapado y la de "Proyectada", que
+        // dura exactamente lo que dura su chorro (ver `ProjectedBeamAbility`).
+        //
+        // Una cancion que mide un efecto tiene que correr al mismo reloj que
+        // el efecto: con el mundo en camara lenta por un minijuego, el chorro
+        // se arrastra y la cancion tiene que arrastrarse con el. Y con el juego
+        // en pausa, las dos se detienen. Ver `GameplaySongClock`.
+        //
+        // La radio NO entra: es musica de fondo, no mide nada, y el jugador la
+        // maneja con los botones del walkie.
+        GameplaySongClock.Register(cat);
+
         bookmarkSamples = radio.clip != null ? radio.timeSamples : 0;
         radioHeldForCat = false;
         CatSongActive = true;

@@ -248,6 +248,19 @@ public class PlayerDeathHandler : MonoBehaviour
 
     private void HandleDied()
     {
+        // ====================== EL CHORRO ROJO SE APAGA PRIMERO ======================
+        //
+        // Pedido: "si el jugador muere durante la habilidad, corta de
+        // inmediato el chorro, el dano, el retroceso y su cancion".
+        //
+        // VA LO PRIMERO porque las tres cosas que corta siguen vivas mientras
+        // la muerte hace lo suyo: el dano sigue cobrando, el retroceso sigue
+        // empujando el cadaver y la cancion sigue sonando encima de la musica
+        // de la muerte. `Cancel` es idempotente y no toca el enfriamiento —
+        // ese arranco al activar y sigue corriendo solo, asi que al reaparecer
+        // el jugador tiene que esperar lo que le quedaba.
+        ProjectedBeamAbility.CancelForDeath();
+
         // Captura la conexión antes de que la muerte cierre ventanas o suelte el Lazo.
         RespawnCatCinematic.StopForDeath();
         LassoDeathShield.PlayerDied(health);

@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -11,6 +12,44 @@ public sealed class GameLanguagePrompt : MonoBehaviour
     private bool ownsPause;
     private bool ownsInputLock;
     private static Font pixelFont;
+
+    // ====================== EL TIRON AL ELEGIR IDIOMA ======================
+    //
+    // Reporte: "al pulsar el idioma, el juego parece congelarse antes de
+    // mostrar la siguiente pantalla".
+    //
+    // Y se congela de verdad. Elegir ingles dispara, TODO EN EL MISMO CUADRO:
+    //
+    //   1. `PlayerPrefs.Save()`, que escribe a disco.
+    //   2. `LocalizedTextRuntime.RefreshAll`, que retraduce cada texto ya
+    //      registrado y ademas pone `nextFullScan` en cero.
+    //   3. Ese cero obliga a un barrido COMPLETO en el `LateUpdate` siguiente:
+    //      `Resources.FindObjectsOfTypeAll<Text>()` recorre todos los textos
+    //      que hay en memoria —incluidos los apagados y los de los Prefabs— y
+    //      traduce cada uno.
+    //   4. Y detras, el flujo que esperaba (`LevelIntroSequence` y
+    //      `RooftopTutorial` hacen `while (GameLanguagePrompt.IsOpen)`)
+    //      construye el panel de partidas.
+    //
+    // Nada de eso se puede hacer fuera del hilo principal: son APIs de Unity.
+    // Lo que SI se puede es que el jugador vea que su clic llego antes de que
+    // empiece, y eso es todo lo que hace falta — el tiron dura lo que dura,
+    // pero deja de parecer un cuelgue.
+    //
+    // POR ESO EL SELECTOR NO SE CIERRA AL ELEGIR. Se queda, apaga sus botones,
+    // muestra "CARGANDO..." y recien despues hace el trabajo pesado. Como
+    // `IsOpen` sigue en true mientras tanto, el flujo de atras sigue esperando
+    // y el panel de partidas no se abre dos veces.
+
+    /// <summary>Cuantos cuadros se le dan al indicador para aparecer antes de
+    /// empezar el trabajo pesado. Con uno solo no alcanza: el objeto existe
+    /// pero todavia no se dibujo.</summary>
+    private const int FramesBeforeWork = 2;
+
+    private bool choosing;
+    private Text loadingLabel;
+    private readonly Image[] loadingDots = new Image[4];
+    private Button[] languageButtons;
 
     public static bool IsOpen { get; private set; }
 
@@ -28,6 +67,7 @@ public sealed class GameLanguagePrompt : MonoBehaviour
 
         Canvas canvas = TopmostCanvas.GetMatchingGameCanvas("SelectorIdiomaCanvas", TopmostCanvas.Order.Menu + 100);
         if (canvas == null) return false;
+        ScreenBannerFactory.ScaleStartup(canvas);
         alreadyShownThisSession = true;
 
         GameObject host = new GameObject("SelectorIdiomaInicial", typeof(RectTransform));
@@ -50,16 +90,10 @@ public sealed class GameLanguagePrompt : MonoBehaviour
         GameObject panel = Rect("Panel", transform);
         RectTransform panelRect = panel.GetComponent<RectTransform>();
         Center(panelRect, new Vector2(620f, 330f));
-        Image border = panel.AddComponent<Image>();
-        border.color = new Color(0.65f, 0.48f, 0.18f, 1f);
+        ScreenBannerFactory.StyleSelector(panel);
 
-        GameObject inner = Rect("Fondo", panel.transform);
-        RectTransform innerRect = inner.GetComponent<RectTransform>();
-        StretchInset(innerRect, 4f);
-        inner.AddComponent<Image>().color = new Color(0.065f, 0.075f, 0.12f, 1f);
-
-        Color gold = new Color(1f, 0.83f, 0.28f);
-        Color help = new Color(0.85f, 0.89f, 0.98f);
+        Color gold = MedievalMenuArt.Gold;
+        Color help = MedievalMenuArt.Text;
         AddText(panel.transform, "TituloES", "ELIGE TU IDIOMA",
             new Vector2(-145f, 118f), new Vector2(280f, 40f), 19, gold, FontStyle.Bold);
         AddText(panel.transform, "TituloEN", "CHOOSE YOUR LANGUAGE",
@@ -74,7 +108,7 @@ public sealed class GameLanguagePrompt : MonoBehaviour
         CreateLanguageButton(panel.transform, "English", "ENGLISH", "UNITED STATES", BuildUsaFlag(),
             new Vector2(145f, -14f), GameLanguageCode.English);
 
-        Color foot = new Color(0.62f, 0.68f, 0.8f);
+        Color foot = MedievalMenuArt.Muted;
         AddText(panel.transform, "PieES", "Cambia al reiniciar",
             new Vector2(-145f, -137f), new Vector2(270f, 28f), 13, foot, FontStyle.Normal);
         AddText(panel.transform, "PieEN", "Change on next launch",
@@ -98,18 +132,11 @@ public sealed class GameLanguagePrompt : MonoBehaviour
         rect.anchoredPosition = position;
         Image background = buttonObject.AddComponent<Image>();
         bool selected = GameLanguage.Current == code;
-        background.color = selected
-            ? new Color(0.23f, 0.25f, 0.19f, 1f)
-            : new Color(0.15f, 0.2f, 0.31f, 1f);
-        if (selected)
-        {
-            Outline outline = buttonObject.AddComponent<Outline>();
-            outline.effectColor = new Color(1f, 0.82f, 0.28f, 0.95f);
-            outline.effectDistance = new Vector2(2f, 2f);
-        }
+        ScreenBannerFactory.StyleSelectorButton(background, selected);
         Button button = buttonObject.AddComponent<Button>();
         button.targetGraphic = background;
         button.onClick.AddListener(() => Choose(code));
+        RememberButton(button);
         if (selected && EventSystem.current != null)
             EventSystem.current.SetSelectedGameObject(buttonObject);
 
@@ -130,7 +157,43 @@ public sealed class GameLanguagePrompt : MonoBehaviour
 
     private void Choose(GameLanguageCode language)
     {
+        // Una sola vez: el toque repetido en movil manda varios clics, y
+        // guardar dos veces significa dos barridos completos encima.
+        if (choosing) return;
+        choosing = true;
+
+        if (languageButtons != null)
+        {
+            for (int i = 0; i < languageButtons.Length; i++)
+            {
+                if (languageButtons[i] != null) languageButtons[i].interactable = false;
+            }
+        }
+
+        ShowLoading(language);
+        StartCoroutine(ApplyChoice(language));
+    }
+
+    /// <summary>Elegir, trabajar y recien entonces cerrar.
+    ///
+    /// LOS DOS `yield` DEL PRINCIPIO SON EL ARREGLO ENTERO: sin ellos el
+    /// indicador se crea y el trabajo pesado arranca en el mismo cuadro, asi
+    /// que nunca llega a dibujarse y el jugador ve exactamente lo mismo que
+    /// antes. Con ellos, el cuadro que se congela ya tiene el cartel puesto.
+    ///
+    /// El tercero deja pasar el `LateUpdate` donde
+    /// `LocalizedTextRuntime` hace el barrido completo, asi que el cartel
+    /// tambien sobrevive a esa parte.</summary>
+    private IEnumerator ApplyChoice(GameLanguageCode language)
+    {
+        for (int i = 0; i < FramesBeforeWork; i++) yield return null;
+
         GameLanguage.Select(language);
+
+        // El barrido completo pasa en el `LateUpdate` de este cuadro.
+        yield return null;
+        yield return null;
+
         IsOpen = false;
         if (ownsInputLock)
         {
@@ -143,6 +206,96 @@ public sealed class GameLanguagePrompt : MonoBehaviour
             GameplayTimeScale.Release(this);
         }
         Destroy(root);
+    }
+
+    /// <summary>El cartel de carga, en el idioma que el jugador acaba de
+    /// elegir: es la primera confirmacion de que su eleccion llego.</summary>
+    private void ShowLoading(GameLanguageCode language)
+    {
+        Transform panel = transform.Find("Panel");
+        if (panel == null) panel = transform;
+
+        GameObject box = Rect("Cargando", panel);
+        RectTransform boxRect = box.GetComponent<RectTransform>();
+        Center(boxRect, new Vector2(620f, 330f));
+
+        // Una cortina encima del panel: los botones siguen ahi pero ya no son
+        // lo que el jugador tiene que mirar.
+        Image shade = box.AddComponent<Image>();
+        shade.color = new Color(0.025f, 0.035f, 0.075f, 0.92f);
+        shade.raycastTarget = true;
+
+        string word = language == GameLanguageCode.English ? "LOADING" : "CARGANDO";
+        AddText(box.transform, "Texto", word, new Vector2(0f, 18f),
+            new Vector2(420f, 40f), 21, MedievalMenuArt.Gold, FontStyle.Bold);
+
+        loadingLabel = box.transform.Find("Texto").GetComponent<Text>();
+
+        // ====================== CUATRO CUADRADITOS, NADA MAS ======================
+        //
+        // Pixel art de verdad: un `Image` sin sprite es un cuadrado blanco
+        // solido, asi que el indicador no necesita ninguna textura, ningun
+        // atlas y ninguna fuente nueva. Se encienden en fila, uno por vez,
+        // que es el dibujo mas reconocible de "esto esta trabajando" — y
+        // ademas el unico que se lee igual de bien en un telefono.
+        for (int i = 0; i < loadingDots.Length; i++)
+        {
+            GameObject dot = Rect("Punto" + i, box.transform);
+            RectTransform dotRect = dot.GetComponent<RectTransform>();
+            Center(dotRect, new Vector2(14f, 14f));
+            dotRect.anchoredPosition = new Vector2((i - 1.5f) * 24f, -22f);
+
+            Image image = dot.AddComponent<Image>();
+            image.color = MedievalMenuArt.Muted;
+            image.raycastTarget = false;
+
+            loadingDots[i] = image;
+        }
+    }
+
+    /// <summary>La animacion del indicador.
+    ///
+    /// CON EL RELOJ SIN ESCALAR, obligatorio: este selector PAUSA el juego
+    /// (`GameplayTimeScale.RequestPause`), asi que `Time.deltaTime` vale cero
+    /// mientras esta abierto y el indicador se quedaria clavado — justo el
+    /// sintoma que vino a arreglar.</summary>
+    private void Update()
+    {
+        if (!choosing || loadingDots[0] == null) return;
+
+        int lit = Mathf.FloorToInt(Time.unscaledTime * 6f) % loadingDots.Length;
+
+        for (int i = 0; i < loadingDots.Length; i++)
+        {
+            if (loadingDots[i] == null) continue;
+
+            loadingDots[i].color = i == lit ? MedievalMenuArt.Gold : MedievalMenuArt.Muted;
+        }
+
+        if (loadingLabel != null)
+        {
+            // El titulo late apenas, para que el cartel no se lea como una
+            // imagen congelada mientras el cuadro pesado corre.
+            float pulse = 0.78f + Mathf.PingPong(Time.unscaledTime * 0.9f, 0.22f);
+            Color gold = MedievalMenuArt.Gold;
+            loadingLabel.color = new Color(gold.r, gold.g, gold.b, pulse);
+        }
+    }
+
+    /// <summary>Guarda los botones para poder apagarlos al elegir. Son dos y
+    /// se crean en orden, asi que un arreglo que crece de a uno alcanza.</summary>
+    private void RememberButton(Button button)
+    {
+        if (languageButtons == null)
+        {
+            languageButtons = new[] { button };
+            return;
+        }
+
+        Button[] grown = new Button[languageButtons.Length + 1];
+        languageButtons.CopyTo(grown, 0);
+        grown[languageButtons.Length] = button;
+        languageButtons = grown;
     }
 
     private void OnDestroy()
@@ -202,13 +355,6 @@ public sealed class GameLanguagePrompt : MonoBehaviour
         rect.offsetMin = rect.offsetMax = Vector2.zero;
     }
 
-    private static void StretchInset(RectTransform rect, float inset)
-    {
-        rect.anchorMin = Vector2.zero;
-        rect.anchorMax = Vector2.one;
-        rect.offsetMin = new Vector2(inset, inset);
-        rect.offsetMax = new Vector2(-inset, -inset);
-    }
 
     private static Sprite BuildMexicoFlag()
     {

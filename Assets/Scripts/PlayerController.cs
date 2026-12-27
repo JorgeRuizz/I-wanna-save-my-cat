@@ -828,6 +828,16 @@ public class PlayerController : MonoBehaviour, IKnockbackable
             moveInput = Vector2.zero;
         }
 
+        // ====================== CONTRA EL CHORRO NO SE CAMINA ======================
+        //
+        // Va al final del bloque de entrada, DESPUES de la maldicion y del
+        // bloqueo, por el mismo motivo que ellos: este es el unico punto del
+        // juego donde se arma `moveInput`, y de aca salen los dos modos. Con
+        // una sola linea, el teclado, el pad tactil, el modo Libre y el de
+        // Cuadricula quedan cubiertos — el paso de cuadricula nace de este
+        // mismo vector (ver `RailInputDirection`).
+        moveInput = WithoutPushingIntoBeam(moveInput);
+
         ApplyCurseSize();
 
         Vector2 movementFacing = moveInput;
@@ -926,6 +936,53 @@ public class PlayerController : MonoBehaviour, IKnockbackable
     private bool hasBaseScale;
     private float curseScale = 1f;
 
+    // ====================== EL RETROCESO DE PROYECTADA ======================
+    //
+    // Pedido: mientras el chorro rojo este encendido el mago retrocede lento y
+    // continuo, no puede avanzar hacia donde dispara, y SI puede moverse de
+    // costado para esquivar un hueco o frenar contra una pared.
+    //
+    // POR QUE NO ES UN `ApplyKnockback`. El empujon del proyecto tiene
+    // prioridad sobre todo: su rama de `FixedUpdate` escribe la velocidad y se
+    // va, asi que mientras dura el jugador no maneja nada. Llamandolo cada
+    // cuadro —que es lo que haria falta para que el empuje sea continuo— el
+    // mago quedaria arrastrado SIN control lateral, que es justo lo que el
+    // pedido quiere conservar.
+    //
+    // Es una deriva que se SUMA al caminar normal, y por eso vive acá, al lado
+    // del resto del movimiento, y no en la habilidad. Las prioridades de
+    // siempre quedan intactas: el dash, el empujon, el arrastre y el regreso
+    // del libro siguen cortando antes (ver `FixedUpdate`), asi que ninguno
+    // pierde su turno por culpa del chorro.
+
+    /// <summary>Le saca al paso la parte que empuja hacia el chorro, y deja
+    /// intacto lo lateral y lo que va hacia atras.
+    ///
+    /// Es una proyeccion y no un corte por ejes: en diagonal hay que quitar
+    /// SOLO la componente que avanza contra el eje de puntería. Anulando el
+    /// vector entero, apuntar en diagonal dejaria al mago clavado; anulando un
+    /// eje, apuntar en diagonal le quitaria medio control lateral.</summary>
+    private static Vector2 WithoutPushingIntoBeam(Vector2 input)
+    {
+        Vector2 aim = ProjectedBeamAbility.CastingAim;
+        if (aim.sqrMagnitude < 0.0001f) return input;
+
+        float forward = Vector2.Dot(input, aim);
+        if (forward <= 0f) return input;
+
+        return input - aim * forward;
+    }
+
+    /// <summary>La deriva hacia atras, en unidades por segundo. Cero si no hay
+    /// chorro.</summary>
+    private static Vector2 BeamRecoil()
+    {
+        Vector2 aim = ProjectedBeamAbility.CastingAim;
+        if (aim.sqrMagnitude < 0.0001f) return Vector2.zero;
+
+        return -aim * ProjectedBeamAbility.RecoilSpeed;
+    }
+
     private void FixedUpdate()
     {
         if (firePassThroughActive && !FirePatch.PlayerOverlapsVisibleFire(this))
@@ -996,17 +1053,49 @@ public class PlayerController : MonoBehaviour, IKnockbackable
             }
             else
             {
+                // ====================== EL PASO VIEJO NO TE SIGUE EMPUJANDO ======================
+                //
+                // En Cuadricula el movimiento es un paso YA decidido hacia el
+                // centro de una celda. Si el jugador apunto el chorro justo
+                // despues de arrancar un paso hacia adelante, ese paso seguiria
+                // llevandolo contra su propio chorro durante media celda —
+                // `WithoutPushingIntoBeam` solo limpia pasos NUEVOS, porque el
+                // que ya empezo no vuelve a mirar el input.
+                //
+                // Se descarta y listo. El modo de rieles ya sabe recomponerse
+                // desde cualquier lado: en cuanto nada lo empuja, el paso
+                // siguiente lo lleva al centro de la celda mas cercana (es el
+                // mismo mecanismo que lo salva del knockback y del vortice).
+                if (railHasTarget && Vector2.Dot(
+                        new Vector2(railDir.x, railDir.y),
+                        ProjectedBeamAbility.CastingAim) > 0f)
+                {
+                    ClearRailStep();
+                }
+
                 // La telarania tambien frena sobre rieles. Va aca y no adentro
                 // de `GetRailVelocity` porque ahi se decide A DONDE se va el
                 // paso, y eso no cambia: lo unico que cambia es cuanto tarda en
                 // llegar. Mezclarlo adentro ademas estiraria los tiempos limite
                 // de cada paso, que estan calculados a velocidad plena.
-                rb.velocity = GetRailVelocity() * WebSlowdown();
+                //
+                // Y la deriva del chorro se SUMA al paso: sobre rieles el mago
+                // sigue yendo de centro a centro, pero mientras tanto el
+                // retroceso lo va corriendo. El paso siguiente nace de donde
+                // quedo, asi que la grilla se reacomoda sola.
+                rb.velocity = GetRailVelocity() * WebSlowdown() + BeamRecoil();
                 return;
             }
         }
 
         Vector2 desired = moveInput.normalized * moveSpeed * WebSlowdown() * RiftCurse.SpeedMultiplier;
+
+        // Y el retroceso del chorro se suma al paso pedido, no se escribe
+        // encima: asi la rampa de abajo lo acelera igual que a todo lo demas
+        // —el empuje ENTRA de a poco, que es lo que lo hace "lento y
+        // continuo"— y caminar de costado se nota entero, porque la velocidad
+        // lateral (5) le gana de lejos a la deriva (1.8).
+        desired += BeamRecoil();
 
         // Sobre piso normal la velocidad SUBE hasta la pedida en vez de
         // saltar a ella. Ver `WalkVelocityWithRamp`.

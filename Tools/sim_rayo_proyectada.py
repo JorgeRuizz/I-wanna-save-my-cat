@@ -140,11 +140,19 @@ for nivel in (0, NIVELES):
 d0 = BASE
 d5 = BASE + PASO * NIVELES
 
-chequear(math.ceil(GOBLIN / d0) <= 3,
-         'al nivel 0 un goblin aguanta %d segundos de rayo: no se siente '
-         'poderosa' % math.ceil(GOBLIN / d0))
-chequear(math.ceil(GOBLIN / d5) == 1,
-         'al nivel maximo un goblin no cae de un solo golpe')
+# EL INTERVALO YA NO ES UN SEGUNDO. Cobra cada `TickSeconds` (0.2), asi que
+# "cuantos golpes aguanta" y "cuantos segundos aguanta" dejaron de ser el mismo
+# numero. Lo que sigue valiendo es el SEGUNDO, que es lo que el jugador siente.
+INTERVALO = numero(r'TickSeconds')
+segundos0 = math.ceil(GOBLIN / d0) * INTERVALO
+segundos5 = math.ceil(GOBLIN / d5) * INTERVALO
+
+chequear(segundos0 <= 3,
+         'al nivel 0 un goblin aguanta %.1f segundos de rayo: no se siente '
+         'poderosa' % segundos0)
+chequear(segundos5 <= 0.5,
+         'al nivel maximo un goblin aguanta %.1f segundos: tendria que caer '
+         'casi instantaneo' % segundos5)
 
 jefe5 = math.ceil(JEFE / (d5 * JEFE_F))
 chequear(jefe5 > GOLPES,
@@ -193,17 +201,20 @@ chequear(uso0 < 0.25 and uso5 < 0.30,
 print('')
 print('4. El rayo')
 
-ANCHO = numero(r'BeamWidth')
 RESPALDO = numero(r'FallbackLength')
 PASADA = numero(r'OverreachUnits')
 
 ESCENA = leer('Assets/Scenes/SampleScene.unity')
-celda = float(re.search(r'm_CellSize: \{x: ([\d.]+)', ESCENA).group(1))
 
-print('   ancho %.1f, y la celda del piso mide %.1f' % (ANCHO, celda))
-chequear(abs(ANCHO - celda) < 0.01,
-         'el rayo mide %.2f de ancho y la celda %.2f: el pedido pide "el '
-         'ancho de 1 cuadricula"' % (ANCHO, celda))
+# YA NO ES UN RECTANGULO DE UNA CELDA. Paso a ser un abanico en V (ver
+# `FanDegrees`), asi que `BeamWidth` desaparecio y la forma se mide en
+# `sim_abanico_proyectada.py`, que es el que la sabe de verdad. Aca se queda lo
+# que sigue siendo de este archivo: que el chorro se salga de la pantalla.
+APERTURA = numero(r'FanDegrees')
+print('   abanico de %.0f grados (la forma se mide en sim_abanico_proyectada)'
+      % APERTURA)
+chequear(APERTURA > 10,
+         'la apertura del abanico quedo en %.0f grados: no es una V' % APERTURA)
 
 # SE SALE DE LA VISTA. La camara es ortografica de 8; la media diagonal de lo
 # que se ve es la distancia mas larga del centro a una esquina.
@@ -242,8 +253,13 @@ if orto:
 print('')
 print('5. Atraviesa, y le pega a todo lo que tenga vida')
 
-chequear('Physics2D.OverlapBoxNonAlloc' in CODIGO,
-         'el daño no se cobra con una caja')
+# El area paso de una caja girada a un circulo recortado por angulo, que es
+# la unica forma de medir una V: Unity no tiene un `OverlapWedge`.
+chequear('Physics2D.OverlapCircleNonAlloc' in CODIGO,
+         'el dano no se cobra con un area de fisica')
+chequear('Vector2.Angle(direction, toTarget)' in CODIGO,
+         'el area no se recorta al abanico: el circulo entero cobraria, '
+         'tambien a la espalda del jugador')
 chequear('Raycast' not in CODIGO and 'Linecast' not in CODIGO,
          'hay un trazo en el camino del rayo: se frenaria en la primera pared, '
          'que es justo lo que el pedido no quiere')
