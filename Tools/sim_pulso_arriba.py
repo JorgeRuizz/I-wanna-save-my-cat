@@ -343,6 +343,123 @@ chequear('Mathf.Max(coreSortingOrder, GroundDepth.GroundOrder + 1)' in CENTRO,
 print('      con Levitacion, el de siempre   OK')
 
 
+# ====================================================== 9. sobrevive la pausa
+print('')
+print('9. Se sigue viendo con el menu abierto')
+
+CANVAS = script('TopmostCanvas.cs')
+ORDEN_MENU = num(CANVAS, r'Menu = ([0-9]+)', 'Order.Menu')
+EXTRA = num(PULSO, r'TopmostCanvas.Order.Menu \+ ([0-9]+)', 'extra sobre el menu')
+
+chequear('TopmostCanvas.Get("CanvasPulsoDelCentro"' in PULSO,
+         'el pulso sigue en el Canvas comun, asi que el menu de pausa y el '
+         'game over le caen encima')
+chequear(EXTRA > 0,
+         'el Canvas del pulso no queda POR ENCIMA del de los menus: %.0f'
+         % EXTRA)
+chequear('TopmostCanvas.Order.Menu + 50, false)' in PULSO,
+         'el Canvas del pulso recibe clics, y le robaria los botones al menu '
+         'que tiene debajo')
+print('      menu en %.0f, pulso en %.0f, y sin recibir clics   OK'
+      % (ORDEN_MENU, ORDEN_MENU + EXTRA))
+
+chequear('Time.unscaledDeltaTime' in PULSO,
+         'el pulso se anima con el reloj del juego, asi que en pausa se '
+         'congelaria justo cuando se lo quiere mirar')
+
+
+# ====================================================== 10. el planeta rueda
+print('')
+print('10. El planeta rueda, y rueda lo que avanza')
+
+RADIO = num(PULSO, r'EarthRadius = ([0-9]+)', 'EarthRadius')
+DIENTE = num(PULSO, r'ToothWidth = ([0-9]+)', 'ToothWidth')
+SUBIDA = num(PULSO, r'RiseSeconds = ([0-9]+)f', 'RiseSeconds')
+CICLO = SUBIDA * 2
+
+chequear('-travelled / EarthRadius * Mathf.Rad2Deg' in PULSO,
+         'el giro no sale del recorrido: seria una velocidad aparte que se '
+         'desfasa el dia que cambien los tiempos')
+chequear('clock / CycleSeconds * ToothWidth' in PULSO,
+         'el recorrido del giro no es el mismo que mueve las montañas')
+chequear('Mathf.Repeat' not in PULSO.split('float travelled')[1].split(';')[0],
+         'el giro usa el recorrido ENVUELTO, y eso da un tiron cada vez que '
+         'vuelve a cero')
+
+velocidad_suelo = DIENTE / CICLO                 # px por segundo
+vuelta = 2 * 3.141592653589793 * RADIO / velocidad_suelo
+
+print('')
+print('      el suelo corre %.1f px/s y el planeta mide %.0f de radio'
+      % (velocidad_suelo, RADIO))
+print('      -> una vuelta cada %.1f s, contra %.0f s de ciclo de pulso'
+      % (vuelta, CICLO))
+
+chequear(abs(velocidad_suelo - 6.0) < 0.5,
+         'la velocidad del suelo cambio: %.2f px/s' % velocidad_suelo)
+chequear(vuelta < CICLO,
+         'el planeta da menos de una vuelta por ciclo: se leeria como un '
+         'dibujo pegado a la ladera en vez de rodando')
+
+# Y la sincronia es por construccion: el mismo reloj mueve las dos cosas.
+for segundos in (3.0, 6.0, 12.0):
+    recorrido = segundos / CICLO * DIENTE
+    grados = -recorrido / RADIO * 57.29577951308232
+    print('      a los %4.0f s: %5.1f px recorridos, %7.1f grados de giro'
+          % (segundos, recorrido, grados))
+
+
+# ====================================================== 11. el Centro muerto
+print('')
+print('11. El Centro muerto para el pulso, y explota')
+
+chequear('internal static void SetCenterAlive' in PULSO,
+         'nadie le puede decir al pulso que el Centro murio')
+chequear('EarthPulseMini.SetCenterAlive' in HUD,
+         'el HUD no le avisa del estado del Centro')
+chequear('energyCenterHealth.CurrentHealth > 0' in HUD,
+         'el aviso no mira la vida, asi que revivir no lo devolveria')
+
+chequear('if (!centerAlive)' in PULSO, 'el pulso no se congela con el Centro '
+         'muerto')
+chequear('clock += dt;' in PULSO,
+         'el pulso usa el reloj global en vez de uno propio: el Centro muerto '
+         'diez segundos volveria con las montañas diez segundos adelante')
+chequear('explodedForDeath' in PULSO,
+         'la explosion no tiene marca: saldria una por cuadro mientras el '
+         'Centro siga muerto')
+chequear('instance.explodedForDeath = false;' in PULSO,
+         'al revivir no se rearma la explosion para la proxima muerte')
+chequear('class PulseShard' in PULSO, 'no hay esquirlas: no explota nada')
+
+
+def avanzar(cuadros, vivo_hasta, revive_en):
+    """El reloj propio, con el Centro muriendose y volviendo."""
+    reloj = 0.0
+    paso = 1.0 / 60.0
+
+    for i in range(cuadros):
+        vivo = i < vivo_hasta or i >= revive_en
+        if vivo:
+            reloj += paso
+
+    return reloj
+
+
+total = 180                      # tres segundos
+congelado = avanzar(total, 60, 120)     # muerto entre el cuadro 60 y el 120
+corrido = total / 60.0
+
+print('')
+print('      tres segundos con el Centro muerto un segundo en el medio:')
+print('      el reloj del pulso avanzo %.2f s, no %.2f' % (congelado, corrido))
+chequear(abs(congelado - 2.0) < 0.05,
+         'el reloj avanzo %.2f s con el Centro muerto un segundo' % congelado)
+chequear(congelado < corrido,
+         'CONTROL: el reloj avanza igual con el Centro muerto, asi que '
+         'congelarlo no hace nada')
+
+
 print('')
 print('=' * 74)
 if fallas:

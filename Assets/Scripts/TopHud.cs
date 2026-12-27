@@ -147,6 +147,16 @@ public class TopHud : MonoBehaviour
         ResolveEnergyCenterLate();
         UpdateEnergyRowVisibility();
 
+        // ====================== EL PULSO SIGUE AL CENTRO ======================
+        //
+        // Se le EMPUJA el estado cada cuadro en vez de escuchar `OnDied`, y es
+        // a proposito: el Centro tambien revive —la tienda lo cura, el gato lo
+        // levanta, el nivel lo vuelve a poner— y un evento de muerte no tiene
+        // su contrario. Preguntando por la vida, morir y volver son la misma
+        // linea, y el pulso se congela y se reanuda solo.
+        EarthPulseMini.SetCenterAlive(energyCenterHealth != null
+            && energyCenterHealth.CurrentHealth > 0);
+
         UpdateRoundBar();
         UpdateAmmoBar();
         UpdateRespawnBarVisibility();

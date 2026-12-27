@@ -66,7 +66,15 @@ public class HoleFallHazard : MonoBehaviour
     [Tooltip("Tope del bamboleo, en unidades de mundo — se recorta además a una fracción de la distancia real al centro (ver maxWobbleFractionOfDistance), así nunca puede \"ganarle\" a la atracción y verse como que se aleja hacia un lado en vez de caer.")]
     [SerializeField] private float wobbleRadius = 0.06f;
     [SerializeField] [Range(0f, 0.6f)] private float maxWobbleFractionOfDistance = 0.3f;
-    [SerializeField] private float minScaleFraction = 0.05f;
+    /// <summary>Lo que tarda la caida como MINIMO, pase lo que pase en el
+    /// Inspector. Ver `StartFalling`.</summary>
+    private const float MinimumFallSeconds = 0.9f;
+
+    /// <summary>En cuanto termina el cuerpo. CERO, no un 5%: el pedido dice
+    /// "hasta tener tamanio de 0px", y ese cero es lo que cuenta que toco el
+    /// fondo — un cuerpito del 5% colgado en el aire un cuadro antes de
+    /// desaparecer se lee como que el juego lo borro, no como que cayo.</summary>
+    [SerializeField] private float minScaleFraction = 0f;
     [SerializeField] private Color voidDustColor = new Color(0.1f, 0.05f, 0.15f);
 
     /// <summary>Cuanto se hunde de mas, pasado el fondo de la escalera. Poco:
@@ -311,7 +319,24 @@ public class HoleFallHazard : MonoBehaviour
         if (isExitDescent && ExitHole.HasDescent) descentTarget = ExitHole.DescentEnd;
         else descentTarget = holeCenter;
 
-        activeFallDuration = intoLava ? lavaFallDuration : fallDuration;
+        // ====================== LA CAIDA TIENE QUE VERSE ======================
+        //
+        // Reporte: "player desaparece instantaneamente cuando cae a hueco (...)
+        // deberia animarse poco a poco siendo mas chico mientras va girando
+        // hasta tener tamanio de 0px".
+        //
+        // Y era literal: la ESCENA tiene `fallDuration` en 0.28 (el valor del
+        // script es 1.1). Con el achique y el desvanecido corriendo sobre
+        // `frac` al cuadrado, en 0.28 s el cuerpo pasa casi entero los
+        // primeros dos tercios y se va en el ultimo suspiro — o sea, parpadea.
+        //
+        // El piso vive en el codigo y no en la escena a proposito: el valor
+        // del Inspector sigue mandando para hacerla MAS larga, pero mas corta
+        // que esto no se puede, porque por debajo no hay animacion que leer.
+        // Un numero en la escena puede volver a bajarse sin querer; este no.
+        activeFallDuration = intoLava
+            ? lavaFallDuration
+            : Mathf.Max(MinimumFallSeconds, fallDuration);
         activeMinScale = intoLava ? lavaMinScaleFraction : minScaleFraction;
 
         fallStartPos = transform.position;

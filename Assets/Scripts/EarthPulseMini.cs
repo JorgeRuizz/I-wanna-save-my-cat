@@ -39,6 +39,9 @@ public sealed class EarthPulseMini : MonoBehaviour
     private const float ArrowSeconds = 3f;
 
     private static readonly Color HitRed = new Color(1f, 0.26f, 0.22f);
+
+    /// <summary>En cuantos pedazos se parte el planeta al morir el Centro.</summary>
+    private const int ExplosionPieces = 12;
     private const int ValleyY = EarthRadius + PulseScene.Inset;
     internal const int PeakY = Height - ValleyY;
     private const int Amplitude = PeakY - ValleyY;
@@ -58,6 +61,49 @@ public sealed class EarthPulseMini : MonoBehaviour
 
     private float hitLeft;
     private Transform centerBody;
+
+    // ====================== EL RELOJ ES PROPIO, Y SE PUEDE PARAR ======================
+    //
+    // Antes la animacion leia `Time.unscaledTime` directo. Alcanzaba mientras
+    // el pulso solo tuviera que seguir corriendo en pausa, pero no deja hacer
+    // lo que se pidio ahora: "cuando muera el centro tambien debe detenerse el
+    // pulso de animarse (...) y al reaparecer el centro es que la animacion
+    // sigue avanzando como de costumbre".
+    //
+    // "Sigue avanzando" es la palabra: con el reloj global, el Centro muerto
+    // diez segundos volveria con las montañas diez segundos mas adelante —un
+    // salto—. Con un reloj propio que se congela, vuelve exactamente donde
+    // estaba.
+    private float clock;
+    private bool centerAlive = true;
+    private bool explodedForDeath;
+
+    /// <summary>Si el Centro esta vivo AHORA. Lo escribe `TopHud` cada cuadro.
+    ///
+    /// SE EMPUJA EN VEZ DE ESCUCHAR `OnDied`, y es a proposito: el Centro
+    /// tambien REVIVE (la tienda, el gato, el respawn del nivel), y un evento
+    /// de muerte no tiene su contrario. Preguntando por el estado cada cuadro,
+    /// morir y volver son la misma linea.</summary>
+    internal static void SetCenterAlive(bool alive)
+    {
+        if (instance == null) return;
+
+        if (alive == instance.centerAlive) return;
+
+        instance.centerAlive = alive;
+
+        if (alive)
+        {
+            // Vuelve entero: el planeta se dibuja otra vez y la cuenta de la
+            // explosion se rearma para la proxima.
+            instance.explodedForDeath = false;
+            if (instance.earth != null) instance.earth.gameObject.SetActive(true);
+            return;
+        }
+
+        instance.hitLeft = 0f;
+        instance.arrowLeft = 0f;
+    }
 
     /// <summary>Le avisa que al Centro le pegaron. Lo llama `TopHud` desde
     /// `Health.OnDamaged` del Centro — y SOLO desde ahí: `OnHealthChanged`
@@ -92,7 +138,28 @@ public sealed class EarthPulseMini : MonoBehaviour
     {
         if (instance != null) return;
 
-        GameObject canvasObject = GameObject.Find("Canvas");
+        // ====================== POR ENCIMA DEL MENU DE PAUSA ======================
+        //
+        // Pedido: "al pausar o cuando sea game over hay que mover el menu o
+        // reajustarlo para seguir mostrando el[pulso] durante la pausa, asi
+        // player escucha canciones y mira el pulso actual de su centro de
+        // energia".
+        //
+        // Se resuelve del lado del pulso y no moviendo los menus, que son
+        // varios —la pausa, la tienda, el game over, los carteles— y cada uno
+        // tendria que acordarse. Con un Canvas propio por encima del de los
+        // menus (`TopmostCanvas.Order.Menu`), el pulso queda visible sobre
+        // cualquiera de ellos sin que ninguno sepa que existe.
+        //
+        // `interactive: false` a proposito: el pulso no se toca, y un Canvas
+        // que recibe clics por encima del menu le robaria los botones.
+        Canvas topmost = TopmostCanvas.Get("CanvasPulsoDelCentro",
+            TopmostCanvas.Order.Menu + 50, false);
+
+        GameObject canvasObject = topmost != null
+            ? topmost.gameObject
+            : GameObject.Find("Canvas");
+
         if (canvasObject == null) return;
 
         // ====================== CUELGA DEL CANVAS, NO DEL PANEL DEL JUGADOR ======================
@@ -230,12 +297,93 @@ public sealed class EarthPulseMini : MonoBehaviour
 
         UpdateArrow(safeTop);
 
-        float time = Time.unscaledTime;
-        float scroll = Mathf.Repeat(time / CycleSeconds, 2f) * ToothWidth;
+        // ====================== EL CENTRO MUERTO PARA EL PULSO ======================
+        //
+        // Y explota una sola vez. El reloj no avanza mientras tanto, asi que
+        // las montañas y el planeta se quedan clavados donde estaban: el pulso
+        // deja de latir porque el corazon que lo late no esta.
+        if (!centerAlive)
+        {
+            if (!explodedForDeath)
+            {
+                explodedForDeath = true;
+                Explode();
+            }
+
+            return;
+        }
+
+        clock += dt;
+
+        float scroll = Mathf.Repeat(clock / CycleSeconds, 2f) * ToothWidth;
         float x = Width * EarthX;
         Vector2 position = new Vector2(x, SurfaceAt(x, scroll));
         earth.anchoredPosition = position;
-        scene.SetPulse(time, scroll, position);
+
+        // ====================== Y EL PLANETA RUEDA ======================
+        //
+        // Pedido: que gire mientras avanza, "con sincronia y sentido en cuanto
+        // a la velocidad del giro dependiendo de lo que tarda en completar los
+        // pulsos (...) sincronizado todo con el avance hacia la izquierda de
+        // las montañas".
+        //
+        // NO ES UNA VELOCIDAD DE GIRO APARTE, y ahi esta toda la sincronia: el
+        // angulo sale del MISMO numero que mueve las montañas. Una rueda que
+        // avanza `d` sobre el suelo gira `d / r` radianes, asi que el giro no
+        // puede desfasarse del avance ni aunque se cambien los tiempos — si
+        // mañana el pulso dura la mitad, el planeta gira el doble de rapido
+        // solo.
+        //
+        // Con los numeros de hoy: el suelo corre 72 px cada 12 s (6 px/s) y el
+        // planeta mide 9 de radio, asi que da una vuelta cada 9.4 s — un poco
+        // mas rapido que el ciclo de subida y bajada, que es lo que hace que no
+        // se lea como un dibujo pegado a la ladera.
+        //
+        // Se usa el recorrido SIN envolver (`clock`, no `scroll`) porque
+        // `scroll` vuelve a cero cada dos dientes y eso daria un tiron en el
+        // giro. El angulo es periodico de por si: no hace falta acotarlo.
+        float travelled = clock / CycleSeconds * ToothWidth;
+        earth.localRotation = Quaternion.Euler(0f, 0f,
+            -travelled / EarthRadius * Mathf.Rad2Deg);
+
+        scene.SetPulse(clock, scroll, position);
+    }
+
+    /// <summary>El Centro del dibujo revienta, igual que el del mundo.
+    ///
+    /// ES UI Y NO `ArrowFx`: las particulas del juego viven en el mundo y aca
+    /// hace falta que vivan adentro del recuadro del pulso, que esta en un
+    /// Canvas. Son `Image` cuadrados, el mismo pixel con el que esta dibujado
+    /// todo lo demas de esta ventana.</summary>
+    private void Explode()
+    {
+        if (earth == null) return;
+
+        Vector2 from = earth.anchoredPosition;
+        earth.gameObject.SetActive(false);
+
+        for (int i = 0; i < ExplosionPieces; i++)
+        {
+            float angle = i * (360f / ExplosionPieces) + Random.Range(-12f, 12f);
+            Vector2 direction = new Vector2(
+                Mathf.Cos(angle * Mathf.Deg2Rad), Mathf.Sin(angle * Mathf.Deg2Rad));
+
+            GameObject piece = new GameObject("Esquirla", typeof(RectTransform));
+            piece.transform.SetParent(root, false);
+
+            var pieceRect = (RectTransform)piece.transform;
+            pieceRect.anchorMin = pieceRect.anchorMax = Vector2.zero;
+            pieceRect.pivot = new Vector2(0.5f, 0.5f);
+            pieceRect.sizeDelta = Vector2.one * Random.Range(2f, 4f);
+            pieceRect.anchoredPosition = from;
+
+            Image art = piece.AddComponent<Image>();
+            art.color = i % 3 == 0 ? HitRed : new Color(1f, 0.72f, 0.3f);
+            art.raycastTarget = false;
+
+            piece.AddComponent<PulseShard>().Launch(
+                from, direction * Random.Range(14f, 30f));
+        }
     }
 
     /// <summary>La flecha roja hacia el Centro, mientras el Centro no se vea.
@@ -589,5 +737,60 @@ internal sealed class PulseScene : MaskableGraphic
             pixels[start + 26 + AtlasSize + i] = Ink(0x99d6ff);
             pixels[start + 27 + AtlasSize * i] = Ink(0x99d6ff);
         }
+    }
+}
+
+/// <summary>
+/// Una esquirla del planeta reventado, en coordenadas de interfaz.
+///
+/// VIVE SOLA, igual que las particulas del mundo (`ArrowFxParticle`): el
+/// recuadro del pulso no tiene por que acordarse de cada pedazo, y el dia que
+/// el Centro reviva mientras alguno sigue volando, ese pedazo termina su vuelo
+/// y se va solo.
+///
+/// CON EL RELOJ SIN ESCALAR, porque esto puede pasar con el juego pausado —el
+/// Centro puede morir y el jugador abrir el menu— y una explosion congelada a
+/// medio camino se lee como que el juego se trabo.
+/// </summary>
+internal sealed class PulseShard : MonoBehaviour
+{
+    private const float Seconds = 0.55f;
+
+    private RectTransform rect;
+    private Image art;
+    private Vector2 from;
+    private Vector2 velocity;
+    private float elapsed;
+
+    internal void Launch(Vector2 origin, Vector2 initialVelocity)
+    {
+        rect = (RectTransform)transform;
+        art = GetComponent<Image>();
+        from = origin;
+        velocity = initialVelocity;
+    }
+
+    private void Update()
+    {
+        if (rect == null) return;
+
+        elapsed += Time.unscaledDeltaTime;
+        float t = Mathf.Clamp01(elapsed / Seconds);
+
+        // Sale disparada y cae: la gravedad es lo que separa una explosion de
+        // un destello.
+        Vector2 at = from + velocity * (t * Seconds);
+        at.y -= 40f * t * t;
+
+        rect.anchoredPosition = at;
+
+        if (art != null)
+        {
+            Color c = art.color;
+            c.a = 1f - t;
+            art.color = c;
+        }
+
+        if (t >= 1f) Destroy(gameObject);
     }
 }
