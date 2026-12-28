@@ -218,6 +218,11 @@ internal static class CatManualText
                 effect = L("Activa un rayo rojo continuo. Alinea a los enemigos en su trayectoria.",
                     "Activate a continuous red beam. Line up enemies in its path.");
                 break;
+            case SpecialAbilityType.DagaDoble:
+                english = "Twin Dagger";
+                effect = L("Cada dagazo sale dos veces: el tuyo hacia adelante y el de tu sombra hacia atrás. Lo que tengas encima se come los dos.",
+                    "Every dagger swing comes out twice: yours forward and your shadow's backward. Anything right on top of you takes both.");
+                break;
             case SpecialAbilityType.RenacerAutomatico:
                 english = "Cat Revival";
                 effect = L("Enciéndelo para que el gato te levante automáticamente. Si lo apagas, verás el menú de derrota al morir.",

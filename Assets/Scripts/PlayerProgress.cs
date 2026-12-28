@@ -267,6 +267,17 @@ public static class PlayerProgress
     public static bool LassoTensionExplained;
     public static bool ShadowCloneUnlocked;
 
+    /// <summary>Si el jugador TIENE la Daga Doble.</summary>
+    public static bool DoubleDaggerUnlocked;
+
+    /// <summary>Y si la tiene PRENDIDA. Son dos cosas distintas, igual que
+    /// con el Imán y el Renacer: una es "la tengo" y la otra "la estoy
+    /// usando".
+    ///
+    /// Arranca prendida: quien la encontró no tiene por qué ir a buscarla a un
+    /// panel para que le sirva la primera vez.</summary>
+    public static bool DoubleDaggerEnabled = true;
+
     /// <summary>Si el jugador TIENE el renacer automático.</summary>
     public static bool AutoRespawnUnlocked;
 
@@ -418,6 +429,8 @@ public static class PlayerProgress
         ShadowCloneUnlocked = false;
         AutoRespawnUnlocked = false;
         AutoRespawnEnabled = true;
+        DoubleDaggerUnlocked = false;
+        DoubleDaggerEnabled = true;
 
         // ====================== DOS QUE SE OLVIDABAN ======================
         //

@@ -344,6 +344,47 @@ internal static class AbilityHudArt
         new Dictionary<SpecialAbilityType, string[]>
         {
             {
+                // ====================== LA DAGA DOBLE ======================
+                //
+                // La MISMA daga dos veces, y por eso el molde es uno solo
+                // repetido: la de arriba en acero y laton, la de abajo en el
+                // morado de la magia oscura, girada media vuelta. Lo que la
+                // habilidad hace —tu golpe hacia un lado, el de tu sombra
+                // hacia el otro— se lee sin texto.
+                //
+                // EL MORADO Y NO EL NEGRO, aunque sea una sombra: el interior
+                // de la placa del HUD ya es casi negro (ver `Palette`, 'J'), y
+                // una daga negra sobre eso desaparece. El morado es el color
+                // con el que este juego dice "magia oscura" en todos lados —
+                // las Grietas, el estallido del espejo, la tension del Lazo—
+                // asi que dice lo mismo y ademas se ve.
+                SpecialAbilityType.DagaDoble, new[]
+                {
+                    ".....o................",
+                    "....o4o...............",
+                    "....o34o..............",
+                    "...o334o..............",
+                    "...o334o..............",
+                    "...o334o..............",
+                    "...o334o..............",
+                    "..o99994o.............",
+                    "..o9aaa9o.......o.....",
+                    "....o6o........oNo....",
+                    "....o6o........oOo....",
+                    "....o6o........oOo....",
+                    "....o9o........oOo....",
+                    ".....o.......oNqqqNo..",
+                    ".............oNNNNqo..",
+                    "..............oppqo...",
+                    "..............oppqo...",
+                    "..............oppqo...",
+                    "..............oppqo...",
+                    "...............opqo...",
+                    "...............oqo....",
+                    "................o.....",
+                }
+            },
+            {
                 SpecialAbilityType.DagaAutomatica, new[]
                 {
                     "......................",

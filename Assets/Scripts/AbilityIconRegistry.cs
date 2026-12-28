@@ -17,6 +17,11 @@ public static class AbilityIconRegistry
         switch (type)
         {
             case SpecialAbilityType.DagaAutomatica: return QuickShopIconFactory.Blade(size, new Color(0.85f, 0.7f, 0.3f));
+
+            // El mismo dorado de la daga, porque es la misma daga: lo que
+            // cambia es que son dos. Un color propio la haria parecer otra
+            // arma en vez de una forma de usar la que ya tiene.
+            case SpecialAbilityType.DagaDoble: return QuickShopIconFactory.TwinBlades(size, new Color(0.85f, 0.7f, 0.3f));
             case SpecialAbilityType.Boomerang: return AbilityIconFactory.Crescent(size, new Color(0.5f, 0.4f, 0.9f));
             case SpecialAbilityType.LluviaDeMeteoros: return AbilityIconFactory.MeteorCluster(size, new Color(0.9f, 0.4f, 0.15f));
             case SpecialAbilityType.MeteorosDirigidos: return AbilityIconFactory.Comet(size, new Color(0.95f, 0.55f, 0.2f));

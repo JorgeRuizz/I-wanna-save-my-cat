@@ -120,6 +120,22 @@ public static class SwitchableAbilities
             // lista de los interruptores: lo que se agrega es una entrada, y
             // el panel del retrato la dibuja sola con el tilde que le
             // corresponde.
+            // ====================== LA DAGA DOBLE TAMBIEN SE PRENDE Y SE APAGA ======================
+            //
+            // Y tiene que poder apagarse de verdad, no por completismo: el
+            // segundo dagazo sale hacia ATRAS, asi que con el Centro de
+            // Energia pegado a la espalda lo empuja cada vez que peleas de
+            // frente. Quien lo este llevando a algun lado la querra apagada.
+            new Entry
+            {
+                type = SpecialAbilityType.DagaDoble,
+                label = "la Daga Doble",
+                englishLabel = "the Twin Dagger",
+                unlocked = () => PlayerProgress.DoubleDaggerUnlocked,
+                isOn = () => PlayerProgress.DoubleDaggerEnabled,
+                toggle = () => PlayerProgress.DoubleDaggerEnabled =
+                    !PlayerProgress.DoubleDaggerEnabled,
+            },
             new Entry
             {
                 type = SpecialAbilityType.RenacerAutomatico,

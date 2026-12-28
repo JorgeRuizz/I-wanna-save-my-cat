@@ -83,6 +83,7 @@ public abstract class LootDropperBase : MonoBehaviour
         SpecialAbilityType.CentroEsquiva,
         SpecialAbilityType.CentroEclipseLunar,
         SpecialAbilityType.CentroEcoLunar,
+        SpecialAbilityType.DagaDoble,
     };
 
     /// <summary>Una COPIA de la lista canónica de habilidades que el juego

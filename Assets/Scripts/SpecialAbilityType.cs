@@ -207,5 +207,22 @@ public enum SpecialAbilityType
     ///
     /// Es la hermana del Eclipse y la contraria del Sol: la Luna no tiene luz
     /// propia, devuelve la ajena.</summary>
-    CentroEcoLunar = 41
+    CentroEcoLunar = 41,
+
+    /// <summary>"Daga Doble" (ver `PlayerMelee.PerformTwinAttack`) — SE PRENDE
+    /// Y SE APAGA, como la Sombra y el Lazo: mientras esta encendida, cada
+    /// dagazo sale DOS veces, el del mago hacia donde apunta y el de su sombra
+    /// hacia el lado contrario, un parpadeo despues.
+    ///
+    /// No es un dagazo mas fuerte: son dos dagazos. Un enemigo pegado al
+    /// cuerpo cae en los dos arcos y se come los dos; uno que esta solo de un
+    /// lado recibe uno. De ahi el "hasta dos veces".
+    ///
+    /// Sin mejora propia: ya sube con la mejora de la daga, que es la que vale
+    /// el doble cuando esto esta prendido.
+    ///
+    /// VA ULTIMA Y CON NUMERO NUEVO, como todas: los IDs de arriba estan
+    /// escritos en los guardados (ver `SaveData`), asi que reordenarlos le
+    /// cambiaria la habilidad a quien ya jugo.</summary>
+    DagaDoble = 42
 }

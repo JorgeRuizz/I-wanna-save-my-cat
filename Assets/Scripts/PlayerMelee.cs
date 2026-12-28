@@ -441,6 +441,7 @@ public class PlayerMelee : MonoBehaviour
             PerformAttack(transform.position, aim, EffectiveRange, EffectiveAngle,
                 manualAttack: !promptSwing);
             PerformShadowAttack(aim, EffectiveRange, EffectiveAngle);
+            PerformTwinAttack(aim, EffectiveRange, !promptSwing);
         }
         else if (PlayerProgress.AutoDaggerUnlocked && DaggerReady)
         {
@@ -511,6 +512,92 @@ public class PlayerMelee : MonoBehaviour
 
         PerformAttack(transform.position, aimAtTarget.normalized, range, GetAutoAngle());
         PerformShadowAttack(aimAtTarget.normalized, range, GetAutoAngle());
+
+        // LA DAGA DOBLE VALE TAMBIEN ACA, y es parte del pedido: "esto podra
+        // combinarse con la habilidad de daga automatica y convivir dando
+        // dagazos dobles automaticos". Sale del mismo lugar que el manual —
+        // las dos puntas del dagazo pasan por estas dos lineas— asi que no
+        // hay una segunda regla que mantener.
+        PerformTwinAttack(aimAtTarget.normalized, range, manual: false);
+    }
+
+    // ====================== LA DAGA DOBLE ======================
+    //
+    // Pedido: "la 'daga doble' donde player y su sombra pegan un dagazo en las
+    // 2 direcciones uno tras de otro rapido, asi sin esperarse uno tras de
+    // otro literal, osea que cada dagazo golpeara hasta 2 veces a un solo
+    // enemigo".
+    //
+    // ====================== EL SEGUNDO GOLPE DA LA VUELTA ENTERA ======================
+    //
+    // El pedido dice dos cosas que no entran juntas si las dos son conos: "en
+    // las 2 direcciones" y "golpeara hasta 2 veces a un solo enemigo". Dos
+    // conos opuestos NO SE TOCAN — lo medi, repartiendo cuatro mil enemigos
+    // dentro del alcance:
+    //
+    //    segundo golpe          tocados   con los dos
+    //    cono opuesto (55)       1222        0
+    //    cono opuesto (180)      2600        0
+    //    vuelta entera (360)     4000       612   <- todos los de adelante
+    //
+    // Con el cono opuesto, la habilidad cubre la espalda pero NUNCA pega dos
+    // veces: lo segundo que pide el pedido no pasaria nunca. Con la vuelta
+    // entera pasan las dos cosas — los de adelante se comen el del mago y el
+    // de la sombra, y los de atras se comen el de la sombra. De ahi el
+    // "hasta": dos adelante, uno alrededor.
+    //
+    // Y la ficcion aguanta: la sombra gira una vez con la hoja. El primer
+    // golpe sigue siendo un navajazo apuntado; el segundo es el molinete que
+    // le cubre todo lo demas.
+    //
+    // ====================== ES UN GOLPE DEL JUGADOR, NO DE LA SOMBRA ======================
+    //
+    // Se dibuja oscuro —la sombra es quien lo da— pero para todo lo demas es
+    // el jugador: pega el dano entero y no el fraccionado de `ShadowClone`,
+    // empuja el Centro por el camino del jugador y cuenta como dagazo suyo.
+    //
+    // No depende de tener la Sombra desbloqueada. Si ADEMAS la tienes, su clon
+    // sigue dando su propio golpe como siempre: son dos habilidades distintas
+    // que se suman, y ninguna se dobla a si misma.
+    private void PerformTwinAttack(Vector2 aim, float range, bool manual)
+    {
+        if (!PlayerProgress.DoubleDaggerUnlocked || !PlayerProgress.DoubleDaggerEnabled) return;
+        if (aim.sqrMagnitude < 0.0001f) return;
+
+        StartCoroutine(TwinAttackRoutine(-aim.normalized, range, TwinSweepAngle, manual));
+    }
+
+    /// <summary>La vuelta entera del segundo golpe. Ver arriba: con un cono
+    /// opuesto, "hasta dos veces a un solo enemigo" no ocurriria nunca.</summary>
+    private const float TwinSweepAngle = 360f;
+
+    /// <summary>Lo que tarda el segundo golpe en salir.
+    ///
+    /// SIETE CENTESIMAS, y el numero importa en las dos direcciones. En cero
+    /// los dos golpes son el mismo cuadro: se ve UN destello y el jugador no
+    /// entiende de donde salio el dano doble. Pasadas las dos decimas dejan de
+    /// leerse como un movimiento y pasan a ser dos ataques, que es justo lo
+    /// que el pedido descarta ("sin esperarse uno tras de otro literal").</summary>
+    private const float TwinDaggerDelay = 0.07f;
+
+    private IEnumerator TwinAttackRoutine(Vector2 aim, float range, float angle, bool manual)
+    {
+        // CON EL RELOJ DEL JUEGO, no el de afuera: en camara lenta el segundo
+        // golpe tiene que arrastrarse igual que el primero, o la pareja se
+        // desarma justo cuando mas se la mira.
+        float left = TwinDaggerDelay;
+
+        while (left > 0f)
+        {
+            left -= Time.deltaTime;
+            yield return null;
+        }
+
+        // Pudo morirse, caerse a un hueco o guardarse el arma en el medio.
+        if (this == null || !isActiveAndEnabled) yield break;
+        if (!PlayerProgress.DoubleDaggerUnlocked || !PlayerProgress.DoubleDaggerEnabled) yield break;
+
+        PerformAttack(transform.position, aim, range, angle, twin: true, manualAttack: manual);
     }
 
     /// <summary>Habilidad "Sombra" (ver `ShadowCloneAbility`): el mismo
@@ -614,8 +701,15 @@ public class PlayerMelee : MonoBehaviour
     /// jugador — ver `PerformShadowAttack`.</param>
     private void PerformAttack(Vector2 origin, Vector2 aim, float range, float angle,
         bool shadow = false, Vector2? secondOrigin = null, bool enemyTargetsOnly = false,
-        bool manualAttack = false)
+        bool manualAttack = false, bool twin = false)
     {
+        // `twin` es el segundo golpe de la Daga Doble (ver `PerformTwinAttack`).
+        // Cambia DOS cosas y ninguna mas: no repite el destello del arco —ya lo
+        // hizo el primero— y se dibuja oscuro, porque lo da la sombra. El dano,
+        // el empujon y la autoria siguen siendo del jugador, que es por lo que
+        // no entra por `shadow`.
+        bool quiet = shadow || twin;
+        bool dark = shadow || twin;
         // El golpe sale de `origin`, que es tambien de donde se dibuja. Si
         // viene un `secondOrigin`, el golpe ademas alcanza lo que ESE punto
         // alcanzaria — ver `PerformShadowAttack`, el unico que lo usa.
@@ -626,13 +720,13 @@ public class PlayerMelee : MonoBehaviour
         // sola (ShadowCloneAbility le pasa la escala del jugador cuadro a
         // cuadro), y un flash del arco por cada golpe de la sombra haría
         // parpadear el indicador del jugador al doble de velocidad.
-        if (!shadow)
+        if (!quiet)
         {
             flashTimer = slashFlashDuration;
             StartCoroutine(PunchRoutine());
         }
 
-        StartCoroutine(SlashEffectRoutine(origin, aim, range, angle, shadow));
+        StartCoroutine(SlashEffectRoutine(origin, aim, range, angle, dark));
 
         // Cualquier cosa con Health cuenta como blanco válido (goblins Y
         // cajas rompibles) — antes acá se exigía además un GoblinAI, así

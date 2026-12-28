@@ -137,6 +137,7 @@ public class AbilityPickup : PickupBase
             case SpecialAbilityType.VaritaDeCuracion: sprite = AbilityIconRegistry.Get(SpecialAbilityType.VaritaDeCuracion, 24); break;
             case SpecialAbilityType.EnergiaEstatica: sprite = AbilityIconRegistry.Get(SpecialAbilityType.EnergiaEstatica, 24); break;
             case SpecialAbilityType.RenacerAutomatico: sprite = AbilityIconRegistry.Get(SpecialAbilityType.RenacerAutomatico, 24); break;
+            case SpecialAbilityType.DagaDoble: sprite = AbilityIconRegistry.Get(SpecialAbilityType.DagaDoble, 24); break;
             case SpecialAbilityType.CentroDagaAutomatica: sprite = centroDagaAutomaticaSprite; break;
             case SpecialAbilityType.CentroVampiroGuardia: sprite = centroVampiroGuardiaSprite; break;
             case SpecialAbilityType.CentroBarreraDeEspinas: sprite = centroBarreraDeEspinasSprite; break;
@@ -321,6 +322,7 @@ public class AbilityPickup : PickupBase
             case SpecialAbilityType.VaritaDeCuracion: return "Varita de Curación";
             case SpecialAbilityType.EnergiaEstatica: return "Lazo Eléctrico";
             case SpecialAbilityType.RenacerAutomatico: return "Renacer del Gato";
+            case SpecialAbilityType.DagaDoble: return "Daga Doble";
             case SpecialAbilityType.Sombra: return "Sombra";
             case SpecialAbilityType.Cobra: return "Cobra";
             case SpecialAbilityType.CentroDagaAutomatica: return "Daga Automática del Centro";
@@ -384,6 +386,7 @@ public class AbilityPickup : PickupBase
             case SpecialAbilityType.VaritaDeCuracion: return PlayerProgress.HealingWandUnlocked;
             case SpecialAbilityType.EnergiaEstatica: return PlayerProgress.StaticPullUnlocked;
             case SpecialAbilityType.RenacerAutomatico: return PlayerProgress.AutoRespawnUnlocked;
+            case SpecialAbilityType.DagaDoble: return PlayerProgress.DoubleDaggerUnlocked;
             case SpecialAbilityType.Sombra: return PlayerProgress.ShadowCloneUnlocked;
             case SpecialAbilityType.Cobra: return PlayerProgress.CobraUnlocked;
             case SpecialAbilityType.Latigo: return PlayerProgress.WhipUnlocked;
@@ -441,6 +444,7 @@ public class AbilityPickup : PickupBase
             case SpecialAbilityType.VaritaDeCuracion: PlayerProgress.HealingWandUnlocked = value; break;
             case SpecialAbilityType.EnergiaEstatica: PlayerProgress.StaticPullUnlocked = value; break;
             case SpecialAbilityType.RenacerAutomatico: PlayerProgress.AutoRespawnUnlocked = value; break;
+            case SpecialAbilityType.DagaDoble: PlayerProgress.DoubleDaggerUnlocked = value; break;
             case SpecialAbilityType.Sombra: PlayerProgress.ShadowCloneUnlocked = value; break;
             case SpecialAbilityType.Cobra: PlayerProgress.CobraUnlocked = value; break;
             case SpecialAbilityType.Latigo: PlayerProgress.WhipUnlocked = value; break;

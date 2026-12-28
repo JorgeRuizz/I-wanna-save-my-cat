@@ -289,6 +289,50 @@ public static class QuickShopIconFactory
         return Render(size, color, (x, y) => InsidePolygon(x, y, poly));
     }
 
+    /// <summary>Las dos dagas de la Daga Doble: una apuntando arriba y la
+    /// otra abajo, lado a lado.
+    ///
+    /// ====================== POR QUE NO CRUZADAS ======================
+    ///
+    /// Dos hojas en X es el dibujo clasico de "armas dobles", y lo probe
+    /// primero. A veinticuatro pixeles no se lee: las dos hojas se tocan en el
+    /// centro, el contorno automatico no alcanza a separarlas y queda una
+    /// mancha con cuatro puntas.
+    ///
+    /// Lado a lado y en sentidos opuestos dice exactamente lo que la habilidad
+    /// hace —dos golpes, uno para cada lado— y a esa escala sigue siendo dos
+    /// cosas y no una.
+    ///
+    /// ====================== Y LA HOJA TIENE HOMBRO ======================
+    ///
+    /// `Blade` es un triangulo de punta a guarda, y encogido a la mitad para
+    /// que entren dos se convierte en una aguja. Esta tiene cuerpo recto hasta
+    /// el hombro y recien ahi afila, que es lo que la deja parecer una daga
+    /// con la mitad del ancho.</summary>
+    public static Sprite TwinBlades(int size, Color color)
+    {
+        return Render(size, color, (x, y) =>
+            OneTwinBlade(x + TwinSpread, y) || OneTwinBlade(-(x - TwinSpread), -y));
+    }
+
+    /// <summary>Cuanto se aparta cada daga del centro. Con menos se tocan las
+    /// guardas y con mas se van del recuadro.</summary>
+    private const float TwinSpread = 0.52f;
+
+    private static bool OneTwinBlade(float x, float y)
+    {
+        const float half = 0.20f;
+        const float shoulder = 0.66f;
+
+        bool inBody = Mathf.Abs(x) <= half && y >= 0.08f && y <= shoulder;
+        bool inTip = InsideTriangle(x, y, new Vector2(0f, 1.04f),
+            new Vector2(-half, shoulder), new Vector2(half, shoulder));
+        bool inGuard = Mathf.Abs(x) <= 0.40f && y >= -0.06f && y <= 0.08f;
+        bool inHandle = Mathf.Abs(x) <= 0.11f && y >= -0.56f && y < -0.06f;
+
+        return inBody || inTip || inGuard || inHandle;
+    }
+
     public static Sprite Blade(int size, Color color)
     {
         return Render(size, color, (x, y) =>
