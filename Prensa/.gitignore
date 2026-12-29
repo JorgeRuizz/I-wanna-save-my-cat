@@ -1,0 +1,23 @@
+# ====================== MATERIAL DE PRENSA ======================
+#
+# Esto vive FUERA de `Assets/` a proposito: son 268 MB de cartas, cuadros y
+# videos que no forman parte del juego. Adentro, Unity los importaria todos al
+# abrir el editor —miles de texturas, un `Library/` enorme y arranques lentos—
+# por nada, porque ninguna escena los usa.
+#
+# De lo que hay aca, al repositorio solo suben los GIF: pesan 1,9 MB cada uno y
+# son la unica forma de ver la animacion sin reproductor (itch.io, un README,
+# Discord). Lo demas se queda afuera:
+#
+#   - los dos mp4 de 28 MB, que se rehacen con `build.py` en dos minutos
+#   - el zip de la carpeta original, que es una copia de lo que ya esta
+#   - los shorts grabados con OBS, que son material en bruto
+#
+# Para rehacer los videos:
+#     cd CartasAnimadas/Mazo28
+#     python build.py encode && python build.py ES && python build.py EN
+#     python gif.py
+
+*.mp4
+*.zip
+shorts/
