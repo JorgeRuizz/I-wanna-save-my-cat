@@ -1,0 +1,8 @@
+{ "El cuenco de la luna", "The Moon's Bowl", "La noche que dejaste el cuenco vacío, la luna bajó a beber.", "The night you left the bowl empty, the moon came down to drink." },
+        { "La puerta de regreso", "The Door Back Home", "Después de llamar a mil puertas, reconocí la mía por los rasguños del otro lado.", "After knocking on a thousand doors, I knew mine by the scratching on the other side." },
+        { "La melodía de la herida", "The Wound's Melody", "Por la herida del árbol salió la primera nota del laúd.", "From the wound in the tree came the first note of the lute." },
+        { "El loto del abismo", "Lotus of the Abyss", "Con todo lo que arrojaron al fondo, el loto construyó su camino hacia el sol.", "From all they cast into the depths, the lotus built a path to the sun." },
+        { "La antorcha invisible", "The Unseen Torch", "Se apagó la última antorcha. Por fin pude ver la luz que venía conmigo.", "The last torch went out. At last I saw the light I'd carried all along." },
+        { "El secreto de la primavera", "Spring's Secret", "A ti te toca sembrar. Deja que la primavera guarde su secreto.", "Yours is the sowing. Let spring keep its secret." },
+        { "La tercera hebra", "The Third Strand", "Vi dos hilos en nuestro lazo. Al acercar el oído, el tercero ronroneaba.", "I saw two strands in our bond. When I leaned in, a third was purring." },
+        { "El primer peldaño", "The First Step", "La torre comenzó con aquella piedra que no te dejaba pasar.", "The tower began with the very stone that blocked your path." },

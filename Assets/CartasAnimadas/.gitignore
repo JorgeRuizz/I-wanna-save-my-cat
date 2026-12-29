@@ -1,0 +1,37 @@
+# ====================== QUE SE GUARDA Y QUE NO ======================
+#
+# Esta carpeta pesa 209 MB y casi todo son INTERMEDIOS: los 336 cuadros PNG de
+# cada idioma, las miniaturas de verificacion y los cuadros del reel viejo de
+# 17 cartas. Nada de eso tiene que vivir en el repo, porque se vuelve a hacer
+# solo:
+#
+#     python build.py encode     (compila Render, Movie y Verify)
+#     python build.py ES         (cuadros -> mp4 -> verificacion)
+#     python gif.py ES           (los mismos cuadros -> gif)
+#
+# Lo que SI se guarda es lo que no se puede rehacer sin volver a dibujarlo: las
+# 28 cartas en los dos idiomas, el orden de los tres repartos y el codigo que
+# arma la animacion.
+#
+# LA LISTA ES AL REVES —se prohibe todo y se permite lo poco— a proposito:
+# escrita al derecho, el dia que el proceso tire un intermedio nuevo se subiria
+# solo, que es exactamente como se llega a 209 MB adentro de un repositorio.
+
+# Todo lo de la raiz, salvo el codigo del reel viejo.
+/*
+!.gitignore
+!*.cs
+!Mazo28/
+
+# Y de Mazo28, solo las cartas, el orden y las fuentes.
+Mazo28/*
+!Mazo28/*.cs
+!Mazo28/*.py
+!Mazo28/*.txt
+!Mazo28/ES_*.png
+!Mazo28/EN_*.png
+!Mazo28/Portada-*.png
+!Mazo28/Cartas2x.png
+!Mazo28/CartasEN2x.png
+!Mazo28/Maldiciones2x.png
+!Mazo28/MaldicionesEN2x.png

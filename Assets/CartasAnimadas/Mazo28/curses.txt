@@ -1,0 +1,12 @@
+case RiftCurseKind.Orfeo:
+                return en
+                    ? new Inscription("Orpheus' Footsteps", "The first time you looked back, something learned the way.", "Retrace steps", "-5% max HP")
+                    : new Inscription("Los pasos de Orfeo", "La primera vez que miraste atrás, algo aprendió el camino.", "Al volver", "-5% vida máx.");
+            case RiftCurseKind.Midas:
+                return en
+                    ? new Inscription("The Hunger of Midas", "Even the last crumb gleamed. And the king went to bed hungry.", "Coins", "Sealed")
+                    : new Inscription("El hambre de Midas", "Hasta la última migaja brillaba. Y el rey se fue a dormir con hambre.", "Monedas", "Selladas");
+            case RiftCurseKind.Delator:
+                return en
+                    ? new Inscription("The Tell-Tale Heart", "You buried it beneath seven stones. Now the whole tower hears it beat.", "Detection", "Every 4 s")
+                    : new Inscription("El corazón delator", "Lo enterraste bajo siete piedras. Ahora toda la torre escucha sus latidos.", "Detección", "Cada 4 s");
