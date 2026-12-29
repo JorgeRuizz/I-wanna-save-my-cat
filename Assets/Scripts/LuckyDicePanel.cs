@@ -2,36 +2,10 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
+using static StatusCardLayout;
 
-/// <summary>
-/// La ruleta de apuestas del piso: dónde el jugador se juega todo lo que dejó
-/// tirado.
-///
-/// ====================== POR QUÉ UNA RULETA Y NO DADOS ======================
-///
-/// El resultado lo siguen decidiendo DOS DADOS — eso no cambió y no debía
-/// cambiar: las probabilidades reales de dos dados son lo que hace que las
-/// apuestas sean honestas (ver `LuckyDiceOdds`, que las cuenta en vez de
-/// inventarlas).
-///
-/// Lo que cambió es cómo se muestran. Dos dados dibujados no dicen nada sobre
-/// la probabilidad: el jugador tenía que leer "sale 1 de cada 6" en texto y
-/// creérselo. Un arco que ocupa un sexto del círculo lo dice sin palabras, y de
-/// paso deja ver de un vistazo que el escalón alto es una rebanada fina y el
-/// bajo es más de media rueda.
-///
-/// EL BOTÓN QUE ABRE ESTO SIGUE SIENDO UN DADO. Es lo que el jugador ya
-/// aprendió a buscar, y además es lo correcto: la ruleta muestra la
-/// probabilidad, pero quien tira es el dado.
-///
-/// ====================== LAS DOS COLUMNAS DE ABAJO ======================
-///
-/// A la izquierda lo que se arriesga; a la derecha lo mismo multiplicado. La
-/// de la derecha está teñida de verde y dice "aún no es tuyo", porque el
-/// encargo avisa de algo real: una previsualización que se vea igual que el
-/// inventario de verdad se lee como "ya lo tienes", y entonces perder no se
-/// siente como perder una apuesta sino como que el juego te quitó algo.
-/// </summary>
+/// <summary>La mesa del dado. Los sectores de loot siguen los resultados de
+/// dos dados y la pestaña de magia comparte la pausa y el libro.</summary>
 public class LuckyDicePanel : MonoBehaviour
 {
     public static bool IsOpen { get; private set; }
@@ -39,39 +13,21 @@ public class LuckyDicePanel : MonoBehaviour
     private const float WindowWidth = 760f;
     private const float WindowHeight = 600f;
 
-    private const float WheelSize = 196f;
-    private const float SidePanelWidth = 190f;
-
-    // ====================== ES UN LIBRO, Y ES MORADO ======================
-    //
-    // Era un recuadro gris azulado como cualquier panel. Pedido: que sea un
-    // LIBRO ABIERTO de dos páginas con la división apenas marcada, en morado
-    // y con magia saliéndole de los bordes.
-    //
-    // Lo del libro no es decoración: este juego va de libros, y la apuesta es
-    // la única ventana grande que no lo parecía. Y las DOS PAGINAS resuelven
-    // un problema real — la interfaz es alargada y no entra en una hoja, así
-    // que repartirla entre las dos hace que se lea como una sola cosa en vez
-    // de como un panel con las cosas amontonadas.
-    //
-    // LA DIVISION APENAS SE NOTA, pedido así: un lomo marcado partiría la
-    // interfaz en dos interfaces. Lo que tiene que decir es "esto es un
-    // libro", no "esto son dos columnas".
-    //
-    // El arte sale de `BookPageSpriteFactory`, el mismo del libro de
-    // habilidades: dibujar un segundo libro habría sido dibujar dos veces lo
-    // mismo.
     private static readonly Color Shell = new Color(0.30f, 0.14f, 0.44f, 0.98f);
     private static readonly Color Panel = new Color(0.19f, 0.11f, 0.29f, 0.95f);
-    private static readonly Color Line = new Color(0.46f, 0.26f, 0.64f);
-    private static readonly Color Ink = new Color(0.84f, 0.89f, 0.93f);
-    private static readonly Color Soft = new Color(0.68f, 0.58f, 0.80f);
-    private static readonly Color Gold = new Color(1f, 0.77f, 0.25f);
-    private static readonly Color Risked = new Color(1f, 0.55f, 0.18f);
-    private static readonly Color Reward = new Color(0.43f, 0.86f, 0.55f);
-    private static readonly Color Danger = new Color(0.89f, 0.37f, 0.29f);
+    private static readonly Color Ink = MedievalMenuArt.Text;
+    private static readonly Color Lilac = new Color32(211, 183, 238, 255);
+    private static readonly Color Gold = MedievalMenuArt.Gold;
+    private static readonly Color Mint = new Color32(142, 236, 202, 255);
+    private static bool English => GameLanguage.IsEnglish;
 
     private GameObject root;
+    private RectTransform lootPage, magicPage;
+    private Button lootTab, magicTab, closeButton;
+    private MagicCardRoulette magic;
+    private bool closing;
+    private bool Busy => resolving || (magic != null && magic.Busy);
+    private bool CardsOpen => magicPage != null && magicPage.gameObject.activeSelf;
     private RectTransform canvasRect;
 
     private List<LuckyDiceStake.Item> stake;
@@ -93,27 +49,12 @@ public class LuckyDicePanel : MonoBehaviour
     private bool resolved;
 
     private Image wheelArc;
-    private Image pointer;
-    private RectTransform pointerPivot;
-    private Text wheelPercent;
-    private Text wheelState;
-    private Text betLabel;
-    private Text payoutLabel;
-    private Text rewardValueLabel;
-    private Text riskedValueLabel;
+    private RectTransform shell, pointerPivot, guide;
+    private Text wheelPercent, wheelState, betLabel, hint, rollLabel;
     private Button rollButton;
-
-    /// <summary>El marco de la mesa, para colgarle el estallido del tiro.</summary>
-    private RectTransform shell;
-    private Text rollLabel;
-    private RectTransform rewardGrid;
-
-    /// <summary>La columna de lo apostado. Se guarda porque hay que
-    /// redibujarla en cada clic del selector.</summary>
-    private RectTransform stakeGrid;
-    private RectTransform diceIcon;
+    private readonly Text[] numbers = new Text[LuckyDiceOdds.MaxSum + 1];
+    private readonly Image[] dice = new Image[2];
     private readonly List<Button> riskButtons = new List<Button>();
-
 
     public static bool Open(List<LuckyDiceStake.Item> stake, int stakedEnergy)
     {
@@ -142,8 +83,6 @@ public class LuckyDicePanel : MonoBehaviour
         IsOpen = true;
 
         GameplayTimeScale.RequestPause(this);
-
-        stakeValue = LuckyDiceStake.SelectedValue(stake) + stakedEnergy;
 
         RectTransform rect = root.GetComponent<RectTransform>();
         rect.anchorMin = new Vector2(0.5f, 0.5f);
@@ -180,20 +119,107 @@ public class LuckyDicePanel : MonoBehaviour
         OverlaySpeechBubble.SuppressForGameOver();
         if (root != null) GameplayBlur.Show(root.transform.parent);
 
-        Title();
-        RiskedPanel();
-        Wheel();
-        RewardPanel();
-        Controls();
-        Grids();
+        FitWindow();
+        lootPage = Page("ApuestaDeLoot");
+        magicPage = Page("CartasMagicas");
+        lootTab = MenuButton(rect, "Loot", GameLanguage.IsEnglish ? "LOOT BET" : "APUESTA DE LOOT",
+            185, 34, 324, 44, () => SwitchPage(false));
+        magicTab = MenuButton(rect, "Magia", GameLanguage.IsEnglish ? "MAGIC CARDS" : "CARTAS MÁGICAS",
+            517, 34, 324, 44, () => SwitchPage(true));
+        closeButton = MenuButton(rect, "SALIR SIN APOSTAR", "X", 715, 34, 46, 44, Close);
+        MedievalMenuArt.Style(closeButton.image, MedievalMenuArt.Button, new Color(1f, 0.62f, 0.58f));
 
-        SelectRisk(riskLevel);
+        Wheel();
+        TableFoot(lootPage);
+        if (stake.Count > 0)
+        {
+            Trays();
+            Controls();
+            RebuildStakeValue();
+        }
+        else EmptyLoot();
+        if (TutorialLevel.IsActive)
+            Message(magicPage, GameLanguage.IsEnglish ? "Magic cards unlock after the tutorial."
+                : "Las cartas mágicas se desbloquean al terminar el tutorial.");
+        SwitchPage(stake.Count == 0 && !TutorialLevel.IsActive);
     }
 
-    /// <summary>Las dos hojas y el lomo que las une.
-    ///
-    /// Van DETRAS de todo lo demás (`SetAsFirstSibling`): son el papel sobre
-    /// el que está escrita la interfaz, no una capa encima de ella.</summary>
+    private void FitWindow()
+    {
+        if (canvasRect == null || shell == null) return;
+        Vector2 size = canvasRect.rect.size;
+        float fit = Mathf.Min((size.x - 16f) / WindowWidth, (size.y - 16f) / WindowHeight);
+        if (fit > 0f) shell.localScale = Vector3.one * Mathf.Min(1f, fit);
+    }
+
+    private void OnRectTransformDimensionsChange() => FitWindow();
+
+    private RectTransform Page(string name)
+    {
+        var rect = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
+        rect.SetParent(shell, false);
+        Fill(rect);
+        return rect;
+    }
+
+    internal static Button MenuButton(RectTransform page, string name, string title,
+        float x, float y, float w, float h, System.Action action)
+    {
+        var obj = MiniGameButton.Build(page, name, title, new Vector2(0.5f, 0.5f),
+            new Vector2(x - WindowWidth/2f, WindowHeight/2f - y),
+            new Vector2(w, h), Color.white, action);
+        var text = obj.GetComponentInChildren<Text>(true);
+        SelfLocalizedText.Mark(text);
+        text.fontSize = 15;
+        text.color = MedievalMenuArt.Text;
+        text.resizeTextForBestFit = true;
+        text.resizeTextMinSize = 10;
+        text.resizeTextMaxSize = 15;
+        return obj.GetComponent<Button>();
+    }
+
+    private static void Message(RectTransform page, string message)
+    {
+        var panel = StatusCardLayout.Picture(page, "Aviso", 88, 240, 584, 120);
+        panel.preserveAspect = false;
+        MedievalMenuArt.Style(panel, MedievalMenuArt.MagicPanel, Color.white);
+        var label = StatusCardLayout.Label(panel.rectTransform, "Mensaje", 20, 10, 544, 100);
+        label.resizeTextMaxSize = label.fontSize = 16;
+        label.text = message;
+        label.color = MedievalMenuArt.Text;
+    }
+
+    private void SwitchPage(bool cards)
+    {
+        if (closing || Busy) return;
+        lootPage.gameObject.SetActive(!cards);
+        magicPage.gameObject.SetActive(cards);
+        MedievalMenuArt.Style(lootTab.image, cards ? MedievalMenuArt.Slot : MedievalMenuArt.RepairActive, Color.white);
+        MedievalMenuArt.Style(magicTab.image, cards ? MedievalMenuArt.RepairActive : MedievalMenuArt.Slot, Color.white);
+        if (cards && !TutorialLevel.IsActive)
+        {
+            if (magic == null) magic = new MagicCardRoulette(magicPage, LockNavigation);
+            magic.Show();
+        }
+        if (!cards && stake.Count > 0 && stakedEnergy > Currency.SpendableAmount)
+        {
+            // El gasto de una carta no puede volver a apostarse con el loot.
+            stakedEnergy = Currency.SpendableAmount;
+            RebuildStakeValue();
+        }
+    }
+
+    private void LockNavigation(bool locked)
+    {
+        closeButton.interactable = lootTab.interactable = magicTab.interactable = !locked;
+    }
+
+    private void Update()
+    {
+        if (magic != null && magic.Busy) magic.Tick(Time.unscaledDeltaTime);
+        if (Input.GetKeyDown(KeyCode.Escape)) Close();
+    }
+
     private void BuildOpenBook(RectTransform shellRect)
     {
         const float padding = 14f;
@@ -254,491 +280,377 @@ public class LuckyDicePanel : MonoBehaviour
         shell = shellRect;
     }
 
-    private void Title()
+    // Las dos pestañas comparten el libro, el familiar y las medidas de la rueda.
+    internal static RectTransform WheelBase(RectTransform page, out RectTransform cat)
     {
-        Text title = Label(root.transform, "APUESTA DEL PISO", 20, FontStyle.Bold,
-            Gold, TextAnchor.MiddleCenter);
-
-        Anchor(title.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -28f),
-            new Vector2(WindowWidth, 30f));
+        var disc = Picture(page, "Órbita", 25, 87, 336, 336);
+        disc.sprite = GambleWheelSpriteFactory.Disc;
+        disc.color = new Color32(29, 17, 46, 255);
+        var wheel = disc.rectTransform;
+        var rim = Picture(wheel, "Aro", 0, 0, 336, 336);
+        rim.sprite = GambleWheelSpriteFactory.Ring;
+        rim.color = new Color32(77, 48, 102, 255);
+        var inner = Picture(wheel, "Sello", 64, 64, 208, 208);
+        inner.sprite = GambleWheelSpriteFactory.Ring;
+        inner.color = new Color32(54, 36, 78, 255);
+        var guide = Picture(wheel, "Guía", 108, 98, 120, 60);
+        guide.sprite = CatManualArt.Familiar;
+        cat = guide.rectTransform;
+        return wheel;
     }
 
-    /// <summary>Panel izquierdo: lo que se arriesga, en energía equivalente y
-    /// en objetos. Los dos números porque son dos preguntas distintas: "cuánto
-    /// vale" y "qué cosas son".</summary>
-    private void RiskedPanel()
+    internal static void TableFoot(RectTransform page)
     {
-        RectTransform panel = Box(new Vector2(0f, 1f),
-            new Vector2(SidePanelWidth * 0.5f + 20f, -168f),
-            new Vector2(SidePanelWidth, 200f));
-
-        Stack(panel, 10f);
-
-        Label(panel, "LO QUE ARRIESGAS", 11, FontStyle.Normal, Soft, TextAnchor.UpperLeft);
-
-        riskedValueLabel = Label(panel, stakeValue.ToString(), 30, FontStyle.Bold,
-            Risked, TextAnchor.UpperLeft);
-
-        Label(panel, "de energía equivalente", 10, FontStyle.Normal, Soft,
-            TextAnchor.UpperLeft);
-
-        Label(panel, stake.Count + " objetos del piso", 12, FontStyle.Bold, Ink,
-            TextAnchor.UpperLeft);
-
-        // El desglose por tipo. Es lo que convierte "412 de energía" en algo
-        // que se puede decidir: no es lo mismo arriesgar cuatro monedas que una
-        // habilidad que todavía no tienes.
-        foreach (string line in Breakdown())
-        {
-            Label(panel, line, 10, FontStyle.Normal, Soft, TextAnchor.UpperLeft);
-        }
+        var foot = Picture(page, "Mesa", 18, 438, 724, 144);
+        MedievalMenuArt.Style(foot, MedievalMenuArt.MagicPanel, Color.white);
     }
 
-    private List<string> Breakdown()
+    internal static Text Line(RectTransform parent, string name, int x, int y, int w, int h, int size, Color color)
     {
-        int abilities = 0;
-        int arrows = 0;
-        int coins = 0;
-
-        for (int i = 0; i < stake.Count; i++)
-        {
-            if (stake[i].IsAbility) abilities++;
-            else if (stake[i].Pickup is ArrowPickup) arrows++;
-            else coins++;
-        }
-
-        List<string> lines = new List<string>();
-
-        if (abilities > 0) lines.Add(abilities + (abilities > 1 ? " habilidades" : " habilidad"));
-        if (arrows > 0) lines.Add(arrows + (arrows > 1 ? " paquetes de flechas" : " paquete de flechas"));
-        if (coins > 0) lines.Add(coins + (coins > 1 ? " de energía" : " de energía"));
-        if (stakedEnergy > 0) lines.Add("+ " + stakedEnergy + " de tu bolsillo");
-
-        return lines;
+        var label = Label(parent, name, x, y, w, h);
+        label.resizeTextMaxSize = label.fontSize = size;
+        label.color = color;
+        return label;
     }
 
-    /// <summary>La ruleta: un disco oscuro, un anillo de fondo, y encima el
-    /// arco de la probabilidad recortado por ángulo.</summary>
     private void Wheel()
     {
-        RectTransform holder = Empty("Ruleta", new Vector2(0.5f, 1f),
-            new Vector2(0f, -168f), new Vector2(WheelSize, WheelSize));
-
-        Image disc = Add<Image>(holder, "Disco");
-        disc.sprite = GambleWheelSpriteFactory.Disc;
-        disc.color = new Color(0.08f, 0.10f, 0.14f);
-        disc.raycastTarget = false;
-        Fill(disc.rectTransform);
-
-        Image track = Add<Image>(holder, "Pista");
-        track.sprite = GambleWheelSpriteFactory.Ring;
-        track.color = new Color(0.21f, 0.25f, 0.32f);
-        track.raycastTarget = false;
-        Fill(track.rectTransform);
-
-        // EL ARCO. `Radial360` recorta el sprite por ángulo, así que un anillo
-        // recortado da exactamente un trozo de anillo. Arranca arriba y gira en
-        // sentido horario, como se lee un reloj.
-        wheelArc = Add<Image>(holder, "Arco");
+        var wheel = WheelBase(lootPage, out guide);
+        wheelArc = Picture(wheel, "Arco", 0, 0, 336, 336);
         wheelArc.sprite = GambleWheelSpriteFactory.Ring;
-        wheelArc.color = Risked;
+        wheelArc.color = new Color32(162, 100, 44, 255);
         wheelArc.type = Image.Type.Filled;
         wheelArc.fillMethod = Image.FillMethod.Radial360;
         wheelArc.fillOrigin = (int)Image.Origin360.Top;
         wheelArc.fillClockwise = true;
-        wheelArc.raycastTarget = false;
-        Fill(wheelArc.rectTransform);
+        wheelArc.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+        wheelArc.rectTransform.anchoredPosition = new Vector2(168f, -168f);
+        wheelArc.fillAmount = 0f;
+        Picture(wheel, "Engaste", 0, 0, 336, 336).sprite = GambleWheelSpriteFactory.LootTrim;
 
-        // LA PLUMA. Cuelga de un pivote en el centro de la rueda y se gira
-        // ese pivote: así la pluma apunta hacia afuera sin tener que calcular
-        // dónde cae su punta.
-        GameObject pivotObj = new GameObject("PivoteDeLaPluma", typeof(RectTransform));
-        pivotObj.transform.SetParent(holder, false);
+        // No repartir en once partes iguales. El 7 ocupa seis veces el arco del 2.
+        for (int sum = LuckyDiceOdds.MinSum; sum <= LuckyDiceOdds.MaxSum; sum++)
+        {
+            float a = LuckyDiceOdds.SlotCenter(sum) * 2f * Mathf.PI;
+            int x = 168 + Mathf.RoundToInt(Mathf.Sin(a) * 143f);
+            int y = 168 - Mathf.RoundToInt(Mathf.Cos(a) * 143f);
+            int width = LuckyDiceOdds.WaysFor(sum) == 1 ? 22 : 30;
+            var tile = Picture(wheel, "Suma" + sum, x - width/2, y - 15, width, 30);
+            MedievalMenuArt.Style(tile, MedievalMenuArt.Slot, Color.white);
+            numbers[sum] = Line(tile.rectTransform, "Número", 1, 1, width - 2, 28, 15, Lilac);
+            numbers[sum].text = sum.ToString();
+        }
 
-        pointerPivot = pivotObj.GetComponent<RectTransform>();
-        pointerPivot.anchorMin = new Vector2(0.5f, 0.5f);
-        pointerPivot.anchorMax = new Vector2(0.5f, 0.5f);
-        pointerPivot.pivot = new Vector2(0.5f, 0.5f);
-        pointerPivot.anchoredPosition = Vector2.zero;
+        pointerPivot = new GameObject("PivoteDeLaPluma", typeof(RectTransform)).GetComponent<RectTransform>();
+        pointerPivot.SetParent(wheel, false);
         pointerPivot.sizeDelta = Vector2.zero;
-
-        pointer = Add<Image>(pointerPivot, "Pluma");
+        var pointer = Picture(pointerPivot, "Pluma", -9, -130, 18, 48);
         pointer.sprite = GambleWheelSpriteFactory.Pointer;
-        pointer.color = new Color(1f, 0.97f, 0.9f);
-        pointer.raycastTarget = false;
-        pointer.preserveAspect = true;
+        pointer.color = Gold;
 
-        RectTransform pointerRect = pointer.rectTransform;
-        pointerRect.anchorMin = new Vector2(0.5f, 0.5f);
-        pointerRect.anchorMax = new Vector2(0.5f, 0.5f);
-
-        // Pivote abajo: la base de la pluma queda en el centro de la rueda y
-        // la punta mira al borde.
-        pointerRect.pivot = new Vector2(0.5f, 0f);
-        pointerRect.anchoredPosition = Vector2.zero;
-        pointerRect.sizeDelta = new Vector2(WheelSize * 0.16f, WheelSize * 0.44f);
-
-        wheelPercent = Label(holder, "", 28, FontStyle.Bold, Reward, TextAnchor.MiddleCenter);
-        Anchor(wheelPercent.rectTransform, new Vector2(0.5f, 0.5f),
-            new Vector2(0f, 10f), new Vector2(WheelSize, 34f));
-
-        wheelState = Label(holder, "de salir", 10, FontStyle.Normal, Soft,
-            TextAnchor.MiddleCenter);
-        Anchor(wheelState.rectTransform, new Vector2(0.5f, 0.5f),
-            new Vector2(0f, -16f), new Vector2(WheelSize, 20f));
+        wheelPercent = Line(wheel, "Probabilidad", 90, 154, 156, 39, 25, Gold);
+        wheelState = Line(wheel, "Estado", 96, 188, 144, 35, 12, Ink);
+        for (int i = 0; i < dice.Length; i++)
+        {
+            dice[i] = Picture(wheel, "Dado" + i, 125 + i * 47, 112, 39, 39);
+            dice[i].gameObject.SetActive(false);
+        }
     }
 
-    /// <summary>Panel derecho: el multiplicador, el premio estimado y el aviso
-    /// de que perder lo pierde todo.</summary>
-    private void RewardPanel()
+    // Las seis caras se dibujan una vez con la paleta de los iconos del HUD.
+    // La animación visual no consume números del generador de la partida.
+    private static readonly Sprite[] faces = new Sprite[LuckyDiceOdds.Faces + 1];
+
+    private static Sprite Die(int value)
     {
-        RectTransform panel = Box(new Vector2(1f, 1f),
-            new Vector2(-(SidePanelWidth * 0.5f + 20f), -168f),
-            new Vector2(SidePanelWidth, 200f));
+        if (faces[value] != null) return faces[value];
+        string[] pixels =
+        {
+            "..oooooooooooo..", ".owiiiiiiiiiiio.", "oiaaaaaaaaaaaa9o", "oiaaaaaaaaaaaa9o",
+            "oiaaaaaaaaaaaa9o", "oiaaaaaaaaaaaa9o", "oiaaaaaaaaaaaa9o", "oiaaaaaaaaaaaa9o",
+            "oiaaaaaaaaaaaa9o", "oiaaaaaaaaaaaa9o", "oiaaaaaaaaaaaa9o", "oiaaaaaaaaaaaa9o",
+            "o9aaaaaaaaaaaa9o", "o89999999999998o", ".o888888888888o.", "..oooooooooooo.."
+        };
+        for (int row = 0; row < 3; row++)
+        {
+            int y = 3 + 3 * row;
+            bool left = row == 0 ? value >= 2 : row == 1 ? value == 6 : value >= 4;
+            bool right = row == 0 ? value >= 4 : row == 1 ? value == 6 : value >= 2;
+            string pips = (left ? "oo" : "aa") + "aa" + (row == 1 && value % 2 == 1 ? "oo" : "aa")
+                + "aa" + (right ? "oo" : "aa");
+            pixels[y] = pixels[y+1] = "oia" + pips + "a9o";
+        }
+        return faces[value] = AbilityHudArt.Render("DadoDeOro" + value, pixels);
+    }
 
-        Stack(panel, 10f);
+    private void ShowDice(int first, int second)
+    {
+        dice[0].sprite = Die(first);
+        dice[1].sprite = Die(second);
+    }
 
-        Label(panel, "SI SALE", 11, FontStyle.Normal, Soft, TextAnchor.UpperLeft);
+    private void EmptyLoot()
+    {
+        wheelPercent.text = English ? "NO LOOT" : "SIN LOOT";
+        wheelState.text = English ? "Loot bet" : "Apuesta de loot";
+        var info = Picture(lootPage, "Ayuda", 393, 84, 346, 340);
+        MedievalMenuArt.Style(info, MedievalMenuArt.MagicPanel, Color.white);
+        Picture(lootPage, "Caja", 524, 127, 84, 84).sprite = CatManualArt.Crate;
+        bool magnet = PlayerProgress.LootMagnetUnlocked && PlayerProgress.LootMagnetEnabled;
+        Line(lootPage, "Título", 410, 223, 312, 32, 17, Gold).text = magnet
+            ? (English ? "MAGNET ON" : "IMÁN ACTIVO")
+            : (English ? "NOTHING NEARBY" : "SIN OBJETOS CERCA");
+        Line(lootPage, "Ayuda", 431, 260, 270, 116, 15, Ink).text = magnet
+            ? (English ? "Turn off the magnet and leave some loot on the floor. Open the dice again to place a bet."
+                : "Apaga el imán y deja algo de loot en el suelo. Vuelve a abrir los dados para apostar.")
+            : (English ? "Break a crate or defeat an enemy. Open the dice before picking up the loot."
+                : "Rompe una caja o derrota a un enemigo. Abre los dados antes de recoger el loot.");
+        Line(lootPage, "Consejo", 40, 461, 404, 97, 15, Ink).text = TutorialLevel.IsActive
+            ? (English ? "You can try magic cards after the tutorial." : "Podrás probar las cartas al terminar el tutorial.")
+            : (English ? "You can buy a magic card with coins even if the floor is empty."
+                : "Puedes comprar una carta con tus monedas aunque no haya loot en el suelo.");
+        bool tutorial = TutorialLevel.IsActive;
+        var button = MenuButton(lootPage, "Continuar", tutorial ? (English ? "BACK" : "VOLVER")
+            : (English ? "SEE CARDS" : "VER CARTAS"), 589, 510, 274, 53,
+            () => { if (tutorial) Close(); else SwitchPage(true); });
+        MedievalMenuArt.Style(button.image, MedievalMenuArt.MagicHeader, Color.white);
+    }
 
-        payoutLabel = Label(panel, "", 30, FontStyle.Bold, Reward, TextAnchor.UpperLeft);
+    // Las dos bandejas comparten página. La casilla de abajo corresponde
+    // siempre a la de arriba, incluso si se excluye un objeto intermedio.
+    private const int PerRow = 7;
+    private const int PageSize = PerRow * 2;
+    private int pageIndex;
+    private Text chosen, breakdown, riskValue, prizeValue, fromWallet, profit, multiplierLabel, pageCount;
+    private readonly List<LootSlot> slots = new List<LootSlot>();
 
-        Label(panel, "multiplicador", 10, FontStyle.Normal, Soft, TextAnchor.UpperLeft);
+    private sealed class LootSlot
+    {
+        public Image item, prize, icon, copy;
+        public Text count;
+    }
 
-        rewardValueLabel = Label(panel, "", 16, FontStyle.Bold, Reward, TextAnchor.UpperLeft);
+    private void Trays()
+    {
+        var top = Picture(lootPage, "Apuesta", 390, 69, 352, 176);
+        var bottom = Picture(lootPage, "Premio", 390, 251, 352, 176);
+        MedievalMenuArt.Style(top, MedievalMenuArt.MagicPanel, Color.white);
+        MedievalMenuArt.Style(bottom, MedievalMenuArt.MagicPanel, Color.white);
 
-        Label(panel, "de energía equivalente", 10, FontStyle.Normal, Soft,
-            TextAnchor.UpperLeft);
+        chosen = Line(lootPage, "Selección", 403, 76, 160, 31, 14, Gold);
+        float allX = stake.Count > PageSize ? 610 : 690;
+        var all = MenuButton(lootPage, "Todo", English ? "ALL" : "TODO", allX, 92, 78, 32, SelectAll);
+        MedievalMenuArt.Style(all.image, MedievalMenuArt.MagicHeader, Color.white);
+        if (stake.Count > PageSize)
+        {
+            var next = MenuButton(lootPage, "Página", "", 692, 92, 76, 32, NextPage);
+            MedievalMenuArt.Style(next.image, MedievalMenuArt.Button, Color.white);
+            pageCount = Line(next.image.rectTransform, "Página", 4, 1, 47, 30, 12, Ink);
+            Picture(next.image.rectTransform, "Avanzar", 51, 9, 14, 14).sprite = CatManualArt.Arrow(false);
+        }
 
-        // LA ADVERTENCIA VA ACÁ Y NO EN UN CARTEL APARTE, pegada al número
-        // bonito. Es el encargo pidiendo que el jugador vea lo que puede perder
-        // en el mismo sitio donde ve lo que puede ganar: separarlas deja que se
-        // lea una y no la otra.
-        Label(panel, "Perder = lo pierdes TODO", 11, FontStyle.Bold, Danger,
-            TextAnchor.UpperLeft);
+        breakdown = Line(lootPage, "Detalle", 403, 193, 326, 20, 11, Lilac);
+        riskValue = Line(lootPage, "Valor", 402, 211, 154, 26, 14, Gold);
+        fromWallet = Line(lootPage, "Saldo", 584, 211, 145, 26, 12, Ink);
+        Picture(lootPage, "Monedas", 559, 211, 25, 25).sprite = CatManualArt.Coins;
+
+        Line(lootPage, "Premio", 403, 259, 156, 30, 14, Mint).text = English ? "IF YOU WIN" : "SI GANAS";
+        multiplierLabel = Line(lootPage, "Multiplicador", 636, 256, 87, 36, 21, Mint);
+        Line(lootPage, "Aviso", 404, 375, 324, 20, 11, Lilac).text =
+            English ? "Preview of your winnings" : "Vista previa del premio";
+        prizeValue = Line(lootPage, "Valor", 402, 393, 154, 26, 14, Mint);
+        profit = Line(lootPage, "Ganancia", 584, 393, 145, 26, 12, Mint);
+        Picture(lootPage, "Monedas", 559, 393, 25, 25).sprite = CatManualArt.Coins;
+
+        // Reciclar los botones al pasar de página o cambiar la predicción.
+        int capacity = Mathf.Min(PageSize, stake.Count);
+        for (int i = 0; i < capacity; i++)
+        {
+            int index = i;
+            var slot = new LootSlot();
+            slot.item = Picture(lootPage, "Objeto", 0, 0, 40, 40);
+            slot.item.raycastTarget = true;
+            var button = slot.item.gameObject.AddComponent<Button>();
+            button.targetGraphic = slot.item;
+            button.onClick.AddListener(() =>
+            {
+                int key = pageIndex * PageSize + index;
+                if (key < stake.Count) ToggleItem(stake[key]);
+            });
+            slot.icon = Picture(slot.item.rectTransform, "Icono", 0, 0, 30, 30);
+            slot.prize = Picture(lootPage, "Copia", 0, 0, 40, 40);
+            slot.copy = Picture(slot.prize.rectTransform, "Icono", 0, 0, 30, 30);
+            slot.count = Line(slot.prize.rectTransform, "Cantidad", 0, 0, 40, 15, 12, Mint);
+            slots.Add(slot);
+        }
+    }
+
+    private void NextPage()
+    {
+        if (Busy) return;
+        pageIndex = (pageIndex + 1) % ((stake.Count + PageSize - 1) / PageSize);
+        PaintPage();
+    }
+
+    private static Sprite LootIcon(LuckyDiceStake.Item item, out Color tint)
+    {
+        // El sprite del suelo puede estar parpadeando cuando se pausa el juego.
+        tint = Color.white;
+        if (item.Pickup is ArrowPickup arrow) return ArrowSelectorIconFactory.Get(arrow.Type);
+        if (item.Pickup is AbilityPickup ability)
+        {
+            Sprite icon = CatManualArt.Ability(ability.Type);
+            if (icon != null) return icon;
+        }
+        if (item.Pickup is CoinPickup) return CatManualArt.Coins;
+        // Los premios de los huevos son virtuales y ya traen su propio icono.
+        if (item.Icon == null) return CatManualArt.Crate;
+        tint = item.IconTint;
+        return item.Icon;
+    }
+
+    private void PaintPage()
+    {
+        int first = pageIndex * PageSize;
+        int count = Mathf.Min(PageSize, stake.Count - first);
+        if (pageCount != null)
+            pageCount.text = (pageIndex + 1) + "/" + ((stake.Count + PageSize - 1) / PageSize);
+        bool twoRows = count > PerRow;
+        int size = twoRows ? 39 : Mathf.Min(62, 322 / count - 4);
+        int step = size + 4;
+        for (int i = 0; i < slots.Count; i++)
+        {
+            LootSlot slot = slots[i];
+            slot.item.gameObject.SetActive(i < count);
+            slot.prize.gameObject.SetActive(i < count);
+            if (i >= count) continue;
+
+            var item = stake[first + i];
+            int row = i / PerRow;
+            int columns = Mathf.Min(PerRow, count - row * PerRow);
+            int x = 566 - (columns * step - 4) / 2 + i % PerRow * step;
+            int y = twoRows ? 111 + row * 42 : 152 - size/2;
+            Place(slot.item.rectTransform, x, y, size, size);
+            Place(slot.prize.rectTransform, x, y + 182, size, size);
+            MedievalMenuArt.Style(slot.item, item.Selected ? MedievalMenuArt.RepairActive : MedievalMenuArt.Slot, Color.white);
+            MedievalMenuArt.Style(slot.prize, MedievalMenuArt.Slot, item.Selected
+                ? new Color32(145, 255, 199, 255) : new Color32(142, 129, 160, 150));
+            slot.icon.sprite = slot.copy.sprite = LootIcon(item, out Color tint);
+            slot.icon.color = item.Selected ? tint : tint * 0.45f;
+            slot.copy.color = tint;
+            slot.copy.enabled = slot.count.enabled = item.Selected;
+            Place(slot.icon.rectTransform, 6, 6, size-12, size-12);
+            int art = size - 17;
+            Place(slot.copy.rectTransform, (size-art)/2, 3, art, art);
+            Place(slot.count.rectTransform, 0, size-15, size, 13);
+        }
+    }
+
+    private void RebuildStakeValue()
+    {
+        stakeValue = LuckyDiceStake.SelectedValue(stake) + stakedEnergy;
+        int abilities = 0, arrows = 0, energy = 0;
+        foreach (var item in stake)
+        {
+            if (!item.Selected) continue;
+            if (item.IsAbility) abilities++;
+            else if (item.Pickup is ArrowPickup) arrows++;
+            else energy++;
+        }
+        chosen.text = (English ? "AT RISK  " : "EN JUEGO  ") + (abilities + arrows + energy) + "/" + stake.Count;
+        breakdown.text = (English ? "Abilities " : "Habilidades ") + abilities
+            + (English ? "  ·  Arrow packs " : "  ·  Paquetes de flechas ") + arrows
+            + (English ? "  ·  Energy " : "  ·  Energía ") + energy;
+        riskValue.text = (English ? "Value  " : "Valor  ") + stakeValue;
+        fromWallet.text = (English ? "From wallet  " : "De tu saldo  ") + stakedEnergy;
+        PaintPage();
+        RefreshBet();
     }
 
     private void Controls()
     {
-        RectTransform bar = Box(new Vector2(0.5f, 1f), new Vector2(0f, -294f),
-            new Vector2(WindowWidth - 40f, 48f));
-
-        betLabel = Label(bar, "", 14, FontStyle.Bold, Ink, TextAnchor.MiddleLeft);
-        Anchor(betLabel.rectTransform, new Vector2(0f, 0.5f), new Vector2(16f, 0f),
-            new Vector2(320f, 40f));
-
-        // EL SELECTOR DE RIESGO, cuatro escalones. Los nombres y las apuestas
-        // salen de `LuckyDiceOdds`: acá no hay ni un umbral ni un porcentaje
-        // escrito, así que ajustar el balance allá se ve acá solo.
+        Line(lootPage, "Riesgo", 34, 445, 396, 24, 13, Lilac).text =
+            English ? "RISK LEVEL" : "NIVEL DE RIESGO";
         for (int level = 0; level < LuckyDiceOdds.TierCount; level++)
         {
             int captured = level;
-
-            Button button = TierButton(bar, LuckyDiceOdds.TierName(level),
-                -16f - (LuckyDiceOdds.TierCount - 1 - level) * 86f,
-                () => SelectRisk(captured));
-
+            var button = MenuButton(lootPage, "Riesgo" + level, LuckyDiceOdds.TierName(level, English),
+                82 + level * 100, 488, 94, 38, () => SelectRisk(captured));
             riskButtons.Add(button);
         }
 
-        // Y el botón de cambiar de predicción dentro del escalón: las cuatro
-        // predicciones del mismo riesgo existen para que la mesa no sea
-        // siempre igual, así que el jugador tiene que poder recorrerlas.
-        RectTransform cycleRow = Box(new Vector2(0.5f, 1f), new Vector2(0f, -344f),
-            new Vector2(WindowWidth - 40f, 34f));
-
-        Button cycle = TextButton(cycleRow, "cambiar predicción", 11, Soft,
-            new Vector2(0f, 0f), new Vector2(WindowWidth - 60f, 26f), CycleBet);
-
-        cycle.name = "CambiarPrediccion";
-
-        // El botón principal.
-        RectTransform rollRow = Empty("Apostar", new Vector2(0.5f, 1f),
-            new Vector2(0f, -392f), new Vector2(WindowWidth - 40f, 44f));
-
-        Image background = Add<Image>(rollRow, "Fondo");
-        background.color = new Color(0.33f, 0.22f, 0.05f, 0.95f);
-        Fill(background.rectTransform);
-
-        rollButton = rollRow.gameObject.AddComponent<Button>();
-        rollButton.targetGraphic = background;
-        rollButton.onClick.AddListener(Roll);
-
-        rollLabel = Label(rollRow, "APOSTAR TODO EL LOOT", 15, FontStyle.Bold, Gold,
-            TextAnchor.MiddleCenter);
-        Fill(rollLabel.rectTransform);
-
-        // EL DADO. Fue el punto al que volaba el loot al perder; ya no vuela
-        // nada hacia acá (ver `LootWithdrawal`), pero el dibujo se queda:
-        // sigue siendo lo que el jugador asocia con esta mecánica, y al lado
-        // del botón de apostar dice de qué mesa es.
-        diceIcon = Empty("Dado", new Vector2(1f, 1f), new Vector2(-34f, -392f),
-            new Vector2(30f, 30f));
-
-        Image dice = Add<Image>(diceIcon, "Icono");
-        // EL MISMO DADO QUE EL ICONO DE LA HABILIDAD EN EL HUD
-        // (`AbilityIconRegistry`): el jugador tiene que reconocer que lo que se
-        // traga su loot es lo mismo que abrio la mesa.
-        dice.sprite = AbilityIconFactory.Dice(30, Gold);
-        dice.raycastTarget = false;
-        Fill(dice.rectTransform);
+        var back = MenuButton(lootPage, "Anterior", "", 58, 542, 46, 46, () => CycleBet(-1));
+        var next = MenuButton(lootPage, "Siguiente", "", 406, 542, 46, 46, () => CycleBet(1));
+        MedievalMenuArt.Style(back.image, MedievalMenuArt.Button, Color.white);
+        MedievalMenuArt.Style(next.image, MedievalMenuArt.Button, Color.white);
+        Picture(back.image.rectTransform, "Flecha", 12, 12, 22, 22).sprite = CatManualArt.Arrow(true);
+        Picture(next.image.rectTransform, "Flecha", 12, 12, 22, 22).sprite = CatManualArt.Arrow(false);
+        var cycle = MenuButton(lootPage, "CambiarPrediccion", "", 232, 542, 290, 46, () => CycleBet(1));
+        MedievalMenuArt.Style(cycle.image, MedievalMenuArt.Slot, Color.white);
+        betLabel = cycle.GetComponentInChildren<Text>(true);
+        hint = Line(lootPage, "Aviso", 451, 448, 276, 55, 13, Ink);
+        rollButton = MenuButton(lootPage, "Apostar", "", 589, 536, 274, 53, Roll);
+        MedievalMenuArt.Style(rollButton.image, MedievalMenuArt.MagicHeader, Color.white);
+        rollLabel = rollButton.GetComponentInChildren<Text>(true);
+        Picture(rollButton.image.rectTransform, "Dado", 13, 8, 37, 37).sprite =
+            AbilityHudArt.Get(SpecialAbilityType.DadosDeLaSuerte, 32);
     }
-
-    /// <summary>Las dos columnas de abajo: lo apostado y lo que se ganaría.</summary>
-    private void Grids()
-    {
-        float half = (WindowWidth - 52f) * 0.5f;
-
-        RectTransform left = Box(new Vector2(0f, 0f), new Vector2(20f + half * 0.5f, 92f),
-            new Vector2(half, 164f));
-
-        Text leftTitle = Label(left, "LOOT APOSTADO", 10, FontStyle.Bold, Risked,
-            TextAnchor.UpperLeft);
-        Anchor(leftTitle.rectTransform, new Vector2(0f, 1f), new Vector2(14f, -12f),
-            new Vector2(half - 28f, 16f));
-
-        // EL BOTÓN DE "TODO", en la misma fila que el título.
-        //
-        // El selector por clic deja al jugador con el problema de volver atrás:
-        // tras desmarcar ocho cosas para pensarlo, remarcarlas de a una es un
-        // castigo por haber dudado. Un botón que lo devuelve todo al estado
-        // inicial es la red de la que el selector no puede prescindir.
-        RectTransform allBox = Empty("TodoEl", new Vector2(1f, 1f),
-            new Vector2(-54f, -20f), new Vector2(76f, 18f));
-        allBox.SetParent(left, false);
-
-        Image allBg = Add<Image>(allBox, "Fondo");
-        allBg.color = new Color(0.22f, 0.26f, 0.34f, 0.95f);
-        Fill(allBg.rectTransform);
-
-        Button allButton = allBg.gameObject.AddComponent<Button>();
-        allButton.targetGraphic = allBg;
-        allButton.transition = Selectable.Transition.None;
-        allButton.onClick.AddListener(SelectAll);
-
-        Text allLabel = Label(allBox, "APOSTAR TODO", 9, FontStyle.Bold, Ink,
-            TextAnchor.MiddleCenter);
-        allLabel.raycastTarget = false;
-        Fill(allLabel.rectTransform);
-
-        stakeGrid = left;
-        BuildGrid(left, stake, false, 1);
-
-        RectTransform right = Box(new Vector2(1f, 0f), new Vector2(-(20f + half * 0.5f), 92f),
-            new Vector2(half, 164f));
-
-        Text rightTitle = Label(right, "SI GANAS", 10, FontStyle.Bold, Reward,
-            TextAnchor.UpperLeft);
-        Anchor(rightTitle.rectTransform, new Vector2(0f, 1f), new Vector2(14f, -12f),
-            new Vector2(half - 28f, 16f));
-
-        Text note = Label(right, "aún no es tuyo", 10, FontStyle.Italic, Soft,
-            TextAnchor.UpperRight);
-        Anchor(note.rectTransform, new Vector2(1f, 1f), new Vector2(-14f, -12f),
-            new Vector2(half - 28f, 16f));
-
-        rewardGrid = right;
-
-        // El cierre va abajo del todo, fuera de las columnas.
-        // ====================== EL BOTON DE SALIR SE TIENE QUE VER ======================
-        //
-        // Era un texto gris apagado abajo del todo, del mismo tono que las
-        // aclaraciones, y no se encontraba: el jugador que entraba sin querer
-        // no tenía forma evidente de salirse sin apostar.
-        //
-        // Ahora es un botón de verdad, con marco, grande y del color de
-        // peligro — el mismo rojo que ya significa "esto cancela" en el resto
-        // del juego. No compite con APOSTAR porque está abajo y aparte, pero
-        // tampoco hay que buscarlo.
-        RectTransform closeRow = Empty("Cerrar", new Vector2(0.5f, 0f),
-            new Vector2(0f, 22f), new Vector2(WindowWidth - 40f, 34f));
-
-        MiniGameButton.Build(closeRow, "CerrarBoton", "SALIR SIN APOSTAR",
-            new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(240f, 30f),
-            new Color(0.46f, 0.14f, 0.18f, 0.96f), Close);
-    }
-
-    /// <summary>Dibuja las celdas de una columna, con los sprites originales y
-    /// sus cantidades.</summary>
-    private void BuildGrid(RectTransform parent, List<LuckyDiceStake.Item> items,
-        bool isReward, int multiplier)
-    {
-        // Se limpian las celdas viejas, porque la columna de la derecha se
-        // redibuja cada vez que cambia el multiplicador.
-        for (int i = parent.childCount - 1; i >= 0; i--)
-        {
-            if (parent.GetChild(i).name == "Celda") Destroy(parent.GetChild(i).gameObject);
-        }
-
-        const int PerRow = 8;
-        const float Cell = 34f;
-        const float Gap = 4f;
-
-        for (int i = 0; i < items.Count && i < PerRow * 3; i++)
-        {
-            LuckyDiceStake.Item item = items[i];
-
-            RectTransform cell = Empty("Celda", new Vector2(0f, 1f),
-                new Vector2(16f + (i % PerRow) * (Cell + Gap) + Cell * 0.5f,
-                    -36f - (i / PerRow) * (Cell + Gap) - Cell * 0.5f),
-                new Vector2(Cell, Cell));
-
-            cell.SetParent(parent, false);
-
-            Image slot = Add<Image>(cell, "Fondo");
-
-            // LA PREVISUALIZACIÓN SE VE DISTINTA, que es lo que el encargo
-            // pide: fondo verdoso y borde, para que no se confunda con el
-            // inventario de verdad.
-            //
-            // Y LO NO APOSTADO TAMBIÉN. Un objeto deseleccionado se dibuja
-            // apagado: tiene que leerse de un vistazo cuál mitad del piso está
-            // en juego y cuál se queda, porque esa es toda la decisión que el
-            // selector agrega.
-            slot.color = isReward
-                ? new Color(0.11f, 0.18f, 0.14f, 0.95f)
-                : (item.Selected
-                    ? new Color(0.17f, 0.20f, 0.26f, 0.95f)
-                    : new Color(0.10f, 0.10f, 0.12f, 0.95f));
-
-            Fill(slot.rectTransform);
-
-            // SE PUEDE MARCAR Y DESMARCAR, pero solo en la columna de lo
-            // apostado: la de la derecha es una previsualización del premio, y
-            // un premio no se elige a clics.
-            //
-            // Tampoco mientras la ruleta gira (`resolving`): cambiar la
-            // apuesta a mitad del giro sería cambiarla después de que el
-            // resultado ya se sorteó.
-            if (!isReward)
-            {
-                LuckyDiceStake.Item captured = item;
-
-                Button toggle = slot.gameObject.AddComponent<Button>();
-                toggle.targetGraphic = slot;
-                toggle.transition = Selectable.Transition.None;
-                toggle.onClick.AddListener(() => ToggleItem(captured));
-            }
-
-            if (item.Icon != null)
-            {
-                Image icon = Add<Image>(cell, "Icono");
-                icon.sprite = item.Icon;
-                icon.color = isReward
-                    ? new Color(item.IconTint.r, item.IconTint.g, item.IconTint.b, 0.75f)
-                    : (item.Selected
-                        ? item.IconTint
-                        : new Color(item.IconTint.r * 0.45f, item.IconTint.g * 0.45f,
-                            item.IconTint.b * 0.45f, 0.5f));
-                icon.preserveAspect = true;
-                icon.raycastTarget = false;
-
-                Anchor(icon.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero,
-                    new Vector2(Cell - 10f, Cell - 10f));
-            }
-
-            if (!isReward || multiplier <= 1) continue;
-
-            // La cantidad va en una placa dentro de la celda. Su pivote queda
-            // en la esquina superior derecha para que no sobresalga por abajo.
-            RectTransform badge = Empty("Cantidad", new Vector2(1f, 1f),
-                new Vector2(-1f, -1f), new Vector2(27f, 14f));
-            badge.SetParent(cell, false);
-            badge.pivot = new Vector2(1f, 1f);
-
-            Image badgeBackground = Add<Image>(badge, "Fondo");
-            badgeBackground.color = new Color(0.035f, 0.055f, 0.065f, 0.96f);
-            badgeBackground.raycastTarget = false;
-            Fill(badgeBackground.rectTransform);
-
-            Text count = Label(badge, "x" + multiplier, 9, FontStyle.Bold, Reward,
-                TextAnchor.MiddleCenter);
-            Fill(count.rectTransform);
-        }
-    }
-
-    // ==================================================== la apuesta
 
     private void SelectRisk(int level)
     {
-        if (resolving || resolved) return;
-
+        if (Busy) return;
         riskLevel = Mathf.Clamp(level, 0, LuckyDiceOdds.TierCount - 1);
         betIndex = 0;
-
-        for (int i = 0; i < riskButtons.Count; i++)
-        {
-            if (riskButtons[i] == null) continue;
-
-            Image background = riskButtons[i].targetGraphic as Image;
-            if (background == null) continue;
-
-            background.color = i == riskLevel
-                ? new Color(0.28f, 0.22f, 0.07f, 0.95f)
-                : new Color(0.17f, 0.20f, 0.26f, 0.95f);
-        }
-
         RefreshBet();
     }
 
-    private void CycleBet()
+    private void CycleBet(int step)
     {
-        if (resolving || resolved) return;
-
-        List<LuckyDiceOdds.Bet> tier = LuckyDiceOdds.TierFor(riskLevel);
-        if (tier.Count == 0) return;
-
-        betIndex = (betIndex + 1) % tier.Count;
-
+        if (Busy) return;
+        int count = LuckyDiceOdds.TierFor(riskLevel).Count;
+        if (count == 0) return;
+        betIndex = (betIndex + step + count) % count;
         RefreshBet();
     }
 
-    /// <summary>Vuelve a leer la apuesta elegida y actualiza TODO lo que
-    /// depende de ella: el arco, el porcentaje, el multiplicador, el premio
-    /// estimado y la columna de previsualización.
-    ///
-    /// UN SOLO SITIO LO ACTUALIZA TODO, y eso es lo que impide que la mesa
-    /// mienta. Repartido en cuatro funciones, bastaría con olvidarse de llamar
-    /// a una para que el jugador viera un 33% junto a un x6 — y apostara
-    /// creyendo lo que no era.</summary>
     private void RefreshBet()
     {
-        List<LuckyDiceOdds.Bet> tier = LuckyDiceOdds.TierFor(riskLevel);
+        var tier = LuckyDiceOdds.TierFor(riskLevel);
         if (tier.Count == 0) return;
+        bet = tier[betIndex];
+        for (int i = 0; i < riskButtons.Count; i++)
+            MedievalMenuArt.Style(riskButtons[i].image,
+                i == riskLevel ? MedievalMenuArt.RepairActive : MedievalMenuArt.Slot, Color.white);
 
-        bet = tier[Mathf.Clamp(betIndex, 0, tier.Count - 1)];
-
-        float probability = bet.Probability;
-        int multiplier = Mathf.RoundToInt(bet.Payout);
-
-        // EL ARCO ES LA ZONA GANADORA, puesta donde de verdad está.
-        //
-        // Antes solo medía la probabilidad: un arco del 30% dibujado siempre
-        // arrancando arriba, sin relación con QUÉ resultados ganaban. Ahora
-        // arranca donde empieza el tramo que gana (`LuckyDiceOdds.WinStart`) y
-        // mide lo que ese tramo ocupa — y como las casillas están repartidas
-        // por probabilidad, las dos cosas coinciden.
-        //
-        // La consecuencia es la que importa: la pluma cayendo adentro del arco
-        // ES la victoria. El dibujo deja de ser una ilustración de la cuenta y
-        // pasa a ser la cuenta.
-        wheelArc.fillAmount = probability;
-        wheelArc.color = Color.Lerp(Danger, Reward, probability);
+        // La pluma y el sector dorado comparten el origen de las sumas.
+        wheelArc.fillAmount = bet.Probability;
         wheelArc.rectTransform.localRotation = Quaternion.Euler(
             0f, 0f, -LuckyDiceOdds.WinStart(bet) * 360f);
+        for (int sum = LuckyDiceOdds.MinSum; sum <= LuckyDiceOdds.MaxSum; sum++)
+        {
+            bool wins = bet.Wins(sum);
+            var number = numbers[sum];
+            var tile = number.transform.parent.GetComponent<Image>();
+            MedievalMenuArt.Style(tile, wins ? MedievalMenuArt.RepairActive : MedievalMenuArt.Slot, Color.white);
+            number.color = wins ? Gold : Lilac;
+        }
+        wheelPercent.text = (bet.Probability * 100f).ToString("0.00") + "%";
+        wheelState.text = English ? "Win chance" : "Probabilidad de ganar";
+        betLabel.text = bet.LabelFor(English);
 
-        wheelPercent.text = (probability * 100f).ToString("0.00") + "%";
-        wheelPercent.color = Color.Lerp(Danger, Reward, probability);
-        wheelState.text = "de salir";
-
-        betLabel.text = bet.Label;
-
-        payoutLabel.text = "x" + bet.Payout.ToString("0.##");
-
-        rewardValueLabel.text = Mathf.RoundToInt(stakeValue * bet.Payout).ToString();
-
-        // Solo lo MARCADO: el premio previsualizado tiene que ser el de la
-        // apuesta que se va a jugar, no el de todo el piso.
-        BuildGrid(rewardGrid, LuckyDiceStake.SelectedOnly(stake), true, multiplier);
+        // Las copias y el saldo se pagan en enteros. Usar el mismo redondeo
+        // que Multiply y Win para que el premio mostrado sea el que llega.
+        int multiplier = Mathf.RoundToInt(bet.Payout);
+        string factor = "x" + multiplier;
+        multiplierLabel.text = factor;
+        foreach (var slot in slots) slot.count.text = factor;
+        prizeValue.text = (English ? "Value  " : "Valor  ") + stakeValue * multiplier;
+        profit.text = (English ? "Net gain  +" : "Ganancia  +") + stakedEnergy * (multiplier - 1);
+        rollButton.interactable = stakeValue > 0;
+        rollLabel.text = English ? "PLACE BET" : "APOSTAR";
+        hint.text = stakeValue == 0 ? (English ? "Choose at least one item." : "Selecciona al menos un objeto.")
+            : (English ? "Gold numbers win. Otherwise you lose your stake."
+                : "Ganas con los números dorados. Si fallas, pierdes lo apostado.");
     }
 
     private void Roll()
@@ -747,29 +659,14 @@ public class LuckyDicePanel : MonoBehaviour
         // clic mientras ya gira, entran por acá y se van.
         if (resolving || resolved) return;
 
+        if (closing || CardsOpen || stakeValue <= 0 || stakedEnergy > Currency.SpendableAmount) return;
         resolving = true;
+        LockNavigation(true);
 
-        // ====================== EL ESTALLIDO DEL TIRO ======================
-        //
-        // El aura de arriba es un fondo: respira siempre y es lo que hace que
-        // la mesa se vea magica. Lo que faltaba era el MOMENTO — tirar es la
-        // unica decision irreversible de esta pantalla y se veia igual que
-        // cualquier otro clic.
-        //
-        // `ArcaneAura.RingBurstUi` ya existia para esto y nunca se habia
-        // conectado a nada. Su limitacion conocida —repinta todo con su
-        // propio morado y se come el `tint` que se le pasa, por eso no
-        // sirvio para las campanas doradas— aca no es limitacion: esta mesa
-        // ES morada.
         if (shell != null) ArcaneAura.RingBurstUi(shell, 22, ArcaneAura.Spark, 240f);
 
-        if (rollButton != null) rollButton.interactable = false;
-
-        foreach (Button button in riskButtons)
-        {
-            if (button != null) button.interactable = false;
-        }
-
+        // Bloquear solo los controles para que el resultado conserve el contraste.
+        lootPage.gameObject.AddComponent<CanvasGroup>().blocksRaycasts = false;
         StartCoroutine(RollRoutine());
     }
 
@@ -814,42 +711,14 @@ public class LuckyDicePanel : MonoBehaviour
         RebuildStakeValue();
     }
 
-    private void RebuildStakeValue()
-    {
-        stakeValue = LuckyDiceStake.SelectedValue(stake) + stakedEnergy;
-
-        if (riskedValueLabel != null) riskedValueLabel.text = stakeValue.ToString();
-
-        // Las dos columnas y el panel de la derecha, al día en el mismo cuadro
-        // que el clic: el encargo pide que la ganancia se actualice al
-        // instante.
-        BuildGrid(stakeGrid, stake, false, 1);
-        RefreshBet();
-    }
-
     private IEnumerator RollRoutine()
     {
-        rollLabel.text = "GIRANDO...";
-        wheelState.text = "girando...";
+        rollLabel.text = English ? "SPINNING..." : "GIRANDO...";
+        hint.text = English ? "Follow the golden feather." : "Sigue la pluma dorada.";
+        guide.gameObject.SetActive(false);
+        foreach (var face in dice) face.gameObject.SetActive(true);
 
-        // El arco ya quedó puesto en la zona ganadora por `RefreshBet`; acá
-        // solo se mueve la pluma. Que el arco NO se toque durante el giro es
-        // parte de la lectura: la zona que gana no cambia mientras la rueda da
-        // vueltas, y verla quieta es lo que deja seguir la pluma con la vista.
-
-        // EL GIRO SE VE OCURRIR. El arco da vueltas sobre sí mismo antes de
-        // asentarse en la probabilidad real: el azar tiene que pasar en
-        // pantalla, no aparecer resuelto.
-        //
-        // En tiempo real, porque la mesa detiene el juego.
-        // EL RESULTADO SE SORTEA ANTES DE GIRAR, y la pluma va hacia él.
-        //
-        // Suena al revés y es lo correcto: lo que el encargo pide es que "el
-        // resultado mostrado corresponda al resultado calculado", y la única
-        // forma de garantizarlo es que el giro sea una ANIMACIÓN HACIA el
-        // resultado en vez de una animación al azar a la que después se le
-        // pega una respuesta encima. Así no existe el cuadro en que la pluma
-        // dice una cosa y el texto otra.
+        // Los dados se animan hacia una única tirada, aun con el juego en pausa.
         int first;
         int second;
         int sum = LuckyDiceOdds.Roll(out first, out second);
@@ -875,14 +744,19 @@ public class LuckyDicePanel : MonoBehaviour
             float eased = 1f - Mathf.Pow(1f - t, 3f);
 
             SetPointer(startTurn + eased * turnsToTarget);
+            int step = Mathf.FloorToInt(eased * 30f);
+            ShowDice(1 + step % LuckyDiceOdds.Faces, LuckyDiceOdds.Faces - (step * 5) % LuckyDiceOdds.Faces);
 
             yield return null;
         }
 
         SetPointer(target);
 
-        wheelPercent.text = first + " · " + second;
-        wheelState.text = "cayó en " + sum;
+        ShowDice(first, second);
+        wheelPercent.text = sum.ToString();
+        wheelState.text = first + " + " + second;
+        numbers[sum].transform.parent.localScale = Vector3.one * 1.08f;
+        hint.text = (English ? "Landed on " : "Cayó en ") + sum;
 
         yield return new WaitForSecondsRealtime(0.7f);
 
@@ -909,22 +783,22 @@ public class LuckyDicePanel : MonoBehaviour
         // devolverlo multiplicado en monedas es lo único coherente.
         if (stakedEnergy > 0) Currency.Add(stakedEnergy * (multiplier - 1));
 
-        wheelPercent.text = "¡SALIÓ!";
-        wheelPercent.color = Reward;
-        wheelState.text = placed + " objetos nuevos en el piso";
-
-        rollLabel.text = "x" + multiplier + "  ·  el loot sigue ahí, multiplicado";
+        wheelPercent.text = English ? "YOU WIN!" : "¡GANASTE!";
+        wheelPercent.color = Mint;
+        wheelState.text = "x" + multiplier;
+        rollLabel.text = English ? "BET WON" : "APUESTA GANADA";
+        if (placed > 0 && stake[0].GrantCopies == null)
+            hint.text = (English ? "New items on the floor  " : "Objetos nuevos en el suelo  ") + placed;
+        ArcaneAura.RingBurstUi(guide.parent as RectTransform, 22, ArcaneAura.Spark, 140f);
 
         StartCoroutine(CloseAfter(2.2f));
     }
 
     private IEnumerator LoseRoutine()
     {
-        wheelPercent.text = "NO SALIÓ";
-        wheelPercent.color = Danger;
-        wheelState.text = "se lo lleva todo";
-
-        rollLabel.text = "se lo lleva la casa...";
+        wheelPercent.text = English ? "NO LUCK" : "SIN SUERTE";
+        wheelPercent.color = MedievalMenuArt.Danger;
+        rollLabel.text = English ? "BET LOST" : "APUESTA PERDIDA";
 
         // La energía del bolsillo se va acá, en la misma línea de tiempo: no
         // puede quedar un camino en el que el loot se pierda y la energía no, o
@@ -951,8 +825,6 @@ public class LuckyDicePanel : MonoBehaviour
         // el aviso de la animación se fue con ella.
         LootWithdrawal.Claim(lost);
 
-        rollLabel.text = "se perdió todo";
-
         yield return new WaitForSecondsRealtime(1.1f);
 
         Close();
@@ -970,8 +842,15 @@ public class LuckyDicePanel : MonoBehaviour
         // CERRAR SIN APOSTAR NO TOCA NADA. `Consume` y `Multiply` solo se
         // llaman al resolver, así que salir de la mesa deja el piso exactamente
         // como estaba — que es lo que el encargo pide para la cancelación.
-        if (resolving && !resolved) return;
-
+        if (closing || (Busy && !resolved)) return;
+        closing = true;
+        // Los huevos entregan premios virtuales a la mesa. Los que no se
+        // apostaron siguen siendo del jugador aunque haya comprado una carta.
+        foreach (var item in stake)
+        {
+            if (item == null || item.GrantCopies == null || (resolved && item.Selected)) continue;
+            item.GrantCopies(1);
+        }
         if (root != null) Destroy(root);
     }
 
@@ -981,6 +860,7 @@ public class LuckyDicePanel : MonoBehaviour
     /// `Close`, eso dejaría el juego congelado para siempre.</summary>
     private void OnDestroy()
     {
+        if (magic != null) Currency.ReleaseReservation(magic);
         IsOpen = false;
         GameplayTimeScale.Release(this);
         GameplayHudHider.Show();
@@ -999,127 +879,11 @@ public class LuckyDicePanel : MonoBehaviour
 
     // ==================================================== utilería
 
-    private RectTransform Empty(string name, Vector2 anchor, Vector2 position, Vector2 size)
-    {
-        GameObject obj = new GameObject(name, typeof(RectTransform));
-        obj.transform.SetParent(root.transform, false);
-
-        RectTransform rect = obj.GetComponent<RectTransform>();
-        Anchor(rect, anchor, position, size);
-
-        return rect;
-    }
-
-    private RectTransform Box(Vector2 anchor, Vector2 position, Vector2 size)
-    {
-        RectTransform rect = Empty("Panel", anchor, position, size);
-
-        Image image = rect.gameObject.AddComponent<Image>();
-        image.color = Panel;
-        image.raycastTarget = false;
-
-        Outline outline = rect.gameObject.AddComponent<Outline>();
-        outline.effectColor = Line;
-        outline.effectDistance = new Vector2(1f, -1f);
-
-        return rect;
-    }
-
-    private static void Anchor(RectTransform rect, Vector2 anchor, Vector2 position,
-        Vector2 size)
-    {
-        rect.anchorMin = anchor;
-        rect.anchorMax = anchor;
-        rect.pivot = new Vector2(0.5f, 0.5f);
-        rect.anchoredPosition = position;
-        rect.sizeDelta = size;
-    }
-
     private static void Fill(RectTransform rect)
     {
         rect.anchorMin = Vector2.zero;
         rect.anchorMax = Vector2.one;
         rect.offsetMin = Vector2.zero;
         rect.offsetMax = Vector2.zero;
-    }
-
-    private static void Stack(RectTransform parent, float padding)
-    {
-        VerticalLayoutGroup layout = parent.gameObject.AddComponent<VerticalLayoutGroup>();
-        layout.padding = new RectOffset(14, 14, 12, 12);
-        layout.spacing = 2f;
-        layout.childControlWidth = true;
-        layout.childControlHeight = true;
-        layout.childForceExpandWidth = true;
-        layout.childForceExpandHeight = false;
-        layout.childAlignment = TextAnchor.UpperLeft;
-    }
-
-    private static T Add<T>(RectTransform parent, string name) where T : Component
-    {
-        GameObject obj = new GameObject(name, typeof(RectTransform));
-        obj.transform.SetParent(parent, false);
-
-        return obj.AddComponent<T>();
-    }
-
-    private static Text Label(Transform parent, string content, int size,
-        FontStyle style, Color color, TextAnchor align)
-    {
-        GameObject obj = new GameObject("Texto", typeof(RectTransform));
-        obj.transform.SetParent(parent, false);
-
-        Text text = obj.AddComponent<Text>();
-        text.font = UiFont.Pixel;
-        text.fontSize = size;
-        text.fontStyle = style;
-        text.color = color;
-        text.alignment = align;
-        text.horizontalOverflow = HorizontalWrapMode.Wrap;
-        text.verticalOverflow = VerticalWrapMode.Overflow;
-        text.raycastTarget = false;
-        text.text = content;
-
-        return text;
-    }
-
-    private Button TierButton(RectTransform parent, string label, float x,
-        UnityEngine.Events.UnityAction onClick)
-    {
-        RectTransform rect = Empty("Riesgo", new Vector2(1f, 0.5f),
-            new Vector2(x - 38f, 0f), new Vector2(76f, 30f));
-
-        rect.SetParent(parent, false);
-        Anchor(rect, new Vector2(1f, 0.5f), new Vector2(x - 38f, 0f), new Vector2(76f, 30f));
-
-        Image background = Add<Image>(rect, "Fondo");
-        background.color = new Color(0.17f, 0.20f, 0.26f, 0.95f);
-        Fill(background.rectTransform);
-
-        Button button = rect.gameObject.AddComponent<Button>();
-        button.targetGraphic = background;
-        button.onClick.AddListener(onClick);
-
-        Text text = Label(rect, label, 11, FontStyle.Bold, Ink, TextAnchor.MiddleCenter);
-        Fill(text.rectTransform);
-
-        return button;
-    }
-
-    private Button TextButton(RectTransform parent, string label, int size, Color color,
-        Vector2 position, Vector2 size2, UnityEngine.Events.UnityAction onClick)
-    {
-        Text text = Label(parent, label, size, FontStyle.Normal, color,
-            TextAnchor.MiddleCenter);
-
-        Anchor(text.rectTransform, new Vector2(0.5f, 0.5f), position, size2);
-
-        text.raycastTarget = true;
-
-        Button button = text.gameObject.AddComponent<Button>();
-        button.targetGraphic = text;
-        button.onClick.AddListener(onClick);
-
-        return button;
     }
 }

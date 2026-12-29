@@ -127,11 +127,6 @@ public class CurseStatusWindow : MonoBehaviour
     /// una sola pieza.</summary>
     private const float GapUnderStrip = 8f;
 
-    /// <summary>El morado de las Grietas. Es el mismo que ya usan la Grieta,
-    /// el estallido del espejo y la tensión del Lazo: que una maldición salga
-    /// de este color es lo que la ata a su causa sin explicarla.</summary>
-    private static readonly Color Curse = new Color(0.52f, 0.28f, 0.78f);
-
     /// <summary>El rosa de las bendiciones. Sale de la magia que cura (ver
     /// `BlessingIconFactory.Pink`), que es de donde nacen.</summary>
     private static readonly Color Blessing = BlessingIconFactory.Pink;
@@ -165,18 +160,13 @@ public class CurseStatusWindow : MonoBehaviour
     private static bool miniGameBookSuppressed;
 
     private RectTransform rect;
-    private AbilityCardFactory.Card card;
+    private CurseFace curseFace;
     private BlessingFace blessingFace;
-    private RiftCurseKind kind;
-    private Image seal;
-    private Text attribute, value;
-    private bool english;
-    private float shadowDamage;
 
     private void SwitchFace(bool blessing)
     {
         if (blessing && blessingFace == null) blessingFace = new BlessingFace(rect);
-        card.Root.gameObject.SetActive(!blessing);
+        curseFace.Card.Root.gameObject.SetActive(!blessing);
         if (blessingFace != null) blessingFace.SetVisible(blessing);
         RectTransform track = (RectTransform)barFill.transform.parent;
         track.offsetMax = new Vector2(blessing ? -44f : -2f, track.offsetMax.y);
@@ -244,7 +234,7 @@ public class CurseStatusWindow : MonoBehaviour
         current.SwitchFace(true);
         current.blessingFace.Show(headline, detail, BlessingCard.Art());
         current.blessingFace.Tick(seconds);
-        current.card.ArtBand.sprite = null;
+        current.curseFace.Card.ArtBand.sprite = null;
 
         current.RefreshVisibility();
         current.ApplyPosition();
@@ -277,45 +267,10 @@ public class CurseStatusWindow : MonoBehaviour
         if (AbilityBookWindow.IsOpen) miniGameBookSuppressed = true;
 
         current.SwitchFace(false);
-        current.kind = kind;
-        current.PaintCurse();
+        current.curseFace.Show(kind);
         current.RefreshVisibility();
         current.ApplyPosition();
         current.RefreshWaitingPips();
-    }
-
-    private void PaintCurse()
-    {
-        english = GameLanguage.IsEnglish;
-        CurseFolio.Inscription text = CurseFolio.TextFor(kind);
-        AbilityCardFactory.FillPlain(card, english ? "CURSE" : "MALDICIÓN",
-            text.title, text.story, CurseFolio.Illustration(kind), Curse);
-
-        // FillPlain tiñe el fondo. El nuevo marco y el cielo ya llevan su propia paleta.
-        card.Frame.color = Color.white;
-        card.ArtBand.sprite = CurseIconFactory.Backdrop;
-        card.ArtBand.color = Color.white;
-        card.Family.color = value.color = new Color32(255,220,130,255);
-        card.Name.color = new Color32(255,236,255,255);
-        card.Effect.color = new Color32(36,21,52,255);
-        attribute.color = new Color32(229,185,255,255);
-        seal.sprite = CurseIconFactory.For(kind);
-        attribute.text = text.attribute;
-        value.text = text.value;
-        if (kind == RiftCurseKind.SombraPropia)
-            shadowDamage = ShadowFormCurse.DamageMultiplier;
-    }
-
-    private void RefreshCurse()
-    {
-        if (english != GameLanguage.IsEnglish) PaintCurse();
-        if (kind != RiftCurseKind.SombraPropia) return;
-
-        // Se puede comprar otro nivel de Sombra sin pausar la partida.
-        float damage = ShadowFormCurse.DamageMultiplier;
-        if (Mathf.Approximately(shadowDamage, damage)) return;
-        shadowDamage = damage;
-        value.text = CurseFolio.Percent(damage);
     }
 
     /// <summary>Cuántas marcas hay haciendo cola detrás de esta.
@@ -392,7 +347,7 @@ public class CurseStatusWindow : MonoBehaviour
 
         if (showingBlessing && BlessingCard.Active && current.blessingFace != null)
             current.blessingFace.Tick(seconds);
-        else if (!showingBlessing) current.RefreshCurse();
+        else if (!showingBlessing) current.curseFace.Refresh();
         float fraction = Mathf.Clamp01(seconds / current.total);
 
         if (current.barFill != null)
@@ -457,13 +412,7 @@ public class CurseStatusWindow : MonoBehaviour
         window.rect.sizeDelta = new Vector2(AbilityCardFactory.CardWidth,
             AbilityCardFactory.CardHeight + BarHeight + PipRowHeight);
 
-        window.card = AbilityCardFactory.Build(root.transform);
-        RectTransform face = window.card.Root;
-        StatusCardLayout.Prepare(window.card, "NaipeDeMaldicion", CurseFolio.Frame, true);
-        window.seal = StatusCardLayout.Picture(face, "Sello", 14, 186, 32, 32);
-        window.attribute = StatusCardLayout.Label(face, "Atributo", 49, 183, 92, 19);
-        window.value = StatusCardLayout.Label(face, "EfectoActual", 49, 203, 92, 18);
-
+        window.curseFace = new CurseFace(window.rect);
         window.barFill = BuildBar(root.transform, out window.barCap);
         window.waitingPips = BuildWaitingPips(root.transform);
         window.RefreshWaitingPips();
@@ -623,5 +572,70 @@ public class CurseStatusWindow : MonoBehaviour
             current = null;
             miniGameBookSuppressed = AbilityBookWindow.IsOpen;
         }
+    }
+}
+
+/// <summary>La misma carta en la mesa y en el HUD. Solo el HUD lleva reloj.</summary>
+internal sealed class CurseFace
+{
+    private readonly AbilityCardFactory.Card card;
+    internal AbilityCardFactory.Card Card => card;
+    private RiftCurseKind kind;
+    private readonly Image seal;
+    private readonly Text attribute, value;
+    private bool english;
+    private float shadowDamage;
+    /// <summary>El morado de las Grietas. Es el mismo que ya usan la Grieta,
+    /// el estallido del espejo y la tensión del Lazo: que una maldición salga
+    /// de este color es lo que la ata a su causa sin explicarla.</summary>
+    private static readonly Color Curse = new Color(0.52f, 0.28f, 0.78f);
+
+    internal CurseFace(RectTransform parent)
+    {
+        card = AbilityCardFactory.Build(parent);
+        StatusCardLayout.Prepare(card, "NaipeDeMaldicion", CurseFolio.Frame, true);
+        seal = StatusCardLayout.Picture(card.Root, "Sello", 14, 186, 32, 32);
+        attribute = StatusCardLayout.Label(card.Root, "Atributo", 49, 183, 92, 19);
+        value = StatusCardLayout.Label(card.Root, "EfectoActual", 49, 203, 92, 18);
+    }
+
+    internal void Show(RiftCurseKind type, bool preview = false)
+    {
+        kind = type;
+        english = GameLanguage.IsEnglish;
+        CurseFolio.Inscription text = CurseFolio.TextFor(kind);
+        AbilityCardFactory.FillPlain(card, english ? "CURSE" : "MALDICIÓN",
+            text.title, text.story, CurseFolio.Illustration(kind), Curse);
+
+        // FillPlain tiñe el fondo. El nuevo marco y el cielo ya llevan su propia paleta.
+        card.Frame.color = Color.white;
+        card.ArtBand.sprite = CurseIconFactory.Backdrop;
+        card.ArtBand.color = Color.white;
+        card.Family.color = value.color = new Color32(255,220,130,255);
+        card.Name.color = new Color32(255,236,255,255);
+        card.Effect.color = new Color32(36,21,52,255);
+        attribute.color = new Color32(229,185,255,255);
+        seal.sprite = CurseIconFactory.For(kind);
+        attribute.text = text.attribute;
+        value.text = text.value;
+        // El multiplicador se lee del efecto vivo solo al confirmar el resultado.
+        if (preview && kind == RiftCurseKind.Empequenecido)
+            value.text = english ? "Slower" : "Reducida";
+        if (preview && kind == RiftCurseKind.SombraPropia)
+            value.text = english ? "Shadow form" : "Forma de sombra";
+        if (kind == RiftCurseKind.SombraPropia)
+            shadowDamage = ShadowFormCurse.DamageMultiplier;
+    }
+
+    internal void Refresh()
+    {
+        if (english != GameLanguage.IsEnglish) Show(kind);
+        if (kind != RiftCurseKind.SombraPropia) return;
+
+        // Se puede comprar otro nivel de Sombra sin pausar la partida.
+        float damage = ShadowFormCurse.DamageMultiplier;
+        if (Mathf.Approximately(shadowDamage, damage)) return;
+        shadowDamage = damage;
+        value.text = CurseFolio.Percent(damage);
     }
 }

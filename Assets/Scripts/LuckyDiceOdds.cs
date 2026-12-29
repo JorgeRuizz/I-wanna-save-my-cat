@@ -67,22 +67,17 @@ public static class LuckyDiceOdds
             }
         }
 
-        public string Label
+        public string Label => LabelFor(false);
+
+        public string LabelFor(bool english)
         {
-            get
+            switch (Kind)
             {
-                // EN IDIOMA DE RULETA, NO DE DADOS. "La suma pasa de 7" era
-                // de cuando esto se jugaba tirando dos dados en una mesa; con
-                // una ruleta en pantalla, el jugador no está sumando nada —
-                // está mirando dónde cae la pluma. Los números y las
-                // probabilidades son exactamente los mismos.
-                switch (Kind)
-                {
-                    case BetKind.MayorQue: return "Cae por encima de " + Low;
-                    case BetKind.MenorQue: return "Cae por debajo de " + High;
-                    case BetKind.Entre: return "Cae entre " + Low + " y " + High;
-                    default: return "Cae justo en " + Low;
-                }
+                case BetKind.MayorQue: return (english ? "Above " : "Mayor que ") + Low;
+                case BetKind.MenorQue: return (english ? "Below " : "Menor que ") + High;
+                case BetKind.Entre: return english
+                    ? "From " + Low + " to " + High : "Del " + Low + " al " + High;
+                default: return (english ? "Exactly " : "Exactamente ") + Low;
             }
         }
     }
@@ -251,14 +246,14 @@ public static class LuckyDiceOdds
         }
     }
 
-    public static string TierName(int level)
+    public static string TierName(int level, bool english = false)
     {
         switch (level)
         {
-            case 0: return "BAJO";
-            case 1: return "MEDIO";
-            case 2: return "ALTO";
-            default: return "EXACTO";
+            case 0: return english ? "LOW" : "BAJO";
+            case 1: return english ? "MEDIUM" : "MEDIO";
+            case 2: return english ? "HIGH" : "ALTO";
+            default: return english ? "EXACT" : "EXACTO";
         }
     }
 

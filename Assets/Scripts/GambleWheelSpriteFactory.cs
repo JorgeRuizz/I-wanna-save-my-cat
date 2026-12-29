@@ -116,6 +116,58 @@ public static class GambleWheelSpriteFactory
     /// <summary>El disco macizo del fondo.</summary>
     public static Sprite Disc => disc != null ? disc : (disc = BuildDisc());
 
+    // Filete de bronce para el dado. Va encima del arco de color, nunca
+    // sobre las cartas, que tienen otra cantidad de sectores en cada piso.
+    private static Sprite lootTrim;
+    internal static Sprite LootTrim => lootTrim != null ? lootTrim : (lootTrim = BuildLootTrim());
+
+    private static Sprite BuildLootTrim()
+    {
+        const int side = 168;
+        const float center = (side - 1) * 0.5f;
+        var tex = ProceduralSpriteUtils.NewTransparentTexture(side);
+        Color ink = new Color32(19, 12, 31, 255);
+        Color bronze = new Color32(142, 88, 61, 255);
+        Color edge = new Color32(234, 179, 98, 255);
+        Color gold = new Color32(255, 229, 153, 255);
+        Color dusk = new Color32(98, 65, 119, 255);
+        for (int y = 0; y < side; ++y)
+        for (int x = 0; x < side; ++x)
+        {
+            float dx = x - center, dy = y - center;
+            float radius = Mathf.Sqrt(dx * dx + dy * dy);
+            if (radius > 84f) continue;
+            if (radius >= 83f) tex.SetPixel(x, y, ink);
+            else if (radius >= 82f) tex.SetPixel(x, y, dy > dx ? edge : bronze);
+            else if (radius >= 81f) tex.SetPixel(x, y, ink);
+            else if (radius >= 62f) continue;
+            else if (radius >= 61f) tex.SetPixel(x, y, ink);
+            else if (radius >= 60f) tex.SetPixel(x, y, dusk);
+            else if (radius >= 50f && radius < 51f) tex.SetPixel(x, y, dusk);
+        }
+
+        for (int sum = LuckyDiceOdds.MinSum; sum <= LuckyDiceOdds.MaxSum; ++sum)
+        {
+            float angle = LuckyDiceOdds.SlotStart(sum) * 2f * Mathf.PI;
+            float dx = Mathf.Sin(angle), dy = Mathf.Cos(angle);
+            for (float r = 61f; r <= 81f; r += 0.5f)
+                tex.SetPixel(Mathf.RoundToInt(center + r * dx), Mathf.RoundToInt(center + r * dy), ink);
+
+            int cx = Mathf.RoundToInt(center + dx * 81f);
+            int cy = Mathf.RoundToInt(center + dy * 81f);
+            for (int y = -2; y <= 2; ++y)
+            for (int x = -2; x <= 2; ++x)
+            {
+                int distance = Mathf.Abs(x) + Mathf.Abs(y);
+                if (distance <= 2)
+                    ProceduralSpriteUtils.SetPixelSafe(tex, side, cx+x, cy+y,
+                        distance == 0 ? gold : distance == 1 ? bronze : ink);
+            }
+        }
+        tex.Apply(false, true);
+        return Sprite.Create(tex, new Rect(0, 0, side, side), new Vector2(0.5f, 0.5f), 100f);
+    }
+
     private static Sprite BuildRing()
     {
         Texture2D tex = ProceduralSpriteUtils.NewTransparentTexture(Size);

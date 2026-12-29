@@ -90,6 +90,7 @@ internal sealed class BlessingCard : MonoBehaviour
 
     /// <summary>Si hay una bendición corriendo. Lo mira `RiftCurse` para
     /// apagarla cuando llega una maldición nueva.</summary>
+    internal static float SecondsLeft => Active ? instance.remaining : 0f;
     internal static bool Active => instance != null && instance.remaining > 0f;
 
     /// <summary>Las cuatro stats que se pueden prestar.
@@ -115,8 +116,15 @@ internal sealed class BlessingCard : MonoBehaviour
     /// La llama la curación del Lazo. Devuelve false cuando no quedaba nada
     /// que subir —todo al tope— y en ese caso la curación pasa igual: no se
     /// pierde el pulso, solo no deja carta.</summary>
-    internal static bool Grant()
+    // El arte no determina el premio. La ruleta fija el dibujo y conserva
+    // el sorteo de mejoras del lazo, incluidas las restricciones de nivel.
+    internal static bool HasTarget => CandidateStats().Count != 0 || CandidateAbilities().Count != 0;
+
+    internal static bool Grant() => Grant(-1);
+
+    internal static bool Grant(int chosenArt)
     {
+        if (chosenArt < -1 || chosenArt >= BlessingFolio.Count) return false;
         GameObject player = GameObject.FindWithTag("Player");
         if (player == null) return false;
 
@@ -126,7 +134,7 @@ internal sealed class BlessingCard : MonoBehaviour
             if (instance == null) instance = player.AddComponent<BlessingCard>();
         }
 
-        return instance.Roll();
+        return instance.Roll(chosenArt);
     }
 
     /// <summary>Termina la bendición ya, devolviendo lo prestado. La llama
@@ -139,8 +147,16 @@ internal sealed class BlessingCard : MonoBehaviour
         instance.remaining = 0f;
     }
 
-    private bool Roll()
+    private bool Roll(int chosenArt)
     {
+        // El grimorio sellado guarda los niveles reales. Restituirlos antes
+        // de elegir la mejora evita prestar niveles ya comprados.
+        if (RiftCurse.StatsBackupForSave != null)
+        {
+            if (!RiftCurse.CanReceiveBlessing) return false;
+            RiftCurse.EndNow();
+        }
+
         // Lo que todavía puede subir, de los dos lados.
         List<SpecialAbilityType> abilities = CandidateAbilities();
         List<int> stats = CandidateStats();
@@ -167,7 +183,7 @@ internal sealed class BlessingCard : MonoBehaviour
         // La maldición se va en el acto, no cuando le toque.
         RiftCurse.EndNow();
 
-        illustration = illustrations.Next(BlessingFolio.Count);
+        illustration = chosenArt >= 0 ? chosenArt : illustrations.Next(BlessingFolio.Count);
         CurseStatusWindow.ShowBlessing(Title, Quote, seconds);
         CurseStatusWindow.SetRemaining(seconds);
 
@@ -197,7 +213,9 @@ internal sealed class BlessingCard : MonoBehaviour
         {
             if (!AbilityUpgradeRegistry.HasUpgrade(type)) continue;
             if (!AbilityPickup.IsOwned(type)) continue;
-            if (AbilityUpgradeRegistry.GetLevel(type) >= AbilityUpgradeRegistry.MaxLevel) continue;
+            int owned = Active && instance.kind == BlessingTargetKind.Ability && instance.ability == type
+                ? instance.abilityLevelBefore : AbilityUpgradeRegistry.GetLevel(type);
+            if (owned >= AbilityUpgradeRegistry.MaxLevel) continue;
 
             list.Add(type);
         }

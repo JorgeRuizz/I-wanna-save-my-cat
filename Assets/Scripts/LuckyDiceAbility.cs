@@ -100,53 +100,10 @@ public class LuckyDiceAbility : MonoBehaviour
         // intente saltarse el estado visual del botón.
         if (!CanOpenTable) return;
 
-        // EL IMAN ENCENDIDO CIERRA LA MESA, HAYA LOOT O NO.
-        //
-        // Antes la mesa se abria igual si por casualidad quedaba algo tirado, y
-        // eso es una trampa: el iman lo iba a recoger de todas formas a mitad
-        // de la apuesta, asi que el jugador habria apostado objetos que
-        // desaparecen solos mientras gira la ruleta. Preguntando primero por el
-        // iman, la apuesta nunca empieza sobre un piso que se esta vaciando.
-        //
-        // NO SE APAGA SOLO. Es una habilidad suya y la decision es suya: el
-        // juego explica como apagarlo y espera.
-        if (PlayerProgress.LootMagnetUnlocked && PlayerProgress.LootMagnetEnabled)
-        {
-            AbilityUnlockBanner.Alert("EL IMAN ESTA TIRANDO",
-                "Mientras recoja cosas no hay nada que apostar. Apagalo con M y "
-                + "deja que el loot se quede en el piso.");
-            return;
-        }
-
-        List<LuckyDiceStake.Item> stake = LuckyDiceStake.Gather(transform.position);
-
-        if (stake.Count == 0)
-        {
-            Explain();
-            return;
-        }
-
-        // La energía propia solo entra si de verdad la tiene. NUNCA se apuesta
-        // lo que no existe: si el jugador está en cero, la apuesta es
-        // únicamente lo del piso y la mesa se abre igual.
-        int energy = Mathf.Min(energyStake, Currency.Amount);
-
+        // El imán solo bloquea objetos del suelo. La baraja usa el saldo propio.
+        bool magnet = PlayerProgress.LootMagnetUnlocked && PlayerProgress.LootMagnetEnabled;
+        var stake = magnet ? new List<LuckyDiceStake.Item>() : LuckyDiceStake.Gather(transform.position);
+        int energy = stake.Count == 0 ? 0 : Mathf.Min(energyStake, Currency.SpendableAmount);
         LuckyDicePanel.Open(stake, energy);
-    }
-
-    /// <summary>Por qué no se pudo abrir la mesa — y, si la culpa es del imán,
-    /// cómo arreglarlo. Son dos mensajes distintos porque son dos problemas
-    /// distintos: uno se arregla apretando una tecla y el otro, peleando.</summary>
-    private void Explain()
-    {
-        if (PlayerProgress.LootMagnetUnlocked && PlayerProgress.LootMagnetEnabled)
-        {
-            AbilityUnlockBanner.Alert("NO HAY NADA QUE JUGARSE",
-                "Tu imán ya se llevó todo. Apágalo con M y deja que las cosas se queden en el piso.");
-            return;
-        }
-
-        AbilityUnlockBanner.Alert("EL PISO ESTÁ LIMPIO",
-            "Los dados necesitan algo tirado alrededor. Rompe algo y vuelve.");
     }
 }

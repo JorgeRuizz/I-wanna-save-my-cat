@@ -35,7 +35,13 @@ internal sealed class BlessingFace
         time.gameObject.SetActive(visible);
     }
 
-    internal void Show(string title, string quote, Sprite art)
+    internal void Preview(int index)
+    {
+        Show(BlessingFolio.Title(index), BlessingFolio.Quote(index),
+            BlessingFolio.Illustration(index), true);
+    }
+
+    internal void Show(string title, string quote, Sprite art, bool preview = false)
     {
         english = GameLanguage.IsEnglish;
         AbilityCardFactory.FillPlain(Card, english ? "BLESSING" : "BENDICIÓN", title, quote,
@@ -44,7 +50,13 @@ internal sealed class BlessingFace
         Card.Name.color = Ivory;
         Card.Family.color = MedievalMenuArt.Gold;
         Card.Effect.color = new Color32(63, 23, 48, 255);
-        icon.sprite = BlessingCard.BonusIcon;
+        icon.sprite = preview ? BlessingIconFactory.Heart : BlessingCard.BonusIcon;
+        Place(benefit.rectTransform, 43, 184, 97, preview ? 36 : 21);
+        if (preview)
+        {
+            benefit.text = english ? "Random boost" : "Mejora al azar";
+            foreach (Image pip in gems) pip.enabled = false;
+        }
         lastSecond = lastBase = lastExtra = -1;
     }
 
