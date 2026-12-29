@@ -328,6 +328,36 @@ public static class RespawnCatSpecialPhrases
         "Hasta tu sombra sabe pelear. La he visto.",
     };
 
+    /// <summary>"LOS PASOS DE ORFEO" — lo que dejaste atrás te muerde.</summary>
+    private static readonly string[] Orfeo =
+    {
+        "Volviste sobre tus pasos. Yo también lo hago, y siempre me cuesta algo.",
+        "El camino de ida no es el de vuelta. Esta torre lo tiene muy claro.",
+        "Tus huellas te estaban esperando. Córtalas con la daga, para eso sirve.",
+        "Un segundo tardan en morder. Un segundo te alcanza para elegir otra baldosa.",
+        "No mires atrás. Mira dónde pisas, que es distinto.",
+    };
+
+    /// <summary>"EL HAMBRE DE MIDAS" — el oro a la vista y encadenado.</summary>
+    private static readonly string[] Midas =
+    {
+        "Moriste rodeado de oro. Muy de rey, la verdad.",
+        "El cristal se rompe de un dagazo. Las prisas, no.",
+        "Estaba todo ahí, brillando. Y tú corriendo entre ellos.",
+        "Las monedas te esperan: selladas no se gastan ni se pierden.",
+        "Un dagazo abre varias. Júntalas primero y pégale una vez.",
+    };
+
+    /// <summary>"EL CORAZÓN DELATOR" — lo que escondes hace ruido.</summary>
+    private static readonly string[] Delator =
+    {
+        "Te oyeron. Es difícil esconder algo que late.",
+        "Cada cuatro segundos, nada más. Entre uno y otro hay toda una huida.",
+        "El latido dice dónde estabas. Tú ocúpate de estar en otro lado.",
+        "Si te van a encontrar igual, que te encuentren donde tú elijas.",
+        "Yo te oía desde el otro cuarto. Y eso que soy un gato.",
+    };
+
     /// <summary>Las que sirven para CUALQUIER maldición.
     ///
     /// ====================== ENTRAN SIEMPRE, NO SOLO CUANDO FALTAN ======================
@@ -367,6 +397,9 @@ public static class RespawnCatSpecialPhrases
             case RiftCurseKind.FantasmasLadrones: return FantasmasLadrones;
             case RiftCurseKind.LenguaDesatada: return Enojo;
             case RiftCurseKind.SombraPropia: return SombraPropia;
+            case RiftCurseKind.Orfeo: return Orfeo;
+            case RiftCurseKind.Midas: return Midas;
+            case RiftCurseKind.Delator: return Delator;
             default: return null;
         }
     }
