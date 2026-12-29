@@ -105,6 +105,13 @@ public static class CurseIconFactory
             case RiftCurseKind.FantasmasLadrones: return BuildGhost();
             case RiftCurseKind.LenguaDesatada: return BuildCursedWords();
             case RiftCurseKind.SombraPropia: return BuildShadowForm();
+
+            // Las tres nuevas traen su propio sello dibujado con las cartas
+            // (ver `NewDark.Seal`), asi que el icono del HUD es el mismo que
+            // el de la carta en vez de uno aparte que habria que mantener.
+            case RiftCurseKind.Orfeo: return NewDark.Seal(9);
+            case RiftCurseKind.Midas: return NewDark.Seal(10);
+            case RiftCurseKind.Delator: return NewDark.Seal(11);
             default: return BuildVortex();
         }
     }

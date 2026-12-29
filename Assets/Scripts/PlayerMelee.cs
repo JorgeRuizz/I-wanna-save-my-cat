@@ -870,6 +870,20 @@ public class PlayerMelee : MonoBehaviour
             }
             FreezeOnHitSystem.TryApply(health);
         }
+
+        // ====================== Y EL DAGAZO TAMBIEN ROMPE LO QUE NO TIENE VIDA ======================
+        //
+        // Las huellas de Orfeo y los cristales de Midas no son enemigos: no
+        // tienen `Health`, asi que el barrido de arriba nunca los ve. Pero las
+        // dos maldiciones prometen que la daga los rompe, y ese es el unico
+        // recurso que el jugador tiene contra ellas.
+        //
+        // Se les pasa el MISMO arco que acaba de resolverse —origen, direccion,
+        // alcance y angulo— asi que lo que se ve tapando una huella la rompe.
+        // Calcularles un alcance propio seria la forma segura de que el dibujo
+        // y el efecto dejen de coincidir.
+        OrpheusTrailCurse.Sweep(damageOrigin, aim, range, angle);
+        MidasSealCurse.Sweep(damageOrigin, aim, range, angle);
     }
 
     /// <summary>El impacto rodante del Centro usa el mismo rango aleatorio y

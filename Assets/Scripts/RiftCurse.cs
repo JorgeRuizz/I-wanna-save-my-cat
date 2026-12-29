@@ -18,6 +18,23 @@ public enum RiftCurseKind
     /// <summary>Lo deja siendo su propia silueta: puede todo, pero pega menos
     /// (ver `ShadowFormCurse`).</summary>
     SombraPropia = 8,
+
+    /// <summary>Camino condenado: deja huellas de magia oscura en las losetas
+    /// que pisa, y volver sobre ellas cuesta vida (ver `OrpheusTrailCurse`).
+    /// "La primera vez que miraste atras, algo aprendio el camino."</summary>
+    Orfeo = 9,
+
+    /// <summary>Oro encadenado: las monedas del piso quedan selladas en
+    /// cristales y hay que romperlos a dagazos (ver `MidasSealCurse`).
+    /// "Hasta la ultima migaja brillaba. Y el rey se fue a dormir con
+    /// hambre."</summary>
+    Midas = 10,
+
+    /// <summary>Pulso delator: cada cuatro segundos el cuerpo lo delata con
+    /// una onda que los enemigos oyen (ver `TellTaleHeartCurse`).
+    /// "Lo enterraste bajo siete piedras. Ahora toda la torre escucha sus
+    /// latidos."</summary>
+    Delator = 11,
 }
 
 /// <summary>
@@ -493,7 +510,7 @@ public static class RiftCurse
     /// lava pueda bordear ni nada en lo que un fantasma pueda convertir una
     /// baldosa. Una maldición que se anuncia y no hace nada es peor que no
     /// tenerla.</summary>
-    private static List<RiftCurseKind> Available()
+    internal static List<RiftCurseKind> Available()
     {
         List<RiftCurseKind> list = new List<RiftCurseKind>
         {
@@ -504,6 +521,22 @@ public static class RiftCurse
             RiftCurseKind.Empequenecido,
             RiftCurseKind.LenguaDesatada,
             RiftCurseKind.SombraPropia,
+
+            // ====================== LAS TRES NUEVAS ======================
+            //
+            // ESTA LISTA ES LA QUE MANDA, no el enum: una maldicion que exista
+            // como valor pero no figure aca no se sortea nunca, y el defecto
+            // seria mudo — el dibujo estaria, la inscripcion estaria, el
+            // efecto estaria, y el jugador no la veria jamas.
+            //
+            // Las tres andan en cualquier sala: Orfeo solo necesita suelo,
+            // Midas monedas (y sin monedas no hace nada, que es un resultado
+            // valido y no un error) y el Delator enemigos. Por eso entran
+            // derecho y no detras de un `CanRun()` como la lava y los
+            // fantasmas, que SI necesitan que el nivel tenga algo concreto.
+            RiftCurseKind.Orfeo,
+            RiftCurseKind.Midas,
+            RiftCurseKind.Delator,
         };
 
         if (LavaCurse.CanRun()) list.Add(RiftCurseKind.LavaCreciente);
@@ -624,6 +657,9 @@ public static class RiftCurse
         if (IsActiveKind(RiftCurseKind.LavaCreciente)) LavaCurse.Tick(dt);
         if (IsActiveKind(RiftCurseKind.FantasmasLadrones)) GhostTileThief.Tick(dt);
         if (IsActiveKind(RiftCurseKind.LenguaDesatada)) LooseTongueCurse.Tick(dt);
+        if (IsActiveKind(RiftCurseKind.Orfeo)) OrpheusTrailCurse.Tick(dt);
+        if (IsActiveKind(RiftCurseKind.Midas)) MidasSealCurse.Tick(dt);
+        if (IsActiveKind(RiftCurseKind.Delator)) TellTaleHeartCurse.Tick(dt);
 
         Transform player = Player();
         if (player != null && !GamePaused && Random.value < 0.25f)
@@ -639,8 +675,28 @@ public static class RiftCurse
 
     // =========================================================== prender/apagar
 
+    // El precio compra un resultado inmediato. Una marca natural anunciada
+    // conserva su turno, y la pausa de la mesa no consume duración.
+    internal static float SecondsLeft => Current == Phase.Active ? phaseTimer : 0f;
+    internal static bool PendingMarkExists => Current == Phase.Armed
+        || Current == Phase.Telegraph || waiting.Count != 0;
+
+    internal static bool ActivateFromWheel(RiftCurseKind drawn)
+    {
+        if (TutorialLevel.IsActive || PendingMarkExists || Player() == null
+            || !Available().Contains(drawn)) return false;
+
+        if (Current == Phase.Active) Deactivate(false);
+        Kind = drawn;
+        EnsureRunner();
+        Activate();
+        return true;
+    }
+
     private static void Activate()
     {
+        // Retira antes el préstamo para que SinMejoras no lo guarde como permanente.
+        BlessingCard.EndNow();
         Current = Phase.Active;
         phaseTimer = RollDuration(Kind);
 
@@ -651,6 +707,9 @@ public static class RiftCurse
             case RiftCurseKind.FantasmasLadrones: GhostTileThief.Begin(); break;
             case RiftCurseKind.LenguaDesatada: LooseTongueCurse.Begin(); break;
             case RiftCurseKind.SombraPropia: ShadowFormCurse.Begin(); break;
+            case RiftCurseKind.Orfeo: OrpheusTrailCurse.Begin(); break;
+            case RiftCurseKind.Midas: MidasSealCurse.Begin(); break;
+            case RiftCurseKind.Delator: TellTaleHeartCurse.Begin(); break;
         }
 
         // ====================== LOS ENEMIGOS YA NO SE CONGELAN CON ESTO ======================
@@ -683,13 +742,6 @@ public static class RiftCurse
         // (ver `CurseStatusWindow`). El cartel de arriba se lee y se va; la
         // maldicion sigue puesta medio minuto mas, y sin nada en pantalla eso
         // se siente como que el juego se rompio.
-        // LA QUE LLEGA SE QUEDA CON LA CARTA, y la otra se apaga entera. Es
-        // la misma regla que aplica la bendición cuando llega ella (ver
-        // `BlessingCard.Roll`): comparten ventana, así que compartir la carta
-        // sin apagar el efecto dejaría una ventaja corriendo sin nada en
-        // pantalla que la explique.
-        BlessingCard.EndNow();
-
         CurseStatusWindow.Show(Kind, phaseTimer);
 
         Transform player = Player();
@@ -712,6 +764,9 @@ public static class RiftCurse
             case RiftCurseKind.FantasmasLadrones: GhostTileThief.End(); break;
             case RiftCurseKind.LenguaDesatada: LooseTongueCurse.End(); break;
             case RiftCurseKind.SombraPropia: ShadowFormCurse.End(); break;
+            case RiftCurseKind.Orfeo: OrpheusTrailCurse.End(); break;
+            case RiftCurseKind.Midas: MidasSealCurse.End(); break;
+            case RiftCurseKind.Delator: TellTaleHeartCurse.End(); break;
         }
 
         // Y ACA NO SE SUELTA A NADIE, que es la otra mitad del mismo arreglo.
@@ -826,6 +881,12 @@ public static class RiftCurse
     /// que volver atrás se cambia un número.</summary>
     private const float DurationScale = 1.5f;
 
+    // OJO CON LAS TRES NUEVAS: sus bases (25, 30 y 24) son las que se pidieron
+    // como "duracion base propuesta", y como todo pasa por este multiplicador
+    // en la partida salen por 1.5. Si algun dia hay que respetar el numero
+    // pedido al pie de la letra, lo que hay que tocar es esto y no las bases.
+
+
     /// <summary>La base más larga de `DurationOf` (la del `default`). Vive
     /// acá porque de ella sale el techo de abajo.</summary>
     private const float LongestBaseSeconds = 20f;
@@ -865,6 +926,23 @@ public static class RiftCurse
             // vida, asi que su castigo tiene que caber en menos tiempo. El
             // tope de palabras de `LooseTongueCurse` pone el otro freno.
             case RiftCurseKind.LenguaDesatada: return 12f;
+
+            // Las tres nuevas duran mas que la media a proposito, y cada una
+            // por su motivo:
+            //
+            //   Orfeo (25) es la unica que el jugador puede DESARMAR —a
+            //   dagazos—, asi que necesita durar lo suficiente para que
+            //   desarmarla sea una decision y no un tramite.
+            //
+            //   Midas (30) no hace danio: lo unico que cuesta es el tiempo de
+            //   ir a romper cristales, asi que su duracion ES su dificultad.
+            //
+            //   Delator (24) late cada cuatro segundos; mas corta y solo
+            //   alcanzaria a latir tres veces, que no da para aprender a
+            //   usarla a favor.
+            case RiftCurseKind.Orfeo: return 25f;
+            case RiftCurseKind.Midas: return 30f;
+            case RiftCurseKind.Delator: return 24f;
             case RiftCurseKind.SombraPropia: return 16f;
             default: return 20f;
         }
@@ -883,8 +961,13 @@ public static class RiftCurse
     /// `StaticFieldDump` es la misma herramienta con la que el juego guarda la
     /// partida: si sabe llevarse `PlayerProgress` a un archivo y traerlo de
     /// vuelta intacto, sabe hacer esto.</summary>
+    private static bool hadBlessingTarget;
+    internal static bool CanReceiveBlessing => statsBackup != null
+        ? hadBlessingTarget : BlessingCard.HasTarget;
+
     private static void SuppressStats()
     {
+        hadBlessingTarget = BlessingCard.HasTarget;
         // SIN LO QUE EL GATO PRESTA. Si la maldicion cae durante el modo
         // gatito, una foto cruda guardaria los poderes prestados como
         // propios — el mismo bug que `LuckyCatBuff.CleanProgressForSave`
@@ -897,6 +980,7 @@ public static class RiftCurse
 
         for (int i = 0; i < fields.Length; i++)
         {
+            if (fields[i].IsLiteral || fields[i].IsInitOnly) continue;
             if (fields[i].FieldType == typeof(int)) fields[i].SetValue(null, 0);
             else if (fields[i].FieldType == typeof(float)) fields[i].SetValue(null, 0f);
             else if (fields[i].FieldType == typeof(bool)) fields[i].SetValue(null, false);

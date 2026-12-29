@@ -32,6 +32,32 @@ public class CoinPickup : PickupBase
     /// <summary>Cuanta energia da. Lo necesita la mesa de los Dados para poder
     /// decir en pantalla que se esta apostando (ver `LuckyDiceStake`).</summary>
     public int Value => value;
+
+    // ====================== EL ORO ENCADENADO DE MIDAS ======================
+    //
+    // Mientras una moneda esta sellada no se puede recoger ni atraer, pero
+    // SIGUE SIENDO LA MISMA MONEDA: conserva su valor y su sitio, y al romper
+    // el cristal vuelve a ser normal. La maldicion retrasa, no roba (ver
+    // `MidasSealCurse`).
+    //
+    // La referencia va aca y no en una lista aparte porque la pregunta que
+    // hay que contestar sesenta veces por segundo es "¿esta sellada ESTA?", y
+    // un campo contesta sin buscar nada.
+    private MidasSealCurse.GoldSeal seal;
+
+    public bool IsSealed => seal != null;
+
+    internal void Seal(MidasSealCurse.GoldSeal crystal)
+    {
+        seal = crystal;
+    }
+
+    internal void Unseal()
+    {
+        seal = null;
+    }
+
+    protected override bool Held => seal != null;
     [SerializeField] private TextMesh valueLabel;
 
     private bool consumedForPurchase;

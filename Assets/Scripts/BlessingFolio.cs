@@ -9,7 +9,10 @@ internal static class BlessingFolio
         Pink = 0xff82a5, Rose = 0xffbacb, Silk = 0xffebdc, Gold = 0xffbf54, Beam = 0xffed97,
         Bronze = 0xaa5834, Jade = 0x4eb69f, Pine = 0x23536a, Sky = 0x93efdb;
 
-    private static readonly Sprite[] scenes = new Sprite[8];
+    // DIECISEIS, NO OCHO: las ocho de siempre mas las ocho nuevas. El arreglo
+    // es la cache de los dibujos ya pintados, asi que su largo ES cuantas
+    // bendiciones hay — dejarlo en ocho tiraba `IndexOutOfRange` en la novena.
+    private static readonly Sprite[] scenes = new Sprite[16];
     private static readonly Sprite[] gems = new Sprite[3];
     private static Sprite frame, timeBar;
     internal static Sprite TimeBar
@@ -42,6 +45,21 @@ internal static class BlessingFolio
         { "Amistad pequeña", "A Little Friend", "Los amigos pequeños pueden resultar grandes amigos.", "Little friends may prove great friends." },
         { "El don de la libertad", "The Gift of Freedom", "La libertad, Sancho, es uno de los más preciosos dones que a los hombres dieron los cielos.", "Freedom, Sancho, is one of the most precious gifts heaven gave to humankind." },
         { "Estrella de Margarita", "Margarita's Star", "Pues ya tiene el prendedor, en que lucen, con la estrella, verso, perla, pluma y flor.", "Now she has her brooch, where verse, pearl, feather and flower shine beside the star." },
+
+        // ====================== LAS OCHO NUEVAS ======================
+        //
+        // Cada una es una lectura de un texto viejo —el Tao, Tagore, Gibran,
+        // el Dhammapada, San Juan de la Cruz, el Gita, Eclesiastes, Marco
+        // Aurelio— dicha en una linea. La mejora que dan sigue siendo al azar:
+        // la carta es lo que te queda, no lo que te toco.
+{ "El cuenco de la luna", "The Moon's Bowl", "La noche que dejaste el cuenco vacío, la luna bajó a beber.", "The night you left the bowl empty, the moon came down to drink." },
+        { "La puerta de regreso", "The Door Back Home", "Después de llamar a mil puertas, reconocí la mía por los rasguños del otro lado.", "After knocking on a thousand doors, I knew mine by the scratching on the other side." },
+        { "La melodía de la herida", "The Wound's Melody", "Por la herida del árbol salió la primera nota del laúd.", "From the wound in the tree came the first note of the lute." },
+        { "El loto del abismo", "Lotus of the Abyss", "Con todo lo que arrojaron al fondo, el loto construyó su camino hacia el sol.", "From all they cast into the depths, the lotus built a path to the sun." },
+        { "La antorcha invisible", "The Unseen Torch", "Se apagó la última antorcha. Por fin pude ver la luz que venía conmigo.", "The last torch went out. At last I saw the light I'd carried all along." },
+        { "El secreto de la primavera", "Spring's Secret", "A ti te toca sembrar. Deja que la primavera guarde su secreto.", "Yours is the sowing. Let spring keep its secret." },
+        { "La tercera hebra", "The Third Strand", "Vi dos hilos en nuestro lazo. Al acercar el oído, el tercero ronroneaba.", "I saw two strands in our bond. When I leaned in, a third was purring." },
+        { "El primer peldaño", "The First Step", "La torre comenzó con aquella piedra que no te dejaba pasar.", "The tower began with the very stone that blocked your path." },
     };
     internal static string Title(int index) => Texts[index, GameLanguage.IsEnglish ? 1 : 0];
     internal static string Quote(int index) => Texts[index, GameLanguage.IsEnglish ? 3 : 2];
@@ -81,6 +99,12 @@ internal static class BlessingFolio
             case 5: Friend(p); break;
             case 6: FreeBird(p); break;
             case 7: Brooch(p); break;
+
+            // Las ocho nuevas viven aparte, en `NewLight`: son casi
+            // doscientas lineas de dibujo y meterlas aca habria duplicado el
+            // largo de este archivo sin que ninguna comparta nada con las de
+            // arriba.
+            default: NewLight.Paint(p, index); break;
         }
         return scenes[index] = p.Finish("Bendicion_" + index);
     }

@@ -694,6 +694,7 @@ public abstract class PickupBase : MonoBehaviour
             // que no haga nada: si el objeto se destruyera igual, el jugador
             // habría PERDIDO el loot por tener el inventario lleno — que es lo
             // contrario de lo que se busca.
+            if (Held) return;
             if (!CanCollect()) return;
 
             Collect();
@@ -706,6 +707,10 @@ public abstract class PickupBase : MonoBehaviour
         // que es de donde salen las apuestas de los Dados de la Suerte. El
         // iman flojo de base sigue funcionando igual, apagado o no — es el que
         // evita tener que pisar cada moneda con precision.
+        // Lo retenido no se mueve ni con el iman mas fuerte: el cristal de
+        // Midas esta clavado al piso hasta que alguien lo rompe.
+        if (Held) return;
+
         bool strongMagnet = PlayerProgress.LootMagnetUnlocked && PlayerProgress.LootMagnetEnabled;
 
         // Sin la habilidad, el imán "de base" solo actúa si ya estás bastante
@@ -769,6 +774,16 @@ public abstract class PickupBase : MonoBehaviour
     /// <summary>Si el jugador puede llevárselo AHORA. False lo deja en el piso.
     /// Por defecto todo se puede agarrar; solo lo sobrescribe quien tenga un
     /// límite (ver `ArrowPickup`).</summary>
+    /// <summary>Si algo lo tiene retenido en el piso: no se recoge y el iman
+    /// no lo mueve.
+    ///
+    /// EXISTE PARA EL ORO ENCADENADO (ver `MidasSealCurse`), pero se pregunta
+    /// aca y no alla por el motivo de siempre: este es el unico punto por el
+    /// que pasa TODO el loot del juego. Una segunda via de recogida que no
+    /// mirara el sello seria una forma de cobrar las monedas selladas sin
+    /// romper el cristal.</summary>
+    protected virtual bool Held => false;
+
     protected virtual bool CanCollect()
     {
         return true;

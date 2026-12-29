@@ -1171,6 +1171,47 @@ public class GoblinAI : MonoBehaviour, IEnemyStatOverride, IKnockbackable, IFree
     /// velocidad base.</summary>
     public float MoveSpeed => moveSpeed;
 
+    // ====================== EL LATIDO DELATOR ======================
+    //
+    // Lo llama `TellTaleHeartCurse` cada cuatro segundos sobre los enemigos
+    // que tiene cerca. Devuelve si ESTE se entero de algo nuevo: el que ya
+    // venia persiguiendo al jugador no se entera de nada, y es importante que
+    // lo diga —la maldicion solo dibuja el signo de exclamacion sobre los que
+    // de verdad acaban de descubrirlo, porque un signo sobre alguien que ya
+    // te estaba corriendo atras no informa nada.
+    //
+    // EL APURO SE MULTIPLICA Y SE DESHACE, no se asigna: `moveSpeed` ya viene
+    // escalado por la dificultad, el piso, el prefab y lo que la haya tocado
+    // antes (ver `MultiplyMoveSpeed`). Asignarle un numero le borraria todo
+    // eso. El guardia `rushing` evita que dos latidos seguidos lo dejen al
+    // cuadrado.
+    private bool rushing;
+
+    public bool HearCursedHeartbeat(Vector2 from, float rushFactor, float rushSeconds)
+    {
+        if (isConvertedAlly || health == null || health.CurrentHealth <= 0) return false;
+
+        bool alreadyKnew = aggroTimer > 0f;
+
+        aggroTimer = aggroDuration;
+
+        if (!rushing && rushFactor > 1f && rushSeconds > 0f)
+            StartCoroutine(RushRoutine(rushFactor, rushSeconds));
+
+        return !alreadyKnew;
+    }
+
+    private System.Collections.IEnumerator RushRoutine(float factor, float seconds)
+    {
+        rushing = true;
+        moveSpeed *= factor;
+
+        yield return new WaitForSeconds(seconds);
+
+        moveSpeed /= factor;
+        rushing = false;
+    }
+
     /// <summary>Deja de usar el Animator del Prefab y pasa a los dibujos
     /// procedurales.
     ///
