@@ -257,7 +257,19 @@ public class QuickShopBar : MonoBehaviour
         panelRect.anchorMin = new Vector2(0.5f, 0f);
         panelRect.anchorMax = new Vector2(0.5f, 0f);
         panelRect.pivot = new Vector2(0.5f, 0f);
-        panelRect.anchoredPosition = anchoredPosition;
+        // ====================== LA QUE EL PEDIDO NOMBRA ======================
+        //
+        // "El hud de tienda de habilidades queda casi a la orilla derecha
+        // pegado, mientras que a la izquierda si tiene mas margen". Esta tira
+        // va centrada abajo, asi que correrla a la derecha es exactamente eso:
+        // se pega a la derecha y le queda mas aire a la izquierda.
+        //
+        // Y CON TOPE: la tira crece con los botones desbloqueados hasta ocupar
+        // casi todo el ancho, asi que el corrimiento se recorta a lo que
+        // quede libre (ver `HudLean.CenteredFit`). Se vuelve a medir en
+        // `PlaceBar` porque el ancho cambia cada vez que se desbloquea algo.
+        barRect = panelRect;
+        PlaceBar();
 
         Image background = panelRoot.AddComponent<Image>();
         background.color = panelBackgroundColor;
@@ -984,8 +996,45 @@ public class QuickShopBar : MonoBehaviour
         return row.maxLevel == 0 || row.getPurchases() < row.maxLevel;
     }
 
+    private RectTransform barRect;
+
+    /// <summary>Acomoda la tira con la inclinacion que le quepa.
+    ///
+    /// SE REVISA CADA CUADRO Y NO SOLO AL ARMARLA, porque el ancho de la tira
+    /// no es fijo: crece con cada habilidad desbloqueada (lo decide su
+    /// `ContentSizeFitter`). Un corrimiento calculado al nacer, cuando la tira
+    /// todavia mide cero, la sacaria de la pantalla tres habilidades despues.
+    ///
+    /// Solo escribe cuando el numero cambio, que es casi nunca.</summary>
+    private void PlaceBar()
+    {
+        if (barRect == null) return;
+
+        Vector2 home = anchoredPosition + Vector2.right * BarLean();
+
+        if ((barRect.anchoredPosition - home).sqrMagnitude > 0.01f)
+            barRect.anchoredPosition = home;
+    }
+
+    /// <summary>Lo que esta tira puede correrse a la derecha sin salirse.
+    /// Ver `HudLean.CenteredFit`.</summary>
+    private float BarLean()
+    {
+        RectTransform canvasRect = barRect.parent as RectTransform;
+        float canvasWidth = canvasRect != null ? canvasRect.rect.width : Screen.width;
+
+        return HudLean.CenteredFit(canvasWidth, barRect.rect.width, EdgeMargin);
+    }
+
+    /// <summary>Lo que se le respeta al borde derecho al inclinar la tira.</summary>
+    private const float EdgeMargin = 12f;
+
     private void Update()
     {
+        // La tira se reacomoda primero: su ancho pudo cambiar en el cuadro
+        // anterior (una habilidad nueva) y el corrimiento depende del ancho.
+        PlaceBar();
+
         // Inmovilizado por el fuego morado tampoco se compra (ver
         // `PurpleFreeze`).
         PurpleFreeze.Apply(panelRoot);
@@ -1139,7 +1188,23 @@ public class QuickShopBar : MonoBehaviour
         int cells = availableCount + (showMore ? 1 : 0);
 
         RectTransform canvasRect = canvas.transform as RectTransform;
-        float availableWidth = canvasRect != null ? Mathf.Max(buttonWidth, canvasRect.rect.width - 28f) : 900f;
+        // ====================== EL ANCHO DISPONIBLE DESCUENTA LA INCLINACION ======================
+        //
+        // La tira ya sabia repartirse en varias filas para caber en el ancho
+        // del Canvas menos sus margenes. Ahora ademas esta corrida a la derecha
+        // (ver `HudLean`), asi que lo que le queda libre son esos margenes
+        // MENOS el corrimiento, y de los dos lados: lo que gana de aire a la
+        // izquierda lo pierde contra el borde derecho.
+        //
+        // SE DESCUENTA ACA Y NO SE RECORTA DESPUES. Con el ancho ya descontado
+        // la tira se parte sola en una fila mas y entra entera; recortandole la
+        // posicion despues, la tira seguiria midiendo de mas y lo unico que
+        // pasaria es que dejaria de estar inclinada justo en las partidas con
+        // muchas habilidades.
+        float sideRoom = 28f + 2f * HudLean.Pixels;
+        float availableWidth = canvasRect != null
+            ? Mathf.Max(buttonWidth, canvasRect.rect.width - sideRoom)
+            : 900f;
         int maxColumns = Mathf.Max(1, Mathf.FloorToInt((availableWidth + buttonSpacing) / (buttonWidth + buttonSpacing)));
         int desiredColumns = Mathf.Min(cells, maxColumns);
         if (specialGrid.constraintCount != desiredColumns)

@@ -194,6 +194,7 @@ public class Chest : LootDropperBase
     private float summaryTimer;
     private bool isBusy;
     private bool pendingAutoOpenClose;
+    private float autoLidTime = -1f;
 
     /// <summary>Si este cofre se abrió solo y el jugador todavía no fue a
     /// recoger lo que soltó.
@@ -424,11 +425,7 @@ public class Chest : LootDropperBase
     /// ChestProgress — es un loot aparte, no una recompra.</summary>
     private void AutoOpen()
     {
-        if (activeFrames != null && activeFrames.Length > 0 && spriteRenderer != null)
-        {
-            spriteRenderer.sprite = activeFrames[activeFrames.Length - 1];
-        }
-
+        autoLidTime = 0f;
         pendingAutoOpenClose = true;
 
         int coinsDropped = DropCoins();
@@ -444,15 +441,24 @@ public class Chest : LootDropperBase
     /// justo en ese momento hay una compra manual en curso.</summary>
     private void UpdateAutoOpenClose()
     {
-        if (!pendingAutoOpenClose || player == null) return;
-        if (Vector2.Distance(transform.position, player.position) > interactRange) return;
+        if (autoLidTime < 0f) return;
+        // La coneja deja de señalar el premio en cuanto se recoge, incluso
+        // si la animación de apertura todavía no ha terminado.
+        if (pendingAutoOpenClose && player != null &&
+            Vector2.Distance(transform.position, player.position) <= interactRange)
+            pendingAutoOpenClose = false;
 
-        pendingAutoOpenClose = false;
-
-        if (!isBusy && !IsFullyUsed && activeFrames != null && activeFrames.Length > 0 && spriteRenderer != null)
+        if (activeFrames == null || activeFrames.Length == 0 || spriteRenderer == null) return;
+        autoLidTime += Time.deltaTime;
+        int last = activeFrames.Length - 1;
+        int index = Mathf.Min(last, Mathf.FloorToInt(autoLidTime / 0.075f));
+        if (!pendingAutoOpenClose && autoLidTime >= 0.36f)
         {
-            spriteRenderer.sprite = activeFrames[0];
+            autoLidTime = -1f;
+            if (isBusy || IsFullyUsed) return;
+            index = 0;
         }
+        if (spriteRenderer.sprite != activeFrames[index]) spriteRenderer.sprite = activeFrames[index];
     }
 
     /// <summary>Segunda línea del texto flotante, avisando en qué ronda se

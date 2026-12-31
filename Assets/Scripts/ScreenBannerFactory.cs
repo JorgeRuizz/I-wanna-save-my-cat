@@ -172,7 +172,13 @@ public static class ScreenBannerFactory
         parts.Rect.anchorMin = new Vector2(0.5f, 1f);
         parts.Rect.anchorMax = new Vector2(0.5f, 1f);
         parts.Rect.pivot = new Vector2(0.5f, 1f);
-        parts.Rect.anchoredPosition = anchoredPosition;
+
+        // Los carteles van centrados arriba, y "centrado" ahora quiere decir
+        // sobre el mago y no sobre la pantalla: se inclinan con el resto de la
+        // composicion (ver `HudLean`). Se hace aca, en la fabrica, y no en cada
+        // uno de los que la llaman — son varios y se irian despegando.
+        parts.Rect.anchoredPosition = anchoredPosition
+            + Vector2.right * HudLean.InCanvas(overlay.GetComponent<Canvas>());
 
         Image background = parts.Root.AddComponent<Image>();
         // El color de fondo anterior era un relleno plano muy oscuro. Usarlo de

@@ -207,9 +207,11 @@ public class AbilityBookPageMenu : MonoBehaviour
 
         GameObject obj = NewUI("Opcion", parent);
 
+        bool play = !option.Locked && (option.Label == "REANUDAR"
+            || (option.Emblem != null && option.Emblem == PauseMenuGlyphs.Play));
         LayoutElement element = obj.AddComponent<LayoutElement>();
         element.minHeight = 28f;
-        element.preferredHeight = dungeonBinding ? 40f : 28f;
+        element.preferredHeight = (play || dungeonBinding) ? 40f : 28f;
 
         Image background = obj.AddComponent<Image>();
 
@@ -224,7 +226,13 @@ public class AbilityBookPageMenu : MonoBehaviour
         // cierre se quedaría con la variable del bucle y los tres botones
         // harían lo mismo — el clásico de las listas de botones armadas en un
         // `for`.
-        if (dungeonBinding)
+        if (play)
+        {
+            MedievalMenuArt.Style(background, MedievalMenuArt.ShopOffer, Color.white);
+            background.pixelsPerUnitMultiplier = 1.5f;
+            ScreenBannerFactory.AddEmblem(obj.transform, MedievalMenuArt.PlayRune, 24f);
+        }
+        else if (dungeonBinding)
         {
             ScreenBannerFactory.StyleButton(background, background.color, option.Locked);
             background.pixelsPerUnitMultiplier = 1.25f;
@@ -259,7 +267,7 @@ public class AbilityBookPageMenu : MonoBehaviour
         label.color = option.Locked ? new Color(0.78f, 0.76f, 0.72f) : new Color(0.95f, 0.96f, 0.94f);
         label.alignment = TextAnchor.MiddleCenter;
         label.raycastTarget = false;
-        if (dungeonBinding)
+        if (play || dungeonBinding)
         {
             label.rectTransform.offsetMin = new Vector2(39f, 3f);
             label.rectTransform.offsetMax = new Vector2(-39f, -3f);

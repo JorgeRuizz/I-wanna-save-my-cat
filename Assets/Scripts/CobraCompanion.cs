@@ -100,6 +100,41 @@ public class CobraCompanion : MonoBehaviour
         IEnemyAnimator animator = obj.GetComponent<IEnemyAnimator>();
         if (animator is MonoBehaviour animatorBehaviour) Destroy(animatorBehaviour);
 
+        // ====================== EL CUERPO FISICO DEJA DE EMPUJAR ======================
+        //
+        // Reporte: "cuando convierto a serpiente y la vuelvo mi aliada, se
+        // queda la pura cabeza disparando pero atorada sin cuerpo sin poder
+        // moverse en una pared".
+        //
+        // El prefab de la serpiente trae un `Rigidbody2D` DINAMICO con collider
+        // solido (`m_BodyType: 0`, `m_IsTrigger: 0`), y eso era correcto
+        // mientras la movia `GoblinAI`, que empuja con fisica y pregunta por
+        // donde se puede pasar. La Cobra no: se mueve escribiendo
+        // `transform.position` cada cuadro (ver `UpdateMovement`) y no consulta
+        // paredes.
+        //
+        // Esas dos cosas juntas son el bug. Escribir el transform de un cuerpo
+        // dinamico lo TELEPORTA adentro de la pared, y el solver de fisica lo
+        // empuja para sacarlo — cada cuadro, en direcciones opuestas. La Cobra
+        // queda temblando contra el muro sin avanzar, y como su animacion sale
+        // de cuanto se movio (`lastStep`), tambien se congela en el primer
+        // cuadro: la "pura cabeza" del reporte es la serpiente con la animacion
+        // detenida.
+        //
+        // KINEMATICO, NO SIN COLLIDER. Asi el transform manda y ninguna pared
+        // puede trabarla, pero el collider sigue solido y la Cobra se sigue
+        // pudiendo dañar, que es parte de lo que la hace una compañera y no un
+        // aura (ver `Awake`). Y si la conversion la agarro dentro de una pared,
+        // sale caminando sola en vez de quedarse ahi para siempre.
+        Rigidbody2D body = obj.GetComponent<Rigidbody2D>();
+        if (body != null)
+        {
+            body.velocity = Vector2.zero;
+            body.angularVelocity = 0f;
+            body.bodyType = RigidbodyType2D.Kinematic;
+            body.gravityScale = 0f;
+        }
+
         CobraCompanion cobra = obj.AddComponent<CobraCompanion>();
         cobra.player = player;
 

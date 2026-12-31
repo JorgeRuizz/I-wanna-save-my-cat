@@ -13,6 +13,10 @@ public class EggRouletteReward : MonoBehaviour
     private const int RewardCount = 3;
     private const float PanelWidth = 700f;
     private const float PanelHeight = 440f;
+
+    /// <summary>Lo que se le deja al borde del Canvas cuando hay que achicar la
+    /// ventana para que entre.</summary>
+    private const float CanvasMargin = 16f;
     private const int IconSize = 48;
     private const int MaxUpgradeLevel = 5;
 
@@ -165,6 +169,38 @@ public class EggRouletteReward : MonoBehaviour
         parts.Rect.pivot = new Vector2(0.5f, 0.5f);
         parts.Rect.sizeDelta = new Vector2(PanelWidth, PanelHeight);
         parts.Rect.anchoredPosition = Vector2.zero;
+
+        // ====================== CENTRADA DE VERDAD, NO SOLO AL NACER ======================
+        //
+        // Pedido: "la interfaz de los huevos debe ir centrada en vertical, no
+        // abajo".
+        //
+        // El cartel nace como una alerta de ARRIBA —`ScreenBannerFactory` las
+        // hace todas asi— y con la alerta viene `TopAlertMargin`, que cada
+        // cuadro le reescribe la Y para dejarle sitio al pulso del Centro. Esta
+        // ventana deja de ser una alerta en la linea de arriba: se re-ancla al
+        // centro, ocupa media pantalla y es modal. Si se le deja el componente,
+        // el centrado dura hasta el primer `LateUpdate` que encuentre margen
+        // reservado — y de ahi en mas la ventana vive corrida hacia abajo.
+        //
+        // Asi que se le quita. No es apagarlo: es que ya no le corresponde.
+        TopAlertMargin guard = parts.Root.GetComponent<TopAlertMargin>();
+        if (guard != null) Object.Destroy(guard);
+
+        // Y SI NO ENTRA, SE ACHICA. Son 440 de alto fijos: en una ventana baja
+        // sobresalen por los dos lados y lo que se ve es una ventana cortada
+        // arriba, que es otra forma de "no esta centrada". Escalar la pieza
+        // entera conserva las proporciones de la orla, los naipes y los
+        // botones (ver el comentario de arriba).
+        RectTransform canvasRect = parts.Root.transform.parent as RectTransform;
+        if (canvasRect != null)
+        {
+            float fit = Mathf.Min(1f,
+                (canvasRect.rect.height - CanvasMargin * 2f) / PanelHeight,
+                (canvasRect.rect.width - CanvasMargin * 2f) / PanelWidth);
+
+            if (fit > 0.2f && fit < 0.999f) parts.Rect.localScale = Vector3.one * fit;
+        }
         var bg = parts.Root.GetComponent<Image>();
         bg.type = Image.Type.Simple;
         bg.sprite = EggReliquaryArt.Panel;

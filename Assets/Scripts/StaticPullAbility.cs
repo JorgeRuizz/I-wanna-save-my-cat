@@ -633,7 +633,9 @@ public class StaticPullAbility : MonoBehaviour
         //
         // Una por pulso, aunque el mismo pulso cure además al Centro, a la
         // coneja y a los aliados: ver `BlessingCard`.
-        BlessingCard.Grant();
+        // Desde el aro: la carta nace en el centro de la curacion y vuela
+        // hasta el HUD (ver `CurseStatusWindow.BeginFlight`).
+        BlessingCard.Grant(center);
 
         for (int i = 0; i < pulled.Count; i++)
         {

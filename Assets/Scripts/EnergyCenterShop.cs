@@ -47,35 +47,30 @@ public class EnergyCenterShop : MonoBehaviour
 
     [Header("Daga Automática del Centro — reusa el ícono de \"Daga Automática\" del jugador")]
     [SerializeField] private int autoDaggerCost = 40;
-    [SerializeField] private Image autoDaggerIcon;
     [SerializeField] private Text autoDaggerCostText;
     [SerializeField] private Button autoDaggerButton;
 
     [Header("Vampiro Guardia — reusa el ícono de \"Vampiro Acompañante\" del jugador")]
     [SerializeField] private int vampireGuardCost = 50;
-    [SerializeField] private Image vampireGuardIcon;
     [SerializeField] private Text vampireGuardCostText;
     [SerializeField] private Button vampireGuardButton;
 
     [Header("Barrera de Espinas — reusa el ícono de \"Aura de Espinas\" del jugador")]
     [SerializeField] private int thornsBarrierCost = 45;
-    [SerializeField] private Image thornsBarrierIcon;
     [SerializeField] private Text thornsBarrierCostText;
     [SerializeField] private Button thornsBarrierButton;
 
     [Header("Golpe Congelante Propio — reusa el ícono de \"Golpe Congelante\" del jugador")]
     [SerializeField] private int freezeBurstCost = 55;
-    [SerializeField] private Image freezeBurstIcon;
     [SerializeField] private Text freezeBurstCostText;
     [SerializeField] private Button freezeBurstButton;
 
     [Header("Contragolpe Eléctrico — reusa el ícono de \"Tormenta Eléctrica\" del jugador")]
     [SerializeField] private int electricBurstCost = 50;
-    [SerializeField] private Image electricBurstIcon;
     [SerializeField] private Text electricBurstCostText;
     [SerializeField] private Button electricBurstButton;
 
-    [Header("Esquiva del Centro — habilidad nueva, sin ícono de arte propio: usa el generado por código (un cometa, que es lo más parecido a un dash que hay en la fábrica de íconos)")]
+    [Header("Esquiva del Centro")]
     [SerializeField] private int dodgeCost = 45;
 
     [Tooltip("Levitación: el Centro deja de rodar por el piso y vuelve a flotar. CARA A PROPÓSITO — es la compra que elimina de un saque el riesgo de perderlo en un pozo, que es el peligro más grande que tiene. Las otras seis le agregan una defensa; esta le quita un problema.")]
@@ -92,7 +87,6 @@ public class EnergyCenterShop : MonoBehaviour
 
     [Tooltip("Eco Lunar: el Centro repite un golpe tuyo cada tanto, mas debil y con retraso. Solo trabaja desde el piso 2 (la Luna); comprado antes, queda esperando su piso.")]
     [SerializeField] private int echoCost = 60;
-    [SerializeField] private Image slowFieldIcon;
     [SerializeField] private Text slowFieldCostText;
     [SerializeField] private Button slowFieldButton;
 
@@ -154,13 +148,8 @@ public class EnergyCenterShop : MonoBehaviour
 
     private EnergyCenterEffects centerEffects;
     private float statusTimer;
-    private bool isOpen;
-
-    /// <summary>Pública de solo lectura para que `EnergyCenterShopUI` sepa
-    /// cuándo mostrarse — notamos que `panel` nunca se asignó en la escena
-    /// (queda en None), así que `Open()/Close()` hoy no mostraban/ocultaban
-    /// nada en los hechos. El panel nuevo no depende de ese campo viejo.</summary>
-    public bool IsOpen => isOpen;
+    private Shop sharedShop;
+    public bool IsOpen => sharedShop != null && sharedShop.InteractionSource == this;
 
     public static bool AnyOpen
     {
@@ -174,7 +163,7 @@ public class EnergyCenterShop : MonoBehaviour
                     ActiveShops.RemoveAt(i);
                     continue;
                 }
-                if (shop.isOpen) return true;
+                if (shop.IsOpen) return true;
             }
             return false;
         }
@@ -226,7 +215,7 @@ public class EnergyCenterShop : MonoBehaviour
         {
             EnergyCenterShop shop = ActiveShops[i];
             if (shop == null) ActiveShops.RemoveAt(i);
-            else if (shop.isOpen) shop.Close();
+            else if (shop.IsOpen) shop.Close();
         }
     }
 
@@ -253,7 +242,8 @@ public class EnergyCenterShop : MonoBehaviour
         ApplyCenterBadges();
         RefreshAll();
 
-        if (GetComponent<EnergyCenterShopUI>() == null) gameObject.AddComponent<EnergyCenterShopUI>();
+        // El panel compartido se pausa y se cierra desde Shop. No crear el panel antiguo.
+        sharedShop = FindObjectOfType<Shop>();
     }
 
     /// <summary>Dibuja el corazoncito (HeartSpriteFactory, mismo que el
@@ -283,14 +273,14 @@ public class EnergyCenterShop : MonoBehaviour
 
         if (centerEffects != null && centerEffects.IsBookReadingAbsorbed)
         {
-            if (isOpen) Close();
+            if (IsOpen) Close();
             if (promptLabel != null) promptLabel.text = "";
             return;
         }
 
         if (DeployableTrap.OpenPanelOwner != null)
         {
-            if (isOpen) Close();
+            if (IsOpen) Close();
             if (promptLabel != null) promptLabel.text = "";
             return;
         }
@@ -308,58 +298,32 @@ public class EnergyCenterShop : MonoBehaviour
         if (player == null) return;
 
         bool inRange = Vector2.Distance(transform.position, player.position) <= interactRange;
-        bool bookshelfHasPriority = !isOpen
+        bool bookshelfHasPriority = !IsOpen
             && BookshelfArchive.BlocksOtherInteractKeyActions;
         bool deployableHasPriority = DeployableTrap.ReservesInteractKeyFor(player);
 
         if (promptLabel != null)
         {
             promptLabel.text = !inRange || bookshelfHasPriority || deployableHasPriority
-                ? "" : (isOpen ? closePrompt : openPrompt);
+                ? "" : (IsOpen ? closePrompt : openPrompt);
         }
 
-        // MIENTRAS HAY DIALOGO, LA TECLA NO ES SUYA.
-        //
-        // El tutorial avanza con la misma tecla con la que se abre esta tienda
-        // (ver `CatDialogue`), asi que al apretarla pasaban las dos cosas en el
-        // mismo cuadro: el dialogo avanzaba Y la tienda se abria. Y peor al
-        // reves — con la tienda abierta, cada intento de cerrarla avanzaba
-        // ademas el tutorial, o lo dejaba esperando un avance que nunca
-        // llegaba. El resultado era una tienda que no se podia cerrar y un
-        // tutorial que no seguia.
-        //
-        // Con dialogo en pantalla la tecla avanza el dialogo y nada mas. La
-        // tienda espera: no se va a ningun lado.
-        // LA TECLA SE COMPARTE CON EL DIALOGO, PERO SOLO PARA ABRIR.
-        //
-        // El tutorial avanza con esta misma tecla (ver `CatDialogue`), asi que
-        // sin ningun resguardo una pulsacion hacia las dos cosas a la vez.
-        //
-        // Pero el resguardo de antes bloqueaba la tecla ENTERA, y eso dejaba la
-        // tienda trabada: abrias, aparecia una linea del gato, y ya no habia
-        // forma de cerrarla. Un panel del que no se puede salir es bastante
-        // peor que uno que se abre de mas.
-        //
-        // Asi que la regla es asimetrica a proposito: ABRIR espera a que no
-        // haya dialogo, CERRAR funciona siempre. Nunca se puede quedar
-        // encerrado.
+        // E puede cerrar la tienda incluso si el gato empezó a hablar durante la pausa.
         bool dialogueHasTheKey = CatDialogue.IsActive || DialogueBox.IsOpen;
 
-        if (!SaveSlotPanel.IsNamingRun && inRange && Input.GetKeyDown(interactKey)
+        if (!SaveSlotPanel.IsNamingRun && (inRange || IsOpen) && Input.GetKeyDown(interactKey)
             && !BookshelfArchive.InteractKeyConsumedThisFrame
             && !deployableHasPriority
-            && (isOpen || !BookshelfArchive.BlocksOtherInteractKeyActions))
+            && (sharedShop == null || sharedShop.InteractionSource == null || IsOpen)
+            && (IsOpen || !BookshelfArchive.BlocksOtherInteractKeyActions))
         {
             BookshelfArchive.ConsumeInteractKey();
-            if (isOpen) Close();
-            else if (!dialogueHasTheKey) Open();
-        }
-        else if (!inRange && isOpen)
-        {
-            // Si el jugador se aleja mientras la tienda está abierta, se
-            // cierra sola — evita comprar desde lejos o dejarla pegada en
-            // pantalla al alejarse.
-            Close();
+            if (IsOpen) Close();
+            else if (!dialogueHasTheKey && ScreenBannerFactory.IsLivePlay && PlayerInputLock.Allows)
+            {
+                EnergyCenterShop nearest = FindNearestForQuickShop(player);
+                if (nearest != null) nearest.Open();
+            }
         }
     }
 
@@ -368,14 +332,15 @@ public class EnergyCenterShop : MonoBehaviour
         if (LevelIntroSequence.BlocksGameplay || FullScreenPanels.TrapOpen) return;
         if (centerEffects != null && centerEffects.IsBookReadingAbsorbed) return;
 
-        isOpen = true;
-        if (panel != null) panel.SetActive(true);
-        RefreshAll();
+        if (centerEffects != null && (centerEffects.IsUnreachable
+            || EnergyCenterEffects.HackingCenter == centerEffects)) return;
+        if (sharedShop == null) sharedShop = FindObjectOfType<Shop>();
+        if (sharedShop != null) sharedShop.OpenAtCenter(this);
     }
 
     public void Close()
     {
-        isOpen = false;
+        if (IsOpen) sharedShop.Continue();
         if (panel != null) panel.SetActive(false);
     }
 
@@ -577,34 +542,24 @@ public class EnergyCenterShop : MonoBehaviour
 
     private const int ShopRowIconSize = 40;
 
-    /// <summary>Filas para el panel rediseñado (`EnergyCenterShopUI`) — a
-    /// diferencia de las de `Shop.GetAbilityShopRows`, acá SÍ se puede
-    /// preservar el ícono de arte original tal cual (los campos
-    /// `XIcon.sprite` ya existen y están cableados a mano en el Editor) en
-    /// vez de dibujar uno nuevo — solo cae al ícono generado por código si
-    /// alguno quedó sin asignar. `maxLevel = 1` porque son desbloqueos de
-    /// una sola vez, no niveles (`getPurchases` devuelve 0/1).</summary>
+    /// <summary>La tienda y el HUD usan las mismas ilustraciones. Cada compra
+    /// conserva las mejoras de este Centro y solo admite un desbloqueo.</summary>
     public List<ShopRowData> GetRows()
     {
         return new List<ShopRowData>
         {
-            new ShopRowData { label = "Daga Automática del Centro", icon = ResolveIcon(autoDaggerIcon, QuickShopIconFactory.Blade(ShopRowIconSize, new Color(0.85f, 0.7f, 0.3f))), getCost = () => autoDaggerCost, getPurchases = () => Has(Mine, m => m.AutoDagger) ? 1 : 0, maxLevel = 1, buy = BuyAutoDagger },
-            new ShopRowData { label = "Vampiro Guardia", icon = ResolveIcon(vampireGuardIcon, QuickShopIconFactory.Droplet(ShopRowIconSize, new Color(0.6f, 0.1f, 0.2f))), getCost = () => vampireGuardCost, getPurchases = () => Has(Mine, m => m.VampireGuard) ? 1 : 0, maxLevel = 1, buy = BuyVampireGuard },
-            new ShopRowData { label = "Barrera de Espinas", icon = ResolveIcon(thornsBarrierIcon, AbilityIconFactory.ThornsBurst(ShopRowIconSize, new Color(0.3f, 0.55f, 0.25f))), getCost = () => thornsBarrierCost, getPurchases = () => Has(Mine, m => m.ThornsBarrier) ? 1 : 0, maxLevel = 1, buy = BuyThornsBarrier },
-            new ShopRowData { label = "Golpe Congelante Propio", icon = ResolveIcon(freezeBurstIcon, QuickShopIconFactory.Snowflake(ShopRowIconSize, new Color(0.7f, 0.9f, 0.95f))), getCost = () => freezeBurstCost, getPurchases = () => Has(Mine, m => m.FreezeBurst) ? 1 : 0, maxLevel = 1, buy = BuyFreezeBurst },
-            new ShopRowData { label = "Contragolpe Eléctrico", icon = ResolveIcon(electricBurstIcon, QuickShopIconFactory.Bolt(ShopRowIconSize, new Color(0.65f, 0.45f, 0.95f))), getCost = () => electricBurstCost, getPurchases = () => Has(Mine, m => m.ElectricBurst) ? 1 : 0, maxLevel = 1, buy = BuyElectricBurst },
-            new ShopRowData { label = "Campo de Ralentización", icon = ResolveIcon(slowFieldIcon, QuickShopIconFactory.Snowflake(ShopRowIconSize, new Color(0.5f, 0.6f, 0.75f))), getCost = () => slowFieldCost, getPurchases = () => Has(Mine, m => m.SlowField) ? 1 : 0, maxLevel = 1, buy = BuySlowField },
-            new ShopRowData { label = "Esquiva del Centro", icon = AbilityIconFactory.Comet(ShopRowIconSize, new Color(0.55f, 0.95f, 1f)), getCost = () => dodgeCost, getPurchases = () => Has(Mine, m => m.Dodge) ? 1 : 0, maxLevel = 1, buy = BuyDodge },
-            new ShopRowData { label = "Eclipse Lunar (desde el piso 2)", icon = QuickShopIconFactory.Spiral(ShopRowIconSize, new Color(0.72f, 0.74f, 0.86f), 3), getCost = () => eclipseCost, getPurchases = () => Has(Mine, m => m.Eclipse) ? 1 : 0, maxLevel = 1, buy = BuyEclipse },
-            new ShopRowData { label = "Eco Lunar (desde el piso 2)", icon = AbilityIconRegistry.Get(SpecialAbilityType.CentroEcoLunar, ShopRowIconSize), getCost = () => echoCost, getPurchases = () => Has(Mine, m => m.Echo) ? 1 : 0, maxLevel = 1, buy = BuyEcho },
+            new ShopRowData { label = "Daga Automática del Centro", icon = AbilityHudArt.Get(SpecialAbilityType.CentroDagaAutomatica, ShopRowIconSize), getCost = () => autoDaggerCost, getPurchases = () => Has(Mine, m => m.AutoDagger) ? 1 : 0, maxLevel = 1, buy = BuyAutoDagger },
+            new ShopRowData { label = "Vampiro Guardia", icon = AbilityHudArt.Get(SpecialAbilityType.CentroVampiroGuardia, ShopRowIconSize), getCost = () => vampireGuardCost, getPurchases = () => Has(Mine, m => m.VampireGuard) ? 1 : 0, maxLevel = 1, buy = BuyVampireGuard },
+            new ShopRowData { label = "Barrera de Espinas", icon = AbilityHudArt.Get(SpecialAbilityType.CentroBarreraDeEspinas, ShopRowIconSize), getCost = () => thornsBarrierCost, getPurchases = () => Has(Mine, m => m.ThornsBarrier) ? 1 : 0, maxLevel = 1, buy = BuyThornsBarrier },
+            new ShopRowData { label = "Golpe Congelante Propio", icon = AbilityHudArt.Get(SpecialAbilityType.CentroGolpeCongelante, ShopRowIconSize), getCost = () => freezeBurstCost, getPurchases = () => Has(Mine, m => m.FreezeBurst) ? 1 : 0, maxLevel = 1, buy = BuyFreezeBurst },
+            new ShopRowData { label = "Contragolpe Eléctrico", icon = AbilityHudArt.Get(SpecialAbilityType.CentroContragolpeElectrico, ShopRowIconSize), getCost = () => electricBurstCost, getPurchases = () => Has(Mine, m => m.ElectricBurst) ? 1 : 0, maxLevel = 1, buy = BuyElectricBurst },
+            new ShopRowData { label = "Campo de Ralentización", icon = AbilityHudArt.Get(SpecialAbilityType.CentroCampoDeRalentizacion, ShopRowIconSize), getCost = () => slowFieldCost, getPurchases = () => Has(Mine, m => m.SlowField) ? 1 : 0, maxLevel = 1, buy = BuySlowField },
+            new ShopRowData { label = "Esquiva del Centro", icon = AbilityHudArt.Get(SpecialAbilityType.CentroEsquiva, ShopRowIconSize), getCost = () => dodgeCost, getPurchases = () => Has(Mine, m => m.Dodge) ? 1 : 0, maxLevel = 1, buy = BuyDodge },
+            new ShopRowData { label = "Eclipse Lunar (desde el piso 2)", icon = AbilityHudArt.Get(SpecialAbilityType.CentroEclipseLunar, ShopRowIconSize), getCost = () => eclipseCost, getPurchases = () => Has(Mine, m => m.Eclipse) ? 1 : 0, maxLevel = 1, buy = BuyEclipse },
+            new ShopRowData { label = "Eco Lunar (desde el piso 2)", icon = AbilityHudArt.Get(SpecialAbilityType.CentroEcoLunar, ShopRowIconSize), getCost = () => echoCost, getPurchases = () => Has(Mine, m => m.Echo) ? 1 : 0, maxLevel = 1, buy = BuyEcho },
             new ShopRowData { label = "Ahora soy tu enemigo", icon = QuickShopIconFactory.Shield(ShopRowIconSize, new Color(0.85f, 0.2f, 0.25f)), getCost = () => camouflageCost, getPurchases = () => Has(Mine, m => m.Camouflage) ? 1 : 0, maxLevel = 1, buy = BuyCamouflage },
             new ShopRowData { label = "Levitación", icon = QuickShopIconFactory.Spiral(ShopRowIconSize, new Color(0.62f, 0.88f, 1f), 3), getCost = () => levitationCost, getPurchases = () => Has(Mine, m => m.Levitation) ? 1 : 0, maxLevel = 1, buy = BuyLevitation },
         };
-    }
-
-    private static Sprite ResolveIcon(Image existing, Sprite fallback)
-    {
-        return existing != null && existing.sprite != null ? existing.sprite : fallback;
     }
 
     private bool TrySpendWithFeedback(int cost)

@@ -57,7 +57,16 @@ internal sealed class WalkieTalkieMini : MonoBehaviour
     /// <summary>Dónde se pone si todavía no hay selector de flechas con el
     /// que alinearse. Es el mismo sitio que ocupa el selector, así que la
     /// miniatura nunca aparece flotando en un lugar que no le toca.</summary>
+    /// <summary>Donde se planta si la rejilla de flechas no esta. La X lleva
+    /// la inclinacion de la composicion igual que el resto de la columna
+    /// izquierda (ver `HudLean`); se suma al usarla y no aca porque esto es un
+    /// `static readonly` que se arma antes de que exista la pantalla.</summary>
     private static readonly Vector2 Fallback = new Vector2(10f, -200f);
+
+    private static float FallbackX
+    {
+        get { return Fallback.x + HudLean.Pixels; }
+    }
 
     /// <summary>El aire entre el borde dibujado y el contenido. El marco de
     /// la placa ocupa 5 puntos (ver `PlateTexelScale`): con menos de eso, la
@@ -545,7 +554,7 @@ internal sealed class WalkieTalkieMini : MonoBehaviour
             ? ArrowTypeHud.BottomEdgeY - GapUnderArrows
             : Fallback.y;
 
-        root.anchoredPosition = new Vector2(Fallback.x, y);
+        root.anchoredPosition = new Vector2(FallbackX, y);
 
         RectTransform tower = TowerProgressHud.TowerRect;
         if (tower == null) return;
@@ -565,7 +574,7 @@ internal sealed class WalkieTalkieMini : MonoBehaviour
         float scale = root.lossyScale.y;
         if (scale <= 0.0001f) return;
 
-        root.anchoredPosition = new Vector2(Fallback.x, y + overlap / scale);
+        root.anchoredPosition = new Vector2(FallbackX, y + overlap / scale);
     }
 
     private float WorldGapOverTower()

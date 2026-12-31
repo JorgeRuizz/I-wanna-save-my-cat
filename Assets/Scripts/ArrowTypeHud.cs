@@ -383,7 +383,8 @@ public class ArrowTypeHud : MonoBehaviour
         viewport.anchorMin = new Vector2(0f, 1f);
         viewport.anchorMax = new Vector2(0f, 1f);
         viewport.pivot = new Vector2(0f, 1f);
-        viewport.anchoredPosition = anchoredPosition;
+        // Ver `HudLean`: la rejilla acompania la inclinacion de la camara.
+        viewport.anchoredPosition = anchoredPosition + Vector2.right * HudLean.For(this);
 
         // EL FONDO VA EN LA VENTANILLA y no en el panel: es el recuadro que
         // el jugador ve, y tiene que medir lo que se ve, no lo que hay.

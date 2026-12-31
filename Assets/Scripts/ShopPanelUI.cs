@@ -16,18 +16,26 @@ public class ShopPanelUI : MonoBehaviour
 
     private const float PanelInset = 16f;
     private const float HeaderHeight = 48f;
-    private const float StatusHeight = 28f;
+    private const float StatusHeight = 34f;
+    private const float NavigationHeight = 46f;
+    private readonly RectTransform[] sections = new RectTransform[3];
+    private readonly Image[] shortcuts = new Image[3];
+    private ScrollRect scroll;
+    private Text balance;
+    private int lastBalance = -1;
+    private bool lastBadge;
     private readonly ShopRowListBuilder.Style style = new ShopRowListBuilder.Style
     {
         medieval = true,
-        rowWidth = 520f,
-        rowHeight = 56f,
+        arcaneShop = true,
+        rowWidth = 560f,
+        rowHeight = 64f,
         rowSpacing = 6f,
-        iconDisplaySize = 36,
+        iconDisplaySize = 40,
         iconLeftInset = 16f,
-        coinIconSize = 16f,
+        coinIconSize = 20f,
         costWidth = 76f,
-        costRightInset = 16f,
+        costRightInset = 18f,
         labelFontSize = 18,
         costFontSize = 16,
         headerFontSize = 17,
@@ -57,48 +65,10 @@ public class ShopPanelUI : MonoBehaviour
     private bool wasOpenLastFrame;
     private List<ShopRowListBuilder.RowRefs> rowRefs = new List<ShopRowListBuilder.RowRefs>();
 
-    private readonly List<GameObject> generalSection = new List<GameObject>();
-    private readonly List<GameObject> energySection = new List<GameObject>();
-    private bool pendingEnergyOnly;
-    private bool showingEnergyOnly;
-    private bool energySectionHiddenForAbsorbedCenter;
-
-    /// <summary>Pedido para que la PRÓXIMA apertura muestre únicamente la
-    /// sección del Centro de Energía — lo llama el botón que aparece al
-    /// lado del centro, justo antes de abrir la tienda, para dejar claro
-    /// que lo que se abrió es la tienda de ESE centro.
-    ///
-    /// Es de un solo uso: se consume al abrirse. Así, abrir la tienda por
-    /// cualquier otro lado (el menú, la tecla) muestra todo como siempre,
-    /// sin tener que acordarse de limpiar nada.</summary>
-    public void RequestEnergyCenterOnly()
-    {
-        pendingEnergyOnly = true;
-    }
-
-    private void ApplySectionFilter(bool energyOnly)
-    {
-        // Si quedó una solicitud del botón de tienda en el mismo frame en
-        // que el Centro fue absorbido, no conviertas la tienda del jugador
-        // en un panel vacío: muestra sus secciones normales y oculta solo la
-        // parte específica del Centro.
-        if (energyOnly && IsEnergyCenterAbsorbed()) energyOnly = false;
-
-        // Si no hay sección de Centro de Energía (no se encontró el
-        // componente), filtrar dejaría la tienda vacía — mejor mostrar todo.
-        if (energyOnly && energySection.Count == 0) energyOnly = false;
-
-        showingEnergyOnly = energyOnly;
-        foreach (GameObject obj in generalSection)
-        {
-            if (obj != null && obj.activeSelf == energyOnly) obj.SetActive(!energyOnly);
-        }
-
-        foreach (GameObject obj in energySection)
-        {
-            if (obj != null && !obj.activeSelf) obj.SetActive(true);
-        }
-    }
+    private readonly List<ShopRowListBuilder.RowRefs> centerRows = new List<ShopRowListBuilder.RowRefs>();
+    private readonly Dictionary<EnergyCenterShop, List<ShopRowData>> centerOffers =
+        new Dictionary<EnergyCenterShop, List<ShopRowData>>();
+    private Transform player;
 
     private void Awake()
     {
@@ -106,7 +76,8 @@ public class ShopPanelUI : MonoBehaviour
         if (shop == null) shop = FindObjectOfType<Shop>();
         if (shop == null) return;
 
-        if (energyCenterShop == null) energyCenterShop = FindObjectOfType<EnergyCenterShop>();
+        GameObject hero = GameObject.FindWithTag("Player");
+        if (hero != null) player = hero.transform;
 
         // GameObject.Find NO encuentra objetos inactivos — y "ShopPanel"
         // arranca apagado (recién se activa al abrir la tienda), así que
@@ -183,7 +154,7 @@ public class ShopPanelUI : MonoBehaviour
         rect.sizeDelta = new Vector2(300f, 260f);
 
         Image background = obj.AddComponent<Image>();
-        MedievalMenuArt.Style(background, MedievalMenuArt.Panel, Color.white);
+        MedievalMenuArt.Style(background, MedievalMenuArt.ShopFrame, Color.white);
         background.raycastTarget = false;
 
         GameObject textObj = instance.CreateUIObject("Texto", obj.transform);
@@ -238,64 +209,39 @@ public class ShopPanelUI : MonoBehaviour
         windowRect.pivot = windowRect.anchorMin;
 
         Image frame = uiRoot.AddComponent<Image>();
-        MedievalMenuArt.Style(frame, MedievalMenuArt.Panel, Color.white);
+        MedievalMenuArt.Style(frame, MedievalMenuArt.ShopFrame, Color.white);
         frame.raycastTarget = false;
 
         BuildHeading();
         BuildStatus();
+        BuildShortcuts();
 
         GameObject scrollView = ShopRowListBuilder.BuildScrollView(uiRoot.transform, style, viewHeight, out Transform content);
+        scroll = scrollView.GetComponent<ScrollRect>();
         RectTransform scrollRect = (RectTransform)scrollView.transform;
         scrollRect.anchorMin = Vector2.zero;
         scrollRect.anchorMax = Vector2.one;
         scrollRect.offsetMin = new Vector2(PanelInset, PanelInset + StatusHeight);
-        scrollRect.offsetMax = new Vector2(-PanelInset, -PanelInset - HeaderHeight - 8f);
+        scrollRect.offsetMax = new Vector2(-PanelInset, -PanelInset - HeaderHeight - NavigationHeight - 8f);
 
-        // Se anota a qué sección pertenece cada objeto para poder mostrar
-        // SOLO la del Centro de Energía cuando la tienda se abre desde el
-        // botón que aparece al lado del centro (ver
-        // `RequestEnergyCenterOnly`). A propósito se guardan en listas
-        // planas en vez de meter cada sección adentro de un contenedor
-        // propio: el `VerticalLayoutGroup` del Content saltea solo a los
-        // hijos apagados, así que alcanza con prenderlos y apagarlos — y
-        // así no se agrega otro layout group anidado, que en este panel ya
-        // dio bastantes problemas.
-        generalSection.Add(ShopRowListBuilder.BuildSectionHeader(content, "MEJORAS GENERALES", style));
+        contentTransform = content;
+        sections[0] = Section("MEJORAS GENERALES", "UPGRADES");
         foreach (ShopRowData data in shop.GetGeneralShopRows())
-        {
-            ShopRowListBuilder.RowRefs refs = ShopRowListBuilder.BuildRow(content, data, style);
-            rowRefs.Add(refs);
-            generalSection.Add(refs.button.gameObject);
-        }
+            rowRefs.Add(ShopRowListBuilder.BuildRow(content, data, style));
 
-        generalSection.Add(ShopRowListBuilder.BuildSectionHeader(content, "HABILIDADES ESPECIALES", style));
+        sections[1] = Section("HABILIDADES ESPECIALES", "SPECIAL ABILITIES");
         var abilityRows = shop.GetAbilityShopRows();
         abilityRows.Add(shop.ProjectedBeamUnlockRow());
         foreach (ShopRowData data in abilityRows)
-        {
-            ShopRowListBuilder.RowRefs refs = ShopRowListBuilder.BuildRow(content, data, style);
-            rowRefs.Add(refs);
-            generalSection.Add(refs.button.gameObject);
-        }
+            rowRefs.Add(ShopRowListBuilder.BuildRow(content, data, style));
 
-        if (energyCenterShop != null)
-        {
-            energySection.Add(ShopRowListBuilder.BuildSectionHeader(content, "CENTRO DE ENERGÍA", style));
-            foreach (ShopRowData data in energyCenterShop.GetRows())
-            {
-                ShopRowListBuilder.RowRefs refs = ShopRowListBuilder.BuildRow(content, data, style);
-                rowRefs.Add(refs);
-                energySection.Add(refs.button.gameObject);
-            }
-        }
+        sections[2] = Section("CENTRO DE ENERGÍA", "ENERGY CENTER");
 
         // El botón de cerrar se arma DESPUÉS de la lista a propósito — en
         // Unity, el último hijo agregado se dibuja encima. Antes se armaba
         // primero y la lista (agregada después) lo terminaba tapando por
         // completo, sin poder ni verlo ni clickearlo.
         BuildCloseButton();
-
-        contentTransform = content;
         ResizeToPanel();
         ShopRowListBuilder.ForceRebuildLayout(content);
     }
@@ -310,7 +256,7 @@ public class ShopPanelUI : MonoBehaviour
         rect.anchoredPosition = new Vector2(0f, -PanelInset);
         rect.sizeDelta = new Vector2(-PanelInset * 2f, HeaderHeight);
         Image background = header.AddComponent<Image>();
-        MedievalMenuArt.Style(background, MedievalMenuArt.Header, Color.white);
+        MedievalMenuArt.Style(background, MedievalMenuArt.ShopBanner, Color.white);
         background.raycastTarget = false;
 
         Transform original = shopPanelObj.transform.Find("TiendaText");
@@ -333,12 +279,27 @@ public class ShopPanelUI : MonoBehaviour
         title.resizeTextMaxSize = 23;
         title.alignment = TextAnchor.MiddleCenter;
         title.color = MedievalMenuArt.Text;
-        title.text = "TIENDA DE HABILIDADES";
+        title.text = GameLanguage.IsEnglish ? "ABILITY SHOP" : "TIENDA DE HABILIDADES";
+        title.rectTransform.offsetMin = new Vector2(54f, 1f);
+        Emblem(header.transform, MedievalMenuArt.Satchel, 30f, 36f);
         title.raycastTarget = false;
     }
 
     private void BuildStatus()
     {
+        GameObject purse = CreateUIObject("Saldo", uiRoot.transform);
+        RectTransform pr = (RectTransform)purse.transform;
+        pr.anchorMin = pr.anchorMax = pr.pivot = Vector2.zero;
+        pr.anchoredPosition = new Vector2(PanelInset, PanelInset);
+        pr.sizeDelta = new Vector2(126f, StatusHeight);
+        Image well = purse.AddComponent<Image>();
+        MedievalMenuArt.Style(well, MedievalMenuArt.ShopWell, Color.white);
+        well.pixelsPerUnitMultiplier = 1.6f;
+        well.raycastTarget = false;
+        Emblem(pr, QuickShopIconFactory.Coin(24, Color.white), 21f, 24f);
+        balance = Label(pr, 38f, 8f, 17);
+        balance.color = MedievalMenuArt.Gold;
+
         Transform original = shopPanelObj.transform.Find("ShopStatusText");
         if (original == null) return;
         Text text = original.GetComponent<Text>();
@@ -349,8 +310,11 @@ public class ShopPanelUI : MonoBehaviour
         rect.anchorMin = Vector2.zero;
         rect.anchorMax = new Vector2(1f, 0f);
         rect.pivot = new Vector2(0.5f, 0f);
-        rect.anchoredPosition = new Vector2(0f, PanelInset);
-        rect.sizeDelta = new Vector2(-PanelInset * 2f, StatusHeight);
+        rect.offsetMin = new Vector2(PanelInset + 132f, PanelInset);
+        rect.offsetMax = new Vector2(-PanelInset, PanelInset + StatusHeight);
+        text.resizeTextForBestFit = true;
+        text.resizeTextMinSize = 10;
+        text.resizeTextMaxSize = 16;
         text.font = UiFont.Pixel;
         text.fontSize = 16;
         text.color = MedievalMenuArt.Text;
@@ -361,13 +325,17 @@ public class ShopPanelUI : MonoBehaviour
     private void ResizeToPanel()
     {
         Vector2 available = panelRect.rect.size;
-        if (available == lastPanelSize && windowRect.sizeDelta.x > 0f) return;
+        bool badge = shop.HasRoundBadge;
+        if (available == lastPanelSize && badge == lastBadge && windowRect.sizeDelta.x > 0f) return;
+        lastBadge = badge;
+        float reserved = badge ? 26f : 0f;
+        windowRect.anchoredPosition = new Vector2(0f, -reserved * 0.5f);
 
-        const float minimumWindowLayoutWidth = 410f;
-        const float minimumWindowLayoutHeight = 280f;
+        const float minimumWindowLayoutWidth = 476f;
+        const float minimumWindowLayoutHeight = 352f;
         lastPanelSize = available;
         float width = Mathf.Max(1f, available.x - 2f * PanelInset);
-        float height = Mathf.Max(1f, available.y - 2f * PanelInset);
+        float height = Mathf.Max(1f, available.y - 2f * PanelInset - reserved);
         float scale = Mathf.Min(1f, Mathf.Min(width / minimumWindowLayoutWidth, height / minimumWindowLayoutHeight));
         windowRect.localScale = new Vector3(scale, scale, 1f);
         windowRect.sizeDelta = new Vector2(
@@ -386,7 +354,7 @@ public class ShopPanelUI : MonoBehaviour
         closeRect.sizeDelta = new Vector2(36f, 34f);
 
         Image bg = closeObj.AddComponent<Image>();
-        MedievalMenuArt.Style(bg, MedievalMenuArt.Button, MedievalMenuArt.Danger);
+        MedievalMenuArt.Style(bg, MedievalMenuArt.ShopBanner, Color.white);
 
         Button button = closeObj.AddComponent<Button>();
         button.targetGraphic = bg;
@@ -430,18 +398,6 @@ public class ShopPanelUI : MonoBehaviour
     {
         if (shopPanelObj == null) return;
 
-        bool centerAbsorbed = IsEnergyCenterAbsorbed();
-        if (centerAbsorbed)
-        {
-            SetEnergySectionVisible(false);
-            energySectionHiddenForAbsorbedCenter = true;
-        }
-        else if (energySectionHiddenForAbsorbedCenter)
-        {
-            SetEnergySectionVisible(true);
-            energySectionHiddenForAbsorbedCenter = false;
-        }
-
         bool isOpen = shopPanelObj.activeInHierarchy;
 
         if (abilitiesHudObj != null && abilitiesHudObj.activeSelf == isOpen)
@@ -449,43 +405,136 @@ public class ShopPanelUI : MonoBehaviour
             abilitiesHudObj.SetActive(!isOpen);
         }
 
-        // Todo esto se armó en Awake(), con "ShopPanel" todavía INACTIVO
-        // (recién se activa cuando el jugador abre la tienda por primera
-        // vez) — Unity no corre los layout groups sobre una jerarquía
-        // inactiva, así que el `ForceRebuildLayout` de BuildUI() no tenía
-        // nada real para calcular todavía (de ahí que íconos/precio
-        // quedaran mal: dependen de ese cálculo, a diferencia del nombre,
-        // que se ve igual aunque su rect quede mal porque usa Overflow).
-        // Por eso se repite cada vez que el panel pasa de cerrado a
-        // abierto — ahí sí hay una jerarquía activa de la que Unity puede
-        // sacar medidas de verdad (barato de sobra como para no limitarlo
-        // a una sola vez).
-        if (isOpen && !wasOpenLastFrame)
+        if (isOpen)
         {
-            // El filtro se resuelve ACÁ, en la transición de cerrado a
-            // abierto, para que valga sin importar por dónde se abrió la
-            // tienda. Va antes del rebuild porque cambia qué filas hay.
-            ApplySectionFilter(pendingEnergyOnly);
-            pendingEnergyOnly = false;
-
-            // ApplySectionFilter reactiva las filas del Centro al elegir la
-            // vista general; vuelve a suprimirlas en este mismo frame si el
-            // Centro está absorbido, antes de que puedan verse o recibir clic.
-            if (centerAbsorbed)
-            {
-                SetEnergySectionVisible(false);
-                energySectionHiddenForAbsorbedCenter = true;
-            }
-
-            ShopRowListBuilder.ForceRebuildLayout(contentTransform);
+            ResizeToPanel();
+            if (!wasOpenLastFrame) BindCenter();
+            RefreshAll();
+            if (!wasOpenLastFrame) JumpTo(0);
+            UpdateShortcuts();
         }
-
         wasOpenLastFrame = isOpen;
+    }
 
-        if (!isOpen) return;
+    private RectTransform Section(string es, string en)
+    {
+        return (RectTransform)ShopRowListBuilder.BuildSectionHeader(contentTransform,
+            GameLanguage.IsEnglish ? en : es, style).transform;
+    }
 
-        ResizeToPanel();
-        RefreshAll();
+    // Cada Centro tiene sus propias compras. Reutilizar sus filas evita generar
+    // nuevas texturas en cada apertura de la tienda.
+    private void BindCenter()
+    {
+        EnergyCenterShop target = shop.InteractionSource;
+        if (target == null) target = EnergyCenterShop.FindNearestForQuickShop(player);
+        if (target == null && player == null) target = FindObjectOfType<EnergyCenterShop>();
+        if (target == null)
+        {
+            energyCenterShop = null;
+            return;
+        }
+        if (target == energyCenterShop && centerRows.Count > 0) return;
+        energyCenterShop = target;
+        if (!centerOffers.TryGetValue(target, out var offers))
+        {
+            offers = target.GetRows();
+            centerOffers.Add(target, offers);
+        }
+        for (int i = 0; i < offers.Count; i++)
+        {
+            if (i == centerRows.Count)
+                centerRows.Add(ShopRowListBuilder.BuildRow(contentTransform, offers[i], style));
+            else
+            {
+                var row = centerRows[i];
+                row.data = offers[i];
+                row.icon.sprite = row.data.icon;
+            }
+        }
+    }
+
+    private void Emblem(Transform parent, Sprite sprite, float x, float size)
+    {
+        Image image = CreateUIObject("Emblema", parent).AddComponent<Image>();
+        RectTransform rect = image.rectTransform;
+        rect.anchorMin = rect.anchorMax = new Vector2(0f, 0.5f);
+        rect.anchoredPosition = new Vector2(x, 0f);
+        rect.sizeDelta = new Vector2(size, size);
+        image.sprite = sprite;
+        image.preserveAspect = true;
+        image.raycastTarget = false;
+    }
+
+    private Text Label(Transform parent, float left, float right, int size)
+    {
+        Text label = CreateUIObject("Texto", parent).AddComponent<Text>();
+        label.rectTransform.anchorMin = Vector2.zero;
+        label.rectTransform.anchorMax = Vector2.one;
+        label.rectTransform.offsetMin = new Vector2(left, 3f);
+        label.rectTransform.offsetMax = new Vector2(-right, -3f);
+        label.font = UiFont.Pixel;
+        label.fontSize = label.resizeTextMaxSize = size;
+        label.resizeTextMinSize = 10;
+        label.resizeTextForBestFit = true;
+        label.color = MedievalMenuArt.Text;
+        label.alignment = TextAnchor.MiddleCenter;
+        label.raycastTarget = false;
+        return label;
+    }
+
+    private void BuildShortcuts()
+    {
+        RectTransform bar = (RectTransform)CreateUIObject("Secciones", windowRect).transform;
+        bar.anchorMin = new Vector2(0f, 1f);
+        bar.anchorMax = Vector2.one;
+        bar.offsetMin = new Vector2(PanelInset, -PanelInset - HeaderHeight - NavigationHeight);
+        bar.offsetMax = new Vector2(-PanelInset, -PanelInset - 4f);
+        string[] labels = GameLanguage.IsEnglish ? new[] { "Upgrades", "Abilities", "Center" }
+            : new[] { "Mejoras", "Habilidades", "Centro" };
+        Sprite[] icons = { CatManualArt.Compass, MedievalMenuArt.Jewel,
+            ShopStatIconFactory.CenterHeart };
+        for (int i = 0; i < 3; i++)
+        {
+            int index = i;
+            GameObject go = CreateUIObject("IrA" + i, bar);
+            RectTransform r = (RectTransform)go.transform;
+            r.anchorMin = new Vector2(i / 3f, 0f);
+            r.anchorMax = new Vector2((i + 1) / 3f, 1f);
+            r.offsetMin = new Vector2(2f, 0f);
+            r.offsetMax = new Vector2(-2f, 0f);
+            Image image = shortcuts[i] = go.AddComponent<Image>();
+            MedievalMenuArt.Style(image, MedievalMenuArt.ShopShelf, Color.white);
+            image.pixelsPerUnitMultiplier = 1.4f;
+            Button button = go.AddComponent<Button>();
+            button.targetGraphic = image;
+            button.onClick.AddListener(() => JumpTo(index));
+            Emblem(r, icons[i], 23f, 26f);
+            Label(r, 39f, 10f, 15).text = labels[i];
+        }
+    }
+
+    private void JumpTo(int index)
+    {
+        if (!sections[index].gameObject.activeSelf) return;
+        scroll.StopMovement();
+        ShopRowListBuilder.ForceRebuildLayout(contentTransform);
+        float range = scroll.content.rect.height - scroll.viewport.rect.height;
+        float y = scroll.content.rect.yMax - sections[index].localPosition.y - sections[index].rect.yMax;
+        scroll.verticalNormalizedPosition = range > 0f ? 1f - Mathf.Clamp01((y - 4f) / range) : 1f;
+    }
+
+    private void UpdateShortcuts()
+    {
+        int active = 0;
+        for (int i = 1; i < sections.Length; i++)
+        {
+            RectTransform title = sections[i];
+            if (title.gameObject.activeSelf && title.localPosition.y + title.rect.yMax
+                + scroll.content.anchoredPosition.y >= -5f) active = i;
+        }
+        for (int i = 0; i < shortcuts.Length; i++)
+            shortcuts[i].sprite = active == i ? MedievalMenuArt.ShopOffer : MedievalMenuArt.ShopShelf;
     }
 
     private bool IsEnergyCenterAbsorbed()
@@ -498,27 +547,28 @@ public class ShopPanelUI : MonoBehaviour
         return effects != null && effects.IsBookReadingAbsorbed;
     }
 
-    private void SetEnergySectionVisible(bool visible)
-    {
-        for (int i = 0; i < energySection.Count; i++)
-        {
-            GameObject row = energySection[i];
-            if (row != null && row.activeSelf != visible) row.SetActive(visible);
-        }
-    }
-
     private void RefreshAll()
     {
         int currency = Currency.Amount;
-        bool visibilityChanged = false;
-        foreach (ShopRowListBuilder.RowRefs refs in rowRefs)
+        if (currency != lastBalance)
         {
-            // Una fila condicional no debe reabrir la sección que ocultó el filtro.
-            if (showingEnergyOnly && generalSection.Contains(refs.button.gameObject)) continue;
-            if (energySectionHiddenForAbsorbedCenter && energySection.Contains(refs.button.gameObject)) continue;
-            visibilityChanged |= ShopRowListBuilder.RefreshRow(refs, style, currency);
+            lastBalance = currency;
+            balance.text = currency.ToString();
         }
-        if (visibilityChanged && contentTransform != null)
-            ShopRowListBuilder.ForceRebuildLayout(contentTransform);
+        bool visible = centerRows.Count > 0 && energyCenterShop != null
+            && energyCenterShop.isActiveAndEnabled && !IsEnergyCenterAbsorbed();
+        bool changed = sections[2].gameObject.activeSelf != visible;
+        if (changed)
+        {
+            sections[2].gameObject.SetActive(visible);
+            shortcuts[2].GetComponent<Button>().interactable = visible;
+            foreach (var row in centerRows) row.button.gameObject.SetActive(visible);
+        }
+        foreach (var row in rowRefs)
+            changed |= ShopRowListBuilder.RefreshRow(row, style, currency);
+        if (visible)
+            foreach (var row in centerRows)
+                changed |= ShopRowListBuilder.RefreshRow(row, style, currency);
+        if (changed) ShopRowListBuilder.ForceRebuildLayout(contentTransform);
     }
 }

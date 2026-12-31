@@ -27,7 +27,7 @@ public class KnowledgeBookPickup : MonoBehaviour
 
     private static readonly List<KnowledgeBookPickup> followers =
         new List<KnowledgeBookPickup>();
-    private static Sprite resumeIcon;
+
 
     private SpriteRenderer spriteRenderer;
     private Transform followerVisual;
@@ -499,19 +499,17 @@ public class KnowledgeBookPickup : MonoBehaviour
         interactButtonRect.sizeDelta = new Vector2(48f, 48f);
 
         Image background = buttonObject.GetComponent<Image>();
-        background.color = new Color(0.14f, 0.10f, 0.08f, 0.96f);
+        MedievalMenuArt.Style(background, MedievalMenuArt.ShopOffer, Color.white);
         background.raycastTarget = true;
-        Outline border = buttonObject.AddComponent<Outline>();
-        border.effectColor = new Color(0.78f, 0.61f, 0.29f, 0.95f);
-        border.effectDistance = new Vector2(1f, -1f);
+        interactButtonShowsResume = false;
         interactButton = buttonObject.GetComponent<Button>();
         interactButton.targetGraphic = background;
         interactButton.onClick.AddListener(HandleInteractButton);
 
         ColorBlock colors = interactButton.colors;
         colors.normalColor = Color.white;
-        colors.highlightedColor = new Color(1f, 0.89f, 0.62f);
-        colors.pressedColor = new Color(0.77f, 0.60f, 0.32f);
+        colors.highlightedColor = new Color(1f, 0.87f, 0.98f);
+        colors.pressedColor = new Color(0.72f, 0.55f, 0.76f);
         interactButton.colors = colors;
 
         GameObject iconObject = new GameObject("IconoLibro", typeof(RectTransform), typeof(Image));
@@ -519,11 +517,11 @@ public class KnowledgeBookPickup : MonoBehaviour
         RectTransform iconRect = iconObject.GetComponent<RectTransform>();
         iconRect.anchorMin = Vector2.zero;
         iconRect.anchorMax = Vector2.one;
-        iconRect.offsetMin = new Vector2(5f, 11f);
-        iconRect.offsetMax = new Vector2(-5f, -5f);
+        iconRect.offsetMin = new Vector2(8f, 12f);
+        iconRect.offsetMax = new Vector2(-8f, -6f);
 
         interactButtonIcon = iconObject.GetComponent<Image>();
-        interactButtonIcon.sprite = BookPageSpriteFactory.OpenBook;
+        interactButtonIcon.sprite = MedievalMenuArt.Journal;
         interactButtonIcon.preserveAspect = true;
         interactButtonIcon.raycastTarget = false;
         interactButtonIcon.color = Color.white;
@@ -534,8 +532,8 @@ public class KnowledgeBookPickup : MonoBehaviour
         progressTrackRect.anchorMin = new Vector2(0.12f, 0f);
         progressTrackRect.anchorMax = new Vector2(0.88f, 0f);
         progressTrackRect.pivot = new Vector2(0.5f, 0f);
-        progressTrackRect.anchoredPosition = new Vector2(0f, 4f);
-        progressTrackRect.sizeDelta = new Vector2(0f, 4f);
+        progressTrackRect.anchoredPosition = new Vector2(0f, 6f);
+        progressTrackRect.sizeDelta = new Vector2(0f, 5f);
 
         Image progressTrack = progressTrackObject.GetComponent<Image>();
         progressTrack.color = new Color(0.035f, 0.04f, 0.065f, 1f);
@@ -573,16 +571,9 @@ public class KnowledgeBookPickup : MonoBehaviour
         if (resume == interactButtonShowsResume) return;
 
         interactButtonShowsResume = resume;
-        if (resume)
-        {
-            if (resumeIcon == null)
-                resumeIcon = QuickShopIconFactory.Play(24, new Color(1f, 0.88f, 0.52f));
-            interactButtonIcon.sprite = resumeIcon;
-        }
-        else
-        {
-            interactButtonIcon.sprite = BookPageSpriteFactory.OpenBook;
-        }
+        interactButtonIcon.sprite = resume ? MedievalMenuArt.PlayRune : MedievalMenuArt.Journal;
+        interactButton.image.sprite = resume ? MedievalMenuArt.ShopBanner : MedievalMenuArt.ShopOffer;
+        interactProgressFill.color = resume ? (Color)new Color32(255, 167, 218, 255) : MedievalMenuArt.Gold;
     }
 
     /// <summary>Si el Lazo está sosteniendo al Centro ahora mismo.

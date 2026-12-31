@@ -20,6 +20,7 @@ public static class ShopRowListBuilder
     public class Style
     {
         public bool medieval;
+        public bool arcaneShop;
         public Color panelBackgroundColor = new Color(0.05f, 0.05f, 0.08f, 0.94f);
         public Color rowBackgroundColor = new Color(0.12f, 0.12f, 0.17f, 0.95f);
         public Color lockedBorderColor = new Color(1f, 1f, 1f, 0.15f);
@@ -110,7 +111,7 @@ public static class ShopRowListBuilder
         rootRect.anchoredPosition = Vector2.zero;
 
         Image bg = root.AddComponent<Image>();
-        Paint(bg, style.medieval ? MedievalMenuArt.Panel : null,
+        Paint(bg, style.arcaneShop ? MedievalMenuArt.ShopWell : style.medieval ? MedievalMenuArt.Panel : null,
             style.medieval ? Color.white : style.panelBackgroundColor);
 
         GameObject viewportObj = CreateUIObject("Viewport", root.transform);
@@ -239,10 +240,10 @@ public static class ShopRowListBuilder
         GameObject obj = CreateUIObject("SectionHeader", parent);
         LayoutElement layoutEl = obj.AddComponent<LayoutElement>();
         layoutEl.preferredWidth = style.medieval ? -1f : style.rowWidth;
-        layoutEl.preferredHeight = style.medieval ? 34f : 26f;
+        layoutEl.preferredHeight = style.arcaneShop ? 38f : style.medieval ? 34f : 26f;
 
         Image bg = obj.AddComponent<Image>();
-        Paint(bg, style.medieval ? MedievalMenuArt.Header : null,
+        Paint(bg, style.arcaneShop ? MedievalMenuArt.ShopBanner : style.medieval ? MedievalMenuArt.Header : null,
             style.medieval ? Color.white : new Color(style.headerColor.r, style.headerColor.g, style.headerColor.b, 0.16f));
         bg.raycastTarget = false;
 
@@ -270,6 +271,15 @@ public static class ShopRowListBuilder
         text.fontStyle = FontStyle.Bold;
         text.alignment = TextAnchor.MiddleLeft;
         text.color = style.headerColor;
+        if (style.arcaneShop)
+        {
+            bg.pixelsPerUnitMultiplier = 1.6f;
+            textRect.offsetMax = new Vector2(-16f, 0f);
+            text.alignment = TextAnchor.MiddleCenter;
+            text.resizeTextForBestFit = true;
+            text.resizeTextMinSize = 11;
+            text.resizeTextMaxSize = style.headerFontSize;
+        }
         text.text = title;
         text.raycastTarget = false;
 
@@ -311,7 +321,12 @@ public static class ShopRowListBuilder
         rowLayout.flexibleWidth = 0f;
 
         Image border = rowObj.AddComponent<Image>();
-        Paint(border, style.medieval ? MedievalMenuArt.Button : null, style.lockedBorderColor);
+        if (style.arcaneShop)
+        {
+            MedievalMenuArt.Style(border, MedievalMenuArt.ShopShelf, Color.white);
+            border.pixelsPerUnitMultiplier = 1.5f;
+        }
+        else Paint(border, style.medieval ? MedievalMenuArt.Button : null, style.lockedBorderColor);
 
         Button button = rowObj.AddComponent<Button>();
         button.targetGraphic = border;
@@ -319,7 +334,16 @@ public static class ShopRowListBuilder
         // Unity al targetGraphic se multiplicaría contra los colores que
         // RefreshRow calcula a mano, y terminaría peleándole al resaltado.
         button.transition = Selectable.Transition.None;
-        button.onClick.AddListener(() => data.buy?.Invoke());
+        if (style.arcaneShop)
+        {
+            button.transition = Selectable.Transition.ColorTint;
+            ColorBlock feedback = button.colors;
+            feedback.highlightedColor = new Color32(255, 228, 242, 255);
+            feedback.pressedColor = new Color32(189, 147, 207, 255);
+            feedback.disabledColor = Color.white;
+            feedback.fadeDuration = 0.07f;
+            button.colors = feedback;
+        }
 
         Image bgImg = null;
         if (!style.medieval)
@@ -348,12 +372,13 @@ public static class ShopRowListBuilder
         Image accentImg = accentObj.AddComponent<Image>();
         accentImg.color = style.accentLockedColor;
         accentImg.raycastTarget = false;
+        accentImg.enabled = !style.arcaneShop;
 
         if (style.medieval)
         {
             int plate = style.iconDisplaySize + 8;
             BuildBadge(rowObj.transform, "IconPlate", 0f, style.iconLeftInset - 4f,
-                new Vector2(plate, plate), AbilityHudArt.Plate);
+                new Vector2(plate, plate), style.arcaneShop ? MedievalMenuArt.ShopWell : AbilityHudArt.Plate);
         }
 
         GameObject iconObj = CreateUIObject("Icon", rowObj.transform);
@@ -373,7 +398,7 @@ public static class ShopRowListBuilder
         // que sobre en el medio.
         float coinRight = style.costRightInset;
         float costRight = coinRight + style.coinIconSize + 4f;
-        float pipStep = style.medieval ? 9f : 6f;
+        float pipStep = style.arcaneShop ? 14f : style.medieval ? 9f : 6f;
         float pipsWidth = data.maxLevel > 1 ? data.maxLevel * pipStep : 0f;
         float pipsRight = costRight + style.costWidth + 12f;
         float labelLeft = style.iconLeftInset + style.iconDisplaySize + (style.medieval ? 14f : 8f);
@@ -383,7 +408,8 @@ public static class ShopRowListBuilder
         if (style.medieval)
         {
             BuildBadge(rowObj.transform, "PricePlate", 1f, -9f,
-                new Vector2(costRight + style.costWidth - 2f, 34f), MedievalMenuArt.Slot);
+                new Vector2(costRight + style.costWidth - 2f, style.arcaneShop ? 40f : 34f),
+                style.arcaneShop ? MedievalMenuArt.ShopWell : MedievalMenuArt.Slot);
         }
 
         GameObject labelObj = CreateUIObject("Label", rowObj.transform);
@@ -433,7 +459,7 @@ public static class ShopRowListBuilder
             pipsRect.anchorMin = pipsBelowLabel ? Vector2.zero : new Vector2(1f, 0.5f);
             pipsRect.anchorMax = pipsRect.anchorMin;
             pipsRect.pivot = pipsBelowLabel ? new Vector2(0f, 0.5f) : new Vector2(1f, 0.5f);
-            pipsRect.anchoredPosition = pipsBelowLabel ? new Vector2(labelLeft, 11f) : new Vector2(-pipsRight, 0f);
+            pipsRect.anchoredPosition = pipsBelowLabel ? new Vector2(labelLeft, style.arcaneShop ? 14f : 11f) : new Vector2(-pipsRight, 0f);
             pipsRect.sizeDelta = new Vector2(pipsWidth, 10f);
 
             pips = new Image[data.maxLevel];
@@ -445,7 +471,7 @@ public static class ShopRowListBuilder
                 pipRect.anchorMax = new Vector2(0f, 0.5f);
                 pipRect.pivot = new Vector2(0f, 0.5f);
                 pipRect.anchoredPosition = new Vector2(i * pipStep, 0f);
-                pipRect.sizeDelta = style.medieval ? new Vector2(7f, 5f) : new Vector2(4f, 10f);
+                pipRect.sizeDelta = style.arcaneShop ? new Vector2(12f, 12f) : style.medieval ? new Vector2(7f, 5f) : new Vector2(4f, 10f);
                 Image pipImg = pipObj.AddComponent<Image>();
                 pipImg.color = style.pipEmptyColor;
                 pipImg.raycastTarget = false;
@@ -493,7 +519,7 @@ public static class ShopRowListBuilder
         coinImg.preserveAspect = true;
         coinImg.raycastTarget = false;
 
-        return new RowRefs
+        var row = new RowRefs
         {
             data = data,
             button = button,
@@ -506,6 +532,9 @@ public static class ShopRowListBuilder
             costText = costText,
             pips = pips,
         };
+        // Las filas del Centro pueden representar otro núcleo en la próxima apertura.
+        button.onClick.AddListener(() => row.data.buy?.Invoke());
+        return row;
     }
 
     public static bool RefreshRow(RowRefs refs, Style style, int currency)
@@ -530,12 +559,12 @@ public static class ShopRowListBuilder
 
         if (locked)
         {
-            refs.costText.text = "Bloqueada";
+            refs.costText.text = GameLanguage.IsEnglish ? "Locked" : "Bloqueada";
             refs.costText.color = style.costLockedColor;
         }
         else if (maxed)
         {
-            refs.costText.text = data.maxLevel == 1 ? "Comprado" : "MAX";
+            refs.costText.text = data.maxLevel == 1 ? (GameLanguage.IsEnglish ? "Owned" : "Comprado") : "MAX";
             refs.costText.color = style.costMaxedColor;
         }
         else
@@ -551,14 +580,20 @@ public static class ShopRowListBuilder
 
         // Sin monedita cuando está bloqueada: no hay precio que pagar todavía,
         // y dejar el ícono sugiere que es cuestión de juntar energía.
-        if (refs.coinIcon != null) refs.coinIcon.enabled = !maxed && !locked;
+        if (style.arcaneShop)
+        {
+            refs.coinIcon.sprite = locked ? MedievalMenuArt.Ward : maxed ? MedievalMenuArt.Crown : CoinSprite();
+            refs.border.sprite = locked ? MedievalMenuArt.ShopShelf : maxed ? MedievalMenuArt.ShopMastered
+                : affordable ? MedievalMenuArt.ShopOffer : MedievalMenuArt.ShopShelf;
+        }
+        else if (refs.coinIcon != null) refs.coinIcon.enabled = !maxed && !locked;
         if (style.medieval)
         {
             refs.icon.color = locked ? new Color(0.68f, 0.68f, 0.77f) : Color.white;
             refs.label.color = locked ? MedievalMenuArt.Muted : style.textColor;
         }
 
-        refs.border.color = maxed ? style.maxedBorderColor : (affordable ? style.affordableBorderColor : style.lockedBorderColor);
+        refs.border.color = style.arcaneShop ? Color.white : maxed ? style.maxedBorderColor : (affordable ? style.affordableBorderColor : style.lockedBorderColor);
 
         if (refs.background != null)
         {
@@ -593,7 +628,12 @@ public static class ShopRowListBuilder
             for (int i = 0; i < refs.pips.Length; i++)
             {
                 refs.pips[i].enabled = !locked;
-                refs.pips[i].color = i < filled ? style.pipFilledColor : style.pipEmptyColor;
+                if (style.arcaneShop)
+                {
+                    refs.pips[i].sprite = i < filled ? MedievalMenuArt.LevelGem : MedievalMenuArt.Socket;
+                    refs.pips[i].color = Color.white;
+                }
+                else refs.pips[i].color = i < filled ? style.pipFilledColor : style.pipEmptyColor;
             }
         }
 
@@ -610,7 +650,12 @@ public static class ShopRowListBuilder
         rect.anchoredPosition = new Vector2(x, 0f);
         rect.sizeDelta = size;
         Image image = badge.AddComponent<Image>();
-        if (sprite == AbilityHudArt.Plate) image.sprite = sprite;
+        if (sprite == MedievalMenuArt.ShopWell)
+        {
+            MedievalMenuArt.Style(image, sprite, Color.white);
+            image.pixelsPerUnitMultiplier = 1.8f;
+        }
+        else if (sprite == AbilityHudArt.Plate) image.sprite = sprite;
         else MedievalMenuArt.Style(image, sprite, Color.white);
         image.raycastTarget = false;
     }

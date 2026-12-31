@@ -160,15 +160,39 @@ public static class SunNinjaArt
     private static readonly Dictionary<SunNinjaStarType, Sprite> Stars =
         new Dictionary<SunNinjaStarType, Sprite>();
 
+    /// <summary>La estrella que vuela.
+    ///
+    /// ====================== ES EL SOL DE LAS MONEDAS ======================
+    ///
+    /// Pedido: "a las estrellas ninja hay que ponerles exactamente el mismo
+    /// diseno que las monedas, recientemente se actualizaron a soles que
+    /// parecen estrellas ninja tambien, usemos el mismo diseno en ambos".
+    ///
+    /// Asi que esto ya no dibuja nada: devuelve el sol de `SunCoinArt`, el
+    /// mismo pixel por pixel. No una copia parecida — el mismo arte, que es lo
+    /// unico que garantiza que sigan iguales el dia que se retoque el sol.
+    ///
+    /// MIDE LO MISMO QUE ANTES: 21 pixeles a 21 por unidad es una unidad de
+    /// mundo, igual que los 16 a 16 de la receta vieja. El tamanio en pantalla
+    /// no cambia; cambia el dibujo.
+    ///
+    /// LO QUE SE PIERDE, Y SE PIERDE A SABIENDAS: las cinco variantes tenian
+    /// cada una su silueta —cuatro puntas anchas, cinco finas, tres torcidas—
+    /// y esa silueta decia que hacia cada una. Ahora las cinco se ven igual y
+    /// esa lectura se va. Las recetas se dejan abajo, sin usar: el dia que se
+    /// quiera volver a distinguirlas, estan.</summary>
     public static Sprite Star(SunNinjaStarType type)
     {
         if (Stars.TryGetValue(type, out Sprite cached) && cached != null) return cached;
 
-        Sprite made = Build("EstrellaNinjaDelSol_" + type, Canvas, RecipeFor(type), PixelsPerUnit);
+        Sprite made = SunCoinArt.Icon(CoinCanvas, Color.white, CoinCanvas);
         Stars[type] = made;
 
         return made;
     }
+
+    /// <summary>Lo que mide el sol de las monedas, de lado. Ver `SunCoinArt.Face`.</summary>
+    private const int CoinCanvas = 21;
 
     private static readonly Dictionary<int, Sprite> Icons = new Dictionary<int, Sprite>();
 

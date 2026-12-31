@@ -111,8 +111,13 @@ chequear('root.pivot = new Vector2(0.5f, 1f);' in PULSO,
          'tamanio del recuadro')
 chequear('TopHud.PanelRect' not in PULSO,
          'el pulso sigue persiguiendo al panel de vida cada cuadro')
-chequear('new Vector2(0f, -(TopMargin + safeTop)' in PULSO,
+# LA X YA NO ES CERO: la composicion entera se inclina a la derecha y el
+# pulso va con ella (ver `HudLean`). Lo que este chequeo cuida es la Y, que
+# es lo suyo: la altura sale del margen de arriba y no de otro sitio.
+chequear('-(TopMargin + safeTop) - HitPunch * hit);' in PULSO,
          'la posicion no sale del margen')
+chequear('HudLean.InCanvas(canvas)' in PULSO,
+         'el pulso dejo de acompaniar la inclinacion de la composicion')
 
 # ====================== Y CUELGA DEL CANVAS ======================
 #
@@ -263,7 +268,8 @@ chequear(final <= 0.0001,
 print('')
 print('6. Vuelve exacto a su sitio')
 
-chequear('root.anchoredPosition = new Vector2(0f, -(TopMargin + safeTop) - HitPunch * hit);' in PULSO,
+chequear('root.anchoredPosition = new Vector2(' in PULSO
+         and '-(TopMargin + safeTop) - HitPunch * hit);' in PULSO,
          'la posicion no se reescribe cada cuadro: al terminar el golpe '
          'quedaria donde lo dejo la animacion')
 chequear('root.localScale = Vector3.one * Mathf.Lerp(1f, HitScale, hit);' in PULSO,

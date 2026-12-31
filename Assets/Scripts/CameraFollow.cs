@@ -230,7 +230,29 @@ public class CameraFollow : MonoBehaviour
 
         if (target == null) return;
 
-        Vector3 targetPosition = new Vector3(target.position.x, target.position.y, transform.position.z);
+        // ====================== EL MAGO NO VA EN EL CENTRO ======================
+        //
+        // Pedido: "ajustar la perspectiva de la cam para que player no este
+        // 100% centrado, sino como enfocada mas hacia la derecha".
+        //
+        // La camara se planta a la IZQUIERDA del mago, y por eso el mago se ve
+        // a la derecha del centro. Suena al reves y no lo es: lo que se mueve
+        // es el encuadre, no el mago.
+        //
+        // SE MIDE CON `baseZoom` Y NO CON EL TAMANIO DE AHORA. La camara se
+        // aleja un poco al caminar (`movingZoomOut`), asi que un corrimiento
+        // atado al tamanio actual crecerian y se encogeria con cada arranque y
+        // cada frenada — el mundo se correria de costado al empezar a caminar.
+        // Con el zoom de reposo el corrimiento es una distancia fija del mundo
+        // y lo unico que cambia al alejarse es cuanto ocupa en pantalla, que es
+        // exactamente lo que tiene que pasar: alejandose se ve mas adelante.
+        //
+        // EL RECORTE CONTRA EL BORDE DEL MAPA SIGUE DESPUES (ver `ClampAxis`),
+        // asi que pegado a la pared derecha del piso el mago vuelve al centro
+        // solo, sin que haya que pedirselo.
+        float lead = HudLean.WorldLead(baseZoom * cam.aspect);
+
+        Vector3 targetPosition = new Vector3(target.position.x - lead, target.position.y, transform.position.z);
         Vector3 smoothedPosition = Vector3.SmoothDamp(transform.position, targetPosition, ref followVelocity, followSmoothTime);
 
         float speed = player != null ? player.CurrentSpeed : 0f;

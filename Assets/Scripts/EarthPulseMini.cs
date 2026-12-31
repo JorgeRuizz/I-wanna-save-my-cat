@@ -310,7 +310,12 @@ public sealed class EarthPulseMini : MonoBehaviour
         // SE ESCRIBE SIEMPRE, no solo durante el golpe: asi vuelve EXACTO a su
         // sitio, a su color y a su escala cuando el golpe termina, en vez de
         // quedarse donde lo dejo la ultima animacion.
-        root.anchoredPosition = new Vector2(0f, -(TopMargin + safeTop) - HitPunch * hit);
+        // El pulso tambien se inclina. Vive en un Canvas de los de arriba, que
+        // escala distinto al del juego, asi que el corrimiento se pide en las
+        // unidades de ESTE Canvas (ver `HudLean.InCanvas`).
+        root.anchoredPosition = new Vector2(
+            HudLean.InCanvas(canvas),
+            -(TopMargin + safeTop) - HitPunch * hit);
         root.localScale = Vector3.one * Mathf.Lerp(1f, HitScale, hit);
 
         if (frameImage != null)

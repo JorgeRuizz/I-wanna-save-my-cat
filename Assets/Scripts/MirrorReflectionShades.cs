@@ -105,6 +105,11 @@ public static class MirrorReflectionShades
 
     public static float TriggerRange => TriggerCells * CellSize;
 
+    /// <summary>Cuanto se puede correr el jugador de lado y seguir estando
+    /// "enfrente". Media celda: la loseta en la que esta parado y ninguna mas.
+    /// Ver el bloque de `TryTrigger` que proyecta la posicion.</summary>
+    public static float LaneHalfWidth => 0.5f * CellSize;
+
     private static readonly List<MirrorShade> alive = new List<MirrorShade>();
 
     /// <summary>Cuando vuelve a estar listo CADA espejo. Ver `Cooldown`.
@@ -402,18 +407,56 @@ public static class MirrorReflectionShades
         float firstDistance = Vector2.Distance(playerAt, firstFrontPoint);
         float secondDistance = Vector2.Distance(playerAt, secondFrontPoint);
 
-        // ====================== TRES CELDAS ALREDEDOR DEL ESPEJO ======================
+        // ====================== TRES CELDAS EN LINEA, NO UN CIRCULO ======================
         //
-        // Se mide al CRISTAL y no solo a las losetas de enfrente, porque el
-        // pedido dice "alrededor del espejo". Las losetas de enfrente siguen
-        // contando —son las mas cercanas al jugador cuando se para a reparar—
-        // asi que vale la menor de las tres: entrar por cualquier lado cuenta
-        // como entrar.
-        float mirrorDistance = mirror != null
-            ? Vector2.Distance(playerAt, mirror.transform.position)
-            : float.MaxValue;
+        // Reporte: "los espejos chupan la sombra del player aunque player no
+        // este en el rango recto donde player se refleja (...) solo son 2 tipos
+        // de espejos, arriba apuntando hacia abajo y abajo apuntando hacia
+        // arriba, y cada uno debe chupar solo si esta en linea recta con dicho
+        // espejo en direccion hacia donde mira, como si fuera una linea de 3
+        // cuadriculas del piso alineadas frente al espejo".
+        //
+        // ANTES ERA UN CIRCULO. La version anterior tomaba la MENOR de tres
+        // distancias —al cristal y a las dos losetas de enfrente— y la
+        // comparaba con el alcance. Eso es un radio: pasar por el costado del
+        // espejo, o por detras, o en diagonal, quedaba a tiro igual. Y tenia su
+        // motivo escrito —un pedido anterior pedia "alrededor del espejo"— pero
+        // un espejo que refleja lo que tiene al costado no es un espejo.
+        //
+        // AHORA SE PROYECTA. `firstFrontPoint` y `secondFrontPoint` son la
+        // primera y la segunda loseta de enfrente (ver `BreakableMirror`), asi
+        // que su diferencia ES la direccion hacia donde mira el cristal, ya
+        // resuelta y sin que haya que preguntarle al espejo como esta puesto.
+        // Con eso, dos cuentas: cuanto avanzo el jugador hacia adelante y
+        // cuanto se corrio de lado.
+        //
+        // De lado se admite MEDIA CELDA, que es la loseta en la que el jugador
+        // esta parado y ninguna mas: el pedido habla de una linea de losetas,
+        // no de un pasillo. Hacia adelante, las mismas tres celdas de siempre.
+        Vector2 forward = secondFrontPoint - firstFrontPoint;
 
-        float closest = Mathf.Min(mirrorDistance, Mathf.Min(firstDistance, secondDistance));
+        Vector2 origin = mirror != null
+            ? (Vector2)mirror.transform.position
+            : firstFrontPoint - forward;
+
+        float along = 0f;
+        float across = float.MaxValue;
+
+        if (forward.sqrMagnitude > 0.0001f)
+        {
+            Vector2 ahead = forward.normalized;
+            Vector2 side = new Vector2(-ahead.y, ahead.x);
+            Vector2 offset = playerAt - origin;
+
+            along = Vector2.Dot(offset, ahead);
+            across = Mathf.Abs(Vector2.Dot(offset, side));
+        }
+
+        // Para los que no pasan el espejo (las sobrecargas viejas) no hay
+        // origen fiable, asi que se cae a la distancia de siempre.
+        bool inLane = mirror != null
+            ? along > 0f && along <= TriggerRange && across <= LaneHalfWidth
+            : Mathf.Min(firstDistance, secondDistance) <= TriggerRange;
 
         // ====================== UNA SOLA PREGUNTA: ¿TE ESTA REFLEJANDO? ======================
         //
@@ -437,7 +480,7 @@ public static class MirrorReflectionShades
             && PlayerProgress.ShadowCloneUnlocked
             && ShadowCloneAbility.IsSwitchedOn
             && ShadowClone.Active
-            && closest <= TriggerRange;
+            && inLane;
 
         if (!reflecting)
         {

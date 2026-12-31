@@ -246,7 +246,8 @@ public class TopHud : MonoBehaviour
         panelRect.anchorMin = new Vector2(0f, 1f);
         panelRect.anchorMax = new Vector2(0f, 1f);
         panelRect.pivot = new Vector2(0f, 1f);
-        panelRect.anchoredPosition = anchoredPosition;
+        // Corrido a la derecha con el resto de la composicion (ver `HudLean`).
+        panelRect.anchoredPosition = anchoredPosition + Vector2.right * HudLean.For(this);
 
         PanelRect = panelRect;
 

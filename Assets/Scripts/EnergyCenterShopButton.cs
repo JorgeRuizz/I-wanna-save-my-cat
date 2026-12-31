@@ -3,11 +3,7 @@ using UnityEngine.UI;
 
 /// <summary>
 /// Botón que aparece pegado al Centro de Energía cuando el jugador se le
-/// acerca. Al clickearlo abre la tienda grande mostrando ÚNICAMENTE la
-/// sección "Centro de Energía" (ver
-/// `ShopPanelUI.RequestEnergyCenterOnly`), para que quede claro que lo que
-/// se abrió es la tienda de ese centro y no la general. Abriéndola por
-/// cualquier otro lado se siguen viendo todas las secciones.
+/// acerca. Abre las mismas secciones que la tecla E y el menú.
 ///
 /// Es UN solo botón para todos los centros, no uno por centro: se lo
 /// reposiciona sobre el centro más cercano que esté en rango. Así no hay
@@ -31,11 +27,8 @@ public class EnergyCenterShopButton : MonoBehaviour
 
     [Header("Mismo diseño que el botón \"Tienda\" del HUD del jugador (TopHud.BuildIconButton) — cuadrado plano, sin borde ni texto, solo el ícono de bolsa dorado. Más chico que ese (24 contra 32) porque acá flota sobre el mundo pegado al centro, no es parte fija del HUD — así se siente menos invasivo.")]
     [SerializeField] private int buttonSize = 24;
-    [SerializeField] private Color backgroundColor = new Color(0.12f, 0.12f, 0.17f, 0.95f);
-    [SerializeField] private Color iconColor = new Color(0.9f, 0.72f, 0.25f);
 
     private Shop shop;
-    private ShopPanelUI shopPanelUI;
     private Transform player;
     private Camera cam;
     private Canvas uiCanvas;
@@ -49,7 +42,6 @@ public class EnergyCenterShopButton : MonoBehaviour
     private void Start()
     {
         shop = FindObjectOfType<Shop>();
-        shopPanelUI = FindObjectOfType<ShopPanelUI>();
 
         GameObject playerObj = GameObject.FindWithTag("Player");
         if (playerObj != null) player = playerObj.transform;
@@ -182,12 +174,6 @@ public class EnergyCenterShopButton : MonoBehaviour
         return best;
     }
 
-    /// <summary>Réplica exacta de `TopHud.BuildIconButton`: un cuadrado
-    /// chico de color plano (sin sprite redondeado, sin borde) con el ícono
-    /// centrado al 60% del tamaño del botón. La única diferencia es que acá
-    /// el botón vive suelto en el Canvas en vez de ser parte de la fila de
-    /// TopHud, porque se tiene que reposicionar en pantalla siguiendo al
-    /// Centro de Energía más cercano.</summary>
     private void BuildButton(Transform canvas)
     {
         root = new GameObject("EnergyCenterShopButton", typeof(RectTransform));
@@ -202,7 +188,8 @@ public class EnergyCenterShopButton : MonoBehaviour
         rootRect.sizeDelta = new Vector2(buttonSize, buttonSize);
 
         Image bg = root.AddComponent<Image>();
-        bg.color = backgroundColor;
+        MedievalMenuArt.Style(bg, MedievalMenuArt.ShopOffer, Color.white);
+        bg.pixelsPerUnitMultiplier = 2f;
 
         Button button = root.AddComponent<Button>();
         button.targetGraphic = bg;
@@ -214,11 +201,11 @@ public class EnergyCenterShopButton : MonoBehaviour
         iconRect.anchorMin = new Vector2(0.5f, 0.5f);
         iconRect.anchorMax = new Vector2(0.5f, 0.5f);
         iconRect.pivot = new Vector2(0.5f, 0.5f);
-        float iconDisplaySize = buttonSize * 0.6f;
+        float iconDisplaySize = buttonSize * 0.72f;
         iconRect.sizeDelta = new Vector2(iconDisplaySize, iconDisplaySize);
 
         Image iconImg = iconObj.AddComponent<Image>();
-        iconImg.sprite = QuickShopIconFactory.Bag(28, iconColor);
+        iconImg.sprite = MedievalMenuArt.Satchel;
         iconImg.preserveAspect = true;
         iconImg.raycastTarget = false;
     }
@@ -227,9 +214,10 @@ public class EnergyCenterShopButton : MonoBehaviour
     {
         // El botón puede recibir un clic en el mismo frame en que el Centro
         // entra al libro, antes de que Update alcance a ocultarlo.
-        if (FindNearestCenterInRange() == null) return;
-
-        if (shopPanelUI != null) shopPanelUI.RequestEnergyCenterOnly();
-        if (shop != null) shop.OpenShop();
+        Transform nearest = FindNearestCenterInRange();
+        if (nearest == null || !ScreenBannerFactory.IsLivePlay || !PlayerInputLock.Allows
+            || CatDialogue.IsActive || DialogueBox.IsOpen) return;
+        EnergyCenterShop source = nearest.GetComponent<EnergyCenterShop>();
+        if (source != null) source.Open();
     }
 }

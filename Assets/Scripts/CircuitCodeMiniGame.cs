@@ -881,7 +881,10 @@ public class CircuitCodeMiniGame : MonoBehaviour
             }
             if (nextSymbol >= 5)
             {
-                if (!IsEquationRouteCorrect()) ResetAfterWrongEquation();
+                int walked, wanted;
+                RouteFault fault = CheckEquationRoute(out walked, out wanted);
+
+                if (fault != RouteFault.None) ResetAfterWrongEquation(fault, walked, wanted);
                 else if (stage + 1 < Stages) AdvanceStage();
                 else Win();
                 return false;
@@ -890,30 +893,91 @@ public class CircuitCodeMiniGame : MonoBehaviour
         return true;
     }
 
-    private bool IsEquationRouteCorrect()
+    /// <summary>Por que no valio el trazo. Son dos cosas MUY distintas y hasta
+    /// ahora las dos decian lo mismo (ver `ResetAfterWrongEquation`).</summary>
+    private enum RouteFault
     {
+        None,
+
+        /// <summary>Las cinco piezas, pero en otro orden.</summary>
+        OutOfOrder,
+
+        /// <summary>El orden bien y la cuenta mal. Hoy no puede pasar —el
+        /// generador arma el resultado restando, multiplicando o dividiendo de
+        /// verdad— pero el dia que alguien escriba las piezas a mano, este es
+        /// el caso que tiene que avisar.</summary>
+        BadArithmetic
+    }
+
+    /// <summary>Revisa el trazo y dice QUE estuvo mal, no solo que estuvo mal.
+    /// `walked` y `wanted` salen con los indices de la pieza que rompio el
+    /// orden y de la que tocaba.</summary>
+    private RouteFault CheckEquationRoute(out int walked, out int wanted)
+    {
+        walked = -1;
+        wanted = -1;
+
         int expectedSymbol = 0;
         for (int i = 0; i < route.Count; i++)
         {
             int symbolIndex;
             if (!symbolsByCell.TryGetValue(route[i], out symbolIndex)) continue;
-            if (symbolIndex != expectedSymbol) return false;
+            if (symbolIndex != expectedSymbol)
+            {
+                walked = symbolIndex;
+                wanted = expectedSymbol;
+                return RouteFault.OutOfOrder;
+            }
             expectedSymbol++;
         }
 
-        return expectedSymbol == 5 && Apply(values[0], values[1], values[2]) == values[4];
+        if (expectedSymbol != 5) return RouteFault.OutOfOrder;
+
+        return Apply(values[0], values[1], values[2]) == values[4]
+            ? RouteFault.None
+            : RouteFault.BadArithmetic;
     }
 
+    /// <summary>Que es cada pieza. Es lo que el color ya dice —dorado los dos
+    /// numeros, verde el resultado (ver `SymbolTileColor`)— pero dicho con
+    /// palabras, para el cartel del error.</summary>
+    private static string RoleName(int symbolIndex)
+    {
+        switch (symbolIndex)
+        {
+            case 0: return GameLanguage.Translate("el primer número");
+            case 1: return GameLanguage.Translate("el signo");
+            case 2: return GameLanguage.Translate("el segundo número");
+            case 3: return GameLanguage.Translate("el igual");
+            default: return GameLanguage.Translate("el resultado");
+        }
+    }
+
+    /// <summary>Las piezas que se pisaron, EN EL ORDEN EN QUE SE PISARON.
+    ///
+    /// Con flechas y no con espacios cuando el orden no es el bueno: separadas
+    /// por espacios, un recorrido torcido se lee como una igualdad —y si los
+    /// numeros se prestan, como una igualdad CIERTA— y entonces el cartel que
+    /// la acompania parece un error del juego. Con flechas se lee como el
+    /// camino que es. Ver `ResetAfterWrongEquation`.</summary>
     private string ConnectedEquation()
     {
+        return ConnectedEquation(inOrder: true);
+    }
+
+    private string ConnectedEquation(bool inOrder)
+    {
+        string separator = inOrder ? " " : "  →  ";
         string expression = string.Empty;
+
         for (int i = 0; i < route.Count; i++)
         {
             int symbolIndex;
             if (!symbolsByCell.TryGetValue(route[i], out symbolIndex)) continue;
-            if (expression.Length > 0) expression += " ";
+            if (expression.Length > 0) expression += separator;
             expression += SymbolText(symbolIndex);
         }
+
         return expression;
     }
 
@@ -965,9 +1029,9 @@ public class CircuitCodeMiniGame : MonoBehaviour
     /// genera su tablero de nuevo. Es lo que se pidió —"si se falla se
     /// devuelve al 1er intento"— y es lo que hace que encadenar tres cuentas
     /// sea un desafío y no tres intentos sueltos.</summary>
-    private void ResetAfterWrongEquation()
+    private void ResetAfterWrongEquation(RouteFault fault, int walked, int wanted)
     {
-        string attempted = ConnectedEquation();
+        string attempted = ConnectedEquation(inOrder: fault != RouteFault.OutOfOrder);
         bool lostGround = stage > 0;
 
         stage = 0;
@@ -977,7 +1041,13 @@ public class CircuitCodeMiniGame : MonoBehaviour
         if (feedbackText != null)
         {
             feedbackText.color = new Color(1f, 0.48f, 0.42f);
-            feedbackText.text = GameLanguage.Translate("Revisa la operación.") + "  " + attempted
+            string why = fault == RouteFault.OutOfOrder && walked >= 0 && wanted >= 0
+                ? GameLanguage.Translate("Orden equivocado: conectaste")
+                    + " " + RoleName(walked) + " "
+                    + GameLanguage.Translate("donde iba") + " " + RoleName(wanted) + "."
+                : GameLanguage.Translate("Revisa la operación.");
+
+            feedbackText.text = why + "  " + attempted
                 + "\n" + GameLanguage.Translate(lostGround
                     ? "Vuelves a la primera."
                     : "Vuelve a intentarlo.") + "  " + BlankEquation();

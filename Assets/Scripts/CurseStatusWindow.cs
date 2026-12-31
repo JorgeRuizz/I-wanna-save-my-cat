@@ -223,6 +223,20 @@ public class CurseStatusWindow : MonoBehaviour
     /// `RiftCurse.Begin`).</summary>
     public static void ShowBlessing(string headline, string detail, float seconds)
     {
+        ShowBlessing(headline, detail, seconds, null);
+    }
+
+    /// <summary>Lo mismo, pero sabiendo DE DONDE sale la carta.
+    ///
+    /// `from` es el punto del mundo donde ocurrio la curacion — el centro del
+    /// aro rosa del suelo (ver `StaticPullAbility`). Con el, la carta no
+    /// aparece de la nada: nace ahi, del tamanio de un punto, y vuela hasta su
+    /// sitio girando y creciendo. Sin el, aparece puesta como siempre, que es
+    /// lo que corresponde cuando la bendicion no viene de ningun lugar del
+    /// mundo (la ruleta de cartas magicas, por ejemplo).</summary>
+    public static void ShowBlessing(string headline, string detail, float seconds,
+        Vector2? from)
+    {
         if (current == null) current = Build();
         if (current == null) return;
 
@@ -243,6 +257,8 @@ public class CurseStatusWindow : MonoBehaviour
         // bendición no hace cola con nada.
         waitingCount = 0;
         current.RefreshWaitingPips();
+
+        if (from.HasValue) current.BeginFlight(from.Value);
     }
 
     /// <summary>La bendición terminó sola. No toca nada si lo que hay en
@@ -377,6 +393,134 @@ public class CurseStatusWindow : MonoBehaviour
         }
 
         current.ApplyPosition();
+    }
+
+    // ====================== EL VUELO DE LA CARTA ======================
+    //
+    // Pedido: "actualmente aparece de la nada la carta cuando player es curado
+    // por el lazo (...) quiero que ahi se genere la carta en 0px 0px
+    // transformada y girada random y de forma sincronizada y calculada rapida
+    // avance hacia donde se coloca dicha carta en hud, debera girar mientras se
+    // hace cada vez mas grande y al final queda exactamente posicionada donde
+    // debe".
+    //
+    // ====================== UN SOLO NUMERO MUEVE LAS TRES COSAS ======================
+    //
+    // Posicion, tamanio y giro salen todos del MISMO `eased`. No son tres
+    // animaciones que arrancan juntas y hay que confiar en que terminen juntas:
+    // es una sola, leida tres veces. Por construccion no se pueden
+    // desincronizar, y cuando `eased` vale 1 las tres valen exactamente su
+    // destino — que es la otra mitad del pedido, "al final queda exactamente
+    // posicionada donde debe".
+    //
+    // ====================== Y EL DESTINO SE PREGUNTA CADA CUADRO ======================
+    //
+    // `BasePositionFor` no da siempre lo mismo: la carta se corre si aparece un
+    // cartel, si la hoja de objetivos crece, si cambia la resolucion. Un
+    // destino copiado al despegar seria el sitio correcto de hace medio segundo
+    // — y medio segundo es justo lo que dura el vuelo. Preguntandolo cada
+    // cuadro, la carta persigue su sitio de AHORA y aterriza en el.
+    //
+    // VA EN `LateUpdate` y no en `Update` por lo mismo: quien decide ese sitio
+    // (`ApplyPosition`, llamado desde el tick de la ventana) corre antes, asi
+    // que aca ya esta resuelto y escribir encima no pelea con nadie.
+
+    /// <summary>Lo que dura el vuelo. Corto: el pedido dice "rapida", y una
+    /// carta que tarda mas que esto deja de leerse como que VINO de algun lado
+    /// y empieza a leerse como una animacion que hay que esperar.</summary>
+    private const float FlightSeconds = 0.45f;
+
+    /// <summary>De cuanto puede ser el giro de salida, en grados. Entre media
+    /// vuelta y una y cuarto: lo justo para que se vea girar sin que la carta
+    /// quede ilegible todo el viaje.</summary>
+    private const float MinFlightSpin = 180f;
+    private const float MaxFlightSpin = 450f;
+
+    private float flightLeft;
+    private Vector2 flightFrom;
+    private float flightSpin;
+
+    private void BeginFlight(Vector2 world)
+    {
+        if (rect == null) return;
+
+        flightFrom = AnchoredFromWorld(rect, world);
+        flightSpin = Random.Range(MinFlightSpin, MaxFlightSpin)
+            * (Random.value < 0.5f ? -1f : 1f);
+        flightLeft = FlightSeconds;
+
+        // El primer cuadro ya la pone en el aro, en cero: sin esto se veria un
+        // parpadeo de la carta entera en su sitio antes de empezar a volar.
+        rect.anchoredPosition = flightFrom;
+        rect.localScale = Vector3.zero;
+        rect.localRotation = Quaternion.Euler(0f, 0f, flightSpin);
+    }
+
+    private void LateUpdate()
+    {
+        if (flightLeft <= 0f || rect == null) return;
+
+        flightLeft -= Time.unscaledDeltaTime;
+
+        Vector2 home = BasePositionFor(rect);
+
+        if (flightLeft <= 0f)
+        {
+            // El aterrizaje es exacto y no interpolado: se escriben los valores
+            // de destino tal cual, sin pasar por el lerp.
+            flightLeft = 0f;
+            rect.anchoredPosition = home;
+            rect.localScale = Vector3.one;
+            rect.localRotation = Quaternion.identity;
+            return;
+        }
+
+        float t = 1f - flightLeft / FlightSeconds;
+
+        // Frenado cubico: sale disparada y se acomoda. Al reves —arrancando
+        // despacio— el viaje se lee como que la carta duda.
+        float eased = 1f - (1f - t) * (1f - t) * (1f - t);
+
+        rect.anchoredPosition = Vector2.Lerp(flightFrom, home, eased);
+        rect.localScale = Vector3.one * eased;
+        rect.localRotation = Quaternion.Euler(0f, 0f, Mathf.Lerp(flightSpin, 0f, eased));
+    }
+
+    /// <summary>Un punto del MUNDO, pasado a la `anchoredPosition` que la carta
+    /// necesitaria para estar ahi.
+    ///
+    /// Son dos saltos: del mundo a la pantalla con la camara del juego, y de la
+    /// pantalla a las coordenadas del Canvas. El segundo lo hace
+    /// `ScreenPointToLocalPointInRectangle`, que es el unico que sabe de la
+    /// escala del Canvas.
+    ///
+    /// Y despues la resta de la esquina: `anchoredPosition` NO se mide desde el
+    /// centro del Canvas sino desde el ancla de la carta, que esta arriba a la
+    /// derecha. Sin restar esa esquina el vuelo arrancaria un ancho de pantalla
+    /// a la izquierda de donde tiene que arrancar.</summary>
+    private static Vector2 AnchoredFromWorld(RectTransform card, Vector2 world)
+    {
+        RectTransform canvas = card.parent as RectTransform;
+        Camera eye = Camera.main;
+
+        if (canvas == null || eye == null) return card.anchoredPosition;
+
+        Canvas owner = canvas.GetComponent<Canvas>();
+        Camera uiCamera = owner != null && owner.renderMode != RenderMode.ScreenSpaceOverlay
+            ? owner.worldCamera
+            : null;
+
+        Vector2 screen = eye.WorldToScreenPoint(world);
+
+        Vector2 local;
+        if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(
+            canvas, screen, uiCamera, out local)) return card.anchoredPosition;
+
+        Vector2 corner = new Vector2(
+            canvas.rect.xMin + canvas.rect.width * card.anchorMin.x,
+            canvas.rect.yMin + canvas.rect.height * card.anchorMin.y);
+
+        return local - corner;
     }
 
     /// <summary>La deja donde va: debajo de la tira de habilidades y, si justo

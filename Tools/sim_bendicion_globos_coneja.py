@@ -246,8 +246,12 @@ chequear('ArtBand.sprite = null' in VENTANA,
          "la bendicion hereda el fondo de la Grieta de la maldicion anterior")
 
 # Y la cuelga la curacion del Lazo, no cualquier curacion.
-chequear('BlessingCard.Grant();' in LAZO,
+# Con el centro del aro, que es de donde sale volando la carta (ver
+# `CurseStatusWindow.BeginFlight`). Antes era `Grant()` a secas.
+chequear('BlessingCard.Grant(center);' in LAZO,
          "la curacion del Lazo no entrega bendicion")
+chequear('HealingAreaRing.Play(center' in LAZO,
+         "la carta ya no sale del mismo centro que el aro rosa")
 chequear('BlessingCard.Grant' not in leer('Health.cs'),
          "la bendicion cuelga de `Health.Heal`, por donde pasan la Varita, el "
          "respawn y el minijuego")

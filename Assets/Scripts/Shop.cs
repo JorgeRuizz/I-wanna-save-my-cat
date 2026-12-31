@@ -635,6 +635,16 @@ public class Shop : MonoBehaviour
     /// <summary>Si el menu (que es tambien el resumen y el Game Over) o la
     /// tienda de habilidades estan a la vista. Lo usan la tecla ESC de este
     /// mismo script y el cierre unificado (`EscapeCloser`).</summary>
+    // Solo la apertura contextual conserva el atajo de cierre con E.
+    internal EnergyCenterShop InteractionSource { get; private set; }
+
+    internal void OpenAtCenter(EnergyCenterShop source)
+    {
+        if (AnyPanelOpen || source == null) return;
+        OpenShop();
+        if (shopPanel != null && shopPanel.activeSelf) InteractionSource = source;
+    }
+
     public bool AnyPanelOpen => (shopPanel != null && shopPanel.activeSelf)
         || (menuPanel != null && menuPanel.activeSelf);
 
@@ -696,6 +706,7 @@ public class Shop : MonoBehaviour
         if (menuPanel != null) menuPanel.SetActive(true);
 
         FitBelowPulse();
+        InteractionSource = null;
         if (shopPanel != null) shopPanel.SetActive(false);
         if (abilitiesHud != null) abilitiesHud.SetActive(false);
         SetStatus("");
@@ -822,6 +833,7 @@ public class Shop : MonoBehaviour
         GameplayTimeScale.RequestPause(this);
 
         GameplayHudHider.Show(this);
+        InteractionSource = null;
         MenuScreenLayout.PrepareShop(shopPanel);
         if (shopPanel != null) shopPanel.SetActive(true);
 
@@ -924,6 +936,8 @@ public class Shop : MonoBehaviour
     /// no habilita la compra, la anuncia. "Si murieras ahora, te alcanza para
     /// la ronda que sigue" es justamente lo que el jugador con Renacer
     /// Automatico no llega a ver.</summary>
+    internal bool HasRoundBadge => roundBadge != null && roundBadge.activeSelf;
+
     private bool RoundWithinReach
     {
         get
@@ -974,7 +988,7 @@ public class Shop : MonoBehaviour
         rect.sizeDelta = new Vector2(240f, 30f);
 
         Image plate = roundBadge.AddComponent<Image>();
-        MedievalMenuArt.Style(plate, MedievalMenuArt.Slot, Color.white);
+        MedievalMenuArt.Style(plate, MedievalMenuArt.ShopBanner, Color.white);
         plate.pixelsPerUnitMultiplier = 3f;
         plate.raycastTarget = false;
 
@@ -1067,6 +1081,7 @@ public class Shop : MonoBehaviour
         // despausa sola apenas arranca), sin necesitar un reset aparte ahí.
         GameplayTimeScale.Release(this);
 
+        InteractionSource = null;
         if (shopPanel != null) shopPanel.SetActive(false);
         MenuScreenLayout.RestoreShop(shopPanel);
         if (menuPanel != null) menuPanel.SetActive(false);

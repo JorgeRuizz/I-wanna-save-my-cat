@@ -18,6 +18,8 @@ internal static class MedievalMenuArt
     internal static readonly Color Danger = new Color32(244, 161, 151, 255);
     internal static readonly Color Magic = new Color32(211, 174, 245, 255);
 
+    private static Sprite shopFrame, shopBanner, shopShelf, shopOffer, shopMastered, shopWell;
+    private static Sprite satchel, jewel, journal, playRune, levelGem, socket, crown, ward;
     private static Sprite panel;
     private static Sprite header;
     private static Sprite button;
@@ -28,6 +30,61 @@ internal static class MedievalMenuArt
     private static Sprite speech;
     private static Sprite radioPanel;
     private static Sprite radioHeader;
+
+    // La tienda y los libros comparten el metal envejecido y el esmalte de amatista.
+    internal static Sprite ShopFrame => shopFrame ?? (shopFrame = Frame("TiendaAmatista",
+        0x0C0717, 0x592B50, 0xD48B62, 0x342034, 0x815184, 0x21172F, 0xFFE4A6));
+    internal static Sprite ShopBanner => shopBanner ?? (shopBanner = Frame("BrocadoRosa",
+        0x160B20, 0x6A3455, 0xE29980, 0x492242, 0x995580, 0x552342, 0xFFE8AB));
+    internal static Sprite ShopShelf => shopShelf ?? (shopShelf = Frame("Estante",
+        0x110B1A, 0x382945, 0x775578, 0x221931, 0x4A3558, 0x2A203C, 0xBD8BA9));
+    internal static Sprite ShopOffer => shopOffer ?? (shopOffer = Frame("MejoraDisponible",
+        0x10091D, 0x783C5E, 0xF9BC73, 0x502848, 0x905278, 0x442442, 0xFFF1B1));
+    internal static Sprite ShopMastered => shopMastered ?? (shopMastered = Frame("MejoraCompleta",
+        0x0C1020, 0x25364F, 0x639FA8, 0x17233B, 0x37546C, 0x21243B, 0xB0F5F6));
+    internal static Sprite ShopWell => shopWell ?? (shopWell = Frame("Engaste",
+        0x0D0818, 0x281B33, 0x614367, 0x291936, 0x342244, 0x160F23, 0xAC7C8A));
+
+    internal static Sprite Satchel => satchel ?? (satchel = AbilityHudArt.Render("BolsaReal", new[]
+    {
+        "......oooo......","...oooi99aooo...","...oaqpPPpqao...","....o9pxxp9o....",
+        "..w..oia99o..x..",".wxwopZZZZpo.xw.","..xoaxzpppz9o...", "..opxzpPPppzo9o.",
+        ".o9xzpPoaoPpzao.",".oapzPoia9oPz9o.",".o9zpPoax9oPp8o.",".o8PpPPo9oPPp7o.",
+        ".o79PpPPPPPp97o.","..o8a999999a8o..","...oo877778oo...",".....oooooo....."
+    }));
+
+    internal static Sprite Jewel => jewel ?? (jewel = AbilityHudArt.Render("SelloDeMagia", new[]
+    {
+        ".......oo.......","......oiao......","..w..oaxz9o..x..",".xwx.oxwzZo.xwx.",
+        "..x.oixxzZPo.x..","..oo9xxzzZP9oo..",".o9oazzZPPpao9o.","oia9o9zPPq9o9aio",
+        "o89poo9pp9oopo8o",".o88opo99opo88o.","..ooPoqxxqopoo..","...oPo9aa9oPo...",
+        "....o9o99o9o....",".....ooaaoo.....","......o99o......",".......oo......."
+    }));
+
+    internal static Sprite Journal => journal ?? (journal = AbilityHudArt.Render("LibroDelReto", new[]
+    {
+        ".......w........","...a..xwx...x...","..aaa..x...xwx..","...a........x...",
+        ".oooooo..oooooo.","oiiiiiaooadiiido","oaiiiddooddiiiao","oaxeeddoodaaidao",
+        "oaiidddoodddiiao","oaddeedoodaeedao","oadiiddoodeiddao","o999iadOOdai999o",
+        "oppp99aooa99pZPo","oZZZpp9aa9ppZZPo",".ooooozxxzooooo.","......oooo......"
+    }));
+
+    internal static Sprite PlayRune => playRune ?? (playRune = AbilityHudArt.Render("RunaDeReanudar", new[]
+    {
+        "...oo...........","..oiao.....x....","..owiao...xwx...","..owia9o...x....",
+        "..owiaa9oo......","..owiaaaa9oo....","..owiaa999a9oo..","..owia999999a9o.",
+        "..oiia99999a98o.","..oia9999aa8oo..","..oa99aaa8oo....","..o99aa8oo......",
+        "..o9a98o...x....","..oa98o...xwx...","..o98o.....x....","...oo..........."
+    }));
+
+    internal static Sprite LevelGem => levelGem ?? (levelGem = AbilityHudArt.Render("Nivel", new[]
+    { "..oo..", ".oiao.", "oiyaao", "oaa99o", ".o98o.", "..oo.." }));
+    internal static Sprite Socket => socket ?? (socket = AbilityHudArt.Render("EngasteVacio", new[]
+    { "..LL..", ".LKKL.", "LKKKKL", "LKKKKL", ".LKKL.", "..LL.." }));
+    internal static Sprite Crown => crown ?? (crown = AbilityHudArt.Render("Dominada", new[]
+    { "....n....", "n..nwn..n", "cn.njn.nc", "cjnnbnnjc", "bcjjwjjcb", ".bcnnncb.", ".nnjjjnn.", ".cbbbbbc." }));
+    internal static Sprite Ward => ward ?? (ward = AbilityHudArt.Render("Cerradura", new[]
+    { "..ooooo..", ".o34443o.", ".o2ooo2o.", ".o2o.o2o.", "oLLLLLLLo", "oLqqqppLo", "oLppoppLo", "oLppoppLo", "oLPPPPPLo", ".ooooooo." }));
 
     internal static Sprite Panel => panel ?? (panel = Frame("MedievalPanel",
         0x0B0812, 0x382934, 0x99734E, 0x211723, 0x51414F, 0x211B2C, 0xE0AD69));

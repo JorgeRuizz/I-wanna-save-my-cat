@@ -120,9 +120,16 @@ internal sealed class BlessingCard : MonoBehaviour
     // el sorteo de mejoras del lazo, incluidas las restricciones de nivel.
     internal static bool HasTarget => CandidateStats().Count != 0 || CandidateAbilities().Count != 0;
 
-    internal static bool Grant() => Grant(-1);
+    internal static bool Grant() => Grant(-1, null);
 
-    internal static bool Grant(int chosenArt)
+    /// <summary>Concede una bendicion que VIENE DE UN LUGAR del mundo: la carta
+    /// nace ahi y vuela hasta su sitio (ver `CurseStatusWindow`). Lo usa la
+    /// curacion del Lazo, que pasa el centro de su aro rosa.</summary>
+    internal static bool Grant(Vector2 from) => Grant(-1, from);
+
+    internal static bool Grant(int chosenArt) => Grant(chosenArt, null);
+
+    internal static bool Grant(int chosenArt, Vector2? from)
     {
         if (chosenArt < -1 || chosenArt >= BlessingFolio.Count) return false;
         GameObject player = GameObject.FindWithTag("Player");
@@ -134,7 +141,7 @@ internal sealed class BlessingCard : MonoBehaviour
             if (instance == null) instance = player.AddComponent<BlessingCard>();
         }
 
-        return instance.Roll(chosenArt);
+        return instance.Roll(chosenArt, from);
     }
 
     /// <summary>Termina la bendición ya, devolviendo lo prestado. La llama
@@ -147,7 +154,10 @@ internal sealed class BlessingCard : MonoBehaviour
         instance.remaining = 0f;
     }
 
-    private bool Roll(int chosenArt)
+    /// <summary>`from` viaja hasta aca sin usarse para nada mas que el vuelo
+    /// de la carta: es el punto del mundo donde ocurrio la curacion que la
+    /// gano. Ver `CurseStatusWindow.ShowBlessing`.</summary>
+    private bool Roll(int chosenArt, Vector2? from)
     {
         // El grimorio sellado guarda los niveles reales. Restituirlos antes
         // de elegir la mejora evita prestar niveles ya comprados.
@@ -184,7 +194,7 @@ internal sealed class BlessingCard : MonoBehaviour
         RiftCurse.EndNow();
 
         illustration = chosenArt >= 0 ? chosenArt : illustrations.Next(BlessingFolio.Count);
-        CurseStatusWindow.ShowBlessing(Title, Quote, seconds);
+        CurseStatusWindow.ShowBlessing(Title, Quote, seconds, from);
         CurseStatusWindow.SetRemaining(seconds);
 
         return true;

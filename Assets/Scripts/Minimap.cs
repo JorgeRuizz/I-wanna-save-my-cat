@@ -196,6 +196,16 @@ public class Minimap : MonoBehaviour
         if (live == this) live = null;
     }
 
+    /// <summary>Su esquina de siempre, mas la inclinacion de la composicion
+    /// hacia la derecha (ver `HudLean`). En un metodo porque el minimapa se
+    /// planta en DOS sitios —al armarse y al volver del mapa grande— y si uno
+    /// de los dos se olvidara del corrimiento, el minimapa saltaria de lugar al
+    /// cerrar el mapa.</summary>
+    private Vector2 HomeCorner()
+    {
+        return anchoredPosition + Vector2.right * HudLean.For(this);
+    }
+
     private void BuildUI(Transform canvas)
     {
         Sprite terrain = BakeTerrain();
@@ -206,7 +216,7 @@ public class Minimap : MonoBehaviour
         frameRect.anchorMin = Vector2.zero;
         frameRect.anchorMax = Vector2.zero;
         frameRect.pivot = Vector2.zero;
-        frameRect.anchoredPosition = anchoredPosition;
+        frameRect.anchoredPosition = HomeCorner();
         frameRect.sizeDelta = new Vector2(viewSize, viewSize);
 
         // Sin sprite (de relleno plano) a propósito — a diferencia del
@@ -354,7 +364,7 @@ public class Minimap : MonoBehaviour
             frameRect.anchorMin = Vector2.zero;
             frameRect.anchorMax = Vector2.zero;
             frameRect.pivot = Vector2.zero;
-            frameRect.anchoredPosition = anchoredPosition;
+            frameRect.anchoredPosition = HomeCorner();
             frameRect.sizeDelta = new Vector2(viewSize, viewSize);
         }
 

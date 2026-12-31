@@ -925,6 +925,16 @@ public static class GameLanguage
             "Revisa la operación.", "Check the operation.", "Vuelve a intentarlo.", "Try again.");
         Add(map, "CIRCUITO EN PAUSA", "CIRCUIT PAUSED");
 
+        // El cartel del trazo torcido (ver `CircuitCodeMiniGame`).
+        Add(map,
+            "Orden equivocado: conectaste", "Wrong order: you connected",
+            "donde iba", "where you needed",
+            "el primer número", "the first number",
+            "el signo", "the sign",
+            "el segundo número", "the second number",
+            "el igual", "the equals sign",
+            "el resultado", "the result");
+
         // Los dos botones de silencio del menú (ver `MenuPanelUI.Explain`).
         Add(map,
             "Silenciar el walkie-talkie", "Mute the walkie-talkie",
