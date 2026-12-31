@@ -477,7 +477,7 @@ public class SwitchableAbilityButtons : MonoBehaviour
         iconRect.SetParent(rect, false);
         iconRect.sizeDelta = Vector2.one * (ButtonSize * 0.8f);
         Image art = icon.GetComponent<Image>();
-        art.sprite = PlayerBeltRadioVisual.HudIcon;
+        art.sprite = WalkieRadioArt.Icon(WalkieRadioArt.Glyph.Receiver);
         art.preserveAspect = true;
         art.raycastTarget = false;
 

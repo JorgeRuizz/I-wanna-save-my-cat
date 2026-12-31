@@ -127,7 +127,7 @@ internal static class BalanceBookArt
                     Point(x + u, y + v, rgb);
         }
 
-        internal Sprite Finish(string name, float pixelsPerUnit = 50f)
+        internal Sprite Finish(string name, float pixelsPerUnit = 50f, float border = 0f)
         {
             Texture2D texture = new Texture2D(w, h, TextureFormat.RGBA32, false)
             {
@@ -136,7 +136,8 @@ internal static class BalanceBookArt
             texture.SetPixels32(pixels);
             texture.Apply(false, true);
             Sprite sprite = Sprite.Create(texture, new Rect(0, 0, w, h),
-                new Vector2(0.5f, 0.5f), pixelsPerUnit, 0, SpriteMeshType.FullRect);
+                new Vector2(0.5f, 0.5f), pixelsPerUnit, 0, SpriteMeshType.FullRect,
+                new Vector4(border, border, border, border));
             sprite.name = name;
             return sprite;
         }

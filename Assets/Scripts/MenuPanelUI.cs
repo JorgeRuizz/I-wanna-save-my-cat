@@ -155,7 +155,7 @@ public class MenuPanelUI : MonoBehaviour
         CacheSocialTab("FacebookSeguir");
         CacheSocialTab("TikTokSeguir");
         CacheSocialTab("YouTubeSeguir");
-        EnsureRadioMuteButton();
+        EnsureMuteButtons();
     }
 
     private static void ForceReadableText(GameObject menuPanelObj)
@@ -633,7 +633,12 @@ public class MenuPanelUI : MonoBehaviour
         foreach (Transform child in panelRect)
         {
             if (!child.gameObject.activeSelf) continue;
-            if (child.name == TitleBarName || child.name == "RadioMuteMenu") continue;
+            if (child.name == TitleBarName) continue;
+
+            // Los dos botones de silencio cuelgan POR FUERA del panel, debajo
+            // de las pestañas sociales: si entraran a la medida, el panel
+            // crecería para taparlos.
+            if (child.name == RadioMuteName || child.name == SfxMuteName) continue;
 
             RectTransform rect = child as RectTransform;
             if (rect == null || rect == panelFrame || socialTabs.Contains(rect)) continue;
@@ -677,8 +682,9 @@ public class MenuPanelUI : MonoBehaviour
         panelFrame.anchoredPosition = contentCenter;
         panelFrame.sizeDelta = wanted;
         PlaceSocialTabs(beside, socialWidth, contentCenter, wanted);
-        PlaceRadioMute();
+        PlaceMuteButtons();
         RefreshRadioMute();
+        RefreshSfxMute();
     }
 
     private void FitStatsBackdrop()
@@ -1072,8 +1078,18 @@ public class MenuPanelUI : MonoBehaviour
     private const float TouchViewportWidth = TouchWidth + 44f;
     private const float StatIconGutter = 30f;
     private const float TabGap = 7f;
+    private const string RadioMuteName = "RadioMuteMenu";
+    private const string SfxMuteName = "SfxMuteMenu";
+
+    /// <summary>Lo que separa a los dos botones de silencio. Seis píxeles: lo
+    /// justo para que se lean como dos botones y no como una barra partida, sin
+    /// que parezcan de dos filas distintas.</summary>
+    private const float MuteGap = 6f;
+
     private Image radioMuteIcon;
     private bool lastRadioMuted;
+    private Image sfxMuteIcon;
+    private bool lastSfxMuted;
     private const float TabMargin = 10f;
 
     private int layoutSignature = -1;
@@ -1256,29 +1272,70 @@ public class MenuPanelUI : MonoBehaviour
         if (label.resizeTextForBestFit) label.resizeTextMaxSize = size;
     }
 
-    private void EnsureRadioMuteButton()
+    /// <summary>Los dos botones de silencio del menú: la radio y los efectos.
+    ///
+    /// Pedido: "en menú hay que añadir a un lado del botón silenciar walkie
+    /// talkie, otro para mutear sonidos, a los 2 hay que aplicarles un hover a
+    /// pocas palabras que diferencie entre los 2 botones y ponerles diferente
+    /// sprite pero a un lado y siguiendo el mismo estilo homologado".
+    ///
+    /// SON DOS INTERRUPTORES Y NO UNO porque apagan cosas distintas: el walkie
+    /// es la música de fondo y el otro son los golpes, el arco y el látigo (ver
+    /// `SoundMute`). Quien baja uno casi nunca quiere bajar el otro.
+    ///
+    /// El walkie SE QUEDA DONDE ESTABA y el de efectos entra a su izquierda:
+    /// quien ya sabía dónde apretar para callar la radio lo sigue encontrando
+    /// en el mismo lugar. Y hacia la izquierda, no hacia afuera, porque de ese
+    /// lado ya están las tres pestañas sociales — la pareja crece por debajo de
+    /// algo que ya entra en la pantalla y no por un borde libre.</summary>
+    private void EnsureMuteButtons()
     {
         if (menuPanel == null) return;
-        GameObject root = new GameObject("RadioMuteMenu", typeof(RectTransform), typeof(Image), typeof(Button));
+
+        radioMuteIcon = BuildMuteButton(RadioMuteName, "Walkie",
+            () => { PlayerHeadphoneMusic.ToggleRadioMute(); RefreshRadioMute(); });
+        sfxMuteIcon = BuildMuteButton(SfxMuteName, "Bocina",
+            () => { SoundMute.Toggle(); RefreshSfxMute(); });
+
+        // Al revés del estado real, para que el primer `Refresh` entre: los dos
+        // salen del molde sin sprite y sin cartel.
+        lastRadioMuted = !PlayerHeadphoneMusic.RadioMuted;
+        lastSfxMuted = !SoundMute.Muted;
+
+        RefreshRadioMute();
+        RefreshSfxMute();
+    }
+
+    /// <summary>El molde de los dos: misma chapa, mismo tamaño, mismo ícono de
+    /// 22 adentro de un botón de 32. "El mismo estilo homologado" del pedido es
+    /// esto — un solo molde en vez de dos botones parecidos escritos aparte,
+    /// que es como se terminan despegando.</summary>
+    private Image BuildMuteButton(string name, string iconName, System.Action onClick)
+    {
+        GameObject root = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
         RectTransform rect = (RectTransform)root.transform;
         rect.SetParent(menuPanel.transform, false);
         rect.sizeDelta = new Vector2(32f, 32f);
-        // El boton de la radio tambien vive adentro del panel, asi que lleva
-        // la misma chapa que el resto. Su color lo pone el simbolo.
+
+        // Viven adentro del panel, asi que llevan la misma chapa que el resto.
+        // Su color lo pone el simbolo.
         Image plate = root.GetComponent<Image>();
         AbilityHudArt.StylePlate(plate, AbilityHudArt.PlateOn);
+
         Button button = root.GetComponent<Button>();
         button.targetGraphic = plate;
-        button.onClick.AddListener(() => { PlayerHeadphoneMusic.ToggleRadioMute(); RefreshRadioMute(); });
-        GameObject icon = new GameObject("Bocina", typeof(RectTransform), typeof(Image));
+        button.onClick.AddListener(() => onClick());
+
+        GameObject icon = new GameObject(iconName, typeof(RectTransform), typeof(Image));
         RectTransform ir = (RectTransform)icon.transform;
         ir.SetParent(rect, false);
         ir.anchorMin = ir.anchorMax = ir.pivot = new Vector2(0.5f, 0.5f);
         ir.sizeDelta = new Vector2(22f, 22f);
-        radioMuteIcon = icon.GetComponent<Image>();
-        radioMuteIcon.raycastTarget = false;
-        lastRadioMuted = !PlayerHeadphoneMusic.RadioMuted;
-        RefreshRadioMute();
+
+        Image image = icon.GetComponent<Image>();
+        image.raycastTarget = false;
+
+        return image;
     }
 
     private void RefreshRadioMute()
@@ -1286,17 +1343,51 @@ public class MenuPanelUI : MonoBehaviour
         bool muted = PlayerHeadphoneMusic.RadioMuted;
         if (radioMuteIcon == null || lastRadioMuted == muted) return;
         lastRadioMuted = muted;
-        radioMuteIcon.sprite = QuickShopIconFactory.Speaker(20, Color.white, muted);
+        radioMuteIcon.sprite = QuickShopIconFactory.Walkie(20, Color.white, muted);
+        Explain(radioMuteIcon, muted ? "Prender el walkie-talkie" : "Silenciar el walkie-talkie");
     }
 
-    private void PlaceRadioMute()
+    private void RefreshSfxMute()
+    {
+        bool muted = SoundMute.Muted;
+        if (sfxMuteIcon == null || lastSfxMuted == muted) return;
+        lastSfxMuted = muted;
+        sfxMuteIcon.sprite = QuickShopIconFactory.Speaker(20, Color.white, muted);
+        Explain(sfxMuteIcon, muted ? "Prender los efectos de sonido" : "Silenciar los efectos de sonido");
+    }
+
+    /// <summary>El cartelito de "pocas palabras" que distingue a los dos.
+    ///
+    /// Se vuelve a colgar en cada cambio de estado y no una sola vez al nacer,
+    /// porque el texto DICE QUE VA A PASAR al apretar: callado, el botón ya no
+    /// ofrece silenciar sino prender. Y de paso el cartel se rearma en el
+    /// idioma de ahora si el jugador lo cambió.
+    ///
+    /// ARRIBA DEL BOTÓN: estos dos cuelgan por debajo de las pestañas
+    /// sociales, que es lo último que hay antes del borde de la pantalla.
+    /// Debajo de ellos no hay dónde poner un cartel.</summary>
+    private static void Explain(Image icon, string message)
+    {
+        HoverTip.Attach(icon.transform.parent.gameObject,
+            GameLanguage.Translate(message), 210f, above: true);
+    }
+
+    private void PlaceMuteButtons()
     {
         if (radioMuteIcon == null || socialTabs.Count == 0) return;
-        RectTransform button = (RectTransform)radioMuteIcon.transform.parent;
+
+        RectTransform radio = (RectTransform)radioMuteIcon.transform.parent;
         RectTransform last = socialTabs[socialTabs.Count - 1];
-        button.anchorMin = button.anchorMax = button.pivot = new Vector2(0.5f, 0.5f);
-        button.anchoredPosition = last.anchoredPosition
-            + new Vector2(0f, -last.sizeDelta.y * 0.5f - 5f - button.sizeDelta.y * 0.5f);
+        radio.anchorMin = radio.anchorMax = radio.pivot = new Vector2(0.5f, 0.5f);
+        radio.anchoredPosition = last.anchoredPosition
+            + new Vector2(0f, -last.sizeDelta.y * 0.5f - 5f - radio.sizeDelta.y * 0.5f);
+
+        if (sfxMuteIcon == null) return;
+
+        RectTransform sfx = (RectTransform)sfxMuteIcon.transform.parent;
+        sfx.anchorMin = sfx.anchorMax = sfx.pivot = new Vector2(0.5f, 0.5f);
+        sfx.anchoredPosition = radio.anchoredPosition
+            - new Vector2(radio.sizeDelta.x * 0.5f + MuteGap + sfx.sizeDelta.x * 0.5f, 0f);
     }
 
     private void CacheSocialTab(string name)

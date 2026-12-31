@@ -318,7 +318,7 @@ public class EnergyCenterEffects : MonoBehaviour, IKnockbackable
     /// <summary>Pública para que `LevelExitDoor` pueda descartar a un
     /// Centro recién explotado al decidir si "hay un Centro cerca" — uno
     /// muerto no debería poder abrir la puerta.</summary>
-    public bool IsAlive => !isDead;
+    public bool IsAlive => !isDead && !wentDownAhead;
     public bool IsBookReadingLocked => bookReadingLocked;
     public bool IsBookReadingAbsorbed => bookReadingAbsorbed;
 
@@ -818,7 +818,10 @@ public class EnergyCenterEffects : MonoBehaviour, IKnockbackable
 
     private void Update()
     {
-        if (isDead || isVortexSucked) return;
+        // `wentDownAhead` corta como la muerte aunque no sea muerte: el Centro
+        // que ya bajo no flota, no chispea ni se vuelve a caer al mismo pozo
+        // (ver `WaitBelowForNextFloor`).
+        if (isDead || isVortexSucked || wentDownAhead) return;
 
         // EL LIBRO CORTA EL IMPULSO, NO LA CUERDA. El Centro absorbido sigue
         // enlazado: se ve el lazo saliendo del libro y siguiendo al jugador.
@@ -3008,6 +3011,11 @@ public class EnergyCenterEffects : MonoBehaviour, IKnockbackable
         ReportedHoleFall = true;
         ReportedHoleFallCell = cell;
 
+        // ¿ES LA BAJADA? Se decide ACA, con la celda en la mano, y no al final
+        // de la caida: cuando la animacion termina, `restPosition` ya es el
+        // fondo del pozo y preguntar por esa celda daria cualquier cosa.
+        holeFallIsTheWayDown = TutorialHoleSite.IsTheWayDown(cell);
+
         isFallingIntoHole = true;
         holeFallTimer = 0f;
         holeFallStart = restPosition;
@@ -3075,10 +3083,74 @@ public class EnergyCenterEffects : MonoBehaviour, IKnockbackable
 
         HoleFall.SpawnImpact(holeFallImpact, holeFallIntoLava);
 
+        // ====================== POR LA BAJADA NO SE MUERE ======================
+        //
+        // Reporte: "en tutorial cuando player empuja al centro por el hueco
+        // para pasar al nivel 1 (...) el pulso detecta como si murio por caida
+        // de hueco, pero en este caso en particular no deberia; el centro lo
+        // espera abajo vivo y con pulso animado".
+        //
+        // Y tenia toda la razon de ser un reporte: ese empujon es EL EJERCICIO
+        // FINAL del tutorial, el gato te felicita ("ya esta abajo
+        // esperandote")... y al mismo tiempo el HUD contaba que lo acababas de
+        // perder, con el planeta del pulso reventando en pedazos. Dos lecturas
+        // opuestas del mismo acierto.
+        if (holeFallIsTheWayDown)
+        {
+            WaitBelowForNextFloor();
+            return;
+        }
+
         // La inmunidad de respawn se comprobó antes de avanzar la caída.
         // Una caída válida termina aunque haya otra defensa temporal activa.
         if (health != null) health.Kill(HoleFallSourceName, true);
         if (health == null || health.CurrentHealth > 0) CancelHoleFall();
+    }
+
+    /// <summary>Si el pozo al que esta cayendo es la bajada al piso siguiente.
+    /// Lo contesta `TutorialHoleSite` y se guarda al empezar la caida.</summary>
+    private bool holeFallIsTheWayDown;
+
+    /// <summary>Si ya bajo por delante del jugador. No esta muerto: no esta
+    /// AQUI.</summary>
+    private bool wentDownAhead;
+
+    /// <summary>Se adelanta al piso de abajo: se termina de hundir y deja de
+    /// estar en este nivel, pero SIN MORIRSE.
+    ///
+    /// ====================== QUE SE APAGA Y QUE NO ======================
+    ///
+    /// La vida NO se toca, y es todo el punto: el pulso del HUD se anima
+    /// mientras el Centro tenga vida (`TopHud` se lo empuja a `EarthPulseMini`
+    /// cada cuadro), asi que dejarla quieta es exactamente "lo espera abajo
+    /// vivo y con pulso animado".
+    ///
+    /// Lo que si se apaga es todo lo que lo ata a ESTE piso: el cuerpo —que ya
+    /// se hundio girando—, los colliders y el registro de objetivo, para que
+    /// nada lo pueda empujar, golpear ni enlazar dentro del pozo; y la cuerda,
+    /// que colgando de un pozo vacio se lee como un error.
+    ///
+    /// Y `IsAlive` pasa a decir que no. Suena contradictorio al lado de la vida
+    /// intacta, pero es lo correcto: todo el que pregunta eso —el campo de
+    /// ralentizacion, la esquiva, los libros, los goblins aliados— esta
+    /// preguntando "¿lo tengo aca para trabajar con el?", y la respuesta es
+    /// que no, se adelanto.</summary>
+    private void WaitBelowForNextFloor()
+    {
+        wentDownAhead = true;
+        isFallingIntoHole = false;
+
+        FinishYoYo(true);
+        HideBodyForDeath();
+
+        Collider2D[] bodies = GetComponentsInChildren<Collider2D>(true);
+        for (int i = 0; i < bodies.Length; i++)
+        {
+            if (bodies[i] != null) bodies[i].enabled = false;
+        }
+
+        Targetable targetable = GetComponent<Targetable>();
+        if (targetable != null) targetable.enabled = false;
     }
 
     /// <summary>Deshace una caída que no terminó en muerte y devuelve al

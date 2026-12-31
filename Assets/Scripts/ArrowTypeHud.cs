@@ -336,8 +336,14 @@ public class ArrowTypeHud : MonoBehaviour
     /// La distancia se mide en puntos de interfaz y es generosa a proposito:
     /// apuntar a una barra de seis puntos de ancho es incomodo, asi que se
     /// enciende bastante antes de que el puntero la toque.</summary>
-    private const float IdleScrollbarAlpha = 0.35f;
+    private const float IdleScrollbarAlpha = 0.22f;
     private const float NearScrollbarDistance = 48f;
+
+    /// <summary>Lo que mide la barra de esta rejilla y cuanto se separa del
+    /// borde. Entre las dos suman 5, y el relleno del grid es 6: la barra cabe
+    /// en el margen vacio sin pisar ninguna celda.</summary>
+    private const float SlimBarWidth = 4f;
+    private const float SlimBarInset = 1f;
 
     /// <summary>Alto de una fila con su separación. El alto del panel sale de
     /// acá y del relleno del grid, que es lo que hace que esta cuenta no se
@@ -402,7 +408,23 @@ public class ArrowTypeHud : MonoBehaviour
         scroll.movementType = ScrollRect.MovementType.Clamped;
         scroll.scrollSensitivity = 25f;
 
-        scrollbar = ShopRowListBuilder.BuildScrollbar(viewport);
+        // ====================== FLACA Y PEGADA AL BORDE ======================
+        //
+        // Pedido: "el container de tipos de flechas hay que hacerlo menos
+        // invasivo y si se puede semitransparente y muy delgado para que no se
+        // encime a los sprites de las flechas".
+        //
+        // La barra de siempre mide 12 y se separa 8 del borde: ocupa desde el
+        // punto 8 al 20 contando desde la derecha, y la ultima columna de
+        // celdas termina en el 6. O sea que se montaba SIEMPRE encima de la
+        // tercera flecha, no por poco.
+        //
+        // Con 4 de ancho pegada a 1 del borde ocupa del 1 al 5, y el relleno
+        // del grid son 6: la barra entra ENTERA en el margen que la rejilla ya
+        // dejaba vacio. No es que estorbe menos — es que deja de tocar las
+        // celdas.
+        scrollbar = ShopRowListBuilder.BuildScrollbar(viewport, SlimBarWidth, SlimBarInset);
+        FlattenScrollbarTrack();
         scroll.verticalScrollbar = scrollbar;
         scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.Permanent;
 
@@ -440,6 +462,29 @@ public class ArrowTypeHud : MonoBehaviour
         }
 
         RefreshAll();
+    }
+
+    /// <summary>Le saca el marco de madera al riel de la barra.
+    ///
+    /// El riel de `ShopRowListBuilder` lleva el sprite de ranura del menu
+    /// medieval, que es un marco de nueve pedazos pensado para una barra de
+    /// doce puntos. Estirado a cuatro, los pedazos de las esquinas se pisan
+    /// entre si y lo que queda es una mancha, no un riel.
+    ///
+    /// Asi que en esta rejilla el riel es un rectangulo liso y casi
+    /// transparente — apenas una guia para saber por donde corre el agarre —,
+    /// que ademas es lo que pide el "menos invasivo". El agarre dorado no se
+    /// toca: ese SI tiene que verse.</summary>
+    private void FlattenScrollbarTrack()
+    {
+        if (scrollbar == null) return;
+
+        Image rail = scrollbar.GetComponent<Image>();
+        if (rail == null) return;
+
+        rail.sprite = null;
+        rail.type = Image.Type.Simple;
+        rail.color = new Color(1f, 1f, 1f, 0.10f);
     }
 
     /// <summary>Enciende la barra cuando el puntero se le acerca.

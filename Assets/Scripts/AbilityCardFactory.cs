@@ -161,7 +161,7 @@ public static class AbilityCardFactory
     }
 
     /// <summary>Carga una habilidad en la carta.</summary>
-    public static void Fill(Card card, SpecialAbilityType type, string effectLine)
+    public static void Fill(Card card, SpecialAbilityType type, string effectLine, Sprite icon = null)
     {
         if (card == null) return;
 
@@ -176,7 +176,7 @@ public static class AbilityCardFactory
         card.Name.color = InkOver(family.Light);
         card.Effect.text = effectLine;
 
-        card.Art.sprite = AbilityIconRegistry.Get(type, 96);
+        card.Art.sprite = icon != null ? icon : AbilityIconRegistry.Get(type, 96);
         card.Art.enabled = card.Art.sprite != null;
     }
 

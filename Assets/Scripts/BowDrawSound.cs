@@ -160,6 +160,7 @@ public static class BowDrawSound
         source.spatialBlend = 0f;
         source.volume = Volume;
 
-        return source;
+        // Ver `SoundMute`: el botón de efectos del menú también calla el arco.
+        return SoundMute.Register(source);
     }
 }

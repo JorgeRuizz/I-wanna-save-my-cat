@@ -442,6 +442,12 @@ internal sealed class BlessingCard : MonoBehaviour
         extra = Mathf.Min(max - owned, instance.grantedLevels);
     }
 
+    internal static int WithoutBlessing(SpecialAbilityType type, int level)
+    {
+        return Active && instance.kind == BlessingTargetKind.Ability && instance.ability == type
+            ? Mathf.Min(level, instance.abilityLevelBefore) : level;
+    }
+
     internal static void PreservePermanentUpgrade(SpecialAbilityType type, int amount)
     {
         if (!Active || instance.kind != BlessingTargetKind.Ability || instance.ability != type) return;

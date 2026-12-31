@@ -82,6 +82,7 @@ public static class AbilityUpgradeRegistry
         {
             case SpecialAbilityType.Latigo: PlayerProgress.WhipUpgradePurchases = next; break;
             case SpecialAbilityType.NinjaDelSol: PlayerProgress.SunNinjaUpgradePurchases = next; break;
+            case SpecialAbilityType.Proyectada: PlayerProgress.ProjectedBeamUpgradePurchases = next; break;
             case SpecialAbilityType.Escudo: PlayerProgress.ShieldUpgradePurchases = next; break;
             case SpecialAbilityType.Boomerang: PlayerProgress.BoomerangUpgradePurchases = next; break;
             case SpecialAbilityType.LluviaDeMeteoros: PlayerProgress.MeteorRainUpgradePurchases = next; break;

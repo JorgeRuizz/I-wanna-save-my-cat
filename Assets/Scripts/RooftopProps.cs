@@ -453,6 +453,10 @@ public static class RooftopProps
         if (generator != null)
         {
             generator.CarveTutorialExitHole(cell);
+
+            // Y se anota cuales son sus celdas: por este hueco se BAJA, y el
+            // Centro empujado adentro no se muere. Ver `TutorialHoleSite`.
+            TutorialHoleSite.Opened(cell);
             return;
         }
 

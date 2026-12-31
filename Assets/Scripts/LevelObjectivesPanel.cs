@@ -1045,6 +1045,32 @@ public class LevelObjectivesPanel : MonoBehaviour
         }
     }
 
+    /// <summary>Cuanto ocupa la hoja contando desde el borde DERECHO del
+    /// Canvas: su ancho mas el margen con el que se despega del borde. Cero
+    /// cuando no esta a la vista.
+    ///
+    /// Es el companero de `TopFromBottom` y existe por lo mismo: la hoja crece
+    /// hacia el medio de la pantalla y quien crezca hacia el mismo medio tiene
+    /// que saber hasta donde puede. Hoy lo lee la barra de charla del gato
+    /// (`CatDialogue`), que se apoya abajo y llegaba a meterse debajo de la
+    /// hoja.
+    ///
+    /// LOS DOS NUMEROS JUNTOS DAN LA ESQUINA: con el alto se sabe si la hoja
+    /// llega siquiera a la altura del que pregunta —plegada no llega— y con el
+    /// ancho, cuanto hay que correrse. Preguntar solo por el ancho obligaria a
+    /// esquivarla incluso cuando esta plegada al ras del piso.</summary>
+    public static float WidthFromRight
+    {
+        get
+        {
+            if (instance == null || instance.root == null || instance.rect == null) return 0f;
+
+            return instance.root.activeSelf
+                ? RightMargin + instance.rect.sizeDelta.x
+                : 0f;
+        }
+    }
+
     private void ToggleExpanded()
     {
         if (waitingForFirstLevelIntro || SaveSlotPanel.IsNamingRun) return;

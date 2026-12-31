@@ -103,6 +103,14 @@ public class SpiderSpawner : MonoBehaviour
     /// una araña: las patas pasan por encima de las cosas.</summary>
     private const float SpiderColliderRadiusCells = 0.30f;
 
+    /// <summary>El lado de la ZONA DE DAÑO, que es otra cosa que el cuerpo
+    /// físico de arriba: solo la usan los proyectiles y no choca con nada.
+    ///
+    /// Más grande que el dibujo del cuerpo (0,55) para que apuntarle al medio
+    /// no sea exigente, y más chica que las patas para que no se pueda acertar
+    /// al aire que hay entre ellas.</summary>
+    private const float SpiderHurtboxCells = 0.78f;
+
     /// <summary>Y cuánto más rápida. Entre la Rata y el Goblin: se mueve como
     /// bicho, no como soldado.</summary>
     private const float SpiderSpeedMultiplier = 1.45f;
@@ -510,6 +518,34 @@ public class SpiderSpawner : MonoBehaviour
                 }
             }
         }
+
+        // ====================== Y LAS FLECHAS LE PEGAN A LO QUE SE VE ======================
+        //
+        // Reporte: "la araña evade demasiadas flechas y es difícil golpearla".
+        //
+        // AGRANDAR EL COLLIDER DE ARRIBA HABRIA SIDO EL ERROR. Ese es el cuerpo
+        // FISICO, y el comentario de `SpiderColliderRadiusCells` explica por qué
+        // es chico a propósito: con un cuerpo más ancho que el núcleo la Araña
+        // se traba contra cada mueble y cada esquina, que es un defecto que ya
+        // se arregló una vez. Además empujaría al jugador desde más lejos de lo
+        // que el dibujo justifica.
+        //
+        // Se hace como en la Calavera, que tenía exactamente este problema (ver
+        // `SkeletonSpawner`): una ZONA DE DAÑO aparte, que es un trigger y no
+        // choca con nada, y que `Arrow` resuelve hacia el `Health` del padre.
+        // Así el disparo se vuelve más generoso sin tocar ni la navegación, ni
+        // el empuje, ni la vida, ni las patas.
+        //
+        // LA MEDIDA. El cuerpo visible mide `SpiderWidthInCells` (0,55) y el
+        // collider físico 0,60 de diámetro. La zona de daño va a 0,78: un 42%
+        // más que el dibujo del cuerpo, y todavía muy por dentro de las patas,
+        // que se estiran bastante más allá. "Modestamente", como pedía el plan.
+        //
+        // Se divide por `scale` porque `ConfigureProjectileHurtbox` habla en
+        // unidades del sprite y el hijo hereda la escala del cuerpo.
+        if (scale > 0.001f)
+            spider.ConfigureProjectileHurtbox(
+                Vector2.one * (SpiderHurtboxCells / scale), Vector2.zero);
 
         // EL DIBUJO. Se le fuerza el animador procedural a `Spider` y se le
         // saca el Animator real, si traía uno: el del Goblin Espada reproduce

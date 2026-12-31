@@ -154,10 +154,12 @@ public enum SpecialAbilityType
 
     /// <summary>"Latigo" (ver `WhipAbility`) — PASIVA: cada tantos segundos
     /// suelta una tanda de latigazos rectos, uno por direccion, empezando por
-    /// donde mira el mago. Pega lo mismo que la daga (y sube con su misma
-    /// mejora); lo que aporta es cubrir la espalda. Mejora propia de 5
-    /// niveles: velocidad, alcance y cooldown en cada nivel, y en el 5 se
-    /// suman las diagonales.</summary>
+    /// donde mira el mago. Pega el TRIPLE que la daga (y sube con su misma
+    /// mejora) pero tarda el triple en volver, asi que el danio por segundo es
+    /// el de siempre: lo que aporta es cubrir la espalda con un golpe que se
+    /// siente. Mejora propia de 5 niveles: velocidad, alcance y cooldown en
+    /// cada nivel, y en el 5 se suman las diagonales. Suena en cada latigazo
+    /// (ver `WhipSound`), que es de donde salio lo del triple.</summary>
     Latigo = 35,
     CentroYoYo = 36,
 

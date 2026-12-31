@@ -235,7 +235,7 @@ public class Shop : MonoBehaviour
     [SerializeField] private LevelPipBar cobraUpgradePipBar;
 
     [Header("Látigo (un solo botón, 5 niveles — velocidad, alcance y cooldown mejoran en CADA nivel; el 5 suma las diagonales. Ver WhipAbility)")]
-    [Tooltip("Barato: el Látigo pega lo mismo que la daga y su gracia es la cobertura, no el daño. Cada nivel se nota igual porque los tres números suben juntos.")]
+    [Tooltip("Barato: el Látigo pega el triple que la daga pero tarda el triple en volver (mismo daño por segundo), y su gracia es la cobertura. Cada nivel se nota igual porque los tres números suben juntos.")]
     [SerializeField] private int whipUpgradeBaseCost = 30;
     [SerializeField] private float whipUpgradeCostGrowth = 1.5f;
     [SerializeField] private Text whipUpgradeCostText;
@@ -353,6 +353,11 @@ public class Shop : MonoBehaviour
     private int CurrentVampireCompanionUpgradeCost => ComputeCost(vampireCompanionUpgradeBaseCost, vampireCompanionUpgradeCostGrowth, PlayerProgress.VampireCompanionUpgradePurchases);
     private int CurrentCobraUpgradeCost => ComputeCost(cobraUpgradeBaseCost, cobraUpgradeCostGrowth, PlayerProgress.CobraUpgradePurchases);
     private int CurrentWhipUpgradeCost => ComputeCost(whipUpgradeBaseCost, whipUpgradeCostGrowth, PlayerProgress.WhipUpgradePurchases);
+    [SerializeField] private int projectedBeamBaseCost = 35;
+    [SerializeField] private float projectedBeamGrowth = 1.5f;
+    private int BeamPurchases => BlessingCard.WithoutBlessing(SpecialAbilityType.Proyectada,
+        LuckyCatBuff.OwnedUpgradeLevel(SpecialAbilityType.Proyectada));
+    private int BeamUpgradeCost => ComputeCost(projectedBeamBaseCost, projectedBeamGrowth, BeamPurchases);
     private int CurrentSunNinjaUpgradeCost => ComputeCost(sunNinjaUpgradeBaseCost, sunNinjaUpgradeCostGrowth, PlayerProgress.SunNinjaUpgradePurchases);
     private int CurrentShieldUpgradeCost => ComputeCost(shieldUpgradeBaseCost, shieldUpgradeCostGrowth, PlayerProgress.ShieldUpgradePurchases);
     private int CurrentIceBlizzardUpgradeCost => ComputeCost(iceBlizzardUpgradeBaseCost, iceBlizzardUpgradeCostGrowth, PlayerProgress.IceBlizzardUpgradePurchases);
@@ -553,6 +558,7 @@ public class Shop : MonoBehaviour
             new ShopRowData { isLocked = () => !AbilityPickup.IsOwned(SpecialAbilityType.TormentaElectrica), label = "Tormenta Eléctrica", icon = AbilityHudArt.Get(SpecialAbilityType.TormentaElectrica, ShopRowIconSize), getCost = () => CurrentLightningStormUpgradeCost, getPurchases = () => PlayerProgress.LightningStormUpgradePurchases, maxLevel = abilityMaxUpgradeLevel, buy = BuyLightningStormUpgrade },
             new ShopRowData { isLocked = () => !AbilityPickup.IsOwned(SpecialAbilityType.OrbeOrbital), label = "Orbe Orbital", icon = AbilityHudArt.Get(SpecialAbilityType.OrbeOrbital, ShopRowIconSize), getCost = () => CurrentOrbitalOrbsUpgradeCost, getPurchases = () => PlayerProgress.OrbitalOrbsUpgradePurchases, maxLevel = abilityMaxUpgradeLevel, buy = BuyOrbitalOrbsUpgrade },
             new ShopRowData { isLocked = () => !AbilityPickup.IsOwned(SpecialAbilityType.Cobra), label = "Cobra", icon = AbilityHudArt.Get(SpecialAbilityType.Cobra, ShopRowIconSize), getCost = () => CurrentCobraUpgradeCost, getPurchases = () => PlayerProgress.CobraUpgradePurchases, maxLevel = abilityMaxUpgradeLevel, buy = BuyCobraUpgrade },
+            new ShopRowData { isLocked = () => !AbilityPickup.IsOwned(SpecialAbilityType.Proyectada), label = "Proyectada", icon = AbilityHudArt.Get(SpecialAbilityType.Proyectada, ShopRowIconSize), isVisible = () => AbilityPickup.IsOwned(SpecialAbilityType.Proyectada), getCost = () => BeamUpgradeCost, getPurchases = () => BeamPurchases, maxLevel = abilityMaxUpgradeLevel, buy = BuyProjectedBeamUpgrade },
             new ShopRowData { isLocked = () => !AbilityPickup.IsOwned(SpecialAbilityType.NinjaDelSol), label = "Ninja del Sol", icon = AbilityHudArt.Get(SpecialAbilityType.NinjaDelSol, ShopRowIconSize), getCost = () => CurrentSunNinjaUpgradeCost, getPurchases = () => PlayerProgress.SunNinjaUpgradePurchases, maxLevel = abilityMaxUpgradeLevel, buy = BuySunNinjaUpgrade },
             new ShopRowData { isLocked = () => !AbilityPickup.IsOwned(SpecialAbilityType.Latigo), label = "Látigo", icon = AbilityHudArt.Get(SpecialAbilityType.Latigo, ShopRowIconSize), getCost = () => CurrentWhipUpgradeCost, getPurchases = () => PlayerProgress.WhipUpgradePurchases, maxLevel = abilityMaxUpgradeLevel, buy = BuyWhipUpgrade },
             new ShopRowData { isLocked = () => !AbilityPickup.IsOwned(SpecialAbilityType.Escudo), label = "Escudo", icon = AbilityHudArt.Get(SpecialAbilityType.Escudo, ShopRowIconSize), getCost = () => CurrentShieldUpgradeCost, getPurchases = () => PlayerProgress.ShieldUpgradePurchases, maxLevel = abilityMaxUpgradeLevel, buy = BuyShieldUpgrade },
@@ -640,7 +646,10 @@ public class Shop : MonoBehaviour
     /// dentro de este menú).</summary>
     public void Open()
     {
-        if (LevelIntroSequence.BlocksGameplay || FullScreenPanels.TrapOpen) return;
+        // `BlocksMenu` y no `BlocksGameplay`: durante el paseo de cámara del
+        // principio el jugador no maneja al mago, pero SI puede pausar. Ver
+        // `LevelIntroSequence.BlocksMenu`.
+        if (LevelIntroSequence.BlocksMenu || FullScreenPanels.TrapOpen) return;
         Open(pauseNow: true);
     }
 
@@ -802,7 +811,9 @@ public class Shop : MonoBehaviour
     /// muestra el panel de compras y oculta el menú mientras tanto.</summary>
     public void OpenShop()
     {
-        if (LevelIntroSequence.BlocksGameplay || FullScreenPanels.TrapOpen) return;
+        // Lo mismo que `Open`: el botón de la Tienda tampoco puede tragarse el
+        // clic en silencio mientras la cámara pasea.
+        if (LevelIntroSequence.BlocksMenu || FullScreenPanels.TrapOpen) return;
 
         AbilityUnlockBanner.DismissForShop();
         OverlaySpeechBubble.DismissForShop();
@@ -1584,6 +1595,34 @@ public class Shop : MonoBehaviour
             AbilityUnlockBanner.Alert("RÁFAGA DE ESTRELLAS",
                 "El Ninja del Sol ya tira más de una estrella por tanda.");
         }
+    }
+
+    // La tienda rápida comparte la fila de mejoras. Sólo la tienda completa
+    // ofrece adquirir la habilidad cuando todavía no salió en el botín.
+    internal ShopRowData ProjectedBeamUnlockRow()
+    {
+        return new ShopRowData
+        {
+            label = "Desbloquear Proyectada", icon = AbilityHudArt.Get(SpecialAbilityType.Proyectada, ShopRowIconSize),
+            isVisible = () => !AbilityPickup.IsOwned(SpecialAbilityType.Proyectada),
+            getCost = () => projectedBeamBaseCost, getPurchases = () => 0,
+            buy = () =>
+            {
+                const SpecialAbilityType beam = SpecialAbilityType.Proyectada;
+                if (AbilityPickup.IsOwned(beam) || !TrySpendOnUpgrade(projectedBeamBaseCost)) return;
+                AbilityPickup.SetUnlocked(beam);
+                LuckyCatBuff.PreservePermanentUnlock(beam);
+            }
+        };
+    }
+
+    public void BuyProjectedBeamUpgrade()
+    {
+        if (!AbilityPickup.IsOwned(SpecialAbilityType.Proyectada)
+            || !TryLevelUp(BeamPurchases, abilityMaxUpgradeLevel)
+            || !TrySpendOnUpgrade(BeamUpgradeCost)) return;
+
+        AbilityUpgradeRegistry.AddLevels(SpecialAbilityType.Proyectada, 1);
     }
 
     public void BuyWhipUpgrade()

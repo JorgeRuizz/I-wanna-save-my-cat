@@ -7,7 +7,10 @@ using static StatusCardLayout;
 internal sealed class MagicCardRoulette
 {
     internal const int Price = 10;
-    private const float Speed = 0.88f;
+    // Una casilla por dibujo. El anillo interior se intercala con el exterior.
+    // Con un total impar queda un hueco interior, nunca una carta de premio extra.
+    private int Positions => deck.Count + (deck.Count & 1);
+    private float Speed => 24f / Positions;
     private const float AutoStop = 6f;
     private static readonly Color Pink = new Color32(255, 157, 199, 255);
     private static readonly Color Lilac = new Color32(202, 163, 255, 255);
@@ -63,7 +66,8 @@ internal sealed class MagicCardRoulette
     private readonly RectTransform wheel;
     private readonly System.Action<bool> lockNavigation;
     private readonly Text wallet, hint, actionText, caption, detail, oddsGood, oddsBad;
-    private readonly Button action;
+    private readonly Button action, previous, next;
+    private readonly Text position;
     private readonly CurseFace curseFace;
     private readonly BlessingFace blessingFace;
     private readonly RectTransform cat;
@@ -76,8 +80,12 @@ internal sealed class MagicCardRoulette
     {
         this.lockNavigation = lockNavigation;
         wheel = LuckyDicePanel.WheelBase(page, out cat);
-        caption = LuckyDicePanel.Line(wheel, "Fase", 76, 165, 184, 26, 14, MedievalMenuArt.Gold);
-        detail = LuckyDicePanel.Line(wheel, "PrecioOTiempo", 107, 196, 122, 28, 13, MedievalMenuArt.Text);
+        caption = LuckyDicePanel.Line(wheel, "Fase", 92, 155, 152, 25, 14, MedievalMenuArt.Gold);
+        detail = LuckyDicePanel.Line(wheel, "PrecioOTiempo", 107, 181, 122, 23, 13, MedievalMenuArt.Text);
+
+        position = LuckyDicePanel.Line(wheel, "NúmeroDeCarta", 118, 206, 100, 22, 12, Lilac);
+        previous = LuckyDicePanel.MenuButton(page, "CartaAnterior", "<", 407, 250, 52, 60, () => Browse(-1));
+        next = LuckyDicePanel.MenuButton(page, "CartaSiguiente", ">", 719, 250, 52, 60, () => Browse(1));
 
         var pointer = Picture(page, "Pluma", 186, 58, 14, 36);
         pointer.sprite = GambleWheelSpriteFactory.Pointer;
@@ -111,11 +119,20 @@ internal sealed class MagicCardRoulette
         if (deck.Count == 0)
         {
             PrepareDeck();
-            Arrange();
-            caption.text = English ? "PREVIEW" : "VISTA PREVIA";
-            detail.text = English ? Price + " coins" : Price + " monedas";
+            Browse(1);
         }
         RefreshPurchase();
+    }
+
+    // Leer una ficha no reserva monedas ni ejecuta su efecto.
+    private void Browse(int delta)
+    {
+        if (Busy || deck.Count == 0) return;
+        int index = (visible + delta + deck.Count) % deck.Count;
+        turn = index / (float)Positions;
+        Arrange();
+        caption.text = English ? "PREVIEW" : "VISTA PREVIA";
+        detail.text = English ? Price + " coins" : Price + " monedas";
     }
 
     private void RefreshPurchase()
@@ -163,7 +180,7 @@ internal sealed class MagicCardRoulette
             var slot = Picture(wheel, "Naipe", 0, 0, 34, 46);
             var rect = slot.rectTransform;
             rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
-            var art = Picture(rect, "Emblema", 0, 0, 26, 26);
+            var art = Picture(rect, "Emblema", 0, 0, 28, 26);
             var icon = art.rectTransform;
             icon.anchorMin = icon.anchorMax = icon.pivot = new Vector2(0.5f, 0.5f);
             icon.anchoredPosition = Vector2.zero;
@@ -199,8 +216,20 @@ internal sealed class MagicCardRoulette
             return;
         }
         Busy = true;
+        previous.interactable = next.interactable = false;
         lockNavigation(true);
         PrepareDeck();
+
+        // ====================== LA MUSICA ENTRA ANTES QUE LA RUEDA ======================
+        //
+        // Pedido: la canción de la fiesta del gato mientras gira, entrando por
+        // un punto al azar, y un respiro antes de mover la rueda para que el
+        // relevo con la canción anterior no se sienta de golpe.
+        //
+        // `leadIn` es lo que `RouletteSong` pide esperar — y es cero cuando no
+        // hubo nada que poner, así que una partida sin el archivo de música
+        // gira igual de rápido que antes.
+        leadIn = RouletteSong.Begin();
         // La pluma llega a la carta sorteada aunque cambien los FPS o el tiempo de frenada.
         winner = Random.Range(0, deck.Count);
         braking = false;
@@ -218,16 +247,36 @@ internal sealed class MagicCardRoulette
         braking = true;
         elapsed = 0f;
         startTurn = turn;
-        distance = 0.65f + Mathf.Repeat(winner / (float)deck.Count - startTurn - 0.65f, 1f);
+        // Recorre al menos seis fichas. La velocidad inicial del frenado
+        // coincide con el giro, incluso si se pulsa Detener muy pronto.
+        float minimum = 6f / Positions;
+        distance = minimum + Mathf.Repeat(winner / (float)Positions - startTurn - minimum, 1f);
         duration = 2f * distance / Speed;
         action.interactable = false;
         actionText.text = English ? "SLOWING DOWN..." : "FRENANDO...";
         hint.text = English ? "The feather marks your card." : "La pluma señala tu carta.";
     }
 
+    /// <summary>Lo que falta de la entrada de la música antes de que la rueda
+    /// se mueva. Ver `RouletteSong.LeadInSeconds`.</summary>
+    private float leadIn;
+
     internal void Tick(float dt)
     {
         if (!Busy) return;
+
+        // LA RUEDA ESPERA, PERO EL GATO NO: durante la entrada de la música el
+        // gato ya está aleteando. Una rueda quieta con un gato quieto parece
+        // que el juego se colgó; aleteando se lee como que está tomando
+        // impulso, que es exactamente lo que está pasando.
+        if (leadIn > 0f)
+        {
+            leadIn -= dt;
+            flap += dt;
+            Arrange();
+            return;
+        }
+
         elapsed += dt;
         if (!braking)
         {
@@ -238,26 +287,52 @@ internal sealed class MagicCardRoulette
         }
         float t = Mathf.Clamp01(elapsed / duration);
         turn = startTurn + distance * t * (2f - t);
-        if (t >= 1f) turn = winner / (float)deck.Count;
+        if (t >= 1f) turn = winner / (float)Positions;
         Arrange();
         if (t >= 1f) Settle();
     }
 
     private void Arrange()
     {
-        int selected = Mathf.RoundToInt(turn * deck.Count) % deck.Count;
+        int count = Positions;
+        float cursor = Mathf.Repeat(turn, 1f) * count;
+        int selected = Mathf.RoundToInt(cursor) % count;
+        if (selected == deck.Count)
+            selected = cursor < deck.Count ? deck.Count - 1 : 0;
+
         for (int i = 0; i < deck.Count; i++)
         {
-            float a = (i / (float)deck.Count - turn) * (2f * Mathf.PI);
+            bool outer = (i & 1) == 0;
+            float a = (i / (float)count - turn) * (2f * Mathf.PI);
             var rect = slots[i].rectTransform;
-            rect.anchoredPosition = new Vector2(Mathf.Sin(a), Mathf.Cos(a)) * 137f;
-            rect.localScale = Vector3.one * (i == selected ? 1.16f : 0.93f);
+            rect.anchoredPosition = new Vector2(Mathf.Sin(a), Mathf.Cos(a)) * (outer ? 148f : 111f);
+            // La diagonal de cada miniatura cabe en su cuerda del círculo,
+            // también al resaltar la seleccionada. Los dibujos se mantienen verticales.
+            float scale = outer ? 0.64f : 0.48f;
+            rect.localScale = Vector3.one * (i == selected ? scale + 0.035f : scale);
         }
-        cat.anchoredPosition = new Vector2(108, -98 + 5f * Mathf.Sin(turn * 4f * Mathf.PI));
+        // ====================== EL GATO VUELA, NO FLOTA ======================
+        //
+        // Antes esto era solo la Y: subía y bajaba con las alas clavadas. El
+        // bamboleo se queda —es lo que lo despega del disco— pero ahora las
+        // alas baten, y las dos cosas van al MISMO ritmo: el cuerpo sube
+        // cuando el ala termina de bajar, que es de donde sale el empuje.
+        flap += Time.unscaledDeltaTime;
+
+        int frame = Mathf.FloorToInt(flap * FlapsPerSecond) % CatManualArt.FlapFrames;
+
+        // `WheelBase` devuelve el recuadro, no el dibujo. Se pide una vez y se
+        // guarda: buscarlo cada cuadro sería un `GetComponent` por frame para
+        // algo que no cambia nunca.
+        if (catImage == null && cat != null) catImage = cat.GetComponent<Image>();
+        if (catImage != null) catImage.sprite = CatManualArt.FamiliarFlap(frame);
+
+        cat.anchoredPosition = new Vector2(108, -95 + 4f * Mathf.Sin(turn * 4f * Mathf.PI));
         if (visible == selected) return;
         if (visible >= 0) slots[visible].sprite = Frame(deck[visible].blessed ? 0 : 1);
         slots[selected].sprite = Frame(2);
         visible = selected;
+        position.text = (selected + 1) + " / " + deck.Count;
         Card card = deck[visible];
         blessingFace.Card.Root.gameObject.SetActive(card.blessed);
         curseFace.Card.Root.gameObject.SetActive(!card.blessed);
@@ -265,8 +340,21 @@ internal sealed class MagicCardRoulette
         else curseFace.Show(card.curse, true);
     }
 
+    /// <summary>Cuántas posturas de ala pasan por segundo. Seis cuadros a
+    /// nueve por segundo son vuelta y media de aleteo por segundo: el ritmo de
+    /// un pájaro chico, que es lo que un gato de este tamaño necesitaría para
+    /// sostenerse.</summary>
+    private const float FlapsPerSecond = 9f;
+
+    private float flap;
+    private Image catImage;
+
     private void Settle()
     {
+        // La fiesta se acaba con el giro: la canción vuelve a ser la de antes,
+        // desde el compás en el que se había quedado.
+        RouletteSong.End();
+
         Card card = deck[winner];
         bool reserved = Currency.HasReservation(this);
         Currency.ReleaseReservation(this);
@@ -276,6 +364,7 @@ internal sealed class MagicCardRoulette
             : RiftCurse.ActivateFromWheel(card.curse));
         if (paid && !granted) Currency.Add(Price);
         Busy = false;
+        previous.interactable = next.interactable = true;
         lockNavigation(false);
         dealt = granted;
         RefreshPurchase();

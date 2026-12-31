@@ -1105,10 +1105,21 @@ public class RooftopTutorial : MonoBehaviour
     /// acertar.</summary>
     private static bool IsExitHole(Vector3Int cell, Vector2Int holeCell)
     {
+        // SE LE PREGUNTA AL REGISTRO, que es el mismo que mira el Centro para
+        // saber que por ahi se baja y no se muere (ver `TutorialHoleSite`).
+        // Antes esta cuenta vivia solo aca; con dos sitios decidiendo lo mismo
+        // por su cuenta, el dia que el agujero cambie de tamanio uno de los dos
+        // se entera y el otro no.
+        if (TutorialHoleSite.IsTheWayDown(cell)) return true;
+
+        // El respaldo de siempre, para el caso en que no haya generador y el
+        // agujero sea el dibujo viejo (ver `RooftopProps.BuildHole`): ahi nadie
+        // anoto nada, pero la esquina y la huella se saben igual.
         int dx = cell.x - holeCell.x;
         int dy = cell.y - holeCell.y;
 
-        return dx >= 0 && dx <= 1 && dy >= 0 && dy <= 1;
+        return dx >= 0 && dx < TutorialHoleSite.FootprintWidth
+            && dy >= 0 && dy < TutorialHoleSite.FootprintHeight;
     }
 
     /// <summary>Trae el Centro de vuelta si el intento anterior lo perdio.

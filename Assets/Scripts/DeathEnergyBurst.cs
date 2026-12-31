@@ -371,7 +371,11 @@ public class EnergyBurstCoin : MonoBehaviour
 
         // Se va este componente y la moneda vuelve a ser una moneda normal.
         CoinPickup coin = GetComponent<CoinPickup>();
-        if (coin != null) coin.SetAirborneDepth(false);
+        if (coin != null)
+        {
+            coin.ClearBurstLanding();
+            coin.SetAirborneDepth(false);
+        }
         Destroy(this);
     }
 

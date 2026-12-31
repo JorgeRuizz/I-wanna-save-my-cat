@@ -11,12 +11,13 @@ using UnityEngine.UI;
 public class EggRouletteReward : MonoBehaviour
 {
     private const int RewardCount = 3;
+    private const float PanelWidth = 700f;
+    private const float PanelHeight = 440f;
     private const int IconSize = 48;
     private const int MaxUpgradeLevel = 5;
 
     private static readonly Color Gold = new Color(1f, 0.86f, 0.35f);
-    private static readonly Color Pale = new Color(0.88f, 0.9f, 0.95f);
-    private static readonly Color SlotColor = new Color(0.12f, 0.1f, 0.18f, 0.96f);
+    private static readonly Color Ivory = new Color32(255, 237, 218, 255);
     private static readonly Dictionary<SpecialAbilityType, Sprite> IconCache = new Dictionary<SpecialAbilityType, Sprite>();
     private static Sprite energyIcon;
 
@@ -153,45 +154,35 @@ public class EggRouletteReward : MonoBehaviour
     }
 
     /// <summary>Lo que ocupa la ruleta ahora que abajo no queda nada.</summary>
-    private const float PanelWidth = 700f;
-
-    /// <summary>Más ancha y en el medio de la pantalla.
-    ///
-    /// ====================== POR QUE AHORA SI ENTRA ======================
-    ///
-    /// La ruleta nacía como un cartel cualquiera: pegada ARRIBA (ancla y
-    /// pivote en el borde superior, 36 píxeles de margen) y con el ancho
-    /// compartido de `ScreenBannerFactory.PanelWidth`. Tenía sentido mientras
-    /// abajo seguía habiendo HUD — la barra de tienda y el minimapa — porque
-    /// bajarla o ensancharla la habría encimado con ellos.
-    ///
-    /// Ya no hay nada abajo: las tres piezas que quedaban preguntan por
-    /// `FullScreenPanels.ContentWindowOpen` y se apartan. Así que la ruleta
-    /// se queda con la pantalla entera y conviene que la use.
-    ///
-    /// ====================== Y POR QUE NO SE TOCA `PanelWidth` ======================
-    ///
-    /// Porque esos 614 son de TODOS los carteles —el de dificultad, los
-    /// avisos, el resumen— y salen de una medida concreta que su comentario
-    /// explica. Ensancharlo allá ensancharía cosas que nadie pidió. La
-    /// ruleta pide el suyo con la sobrecarga de `ApplySize` que ya existe
-    /// justamente para eso.
-    ///
-    /// Centrada con pivote al medio y no con una posición calculada: el alto
-    /// lo decide un `ContentSizeFitter` según cuánto texto haya, así que
-    /// cualquier número escrito a mano quedaría mal en cuanto una frase
-    /// saltara de línea.</summary>
+    // El retablo tiene huecos fijos para sus tres naipes. Se escala como una pieza
+    // para que la orla, los botones y las ilustraciones conserven sus proporciones.
     private static void CenterAndWiden(ScreenBannerFactory.Parts parts)
     {
-        if (parts == null || parts.Rect == null) return;
-
-        ScreenBannerFactory.ApplySize(parts, ScreenBannerFactory.StoryHeadlineFontSize,
-            ScreenBannerFactory.StorySubtitleFontSize, PanelWidth);
-
+        parts.Root.GetComponent<VerticalLayoutGroup>().enabled = false;
+        parts.Root.GetComponent<ContentSizeFitter>().enabled = false;
         parts.Rect.anchorMin = new Vector2(0.5f, 0.5f);
         parts.Rect.anchorMax = new Vector2(0.5f, 0.5f);
         parts.Rect.pivot = new Vector2(0.5f, 0.5f);
+        parts.Rect.sizeDelta = new Vector2(PanelWidth, PanelHeight);
         parts.Rect.anchoredPosition = Vector2.zero;
+        var bg = parts.Root.GetComponent<Image>();
+        bg.type = Image.Type.Simple;
+        bg.sprite = EggReliquaryArt.Panel;
+        bg.color = Color.white;
+        parts.TopAccent.enabled = parts.BottomAccent.enabled = false;
+        StatusCardLayout.Place(parts.Headline.rectTransform, 98, 15, 504, 42);
+        StatusCardLayout.Place(parts.Subtitle.rectTransform, 80, 66, 540, 24);
+        Fit(parts.Headline, 25, MedievalMenuArt.Gold);
+        Fit(parts.Subtitle, 16, new Color32(232, 214, 255, 255));
+    }
+
+    private static void Fit(Text label, int size, Color color)
+    {
+        label.resizeTextForBestFit = true;
+        label.resizeTextMinSize = Mathf.Max(9, size - 5);
+        label.resizeTextMaxSize = label.fontSize = size;
+        label.color = color;
+        label.verticalOverflow = VerticalWrapMode.Truncate;
     }
 
     private void Begin()
@@ -203,12 +194,11 @@ public class EggRouletteReward : MonoBehaviour
 
         for (int i = 0; i < RewardCount; i++) AddReel();
 
-        parts.TopAccent.transform.SetAsFirstSibling();
-        parts.BottomAccent.transform.SetAsLastSibling();
         openCount++;
         parts.Root.SetActive(true);
         parts.Root.transform.SetAsLastSibling();
 
+        ScreenBannerFactory.FitModal(parts);
         GameplayTimeScale.RequestPause(this);
         ownsPause = true;
 
@@ -335,7 +325,7 @@ public class EggRouletteReward : MonoBehaviour
     {
         if (IconCache.TryGetValue(type, out Sprite icon)) return icon;
 
-        icon = AbilityIconRegistry.Get(type, IconSize);
+        icon = AbilityHudArt.Get(type, IconSize);
         IconCache[type] = icon;
         return icon;
     }
@@ -417,18 +407,29 @@ public class EggRouletteReward : MonoBehaviour
         RectTransform rowRect = choiceRow.GetComponent<RectTransform>();
         rowRect.anchorMin = rowRect.anchorMax = new Vector2(0.5f, 0f);
         rowRect.pivot = new Vector2(0.5f, 0f);
-        rowRect.anchoredPosition = new Vector2(0f, 26f);
-        rowRect.sizeDelta = new Vector2(420f, 34f);
+        rowRect.anchoredPosition = new Vector2(0f, 28f);
+        rowRect.sizeDelta = new Vector2(488f, 47f);
 
-        GameObject collect = MiniGameButton.Build(choiceRow.transform, "Recoger", "RECOGER RECOMPENSA",
-            new Vector2(0f, 0.5f), new Vector2(0f, 0f), new Vector2(200f, 30f),
-            Color.white, CollectAll);
-        AbilityHudArt.StylePlate(collect.GetComponent<Image>(), MedievalMenuArt.Success, 2f);
+        GameObject collect = MiniGameButton.Build(choiceRow.transform, "Recoger",
+            GameLanguage.IsEnglish ? "COLLECT REWARDS" : "RECOGER RECOMPENSA",
+            new Vector2(0f, 0.5f), Vector2.zero, new Vector2(234f, 47f), Color.white, CollectAll);
+        DressButton(collect, true);
 
-        GameObject bet = MiniGameButton.Build(choiceRow.transform, "Apostar", "APOSTAR EN LA RULETA",
-            new Vector2(1f, 0.5f), new Vector2(0f, 0f), new Vector2(200f, 30f),
-            Color.white, GambleAll);
-        AbilityHudArt.StylePlate(bet.GetComponent<Image>(), MedievalMenuArt.Magic, 2f);
+        GameObject bet = MiniGameButton.Build(choiceRow.transform, "Apostar",
+            GameLanguage.IsEnglish ? "BET ON THE WHEEL" : "APOSTAR EN LA RULETA",
+            new Vector2(1f, 0.5f), Vector2.zero, new Vector2(234f, 47f), Color.white, GambleAll);
+        DressButton(bet, false);
+    }
+
+    private static void DressButton(GameObject button, bool collect)
+    {
+        var plate = button.GetComponent<Image>();
+        plate.sprite = EggReliquaryArt.Action(collect);
+        var icon = StatusCardLayout.Picture(plate.rectTransform, "Sello", 9, 7, 33, 33);
+        icon.sprite = collect ? CatManualArt.Coins : GetAbilityIcon(SpecialAbilityType.DadosDeLaSuerte);
+        Text text = button.GetComponentInChildren<Text>(true);
+        StatusCardLayout.Place(text.rectTransform, 45, 5, 174, 37);
+        Fit(text, 15, Ivory);
     }
 
     private void CollectAll()
@@ -513,12 +514,19 @@ public class EggRouletteReward : MonoBehaviour
         }
         else
         {
-            AbilityCardFactory.Fill(reel.Card, prize.Type, EffectLineFor(prize));
+            AbilityCardFactory.Fill(reel.Card, prize.Type, EffectLineFor(prize), IconFor(prize));
         }
 
         // El halo solo en la que ya se detuvo: mientras giran, las tres
         // iguales; al asentar, esa se enciende. Es lo que marca el momento.
-        reel.Card.SetHighlighted(settled);
+        // Fill actualiza los textos y el icono. La ilustración del marco reemplaza
+        // las bandas planas y distingue los premios fijos de los que aún giran.
+        var card = reel.Card;
+        card.Frame.sprite = EggReliquaryArt.Frame(settled);
+        card.Frame.color = Color.white;
+        card.Family.color = settled ? MedievalMenuArt.Gold : MedievalMenuArt.Magic;
+        card.Name.color = Ivory;
+        card.SetHighlighted(settled);
     }
 
     /// <summary>La linea de abajo de la carta, con la forma `antes > después`
@@ -536,11 +544,6 @@ public class EggRouletteReward : MonoBehaviour
 
     // ============================================================= armazón UI
 
-    /// <summary>La fila donde van las tres cartas, una al lado de otra.
-    ///
-    /// Se arma una sola vez y las cartas se cuelgan de ella: el cartel de
-    /// fondo apila sus hijos en vertical, asi que sin este contenedor las
-    /// tres cartas saldrian una debajo de la otra.</summary>
     private RectTransform cardRow;
 
     private RectTransform CardRow()
@@ -552,14 +555,9 @@ public class EggRouletteReward : MonoBehaviour
 
         cardRow = row.GetComponent<RectTransform>();
 
-        LayoutElement rowLayout = row.AddComponent<LayoutElement>();
-        rowLayout.minHeight = AbilityCardFactory.CardHeight + 16f;
-        rowLayout.preferredHeight = AbilityCardFactory.CardHeight + 16f;
-        rowLayout.flexibleHeight = 0f;
-
+        StatusCardLayout.Place(cardRow, 0, 104, PanelWidth, AbilityCardFactory.CardHeight);
         HorizontalLayoutGroup layout = row.AddComponent<HorizontalLayoutGroup>();
-        layout.padding = new RectOffset(12, 12, 8, 8);
-        layout.spacing = 14f;
+        layout.spacing = 30f;
         layout.childAlignment = TextAnchor.MiddleCenter;
         layout.childControlWidth = false;
         layout.childControlHeight = false;
@@ -576,11 +574,31 @@ public class EggRouletteReward : MonoBehaviour
             Card = AbilityCardFactory.Build(CardRow()),
         };
 
+        var face = card.Card;
+        face.ArtBand.transform.parent.GetComponent<Image>().enabled = false;
+        face.ArtBand.enabled = false;
+        StatusCardLayout.Place(face.ArtBand.rectTransform, 28, 38, 88, 88);
+        face.Art.rectTransform.offsetMin = face.Art.rectTransform.offsetMax = Vector2.zero;
+        PrepareBand(face.Family, 10, 20, 22, 11);
+        PrepareBand(face.Name, 144, 34, 13, 13);
+        PrepareBand(face.Effect, 184, 26, 11, 11);
+        face.Effect.color = new Color32(234, 211, 255, 255);
         reels.Add(card);
     }
 
     /// <summary>Restaura la pausa incluso si el panel se destruye antes de que
     /// termine la corrutina.</summary>
+    private static void PrepareBand(Text text, int y, int height, int margin, int size)
+    {
+        var band = text.transform.parent.GetComponent<Image>();
+        band.enabled = false;
+        // Fondo está insertado cuatro puntos dentro del marco.
+        StatusCardLayout.Place(band.rectTransform, margin - 4, y - 4,
+            AbilityCardFactory.CardWidth - 2 * margin, height);
+        text.rectTransform.offsetMin = text.rectTransform.offsetMax = Vector2.zero;
+        Fit(text, size, Ivory);
+    }
+
     private void OnDestroy()
     {
         // Se descuenta ACA y no en cada camino de cierre: la ventana se puede

@@ -55,9 +55,28 @@ public class WhipAbility : MonoBehaviour
 {
     // ====================== los knobs ======================
 
-    /// <summary>Cooldown de base, en segundos. Corto a propósito (pedido):
-    /// el látigo pega poco, así que lo que aporta es estar seguido.</summary>
-    [SerializeField] private float baseCooldown = 7f;
+    /// <summary>Cooldown de base, en segundos.
+    ///
+    /// ====================== EL TRIPLE, PORQUE AHORA SUENA ======================
+    ///
+    /// Pedido: "como tendrá sonido para que no sea tan molesto cambiaremos
+    /// propiedades - será el triple de dañino pero con el triple también de
+    /// cooldown base entre latigazo, incluyendo en sus niveles de mejora".
+    ///
+    /// Eran 7 s. El látigo es PASIVO: sale solo, mire el jugador o no, y ahora
+    /// cada tanda son cuatro chasquidos (ocho en el nivel 5). Cuatro
+    /// chasquidos cada siete segundos para siempre es ruido de fondo, no un
+    /// golpe.
+    ///
+    /// LOS NIVELES VIENEN SOLOS: `EffectiveCooldown` DIVIDE esta base por la
+    /// mejora, así que triplicarla acá triplica exactamente cada uno de los
+    /// seis niveles —21 s en el 0 y 12,7 s en el 5, antes 7 y 4,24— sin tocar
+    /// `cooldownPerLevel`. Por eso el pedido se cumple con un solo número.
+    ///
+    /// Y EL DAÑO POR SEGUNDO NO SE MUEVE: el triple de daño cada el triple de
+    /// tiempo es el mismo daño. Lo que cambia es el ritmo — el látigo pasa de
+    /// gotear a dar un golpe que se siente.</summary>
+    [SerializeField] private float baseCooldown = 21f;
 
     /// <summary>Alcance de base, en celdas. Las "3 cuadrículas" pedidas.</summary>
     [SerializeField] private float baseRange = 3f;
@@ -281,6 +300,11 @@ public class WhipAbility : MonoBehaviour
     /// <summary>Un latigazo: sale, pega al extenderse, y vuelve.</summary>
     private IEnumerator Lash(Vector2 direction, float range, float outSeconds, float backSeconds)
     {
+        // EL CHASQUIDO VA ACÁ Y NO EN `Volley`: uno por latigazo, al salir, y
+        // no uno por tanda. Ver `WhipSound`, que además explica por qué cuatro
+        // chasquidos seguidos no se enciman.
+        WhipSound.Crack();
+
         GameObject obj = new GameObject("Latigazo");
         obj.transform.SetParent(transform, false);
 
@@ -386,6 +410,24 @@ public class WhipAbility : MonoBehaviour
 
         int min = (melee != null ? melee.MinDamage : 1) + WhipDamageBonus;
         int max = (melee != null ? melee.MaxDamage : 4) + WhipDamageBonus;
+
+        // ====================== Y EL TRIPLE DE DAÑINO ======================
+        //
+        // La otra mitad del pedido (ver `baseCooldown`). Se multiplican los
+        // DOS EXTREMOS y no el resultado del sorteo: así el golpe más flojo y
+        // el más fuerte triplican por igual, y el número que sale sigue
+        // pudiendo caer en cualquier valor del medio. Multiplicar después del
+        // sorteo daría solo múltiplos de tres, y una fila de 6, 9, 12, 15 se
+        // lee como un bug en los carteles de daño.
+        //
+        // SOBRE EL TOTAL, bonus incluido: lo que se triplica es lo que el
+        // Látigo pegaba, y el +1 de arriba era parte de eso. Y como la base
+        // la sigue poniendo `PlayerMelee`, mejorar la daga sigue mejorando el
+        // látigo — ahora por tres.
+        const int DamageMultiplier = 3;
+
+        min *= DamageMultiplier;
+        max *= DamageMultiplier;
 
         foreach (Collider2D collider in hits)
         {

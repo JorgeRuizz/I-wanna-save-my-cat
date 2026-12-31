@@ -286,22 +286,8 @@ public class ProjectedBeamAbility : MonoBehaviour
         if (instance == this) instance = null;
     }
 
-    // ====================== REGALADA PARA PROBARLA ======================
-    //
-    // Pedido: "ademas para probar quiero que esa habilidad me aparezca por
-    // default al empezar el nivel 1; no tutorial".
-    //
-    // ES TEMPORAL Y SE APAGA CON UNA LINEA: poner esto en false la devuelve a
-    // aparecer solo donde aparecen las demas —cofres, minijuegos, loot—, que
-    // es como ya esta conectada. Queda aca arriba y no escondida adentro de un
-    // metodo para que se encuentre el dia que haya que sacarla.
-    private const bool UnlockedForTesting = true;
-
     private void Update()
     {
-        if (UnlockedForTesting && !TutorialLevel.IsActive)
-            PlayerProgress.ProjectedBeamUnlocked = true;
-
         if (cooldownRemaining > 0f) cooldownRemaining -= Time.deltaTime;
 
         if (!hudBuilt) BuildHudButton();

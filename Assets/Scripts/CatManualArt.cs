@@ -65,7 +65,11 @@ internal static class CatManualArt
     {
         // Silueta negra de ojos dorados. Las dos alas tienen un borde frío
         // y comparten un único contorno eléctrico, como las del compañero.
-        string[] left =
+        string[] left = FamiliarRows;
+        return Assemble(left, 1f, "GuíaAlada");
+    }
+
+    private static readonly string[] FamiliarRows =
         {
             "........................", "................k.......", "...............kJk......",
             "....n..........kJIk.....", "..nncnnn.......kJNIk....", ".ncbbbcjn......kJJOIkkkk",
@@ -76,14 +80,113 @@ internal static class CatManualArt
             ".........kJJKKKJKKKKKKKK", "..........kKKKKKKKKKKKKK", "...........kKKKJKKKKKKJJ",
             "............kkkJJkkkkkkJ", "...............kk......k", "........................"
         };
+
+    // ====================== Y LAS ALAS ALETEAN ======================
+    //
+    // Reporte: "cuando se gire la ruleta el gato debe animar sus alas también:
+    // actualmente solo se mueve hacia arriba y hacia abajo lo que no da buen
+    // feeling pues parece que no está usando sus alas para flotar".
+    //
+    // Y era cierto: la ruleta le movía la Y y nada más, así que el gato subía
+    // y bajaba con las alas clavadas — un adorno, no un vuelo.
+    //
+    // ====================== NO SE REDIBUJAN: SE PLIEGAN ======================
+    //
+    // Dibujar cuatro alas nuevas a mano sería cuatro oportunidades de que una
+    // no case con las otras. En vez de eso se pliega la que ya hay: las plumas
+    // se acercan al cuerpo y vuelven, que es LO MISMO que hacen las alas de
+    // verdad del juego (ver `CatElectricWings`, donde `span` va de 1 a 0,65
+    // siguiendo un coseno). Mismo gesto, mismo recorrido, una sola fuente.
+    //
+    // Se puede separar por columnas porque el dibujo lo permite: en la mitad
+    // izquierda el ala ocupa las columnas 1 a 12 —los azules `n c b B j`— y el
+    // cuerpo empieza en la 13. El espejado arma la otra mitad sola.
+
+    /// <summary>Cuántas posturas tiene el aleteo. Seis alcanzan: a la
+    /// velocidad a la que la ruleta las pasa, más cuadros no se distinguen y
+    /// menos se leen como un parpadeo.</summary>
+    internal const int FlapFrames = 6;
+
+    private static readonly Sprite[] flaps = new Sprite[FlapFrames];
+
+    /// <summary>Una postura del aleteo. El cuadro se repite solo.</summary>
+    internal static Sprite FamiliarFlap(int frame)
+    {
+        int i = ((frame % FlapFrames) + FlapFrames) % FlapFrames;
+        if (flaps[i] != null) return flaps[i];
+
+        // El mismo coseno que las alas del juego: lento en los extremos del
+        // recorrido y rápido en el medio, que es como bate un ala de verdad.
+        float folded = 0.5f - 0.5f * Mathf.Cos(i / (float)FlapFrames * 2f * Mathf.PI);
+
+        return flaps[i] = Assemble(FamiliarRows, Mathf.Lerp(1f, 0.65f, folded),
+            "GuíaAlada_" + i);
+    }
+
+    /// <summary>Los colores del ala. El resto del dibujo —cuerpo, contorno y
+    /// ojos— se queda donde está.</summary>
+    private const string WingInk = "ncbBj";
+
+    private static Sprite Assemble(string[] left, float span, string name)
+    {
         string[] rows = new string[left.Length];
         for (int i = 0; i < left.Length; i++)
         {
-            char[] mirrored = left[i].ToCharArray();
+            string half = span >= 0.999f ? left[i] : Fold(left[i], span);
+            char[] mirrored = half.ToCharArray();
             System.Array.Reverse(mirrored);
-            rows[i] = left[i] + new string(mirrored);
+            rows[i] = half + new string(mirrored);
         }
-        return AbilityHudArt.Render("GuíaAlada", rows);
+        return AbilityHudArt.Render(name, rows);
+    }
+
+    /// <summary>Acerca las plumas de una fila al cuerpo.
+    ///
+    /// EL ANCLA ES EL BORDE INTERIOR, no el centro del ala: el ala está pegada
+    /// al lomo y lo que se mueve es la punta. Plegando desde el medio, el ala
+    /// se despegaría del cuerpo y dejaría un hueco entre los dos.
+    ///
+    /// Y DESPUES SE TAPAN LOS AGUJEROS: al juntar columnas, dos plumas caen en
+    /// el mismo sitio y la de atrás se pierde, lo que abre huecos de un pixel
+    /// en mitad del ala. Rellenarlos con el vecino deja la silueta entera, que
+    /// a este tamaño es lo único que se ve.</summary>
+    private static string Fold(string row, float span)
+    {
+        int first = -1, last = -1;
+        for (int i = 0; i < row.Length; i++)
+        {
+            if (WingInk.IndexOf(row[i]) < 0) continue;
+            if (first < 0) first = i;
+            last = i;
+        }
+
+        if (first < 0) return row;
+
+        char[] result = row.ToCharArray();
+        for (int i = first; i <= last; i++)
+            if (WingInk.IndexOf(row[i]) >= 0) result[i] = '.';
+
+        int anchor = last + 1;
+        for (int i = first; i <= last; i++)
+        {
+            if (WingInk.IndexOf(row[i]) < 0) continue;
+
+            int moved = Mathf.RoundToInt(anchor - (anchor - i) * span);
+            if (moved >= 0 && moved < result.Length && result[moved] == '.')
+                result[moved] = row[i];
+        }
+
+        // Los agujeros que dejó el apretón.
+        for (int i = first + 1; i < last; i++)
+        {
+            if (result[i] != '.') continue;
+            if (WingInk.IndexOf(result[i - 1]) < 0) continue;
+            if (i + 1 >= result.Length || WingInk.IndexOf(result[i + 1]) < 0) continue;
+
+            result[i] = result[i - 1];
+        }
+
+        return new string(result);
     }
 
     private static Sprite PaintLibrary()

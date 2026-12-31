@@ -162,15 +162,26 @@ public static class ShopRowListBuilder
         return root;
     }
 
-    internal static Scrollbar BuildScrollbar(Transform parent)
+    /// <summary>Lo que mide la barra de siempre, y cuanto se separa del borde
+    /// derecho. Son los numeros que ya estaban (-20 y -8 de offset); ahora
+    /// tienen nombre porque hay un sitio que pide una mas flaca.</summary>
+    internal const float BarWidth = 12f;
+    internal const float BarInset = 8f;
+
+    /// <summary>La barra de scroll. `width` e `inset` solo se pasan cuando hay
+    /// un motivo —hoy, la rejilla de tipos de flecha, que es chica y no tiene
+    /// doce puntos de margen que regalar (ver `ArrowTypeHud`)—; los cuatro
+    /// usos de siempre la piden sin argumentos y les sale igual que antes.</summary>
+    internal static Scrollbar BuildScrollbar(Transform parent,
+        float width = BarWidth, float inset = BarInset)
     {
         GameObject track = CreateUIObject("ScrollTrack", parent);
         RectTransform trackRect = (RectTransform)track.transform;
         trackRect.anchorMin = new Vector2(1f, 0f);
         trackRect.anchorMax = Vector2.one;
         trackRect.pivot = new Vector2(1f, 0.5f);
-        trackRect.offsetMin = new Vector2(-20f, 10f);
-        trackRect.offsetMax = new Vector2(-8f, -10f);
+        trackRect.offsetMin = new Vector2(-(inset + width), 10f);
+        trackRect.offsetMax = new Vector2(-inset, -10f);
         Image trackImage = track.AddComponent<Image>();
         MedievalMenuArt.Style(trackImage, MedievalMenuArt.Slot, Color.white);
 
@@ -178,8 +189,13 @@ public static class ShopRowListBuilder
         RectTransform areaRect = (RectTransform)area.transform;
         areaRect.anchorMin = Vector2.zero;
         areaRect.anchorMax = Vector2.one;
-        areaRect.offsetMin = new Vector2(2f, 3f);
-        areaRect.offsetMax = new Vector2(-2f, -3f);
+        // EL MARGEN DEL AGARRE ES PROPORCIONAL, no fijo en 2. Con la barra
+        // flaca, dos puntos de cada lado se comian los cuatro de ancho y el
+        // agarre quedaba de ancho CERO: una barra que no se puede arrastrar
+        // porque su parte arrastrable no existe.
+        float gripMargin = Mathf.Min(2f, width * 0.25f);
+        areaRect.offsetMin = new Vector2(gripMargin, 3f);
+        areaRect.offsetMax = new Vector2(-gripMargin, -3f);
 
         GameObject grip = CreateUIObject("ScrollGrip", area.transform);
         RectTransform gripRect = (RectTransform)grip.transform;

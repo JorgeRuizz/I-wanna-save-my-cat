@@ -99,8 +99,8 @@ print("")
 # `internal` cuenta igual que `public`: todo el juego vive en el mismo
 # ensamblado, asi que cualquiera lo puede llamar.
 publicas = sorted(set(re.findall(
-    r'(?:public|internal) static \w+(?:<[^>]+>)? (\w+)\(', MUSICA)))
-print("   metodos que se pueden llamar: %s" % ", ".join(publicas))
+    r'(?:public|internal) static \w+(?:<[^>]+>)? (\w+)(?:\(|\s*=>)', MUSICA_CODIGO)))
+print("   metodos y propiedades disponibles: %s" % ", ".join(publicas))
 
 PROHIBIDAS = ['SetTrappedCatSongPaused', 'Pause', 'SetPaused', 'Suspend']
 for nombre in PROHIBIDAS:
@@ -315,6 +315,25 @@ print("   `LuckyCatBuff` quedo intacta.")
 # ====================================================================
 print("")
 print("=" * 74)
+# Al morir se cierra sólo la ventana. El controlador de audio vive aparte.
+muerte = sin_comentarios(leer('PlayerDeathHandler.cs'))
+panel = sin_comentarios(PANEL)
+mini = sin_comentarios(leer('WalkieTalkieMini.cs'))
+caida = muerte.split('private void HandleDied()', 1)[1].split('\n    }', 1)[0]
+vuelta = muerte.split('private void HandleRetryConfirmed(', 1)[1].split('\n    }', 1)[0]
+chequear('WalkieTalkiePanel.CloseIfOpen();' in caida and 'waitingForRetry = this;' in caida,
+         'la muerte debe cerrar el aparato y bloquear que se vuelva a abrir')
+chequear('waitingForRetry = null;' in vuelta and 'WalkieTalkiePanel.Toggle(' not in vuelta,
+         'el reintento debe permitir la apertura manual')
+chequear('PlayerDeathHandler.AwaitingRetry || RespawnCatCinematic.IsPlaying' in panel
+         and 'CanOpen => !BlockedByDeath' in panel and '!WalkieTalkiePanel.BlockedByDeath' in mini,
+         'la radio sigue accesible mientras el gato devuelve al jugador')
+chequear('instance.isActiveAndEnabled' in panel, 'la radio cerrada oculta la miniatura')
+for firma in ['static bool CloseIfOpen()', 'void OnDisable()']:
+    cierre = panel.split(firma, 1)[1].split('\n    }', 1)[0]
+    chequear('music.' not in cierre and 'PlayerHeadphoneMusic' not in cierre,
+             'cerrar la interfaz alteró el reproductor en ' + firma)
+
 if fallos:
     for f in fallos:
         print("FALLA: " + f)

@@ -200,8 +200,8 @@ internal static class CatManualText
                 break;
             case SpecialAbilityType.Latigo:
                 english = "Whip";
-                effect = L("El látigo ataca por turnos en varias direcciones. Su daño mejora con el de la daga.",
-                    "The whip strikes in several directions in turn. Its damage scales with your dagger.");
+                effect = L("El látigo ataca por turnos en varias direcciones. Pega fuerte pero tarda en volver a cargar. Su daño mejora con el de la daga.",
+                    "The whip strikes in several directions in turn. It hits hard but takes a while to reload. Its damage scales with your dagger.");
                 break;
             case SpecialAbilityType.NinjaDelSol:
                 english = "Sun Ninja";

@@ -60,6 +60,7 @@ public class ShopPanelUI : MonoBehaviour
     private readonly List<GameObject> generalSection = new List<GameObject>();
     private readonly List<GameObject> energySection = new List<GameObject>();
     private bool pendingEnergyOnly;
+    private bool showingEnergyOnly;
     private bool energySectionHiddenForAbsorbedCenter;
 
     /// <summary>Pedido para que la PRÓXIMA apertura muestre únicamente la
@@ -87,6 +88,7 @@ public class ShopPanelUI : MonoBehaviour
         // componente), filtrar dejaría la tienda vacía — mejor mostrar todo.
         if (energyOnly && energySection.Count == 0) energyOnly = false;
 
+        showingEnergyOnly = energyOnly;
         foreach (GameObject obj in generalSection)
         {
             if (obj != null && obj.activeSelf == energyOnly) obj.SetActive(!energyOnly);
@@ -267,7 +269,9 @@ public class ShopPanelUI : MonoBehaviour
         }
 
         generalSection.Add(ShopRowListBuilder.BuildSectionHeader(content, "HABILIDADES ESPECIALES", style));
-        foreach (ShopRowData data in shop.GetAbilityShopRows())
+        var abilityRows = shop.GetAbilityShopRows();
+        abilityRows.Add(shop.ProjectedBeamUnlockRow());
+        foreach (ShopRowData data in abilityRows)
         {
             ShopRowListBuilder.RowRefs refs = ShopRowListBuilder.BuildRow(content, data, style);
             rowRefs.Add(refs);
@@ -509,6 +513,9 @@ public class ShopPanelUI : MonoBehaviour
         bool visibilityChanged = false;
         foreach (ShopRowListBuilder.RowRefs refs in rowRefs)
         {
+            // Una fila condicional no debe reabrir la sección que ocultó el filtro.
+            if (showingEnergyOnly && generalSection.Contains(refs.button.gameObject)) continue;
+            if (energySectionHiddenForAbsorbedCenter && energySection.Contains(refs.button.gameObject)) continue;
             visibilityChanged |= ShopRowListBuilder.RefreshRow(refs, style, currency);
         }
         if (visibilityChanged && contentTransform != null)

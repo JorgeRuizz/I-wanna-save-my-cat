@@ -733,6 +733,30 @@ public class PlayerController : MonoBehaviour, IKnockbackable
             StaticPullAbility.GrantFromTutorial();
         }
 
+        // ====================== EL NINJA DEL SOL, PUESTO DE ENTRADA ======================
+        //
+        // Pedido: "activa ahora de primeras al empezar el 1er nivel (no
+        // tutorial) la habilidad de ninja de sol, para hacer mis pruebas de
+        // primeras".
+        //
+        // ES UN INTERRUPTOR DE PRUEBAS, NO BALANCE. Regalar una pasiva que
+        // normalmente sale de un cofre cambia la curva del primer piso entero,
+        // asi que vive detras de una constante con nombre: apagarlo es poner
+        // `false` en la linea de abajo, y el dia que alguien se pregunte por
+        // que el Ninja viene puesto, la respuesta esta en el mismo lugar que el
+        // interruptor.
+        //
+        // EN EL NIVEL 1 Y NO EN EL TECHO: `TutorialProgress.Done` es lo que
+        // separa al tutorial del juego (ver `TutorialLevel`). En el techo el
+        // tutorial reparte sus propias habilidades de a una y en el orden que
+        // le conviene; meterle una pasiva que dispara sola estrellas a los
+        // enemigos le arruinaria el primer ejercicio.
+        if (SunNinjaFromTheStart && TutorialProgress.Done
+            && !AbilityPickup.IsUnlocked(SpecialAbilityType.NinjaDelSol))
+        {
+            AbilityPickup.SetUnlocked(SpecialAbilityType.NinjaDelSol);
+        }
+
         // Trepar Paredes solo si el jugador YA se la gano en una partida
         // anterior: el progreso sobrevive a morir y a la tecla R, asi que la
         // habilidad tiene que volver con el.
@@ -747,6 +771,12 @@ public class PlayerController : MonoBehaviour, IKnockbackable
         // consultando `WallWalkState`. Lo unico que desaparecio es el atajo
         // por tecla.
     }
+
+    /// <summary>Si el Ninja del Sol viene desbloqueado al entrar al nivel 1.
+    ///
+    /// EN TRUE A PEDIDO, PARA PROBAR. Ponerlo en false lo devuelve a lo
+    /// normal: se consigue como cualquier otra, de un cofre o de un librero.</summary>
+    private const bool SunNinjaFromTheStart = true;
 
     private void Update()
     {

@@ -161,16 +161,16 @@ internal static class AbilityHudArt
     {
         switch (type)
         {
-            case SpecialAbilityType.Cobra: return CobraSpriteFactory.Still;
+            // La ruleta y el manual comparten la técnica del Centro con su equivalente del mago.
+            case SpecialAbilityType.CentroDagaAutomatica: type = SpecialAbilityType.DagaAutomatica; break;
+            case SpecialAbilityType.CentroVampiroGuardia: type = SpecialAbilityType.VampiroAcompanante; break;
+            case SpecialAbilityType.CentroBarreraDeEspinas: type = SpecialAbilityType.AuraDeEspinas; break;
+            case SpecialAbilityType.CentroGolpeCongelante: type = SpecialAbilityType.GolpeCongelante; break;
+            case SpecialAbilityType.CentroContragolpeElectrico: type = SpecialAbilityType.TormentaElectrica; break;
+            case SpecialAbilityType.CentroCampoDeRalentizacion: type = SpecialAbilityType.VentiscaHelada; break;
+            case SpecialAbilityType.CentroYoYo: type = SpecialAbilityType.EnergiaEstatica; break;
             case SpecialAbilityType.Sombra: return YinYangSpriteFactory.Icon;
-            case SpecialAbilityType.VampiroAcompanante: return UfoSpriteFactory.Still;
             case SpecialAbilityType.TrampasAlMorir: return ShopStatIconFactory.SpikeTrap;
-
-            // El mismo dibujo que el pickup y la tienda, no una version chica
-            // aparte: el icono del Ninja del Sol se genera a la medida que se
-            // le pida (ver `SunNinjaArt.Icon`), asi que el HUD pide el suyo y
-            // sale identico en los tres lados.
-            case SpecialAbilityType.NinjaDelSol: return SunNinjaArt.Icon(fallbackSize);
         }
 
         if (!Glyphs.TryGetValue(type, out string[] glyph))
@@ -199,7 +199,7 @@ internal static class AbilityHudArt
     // El martillo usa el mismo dibujo para el botón y el cursor de 32 px.
     // Sólo la copia que necesita contorno para el ratón conserva los píxeles en CPU.
     internal static Sprite Render(string name, string[] art, int size = 0,
-        Color? tint = null, bool readable = false)
+        Color? tint = null, bool readable = false, float pivotY = 0.5f, float pixelsPerUnit = 0f)
     {
         int width = size > 0 ? size : art[0].Length;
         int height = size > 0 ? size : art.Length;
@@ -228,7 +228,7 @@ internal static class AbilityHudArt
         texture.SetPixels32(pixels);
         texture.Apply(false, !readable);
         Sprite sprite = Sprite.Create(texture, new Rect(0, 0, width, height),
-            new Vector2(0.5f, 0.5f), width, 0, SpriteMeshType.FullRect);
+            new Vector2(0.5f, pivotY), pixelsPerUnit > 0 ? pixelsPerUnit : width, 0, SpriteMeshType.FullRect);
         sprite.name = name;
         return sprite;
     }
@@ -1056,6 +1056,195 @@ internal static class AbilityHudArt
                     ".......oo88a88oo...o..",
                     ".........oo8oo........",
                     "...........o..........",
+                    "......................",
+                }
+            },
+            {
+                SpecialAbilityType.FlechasTridente, new[]
+                {
+                    "..........o...........",
+                    ".........oao..........",
+                    ".........owo..........",
+                    "........oiyao.........",
+                    "...o....oa99o....o....",
+                    "..ono..oay9Y8o..ono...",
+                    "..o4o..ooa8oo...o4o...",
+                    ".o4jco..oa8o...o4jco..",
+                    ".ooBoo..oa8o...ooBoo..",
+                    "..oco...oa8o....oco...",
+                    "..oboo..oa8o...oobo...",
+                    "...oncoooy8oooonco....",
+                    "....ojcca99acccjo.....",
+                    ".....ooo8nB8oooo......",
+                    "........o9Yo..........",
+                    ".........o6o.....o....",
+                    ".........o7o....ono...",
+                    ".........o6o.....o....",
+                    ".........o9o..........",
+                    "........oaj8o.........",
+                    ".........ooo..........",
+                    "......................",
+                }
+            },
+            {
+                SpecialAbilityType.CentroEsquiva, new[]
+                {
+                    "......................",
+                    "................o.....",
+                    "...............ojo....",
+                    ".............ooono....",
+                    ".....ooooooooo4joo....",
+                    "....onjcccoo4jcco.....",
+                    ".....ooooo4nnnccBo....",
+                    "...ooooooo4jhghjco....",
+                    "..ojcccoojnhgggjco....",
+                    "...ooo.ojbhgGbccBo....",
+                    "......oojcggBbcco.....",
+                    ".oooooojbBCgbbco.o....",
+                    ".onjcboocbbBBoo.ono...",
+                    "..oooooobBBoo....o....",
+                    "......ojcoo..oooo.....",
+                    "...ooojoooooocjno.....",
+                    "..ojcbo..ooooooo......",
+                    "...ooo................",
+                    ".......oooo...........",
+                    "......ojjco...........",
+                    ".......ooo............",
+                    "......................",
+                }
+            },
+            {
+                SpecialAbilityType.CentroEclipseLunar, new[]
+                {
+                    "......................",
+                    "..........o...........",
+                    ".........oao..........",
+                    ".......ooryroo........",
+                    ".....ooywwwayyoo......",
+                    "....oaqoossoowaao.....",
+                    "...oaqosJJJssooqao....",
+                    "...oqosJJJIJJsoowo....",
+                    "..oqpsJJJJJJJJsoqpo...",
+                    "..owpsJIJJJJJJsoapo...",
+                    ".oyaysJJJJJJJJsoayyo..",
+                    "..oqpsJJJJJJJJsoqpo...",
+                    "..opqosJJJJIJsoopPo...",
+                    "...opqosJJJssooppo....",
+                    "...oPpqoosssooqpPo....",
+                    "....oPpqwwwwwqpPo.....",
+                    ".....ooppqqqppoo......",
+                    ".......oooaooo...o....",
+                    ".........owo....oqo...",
+                    "..........o......o....",
+                    "......................",
+                    "......................",
+                }
+            },
+            {
+                SpecialAbilityType.CentroEcoLunar, new[]
+                {
+                    "......................",
+                    "........o.............",
+                    "......oo4o.....oo.....",
+                    "....oo4joo....oj4o....",
+                    "...oj4jBo..oo..ojjo...",
+                    "...o4jCo..ono...oco...",
+                    "..oj4cBo...oo.o.opo...",
+                    "..o4jcBo.....ojo.opo..",
+                    "..o4jjco..o..opo.opo..",
+                    "..ojbnco.owo.oqo.oqo..",
+                    "..ojnbco..o..opo.opo..",
+                    "..ojbbcco....ojo.opo..",
+                    "..ocjnbcoo....o..opo..",
+                    "...ocjnjcbbo..o.oqo...",
+                    "...oBbbjjnncoo.ojjo...",
+                    "....oBcbbbbbbo.ooo....",
+                    ".....ooBBBBoo.........",
+                    ".......oooo....o......",
+                    "..............ono.....",
+                    "...............o......",
+                    "......................",
+                    "......................",
+                }
+            },
+            {
+                SpecialAbilityType.VampiroAcompanante, new[]
+                {
+                    "......................",
+                    "......................",
+                    "........oooooo........",
+                    "....o..onjjjjbo.......",
+                    "...onoow4nbbbjco......",
+                    "....oowjoohhooco..o...",
+                    ".....ojohhvhggCo.ono..",
+                    ".....obhhgggggGo..o...",
+                    ".....ocgooggoggCo.....",
+                    "....oobgvohhovgCoo....",
+                    "...o4oCBGggggGCBo3o...",
+                    "..o432oBBBBBBCoo332o..",
+                    ".o44j322oooooo322211o.",
+                    "o3322112233332211122oo",
+                    "o12ao1jjo1221ojjo1ao1o",
+                    ".oo8ooBBo1111oBBoo8oo.",
+                    "...ooo11ooppoo11ooo...",
+                    "......oooopqoooo......",
+                    "........oqwpo.........",
+                    ".......onoqooo........",
+                    "........o.o...........",
+                    "......................",
+                }
+            },
+            {
+                SpecialAbilityType.Cobra, new[]
+                {
+                    "........oooooo........",
+                    ".......ohhhhggoo......",
+                    ".....oohvhhggggGo.....",
+                    "....oahhhgggggggGoo...",
+                    "...o9hggGoooooGggh9o..",
+                    "...oaggohhhggGoggkao..",
+                    "...o9GohvhggggGoGg9o..",
+                    "...oGgoorraarrooGgGo..",
+                    "....oGgoaoGGaooGgGo...",
+                    ".....oGgoiRRiogGGo....",
+                    "......ooGoRroGGoo.....",
+                    "........ooaoGGo.......",
+                    ".....oo..orogGo.......",
+                    "...oohhoororgGo.ooo...",
+                    "..ohvhgGok9ggGoohhgo..",
+                    ".ohgGooooy9ggGohggGo..",
+                    ".ogGGoohgkka9ghgGGo...",
+                    "..oohhvhggggggGGoo....",
+                    "...ogggGGGGGGGgoo.....",
+                    "....ooooooooooo.......",
+                    "......................",
+                    "......................",
+                }
+            },
+            {
+                SpecialAbilityType.NinjaDelSol, new[]
+                {
+                    "............oo........",
+                    "...........oao...o....",
+                    "...o......owao..oao...",
+                    "..oao....owayo...o....",
+                    "...o...ooway9o........",
+                    "..oooooaiy99Yooo......",
+                    "..oawaiay9FFY89ooooo..",
+                    "...o9yy9F8aooo9yawio..",
+                    "....o89F9aoooF98yyo...",
+                    "....oYF9aoooqoy9oo....",
+                    "...o9yao8opooya9o.....",
+                    "..o9ya8oookoy9F8o.....",
+                    ".oawiyF8oaa89FY9o.....",
+                    ".oooy98FF899yyay9o....",
+                    "....o8F89ya99yyawoo...",
+                    ".....oooo9a9oooowao...",
+                    "........o9ao....ooo...",
+                    "...o....oao...o.......",
+                    "..oao...oo...oao......",
+                    "...o..........o.......",
+                    "......................",
                     "......................",
                 }
             },

@@ -359,13 +359,17 @@ chequear('ProjectedBeamUnlocked = false;' in reset
 
 print('   tipo, progreso, niveles, icono, pickup, loot, gato, HUD y player  OK')
 
-# El desbloqueo de prueba, que es temporal y tiene que poder apagarse.
-chequear('UnlockedForTesting' in CODIGO,
-         'no esta el desbloqueo de prueba que se pidio')
-chequear('!TutorialLevel.IsActive' in CODIGO,
-         'el desbloqueo de prueba tambien la regala en el tutorial, y se pidio '
-         'que no')
-print('   y viene regalada fuera del tutorial, apagable con una linea   OK')
+# Ahora se obtiene del botín o de la tienda y se mejora de forma permanente.
+tienda = leer('Assets/Scripts/Shop.cs')
+registro = leer('Assets/Scripts/AbilityUpgradeRegistry.cs')
+chequear('ProjectedBeamUnlocked = true' not in CODIGO, 'el rayo se sigue regalando al entrar')
+chequear('ProjectedBeamUnlockRow' in tienda and 'AbilityPickup.SetUnlocked(beam)' in tienda
+         and 'LuckyCatBuff.PreservePermanentUnlock(beam)' in tienda, 'falta desbloqueo permanente')
+chequear('buy = BuyProjectedBeamUpgrade' in tienda and 'TrySpendOnUpgrade(BeamUpgradeCost)' in tienda
+         and 'AbilityUpgradeRegistry.AddLevels(SpecialAbilityType.Proyectada, 1)' in tienda,
+         'falta compra de niveles')
+chequear('case SpecialAbilityType.Proyectada: PlayerProgress.ProjectedBeamUpgradePurchases = next;' in registro,
+         'no se guardan los niveles de Proyectada')
 
 
 print('')

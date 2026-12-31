@@ -3,26 +3,28 @@ using System.Collections.Generic;
 using System.Globalization;
 using UnityEngine;
 using UnityEngine.UI;
+using Glyph = WalkieRadioArt.Glyph;
+using Skin = WalkieRadioArt.Skin;
 
 /// <summary>Controles de la radio, junto al HUD del cinturón.</summary>
+[DefaultExecutionOrder(150)]
 internal sealed class WalkieTalkiePanel : MonoBehaviour
 {
     private const float DesktopWidth = 552f;
     private const float TouchWidth = 660f;
     private const float MaxHeight = 432f;
-    // La fila de abajo —azar, silencio y palanca de volumen— se mete entre
-    // los botones de transporte y la lista, asi que el aparato crece lo que
-    // ella mide.
-    private const float MixerRowHeight = 36f;
-    private const float MixerRowY = -158f;
-    private const float ListTop = -210f;
-    private const float EmptyHeight = 183f + MixerRowHeight + 6f;
-    private const float MinListHeight = 254f + MixerRowHeight + 6f;
+    private const float MinWidth = 360f;
+    private const float MixerRowHeight = 38f;
+    private const float ListTop = -196f;
+    private const float EmptyHeight = 207f;
+    private const float MinListHeight = 296f;
     private const float EdgeMargin = 10f;
     private const float TowerGap = 12f;
     private const float LinkWidth = 44f;
     private static readonly Color Lavender = new Color32(219, 203, 252, 255);
-    private static readonly Color SoftInk = new Color32(193, 181, 219, 255);
+    private static readonly Color Ivory = new Color32(255, 239, 221, 255);
+    private static readonly Color Gold = new Color32(255, 213, 134, 255);
+    private static readonly Color Aqua = new Color32(97, 225, 245, 255);
     private static WalkieTalkiePanel instance;
 
     private sealed class TrackRow
@@ -30,6 +32,8 @@ internal sealed class WalkieTalkiePanel : MonoBehaviour
         public Button Button;
         public Text Label;
         public string FullTitle;
+        public Image Badge;
+        public LayoutElement Layout;
     }
 
     private PlayerHeadphoneMusic music;
@@ -45,7 +49,10 @@ internal sealed class WalkieTalkiePanel : MonoBehaviour
     private Text nowPlaying;
     private Text status;
     private Text playLabel;
-    private RectTransform progress;
+    private RectTransform progress, timeline, conduit, spark;
+    private Text elapsed;
+    private Image speaker, playIcon;
+    private readonly Image[] meters = new Image[8];
     private Button play;
     private Button previous;
     private Button next;
@@ -62,9 +69,10 @@ internal sealed class WalkieTalkiePanel : MonoBehaviour
     /// <summary>Si el aparato grande esta abierto ahora mismo. Lo pregunta
     /// la miniatura para esconderse: las dos son la misma radio, y las dos
     /// a la vez serian dos.</summary>
-    internal static bool IsOpen => instance != null;
+    internal static bool IsOpen => instance != null && instance.isActiveAndEnabled;
+    internal static bool BlockedByDeath => PlayerDeathHandler.AwaitingRetry || RespawnCatCinematic.IsPlaying;
 
-    internal static bool CanOpen => TutorialProgress.WalkieTalkieAvailable && !LevelIntroSequence.BlocksGameplay
+    internal static bool CanOpen => !BlockedByDeath && TutorialProgress.WalkieTalkieAvailable && !LevelIntroSequence.BlocksGameplay
         && ScreenBannerFactory.IsLivePlay && PlayerInputLock.Allows
         && !FullScreenPanels.AnyOpen && !FullScreenPanels.ContentWindowOpen
         && !CatCodexWindow.IsOpen && !CatDialogue.IsActive && !DialogueBox.IsOpen;
@@ -83,8 +91,6 @@ internal sealed class WalkieTalkiePanel : MonoBehaviour
         }
 
         instance.launcher = opener;
-        instance.tower = UiFind.InCanvas("TorreDeProgreso")?.GetComponent<RectTransform>();
-        instance.towerCanvas = instance.tower != null ? instance.tower.GetComponentInParent<Canvas>() : null;
         instance.gameObject.SetActive(true);
         instance.HidePlayerHud();
         instance.PlaceWindow();
@@ -124,136 +130,140 @@ internal sealed class WalkieTalkiePanel : MonoBehaviour
 
     private void Build()
     {
-        MedievalMenuArt.Style(gameObject.AddComponent<Image>(), MedievalMenuArt.RadioPanel, Color.white);
-        RectTransform header = CreateRect(window, "Cabecera", new Vector2(0f, 40f), new Vector2(0f, -11f));
-        StretchWidth(header, 12f);
-        MedievalMenuArt.Style(header.gameObject.AddComponent<Image>(), MedievalMenuArt.RadioHeader, Color.white);
-        MakeLabel(header, "WALKIE-TALKIE", 21, MedievalMenuArt.Text);
+        Surface(window, Skin.Case);
+        // Esta junta está fuera de la caja. Sus imágenes nunca reciben toques.
+        conduit = CreateRect(window, "Alimentación del pulso", Vector2.zero, Vector2.zero);
+        conduit.anchorMin = conduit.anchorMax = Vector2.one;
+        conduit.pivot = new Vector2(0f, 0.5f);
+        Image wire = conduit.gameObject.AddComponent<Image>();
+        wire.sprite = WalkieRadioArt.Icon(Glyph.Wire);
+        wire.raycastTarget = false;
+        spark = Picture(conduit, Glyph.Spark, 17, 0).rectTransform;
+        Picture(conduit, Glyph.Plug, 24, 0, 0);
 
-        RectTransform iconRect = CreateRect(header, "Icono", new Vector2(26f, 26f), new Vector2(24f, -7f));
-        iconRect.anchorMin = iconRect.anchorMax = new Vector2(0f, 1f);
-        Image radioIcon = iconRect.gameObject.AddComponent<Image>();
-        radioIcon.sprite = PlayerBeltRadioVisual.HudIcon;
-        radioIcon.preserveAspect = true;
-        radioIcon.raycastTarget = false;
-
-        Button close = MakeButton(window, "X", new Vector2(38f, 34f), new Vector2(-31f, -14f),
-            () => CloseIfOpen(), out _);
+        RectTransform header = Band(window, "Sintonizador", 12, 42, 16, 16);
+        Picture(header, Glyph.Receiver, 42, 26, 0);
+        RectTransform caption = CreateRect(header, "Nombre", new Vector2(168, 42), Vector2.zero);
+        MakeLabel(caption, "WALKIE-TALKIE", 21, Gold);
+        Image wing = Picture(header, Glyph.Wing, 34, -104);
+        wing.rectTransform.sizeDelta = new Vector2(34f, 20f);
+        wing = Picture(header, Glyph.Wing, 34, 104);
+        wing.rectTransform.sizeDelta = new Vector2(34f, 20f);
+        wing.rectTransform.localScale = new Vector3(-1f, 1f, 1f);
+        Button close = MakeButton(header, "", new Vector2(38f, 38f), new Vector2(-23f, -2f),
+            () => CloseIfOpen(), out _, Skin.Close);
         RectTransform closeRect = (RectTransform)close.transform;
         closeRect.anchorMin = closeRect.anchorMax = Vector2.one;
+        Picture(closeRect, Glyph.Cross, 20, 0);
 
-        RectTransform title = CreateRect(window, "Pista", new Vector2(0f, 26f), new Vector2(0f, -53f));
-        StretchWidth(title, 18f);
-        nowPlaying = MakeLabel(title, "", 18, Lavender);
+        RectTransform display = Band(window, "Pantalla de cristal", 55, 50, 16, 16);
+        Surface(display, Skin.Well);
+        nowPlaying = MakeLabel(Band(display, "Pista", 3, 24, 10, 10), "", 17, Ivory);
         SetSingleLine(nowPlaying);
 
-        RectTransform note = CreateRect(window, "Estado", new Vector2(0f, 22f), new Vector2(0f, -78f));
-        StretchWidth(note, 18f);
-        status = MakeLabel(note, "", 13, SoftInk);
+        status = MakeLabel(Band(display, "Estado", 24, 22, 10, 10), "", 13, Lavender);
+        timeline = Band(display, "Tiempo", 24, 22, 12, 12);
+        elapsed = MakeLabel(timeline, "", 13, Lavender);
+        RectTransform clock = elapsed.rectTransform;
+        clock.anchorMin = clock.anchorMax = new Vector2(0f, 1f);
+        clock.pivot = new Vector2(0f, 1f);
+        clock.sizeDelta = new Vector2(102f, 22f);
+        clock.anchoredPosition = Vector2.zero;
+        elapsed.alignment = TextAnchor.MiddleLeft;
+        progress = Rail(timeline, 104, 2, 7, Aqua);
 
-        RectTransform bar = CreateRect(window, "Progreso", new Vector2(0f, 7f), new Vector2(0f, -103f));
-        StretchWidth(bar, 24f);
-        bar.gameObject.AddComponent<Image>().color = new Color32(53, 42, 74, 255);
-        progress = CreateRect(bar, "Avance", Vector2.zero, Vector2.zero);
-        progress.anchorMin = Vector2.zero;
-        progress.anchorMax = Vector2.one;
-        progress.gameObject.AddComponent<Image>().color = Lavender;
-
-        previous = MakeButton(window, "<", new Vector2(54f, 40f), new Vector2(-114f, -119f),
+        previous = MakeButton(window, "", new Vector2(50f, 40f), new Vector2(-108f, -109f),
             () => { music.StepTrack(-1); Refresh(); }, out _);
-        play = MakeButton(window, "", new Vector2(152f, 40f), new Vector2(0f, -119f),
-            () => { music.ToggleRadioPause(); Refresh(); }, out playLabel);
-        next = MakeButton(window, ">", new Vector2(54f, 40f), new Vector2(114f, -119f),
+        Picture(previous.transform, Glyph.Previous, 20, 0);
+        next = MakeButton(window, "", new Vector2(50f, 40f), new Vector2(108f, -109f),
             () => { music.StepTrack(1); Refresh(); }, out _);
+        Picture(next.transform, Glyph.Next, 20, 0);
+        play = MakeButton(window, "", new Vector2(154f, 40f), new Vector2(0f, -109f),
+            () => { music.ToggleRadioPause(); Refresh(); }, out playLabel, Skin.Play);
+        playIcon = Picture(play.transform, Glyph.Play, 22, 22, 0);
+        InsetLabel(playLabel, 37, 9);
+        for (int i = 0; i < meters.Length; i++)
+        {
+            int sign = i < 4 ? -1 : 1;
+            RectTransform bar = CreateRect(window, "Señal", new Vector2(4, 4),
+                new Vector2(sign * (142 + 6 * (i % 4)), -129));
+            bar.pivot = new Vector2(0.5f, 0.5f);
+            meters[i] = bar.gameObject.AddComponent<Image>();
+            meters[i].raycastTarget = false;
+        }
 
         BuildMixerRow();
-
         if (music.TrackCount > 0) BuildTrackList();
     }
 
-    /// <summary>La fila de abajo: azar, silencio y la palanca de volumen.
-    ///
-    /// ====================== TODO SOBRE EL MISMO REPRODUCTOR ======================
-    ///
-    /// Ninguno de los tres crea audio: los tres mueven propiedades del
-    /// `PlayerHeadphoneMusic` que ya existe (`Shuffle`, `Muted`, `Volume`),
-    /// que es el que tiene los dos `AudioSource`. Por eso cambiar el volumen
-    /// no corta la cancion — el bucle de ese componente lleva el volumen
-    /// real hasta el nuevo valor con el mismo movimiento de los fundidos.
-    ///
-    /// Y siguen funcionando con el juego en pausa por lo mismo que la musica
-    /// sigue sonando: ese componente no mira el reloj del juego, y este panel
-    /// se abre justamente cuando el gameplay esta detenido.</summary>
     private void BuildMixerRow()
     {
-        shuffle = MakeButton(window, "", new Vector2(72f, MixerRowHeight),
-            new Vector2(-(DesktopWidth * 0.5f - 52f), MixerRowY),
+        RectTransform mixer = Band(window, "Mezclador", 153, MixerRowHeight, 16, 16);
+        shuffle = MakeButton(mixer, "", new Vector2(100, MixerRowHeight), new Vector2(50, 0),
             () => { music.Shuffle = !music.Shuffle; Refresh(); }, out shuffleLabel);
-
-        mute = MakeButton(window, "", new Vector2(72f, MixerRowHeight),
-            new Vector2(-(DesktopWidth * 0.5f - 130f), MixerRowY),
+        mute = MakeButton(mixer, "", new Vector2(108, MixerRowHeight), new Vector2(159, 0),
             () => { music.Muted = !music.Muted; Refresh(); }, out muteLabel);
 
-        RectTransform slot = CreateRect(window, "Volumen",
-            new Vector2(0f, MixerRowHeight), new Vector2(42f, MixerRowY));
-        StretchWidth(slot, 18f);
-        slot.offsetMin = new Vector2(176f, slot.offsetMin.y);
+        foreach (Button control in new[] { shuffle, mute })
+        {
+            RectTransform rect = (RectTransform)control.transform;
+            rect.anchorMin = rect.anchorMax = new Vector2(0f, 1f);
+        }
+        InsetLabel(shuffleLabel, 30, 7);
+        InsetLabel(muteLabel, 30, 7);
+        Picture(shuffle.transform, Glyph.Shuffle, 20, 19, 0);
+        speaker = Picture(mute.transform, Glyph.Disc, 24, 19, 0);
 
+        RectTransform slot = Band(mixer, "Volumen", 0, MixerRowHeight, 218, 0);
+        Surface(slot, Skin.Well);
         volume = slot.gameObject.AddComponent<Slider>();
         volume.transition = Selectable.Transition.None;
-        volume.minValue = 0f;
-        volume.maxValue = 1f;
-        volume.wholeNumbers = false;
 
-        // El riel, con la misma pieza que el fondo de la lista de canciones.
-        RectTransform rail = CreateRect(slot, "Riel", new Vector2(0f, 10f), Vector2.zero);
-        StretchWidth(rail, 10f);
-        MedievalMenuArt.Style(rail.gameObject.AddComponent<Image>(),
-            MedievalMenuArt.Slot, SoftInk);
-
-        RectTransform fillArea = CreateRect(rail, "Lleno", Vector2.zero, Vector2.zero);
-        Stretch(fillArea, new Vector2(2f, 2f), new Vector2(-2f, -2f));
-        RectTransform fill = CreateRect(fillArea, "Barra", Vector2.zero, Vector2.zero);
-        fill.anchorMin = Vector2.zero;
-        fill.anchorMax = Vector2.one;
-        Image fillImage = fill.gameObject.AddComponent<Image>();
-        fillImage.color = Lavender;
-
+        // El área de la barra y el recorrido del centro de la perilla coinciden.
+        // El Slider estira su hijo en Y, así que la altura la da el padre.
+        RectTransform fill = Rail(slot, 14, 14, 15, Gold);
         RectTransform handleArea = CreateRect(slot, "Asa", Vector2.zero, Vector2.zero);
-        Stretch(handleArea, new Vector2(10f, 0f), new Vector2(-10f, 0f));
-        RectTransform handle = CreateRect(handleArea, "Perilla",
-            new Vector2(14f, MixerRowHeight - 8f), Vector2.zero);
-        MedievalMenuArt.Style(handle.gameObject.AddComponent<Image>(),
-            MedievalMenuArt.Button, Lavender);
-
+        Stretch(handleArea, new Vector2(14f, 6f), new Vector2(-14f, -6f));
+        RectTransform handle = CreateRect(handleArea, "Perilla", new Vector2(25, 0), Vector2.zero);
+        handle.pivot = new Vector2(0.5f, 0.5f);
+        Image dial = handle.gameObject.AddComponent<Image>();
+        dial.sprite = WalkieRadioArt.Icon(Glyph.Knob);
+        dial.preserveAspect = true;
         volume.fillRect = fill;
         volume.handleRect = handle;
-        volume.targetGraphic = handle.GetComponent<Image>();
-        volume.direction = Slider.Direction.LeftToRight;
+        volume.targetGraphic = dial;
         volume.value = music.RadioVolumeDisplay;
-
-        // SE ESCRIBE AL REPRODUCTOR Y NO AL REVES: el `Slider` es el que
-        // manda mientras el dedo esta encima, y `Refresh` no le reescribe el
-        // valor salvo que alguien lo haya cambiado por otro lado.
         volume.onValueChanged.AddListener(value =>
         {
             music.Volume = value;
-
-            // Mover la palanca saca del silencio: es lo que el jugador
-            // espera al subir el volumen de algo que esta mudo.
             if (value > 0f && music.Muted) music.Muted = false;
             Refresh();
         });
     }
 
+    private static RectTransform Rail(RectTransform parent, int left, int right, int top, Color color)
+    {
+        RectTransform rail = Band(parent, "Canal", top, 8, left, right);
+        rail.gameObject.AddComponent<Image>().color = new Color32(64, 48, 85, 255);
+        RectTransform fill = CreateRect(rail, "Nivel", Vector2.zero, Vector2.zero);
+        Stretch(fill, Vector2.zero, Vector2.zero);
+        fill.gameObject.AddComponent<Image>().color = color;
+        RectTransform glint = Band(fill, "Reflejo", 0, 2, 0, 0);
+        Image line = glint.gameObject.AddComponent<Image>();
+        line.color = new Color(1f, 1f, 1f, 0.4f);
+        line.raycastTarget = false;
+        return fill;
+    }
+
     private void BuildTrackList()
     {
-        RectTransform viewport = CreateRect(window, "Canciones", Vector2.zero, Vector2.zero);
-        Stretch(viewport, new Vector2(12f, 12f), new Vector2(-12f, ListTop));
-        Image backing = viewport.gameObject.AddComponent<Image>();
-        MedievalMenuArt.Style(backing, MedievalMenuArt.Slot, Lavender);
+        RectTransform tray = CreateRect(window, "Canciones", Vector2.zero, Vector2.zero);
+        Stretch(tray, new Vector2(12f, 12f), new Vector2(-12f, ListTop));
+        Surface(tray, Skin.Well);
+        RectTransform viewport = CreateRect(tray, "Área de lectura", Vector2.zero, Vector2.zero);
+        Stretch(viewport, new Vector2(6f, 5f), new Vector2(-6f, -5f));
         viewport.gameObject.AddComponent<RectMask2D>();
-        ScrollRect scroll = viewport.gameObject.AddComponent<ScrollRect>();
+        ScrollRect scroll = tray.gameObject.AddComponent<ScrollRect>();
         scroll.horizontal = false;
         scroll.movementType = ScrollRect.MovementType.Clamped;
         scroll.scrollSensitivity = 30f;
@@ -263,8 +273,7 @@ internal sealed class WalkieTalkiePanel : MonoBehaviour
         listContent.anchorMin = new Vector2(0f, 1f);
         listContent.anchorMax = Vector2.one;
         VerticalLayoutGroup layout = listContent.gameObject.AddComponent<VerticalLayoutGroup>();
-        layout.padding = new RectOffset(8, 8, 7, 7);
-        layout.spacing = 3f;
+        layout.spacing = 2f;
         layout.childControlHeight = true;
         layout.childControlWidth = true;
         layout.childForceExpandHeight = false;
@@ -279,16 +288,20 @@ internal sealed class WalkieTalkiePanel : MonoBehaviour
             int index = i;
             links.TryGetValue(music.TrackFileNameAt(i), out string url);
             RectTransform row = CreateRect(listContent, "Pista", Vector2.zero, Vector2.zero);
-            row.gameObject.AddComponent<LayoutElement>().preferredHeight = InputMode.IsTouch ? 40f : 34f;
+            LayoutElement rowLayout = row.gameObject.AddComponent<LayoutElement>();
             Button button = MakeButton(row, "", Vector2.zero, Vector2.zero,
                 () => { music.SelectTrack(index); Refresh(); }, out Text label);
             Stretch((RectTransform)button.transform, Vector2.zero,
                 new Vector2(url == null ? 0f : -LinkWidth - 4f, 0f));
             label.alignment = TextAnchor.MiddleLeft;
-            label.rectTransform.offsetMin = new Vector2(10f, 0f);
+            label.rectTransform.offsetMin = new Vector2(36f, 0f);
             label.rectTransform.offsetMax = new Vector2(-10f, 0f);
             SetSingleLine(label);
-            trackRows.Add(new TrackRow { Button = button, Label = label, FullTitle = music.TrackNameAt(i) });
+            trackRows.Add(new TrackRow
+            {
+                Button = button, Label = label, FullTitle = music.TrackNameAt(i), Layout = rowLayout,
+                Badge = Picture(button.transform, Glyph.Disc, 22, 19, 0)
+            });
 
             if (url != null) AddYouTubeButton(row, url);
         }
@@ -344,7 +357,6 @@ internal sealed class WalkieTalkiePanel : MonoBehaviour
             return;
         }
 
-        PlaceWindow();
         if (Time.unscaledTime >= refreshAt) Refresh();
     }
 
@@ -358,6 +370,14 @@ internal sealed class WalkieTalkiePanel : MonoBehaviour
         play.interactable = controls;
         previous.interactable = next.interactable = controls && music.TrackCount > 1;
         bool playing = track != null && !music.RadioPaused;
+        playIcon.sprite = WalkieRadioArt.Icon(playing ? Glyph.Pause : Glyph.Play);
+        bool lit = (playing || interrupted) && (!music.Muted || interrupted) && music.Volume > 0f;
+        for (int i = 0; i < meters.Length; i++)
+        {
+            int level = lit ? 1 + Mathf.RoundToInt(3f * (1f + Mathf.Sin(Time.unscaledTime * 9f + i * 2.3f))) : 1;
+            meters[i].rectTransform.sizeDelta = new Vector2(4f, level * 4f);
+            meters[i].color = !lit ? Lavender : level >= 6 ? Gold : Aqua;
+        }
         playLabel.text = playing ? Local("PAUSA", "PAUSE") : Local("REPRODUCIR", "PLAY");
 
         string title = interrupted ? Local("Tema del gato rescatado", "Rescued Cat Theme")
@@ -370,9 +390,14 @@ internal sealed class WalkieTalkiePanel : MonoBehaviour
             FitTitle(nowPlaying, displayedTitle);
         }
 
-        status.text = interrupted ? Local("La radio retomará donde iba", "The radio will pick up where it left off")
-            : track != null ? FormatTime(music.TrackPosition) + " / " + FormatTime(track.length)
-            : !available ? Local("Sin pistas .opus", "No .opus tracks") : "";
+        bool hasClock = track != null && !interrupted;
+        if (timeline.gameObject.activeSelf != hasClock) timeline.gameObject.SetActive(hasClock);
+        status.enabled = !hasClock;
+        if (hasClock)
+            elapsed.text = FormatTime(music.TrackPosition) + " / " + FormatTime(track.length);
+        else
+            status.text = interrupted ? Local("La radio retomará donde iba", "The radio will pick up where it left off")
+                : !available ? Local("Sin pistas .opus", "No .opus tracks") : "";
         float fraction = track != null && track.length > 0f ? Mathf.Clamp01(music.TrackPosition / track.length) : 0f;
         progress.anchorMax = new Vector2(fraction, 1f);
 
@@ -380,7 +405,10 @@ internal sealed class WalkieTalkiePanel : MonoBehaviour
         {
             TrackRow row = trackRows[i];
             row.Button.interactable = controls;
-            row.Button.image.color = i == music.TrackIndex ? Lavender : SoftInk;
+            bool selected = i == music.TrackIndex;
+            row.Button.image.sprite = WalkieRadioArt.Plate(selected ? Skin.Active : Skin.Key);
+            row.Label.color = selected ? Gold : Lavender;
+            row.Badge.sprite = WalkieRadioArt.Icon(selected ? Glyph.Live : Glyph.Disc);
         }
 
         RefreshMixerRow(available, controls);
@@ -395,18 +423,26 @@ internal sealed class WalkieTalkiePanel : MonoBehaviour
         shuffle.interactable = controls && music.TrackCount > 1;
         shuffleLabel.text = music.Shuffle ? Local("AZAR ON", "SHUFFLE ON")
                                           : Local("AZAR", "SHUFFLE");
-        shuffle.image.color = music.Shuffle ? Lavender : SoftInk;
+        shuffle.image.sprite = WalkieRadioArt.Plate(music.Shuffle ? Skin.Active : Skin.Key);
 
         mute.interactable = available;
         muteLabel.text = music.Muted ? Local("SIN SON.", "MUTED")
                                      : Local("SONIDO", "SOUND");
-        mute.image.color = music.Muted ? SoftInk : Lavender;
+        speaker.sprite = AbilityHudArt.SystemIcon(music.Muted ? "SpeakerMuted" : "Speaker");
+        mute.image.sprite = WalkieRadioArt.Plate(music.Muted ? Skin.Active : Skin.Key);
+        volume.interactable = available;
 
         // El valor solo se reescribe si de verdad cambio por otro lado: si
         // no, cada refresco pisaria la palanca mientras el jugador la
         // arrastra.
         if (!Mathf.Approximately(volume.value, music.RadioVolumeDisplay))
             volume.SetValueWithoutNotify(music.RadioVolumeDisplay);
+    }
+
+    // El pulso acaba de animar su marco en LateUpdate. Sólo la toma sigue el golpe.
+    private void LateUpdate()
+    {
+        PlaceWindow();
     }
 
     private void PlaceWindow()
@@ -421,31 +457,75 @@ internal sealed class WalkieTalkiePanel : MonoBehaviour
         float bottom = min.y + EdgeMargin;
         float preferredWidth = InputMode.IsTouch ? TouchWidth : DesktopWidth;
         float minHeight = music.TrackCount > 0 ? MinListHeight : EmptyHeight;
+
+        // El HUD del pulso y el juego tienen CanvasScaler distintos. Conservar el
+        // límite en reposo evita que un golpe vuelva a medir todos los títulos.
+        Vector2 socket = Vector2.zero;
+        bool connected = EarthPulseMini.TryGetRadioDock(out Vector2 pixels, out float limitX, out float phase);
+        if (connected)
+        {
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, pixels, null, out socket);
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(parent,
+                new Vector2(limitX, pixels.y), null, out Vector2 limit);
+            right = Mathf.Min(right, Mathf.Min(limit.x - 4f, socket.x - 26f));
+        }
+
+        RectTransform currentTower = TowerProgressHud.TowerRect;
+        if (tower != currentTower)
+        {
+            tower = currentTower;
+            towerCanvas = tower != null ? tower.GetComponentInParent<Canvas>() : null;
+        }
         if (TryGetTowerBounds(parent, out Vector2 towerLeft, out Vector2 towerRight)
             && left < towerRight.x + TowerGap && left + preferredWidth > towerLeft.x - TowerGap)
         {
             float aboveTower = Mathf.Max(bottom, towerRight.y + TowerGap);
-            if (top - aboveTower < minHeight && right - towerRight.x - TowerGap >= 310f)
+            if (top - aboveTower < minHeight && right - towerRight.x - TowerGap >= MinWidth)
                 left = Mathf.Max(left, towerRight.x + TowerGap);
             else
                 bottom = aboveTower;
         }
 
-        if (right <= left || top <= bottom) return;
+        if (right <= left || top <= bottom)
+        {
+            CloseIfOpen();
+            return;
+        }
         float roomHeight = top - bottom;
-        float scale = Mathf.Min(1f, roomHeight / minHeight);
-        float width = Mathf.Min(right - left, preferredWidth) / scale;
-        float height = Mathf.Min(music.TrackCount > 0 ? MaxHeight : EmptyHeight, roomHeight / scale);
-        bool sizeChanged = !Mathf.Approximately(window.sizeDelta.x, width)
-            || !Mathf.Approximately(window.sizeDelta.y, height);
-
-        window.localScale = Vector3.one * scale;
-        window.sizeDelta = new Vector2(width, height);
-        window.anchoredPosition = new Vector2(left + width * scale * 0.5f - parent.rect.center.x,
+        float roomWidth = Mathf.Min(right - left, preferredWidth);
+        float scale = Mathf.Min(1f, Mathf.Min(roomHeight / minHeight, roomWidth / MinWidth));
+        float width = roomWidth / scale;
+        float height = music.TrackCount == 0 ? EmptyHeight : Mathf.Min(MaxHeight, roomHeight) / scale;
+        bool resize = Mathf.Abs(window.sizeDelta.x - width) > 0.1f
+            || Mathf.Abs(window.sizeDelta.y - height) > 0.1f;
+        bool scaleChanged = !Mathf.Approximately(window.localScale.x, scale);
+        if (scaleChanged) window.localScale = Vector3.one * scale;
+        if (resize) window.sizeDelta = new Vector2(width, height);
+        window.anchoredPosition = new Vector2(left + roomWidth * 0.5f - parent.rect.center.x,
             top - parent.rect.yMax);
 
-        if (!sizeChanged) return;
-        if (listContent != null) LayoutRebuilder.ForceRebuildLayoutImmediate(listContent);
+        if (conduit.gameObject.activeSelf != connected) conduit.gameObject.SetActive(connected);
+        if (connected)
+        {
+            float length = (socket.x - left - roomWidth) / scale + 1f;
+            float y = Mathf.Clamp((top - socket.y) / scale, 24f, height - 24f);
+            conduit.anchoredPosition = new Vector2(0, -y);
+            conduit.sizeDelta = new Vector2(length, 18f);
+            spark.anchoredPosition = new Vector2(Mathf.Round((0.5f - phase) * (length - 10)), 0);
+        }
+
+        if (!resize && !scaleChanged) return;
+        if (listContent != null)
+        {
+            // La lista abre con filas enteras incluso si la torre limita el alto.
+            VerticalLayoutGroup layout = listContent.GetComponent<VerticalLayoutGroup>();
+            float available = ((RectTransform)listContent.parent).rect.height + layout.spacing;
+            float target = InputMode.IsTouch ? 38f : 31f;
+            int rows = Mathf.Max(1, Mathf.FloorToInt(available / (target + layout.spacing)));
+            float rowHeight = available / rows - layout.spacing;
+            foreach (TrackRow row in trackRows) row.Layout.preferredHeight = rowHeight;
+            LayoutRebuilder.ForceRebuildLayoutImmediate(listContent);
+        }
         foreach (TrackRow row in trackRows)
             FitTitle(row.Label, row.FullTitle);
         FitTitle(nowPlaying, displayedTitle ?? "");
@@ -527,11 +607,37 @@ internal sealed class WalkieTalkiePanel : MonoBehaviour
         return rect;
     }
 
-    private static void StretchWidth(RectTransform rect, float inset)
+    private static RectTransform Band(RectTransform parent, string name, int top, float height, int left, int right)
     {
-        rect.anchorMin = new Vector2(0f, 1f);
+        RectTransform rect = CreateRect(parent, name, new Vector2(-left - right, height), new Vector2(left, -top));
+        rect.anchorMin = rect.pivot = new Vector2(0f, 1f);
         rect.anchorMax = Vector2.one;
-        rect.sizeDelta = new Vector2(-inset * 2f, rect.sizeDelta.y);
+        return rect;
+    }
+
+    private static Image Picture(Transform parent, Glyph glyph, int size, int x, float anchor = 0.5f)
+    {
+        RectTransform rect = CreateRect(parent, glyph.ToString(), Vector2.one * size, new Vector2(x, 0f));
+        rect.anchorMin = rect.anchorMax = new Vector2(anchor, 0.5f);
+        rect.pivot = new Vector2(0.5f, 0.5f);
+        Image image = rect.gameObject.AddComponent<Image>();
+        image.sprite = WalkieRadioArt.Icon(glyph);
+        image.preserveAspect = true;
+        image.raycastTarget = false;
+        return image;
+    }
+
+    private static Image Surface(RectTransform rect, Skin skin)
+    {
+        Image image = rect.gameObject.AddComponent<Image>();
+        MedievalMenuArt.Style(image, WalkieRadioArt.Plate(skin), Color.white);
+        return image;
+    }
+
+    private static void InsetLabel(Text label, int left, int right)
+    {
+        label.rectTransform.offsetMin = new Vector2(left, 0);
+        label.rectTransform.offsetMax = new Vector2(-right, 0);
     }
 
     private static void Stretch(RectTransform rect, Vector2 min, Vector2 max)
@@ -565,15 +671,14 @@ internal sealed class WalkieTalkiePanel : MonoBehaviour
     }
 
     private static Button MakeButton(Transform parent, string text, Vector2 size, Vector2 position,
-        UnityEngine.Events.UnityAction callback, out Text label)
+        UnityEngine.Events.UnityAction callback, out Text label, Skin skin = Skin.Key)
     {
         RectTransform rect = CreateRect(parent, "Control", size, position);
-        Image image = rect.gameObject.AddComponent<Image>();
-        MedievalMenuArt.Style(image, MedievalMenuArt.Button, Lavender);
+        Image image = Surface(rect, skin);
         Button button = rect.gameObject.AddComponent<Button>();
         button.targetGraphic = image;
         button.onClick.AddListener(callback);
-        label = MakeLabel(rect, text, 16, MedievalMenuArt.Text);
+        label = MakeLabel(rect, text, 16, Ivory);
         return button;
     }
 

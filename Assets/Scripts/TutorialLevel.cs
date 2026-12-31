@@ -32,6 +32,10 @@ public static class TutorialLevel
     /// el hueco del meteorito.</summary>
     public static void Finish()
     {
+        // El agujero del meteorito se queda en el techo: en el nivel 1 esas
+        // celdas son un hueco cualquiera. Ver `TutorialHoleSite.Forget`.
+        TutorialHoleSite.Forget();
+
         TutorialProgress.MarkDone();
     }
 }

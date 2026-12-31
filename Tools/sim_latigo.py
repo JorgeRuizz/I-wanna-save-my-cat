@@ -260,8 +260,20 @@ for n in range(0, 6):
 chequear(abs(ALCANCE - 3.0) < 0.001,
          "el alcance base es %.2f y se pidieron 3 cuadriculas" % ALCANCE)
 
-chequear(abs(COOLDOWN - 7.0) < 0.001,
-         "el cooldown base es %.1fs y se pidieron 7" % COOLDOWN)
+# ====================== LOS 7 SEGUNDOS SE FUERON AL TRIPLE ======================
+#
+# Un pedido posterior los cambio: "como tendra sonido para que no sea tan
+# molesto cambiaremos propiedades - sera el triple de daninno pero con el triple
+# tambien de cooldown base". O sea 21, y el danio x3 para compensar.
+#
+# Se chequea el TRIPLE DE LOS 7 y no un 21 suelto, que es lo que ata este
+# numero al pedido viejo: si manana se vuelve a tocar la base, el que lea esto
+# ve de donde salia. Lo demas de este simulador no se mueve — el alcance, la
+# velocidad y que los tres mejoren en cada nivel son del pedido original.
+#
+# Quien mide el triple en los seis niveles y el danio es `sim_latigo_sonoro`.
+chequear(abs(COOLDOWN - 7.0 * 3) < 0.001,
+         "el cooldown base es %.1fs y se pidio el triple de 7" % COOLDOWN)
 
 # Los TRES mejoran en CADA nivel: ninguno se queda plano.
 for n in range(1, 6):

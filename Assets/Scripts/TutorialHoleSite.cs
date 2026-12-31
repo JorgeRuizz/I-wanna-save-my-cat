@@ -37,6 +37,61 @@ using UnityEngine;
 /// </summary>
 public static class TutorialHoleSite
 {
+    /// <summary>Las celdas del agujero, una vez abierto. Vacio hasta que el
+    /// meteorito cae.
+    ///
+    /// ====================== ESTE HUECO SIGNIFICA OTRA COSA ======================
+    ///
+    /// Reporte: "cuando player empuja al centro por el hueco para pasar al
+    /// nivel 1 (...) detecta como si murio por caida de hueco, pero para este
+    /// hueco en particular no deberia; el centro lo espera abajo vivo y con
+    /// pulso animado".
+    ///
+    /// Es el mismo problema que ya resolvio `ExitHole` para los pisos de
+    /// verdad: para el juego un hueco es un hueco —mismo tile, mismo tilemap,
+    /// misma caida— y lo que cambia no esta dibujado. El del tutorial no entra
+    /// en aquel registro porque no lo talla el generador de pasillos sino el
+    /// meteorito, asi que lleva el suyo.
+    ///
+    /// LO ANOTA QUIEN LO ABRE y no quien lo pregunta: `RooftopProps.BuildHole`,
+    /// en el mismo momento en que lo talla. Asi no hay forma de que exista un
+    /// agujero sin anotar.</summary>
+    private static readonly HashSet<Vector2Int> opened = new HashSet<Vector2Int>();
+
+    /// <summary>Anota el agujero recien abierto. `bottomLeft` es la misma
+    /// esquina que recibe `CarveTutorialExitHole`, y la huella es la de este
+    /// archivo: la zona que se comprueba, la que se abre y la que se anota son
+    /// la misma por construccion.</summary>
+    public static void Opened(Vector2Int bottomLeft)
+    {
+        opened.Clear();
+
+        for (int x = 0; x < FootprintWidth; x++)
+        {
+            for (int y = 0; y < FootprintHeight; y++)
+            {
+                opened.Add(new Vector2Int(bottomLeft.x + x, bottomLeft.y + y));
+            }
+        }
+    }
+
+    /// <summary>Si esa celda es la bajada al nivel 1.
+    ///
+    /// LAS CUATRO CELDAS CUENTAN, ceja incluida: el Centro empujado contra el
+    /// borde de arriba se cae igual, y para el jugador eso fue acertar.</summary>
+    public static bool IsTheWayDown(Vector3Int cell)
+    {
+        return opened.Count > 0 && opened.Contains(new Vector2Int(cell.x, cell.y));
+    }
+
+    /// <summary>Al salir del techo el agujero deja de existir. Sin esto, las
+    /// celdas del tutorial seguirian marcadas en el nivel 1 — y ahi son un
+    /// agujero cualquiera del mapa.</summary>
+    public static void Forget()
+    {
+        opened.Clear();
+    }
+
     /// <summary>El agujero mide 2x2 — una fila de ceja arriba y una de hueco
     /// abajo. Sale de `ProceduralLevelGenerator.CarveTutorialExitHole`, que es
     /// quien lo talla, y esta aca para que la zona que se comprueba y la zona

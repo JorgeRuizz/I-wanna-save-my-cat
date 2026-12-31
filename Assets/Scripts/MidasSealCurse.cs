@@ -216,7 +216,7 @@ public static class MidasSealCurse
             tex.Apply();
 
             return Sprite.Create(tex, new Rect(0, 0, size, size),
-                new Vector2(0.5f, 0.5f), size);
+                new Vector2(0.5f, SunCoinArt.PivotY), size);
         }
     }
 }

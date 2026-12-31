@@ -171,8 +171,19 @@ public sealed class PlayerHeadphoneMusic : MonoBehaviour
 
     public static bool TryBeginTrappedCatSong(AudioClip clip)
     {
+        return TryBeginTrappedCatSong(clip, 0f);
+    }
+
+    /// <summary>La misma canción, pero entrando por donde se le pida.
+    ///
+    /// EL RESCATE ENTRA EN CERO y la ruleta no (ver `RouletteSong`): la del
+    /// gato es el premio de una escena y tiene que sonar entera desde el
+    /// principio; la de la ruleta se oye diez segundos por tirada, y entrando
+    /// siempre por el mismo compás se vuelve previsible a la tercera.</summary>
+    public static bool TryBeginTrappedCatSong(AudioClip clip, float startSeconds)
+    {
         if (clip == null) return false;
-        GetOrCreate().BeginTrappedCatSong(clip);
+        GetOrCreate().BeginTrappedCatSong(clip, startSeconds);
         return true;
     }
 
@@ -257,7 +268,7 @@ public sealed class PlayerHeadphoneMusic : MonoBehaviour
         SyncTransport();
     }
 
-    private void BeginTrappedCatSong(AudioClip clip)
+    private void BeginTrappedCatSong(AudioClip clip, float startSeconds = 0f)
     {
         if (CatSongActive) return;
 
@@ -284,6 +295,17 @@ public sealed class PlayerHeadphoneMusic : MonoBehaviour
         cat.clip = clip;
         cat.volume = 0f;
         cat.Play();
+
+        // DESPUES del Play: con la fuente parada, `timeSamples` no se puede
+        // escribir y Unity lo descarta en silencio. Se recorta al último
+        // sample valido para que un clip corto con un punto de entrada
+        // grande no quede fuera de rango.
+        if (startSeconds > 0f && clip.length > 0f)
+        {
+            cat.timeSamples = Mathf.Clamp(
+                Mathf.RoundToInt(startSeconds * clip.frequency), 0,
+                Mathf.Max(0, clip.samples - 1));
+        }
         catPlaying = true;
         if (radio.volume <= 0f || RadioPaused) HoldRadioAtBookmark();
         SyncTransport();

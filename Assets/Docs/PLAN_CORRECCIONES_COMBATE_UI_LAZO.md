@@ -163,7 +163,13 @@ El lazo se dibuja por encima de los pies o no respeta la profundidad del Centro/
 
 **Aceptación**: player y Centro siempre se dibujan encima del lazo; el arco se ve encima del gameplay según el diseño del HUD y no tapa botones.
 
-**Estado**: [x] Implementado: las líneas del lazo usan `GroundDepth.GroundOrder - 1` y el arco de daga se dibuja en sorting order 26.
+**Estado**: [~] **Superado por un pedido posterior.** El arco de daga sigue en sorting order 26, como pide este punto. La cuerda NO: ya no está en `GroundDepth.GroundOrder - 1` (3) sino en 7 y 8.
+
+El dueño pidió después, textualmente: *"por profundidad el lazo eléctrico debe estar por encima de cofres, actualmente el lazo aparece por debajo lo cual no tiene lógica pues el cofre va pegado al suelo"*. Los cofres comparten `GroundOrder` (4) con el jugador y el Centro, y dentro de una misma banda el orden lo rompe la Y: no hay ningún valor que quede a la vez por encima del cofre y por debajo del jugador. Las dos mitades de este punto no pueden cumplirse juntas.
+
+Entre las dos, manda la última: la cuerda va por encima. Verificado en `sim_franja_del_pulso.py`, sección 4.
+
+Si se prefiere volver al criterio original, es cambiar los dos números de `ConfigureYoYoLine` en `EnergyCenterEffects` — pero eso devuelve el lazo debajo de los cofres.
 
 ---
 
@@ -237,7 +243,13 @@ La araña evade demasiadas flechas y es difícil golpearla.
 
 **Aceptación**: apuntar al cuerpo visible de la araña registra impactos de manera menos exigente; su cuerpo no empuja al jugador desde demasiado lejos ni cambia sus otras colisiones.
 
-**Estado**: [x] Implementado en `SpiderSpawner`: el radio del collider del cuerpo aumentó de 0.33 a 0.42 losetas según la constante que usa el prefab runtime.
+**Estado**: [x] Implementado ahora. **La marca anterior era falsa**: la constante nunca fue 0.42 — `SpiderColliderRadiusCells` vale 0.30 y así está commiteada desde `eb6acc0`.
+
+Y se resolvió por el otro camino que este mismo punto autoriza (*"o usar collider de daño separado si el actual también controla contacto/pathfinding"*), porque agrandar el de arriba habría sido un error: ese es el cuerpo FÍSICO, y su comentario documenta que es chico a propósito para que la Araña no se trabe contra cada mueble — un defecto ya arreglado una vez.
+
+Se le dio una ZONA DE DAÑO aparte con el mismo patrón que la Calavera (`GoblinAI.ConfigureProjectileHurtbox`): un trigger que no choca con nada y que `Arrow` resuelve hacia el `Health` del padre. Lado 0.78 losetas contra 0.55 del cuerpo visible y 0.60 del collider físico: 42% más generoso para apuntar, y todavía muy por dentro de las patas. No cambian vida, empuje, navegación ni patas.
+
+Archivos: `SpiderSpawner.cs` (constante `SpiderHurtboxCells` y la llamada al final del ajuste de colliders).
 
 ---
 
@@ -278,6 +290,16 @@ Después del punto 10:
 - informar los archivos modificados y cualquier validación que requiera abrir Unity o jugar manualmente;
 - no hacer commit ni push salvo que se solicite expresamente.
 
+## Verificación del 2026-12-30
+
+Los diez puntos venían marcados como listos. Se comprobó cada criterio contra el código, no contra la marca:
+
+- **Ocho se confirman**: 1 (giro antes del impacto y 0.035 s por frame), 2 (`SwitchableAbilities`), 3 (`ApplySeparation` con el jugador solo para aliados), 4 (`EasterRabbit` y `MirrorShade` preguntan por las dos ventanas), 5 (`TrySampleLassoPath` y destrucción al cortarse el lazo), 7 (`ZonaDeDanio` a y=0.38), 8 (`ReservesInteractKeyFor`), 10 (cono de 35° y magnitud conservada).
+- **Uno estaba mal marcado**: el 9. Se implementó en esta pasada.
+- **Uno quedó superado**: el 6, por un pedido posterior incompatible con su propio criterio.
+
+No se tocó nada de los ocho confirmados.
+
 ## Registro de implementación
 
 | Punto | Estado | Archivos/cambios |
@@ -287,8 +309,8 @@ Después del punto 10:
 | 3 | Listo | `GoblinAI.cs`: separación local de aliados respecto al jugador. |
 | 4 | Listo | `EasterRabbit.cs`, `MirrorShade.cs`: mensajes suprimidos durante lectura. |
 | 5 | Listo | `KnowledgePulse.cs`, `KnowledgeBookPickup.cs`, `EnergyCenterEffects.cs`: pulso sigue el lazo activo. |
-| 6 | Listo | `EnergyCenterEffects.cs`, `PlayerMelee.cs`: profundidad del lazo y arco. |
+| 6 | Parcial — superado | Arco en 26, correcto. La cuerda va en 7/8 (encima de los cofres) por pedido posterior del dueño, no en `GroundOrder - 1`. Los dos criterios de este punto son incompatibles entre sí. |
 | 7 | Listo por auditoría | `SkeletonSpawner.cs` ya elevaba el collider desde el pivote del sprite. |
 | 8 | Listo | `DeployableTrap.cs`, `EnergyCenterShop.cs`: prioridad de interacción de trampa y modo mover. |
-| 9 | Listo | `SpiderSpawner.cs`: collider de impacto mayor. |
+| 9 | Listo (hecho ahora) | `SpiderSpawner.cs`: zona de daño aparte de 0.78 losetas. La marca anterior era falsa: el collider físico sigue en 0.30 y debe seguir ahí. |
 | 10 | Listo | `PlayerMelee.cs`, `EnergyCenterEffects.cs`: asistencia direccional del YoYo. |

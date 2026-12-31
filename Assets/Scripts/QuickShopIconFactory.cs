@@ -28,14 +28,11 @@ public static class QuickShopIconFactory
 
     public static Sprite Heart(int size, Color color) => HeartSpriteFactory.Build(size, color, color * 0.6f);
 
-    public static Sprite Coin(int size, Color color) => Render(size, color, (x, y) => InsideCircle(x, y, 0f, 0f, 0.75f));
-
-    /// <summary>Misma moneda, con un `pixelsPerUnit` explícito — ver el
-    /// comentario en `Render`.</summary>
+    public static Sprite Coin(int size, Color color) => SunCoinArt.Icon(size, color, size);
     public static Sprite Coin(int size, Color color, float pixelsPerUnit) =>
-        Render(size, color, (x, y) => InsideCircle(x, y, 0f, 0f, 0.75f), pixelsPerUnit);
+        SunCoinArt.Icon(size, color, pixelsPerUnit);
 
-    /// <summary>Triángulo "play" — para el botón Continuar.</summary>
+    /// <summary>Triángulo para el botón Continuar.</summary>
     public static Sprite Play(int size, Color color)
     {
         return Render(size, color, (x, y) =>
@@ -367,6 +364,79 @@ public static class QuickShopIconFactory
             if (muted) speakerOff = result;
             else speakerOn = result;
         }
+        return result;
+    }
+
+    private static Sprite walkieOn;
+    private static Sprite walkieOff;
+
+    /// <summary>El walkie-talkie del cinturón — el botón que calla la radio.
+    ///
+    /// ====================== POR QUE NO ES OTRA BOCINA ======================
+    ///
+    /// El menú tiene ahora DOS botones de silencio, pegados uno al otro: este y
+    /// el de los efectos (ver `SoundMute`). Con una bocina en los dos, el
+    /// jugador tendría que apretar para enterarse de cuál es cuál — y una
+    /// bocina tachada no dice si lo que se calla es la música o los golpes.
+    ///
+    /// Así que este dibuja el APARATO —cuerpo, rejilla, botón y antena— y el
+    /// otro se queda con la bocina, que es el símbolo de "sonido" que todo el
+    /// mundo lee. El objeto contra el concepto: se diferencian de un vistazo
+    /// aun a 20 píxeles, que es lo que miden.
+    ///
+    /// ====================== EL CUERPO NO CAMBIA AL CALLARSE ======================
+    ///
+    /// Callado y sonando, el aparato se dibuja IGUAL: lo único que cambia es lo
+    /// que le sale de la antena —el arco de señal se va y entra la tachadura—,
+    /// igual que la bocina cambia sus ondas por una raya. Así el botón no pega
+    /// un salto al apretarlo: se lee que es el mismo botón en el otro estado.
+    ///
+    /// Y por eso la tachadura arranca EN la antena y sube, en vez de cruzar el
+    /// aparato: a este tamaño una diagonal sobre el cuerpo macizo hay que
+    /// cavarla a lo ancho de media carcasa, y lo que queda no parece un walkie
+    /// tachado sino un walkie roto.</summary>
+    public static Sprite Walkie(int size, Color color, bool muted)
+    {
+        bool cache = size == 20 && color == Color.white;
+        Sprite cached = muted ? walkieOff : walkieOn;
+        if (cache && cached != null) return cached;
+
+        Sprite result = Render(size, color, (x, y) =>
+        {
+            bool body = Mathf.Abs(x) <= 0.44f && y >= -0.95f && y <= 0.32f;
+
+            // La rejilla y el botón de hablar son HUECOS en la carcasa: el
+            // anillo de contorno de `Render` los bordea solo, y a 20 píxeles
+            // eso alcanza para que se lean hundidos.
+            bool grille = x >= -0.24f && x <= 0.18f && y >= -0.04f && y <= 0.18f;
+            bool button = x >= -0.24f && x <= 0.18f && y >= -0.54f && y <= -0.40f;
+
+            bool antenna = x >= 0.04f && x <= 0.30f && y > 0.32f && y <= 0.76f;
+
+            bool walkie = (body && !grille && !button) || antenna;
+
+            // El arco de señal, apoyado en la punta de la antena. Grueso a
+            // propósito (0,145 son dos píxeles y medio): más fino y el anillo
+            // de contorno se lo come entero y queda una línea punteada.
+            float dx = x - 0.16f;
+            float dy = y - 0.76f;
+            bool wave = !muted && dx > -0.04f && dy > -0.04f
+                && Mathf.Abs(Mathf.Sqrt(dx * dx + dy * dy) - 0.42f) < 0.145f;
+
+            bool slash = muted && y > 0.32f && x > -0.05f
+                && Mathf.Abs(y - x - 0.34f) < 0.13f;
+
+            return walkie || wave || slash;
+        });
+
+        result.texture.filterMode = FilterMode.Point;
+
+        if (cache)
+        {
+            if (muted) walkieOff = result;
+            else walkieOn = result;
+        }
+
         return result;
     }
 

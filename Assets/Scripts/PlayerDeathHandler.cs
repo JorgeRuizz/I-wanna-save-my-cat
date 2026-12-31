@@ -66,6 +66,11 @@ public class PlayerDeathHandler : MonoBehaviour
     [Tooltip("Castigo por perder contra el jefe de una Grieta (ver LastStandPunishment) — si al morir hay un jefe TODAVÍA VIVO dentro de este radio, se asume que fue ese el que lo mató y esa Grieta vuelve a aparecer sana al reintentar.")]
     [SerializeField] private float lastStandPunishmentRadius = 10f;
 
+    // Una muerte y la confirmación de reintento pueden estar separadas por varias escenas
+    // de cámara. La referencia también deja de bloquear al descargar al jugador.
+    private static PlayerDeathHandler waitingForRetry;
+    internal static bool AwaitingRetry => waitingForRetry != null;
+
     private Health health;
     private Quaternion originalRotation;
     private Color originalSpriteColor;
@@ -248,6 +253,9 @@ public class PlayerDeathHandler : MonoBehaviour
 
     private void HandleDied()
     {
+        waitingForRetry = this;
+        WalkieTalkiePanel.CloseIfOpen();
+
         // ====================== EL CHORRO ROJO SE APAGA PRIMERO ======================
         //
         // Pedido: "si el jugador muere durante la habilidad, corta de
@@ -911,6 +919,7 @@ public class PlayerDeathHandler : MonoBehaviour
 
     private void HandleRetryConfirmed(int round)
     {
+        if (waitingForRetry == this) waitingForRetry = null;
         OverlaySpeechBubble.ResumeAfterGameOver();
         AbilityUnlockBanner.ResumeAfterGameOver();
         EggRouletteReward.ResumeAfterGameOver();

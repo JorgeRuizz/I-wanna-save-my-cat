@@ -31,8 +31,39 @@ public class CatDialogue : MonoBehaviour, IPointerDownHandler
     // 112 y no 92: con dos parrafos, la segunda linea se salia por abajo del
     // recuadro. El alto de la franja de texto estaba calculado para una linea y
     // media, y cualquier frase un poco larga la desbordaba.
-    private const float PanelHeight = 112f;
-    private const float PanelMaxWidth = 720f;
+    /// <summary>Las tres franjas del panel, de arriba a abajo: quien habla, lo
+    /// que dice, y la pista. El alto del panel es la suma, y por eso
+    /// `PanelHeight` sigue dando los 112 de antes — ahora como MINIMO, porque
+    /// el cuerpo crece si el texto no entra (ver `FitToScreen`).</summary>
+    private const float BodyTop = 30f;
+    private const float BodyMinHeight = 62f;
+    private const float HintBand = 20f;
+    private const float PanelHeight = BodyTop + BodyMinHeight + HintBand;
+
+    /// <summary>Lo mas ancha que se pone la barra.
+    ///
+    /// ====================== MAS CHICA, Y SIN CHOCAR ======================
+    ///
+    /// Pedido: "hay que hacer mas chicas estas ventanas de dialogo que se usan
+    /// en tutorial; se encima a la hoja de objetivos y no deberia porque son
+    /// diferente cosa, no deben nunca chocar entre si".
+    ///
+    /// Eran 720 y van a 560. Pero el numero solo NO ALCANZA, y por eso no se
+    /// cambio nada mas: la barra va centrada y la hoja de objetivos se apoya a
+    /// la derecha, asi que en una ventana angosta cualquier ancho razonable se
+    /// le mete debajo igual. El tope es la mitad del arreglo; la otra mitad es
+    /// `FitToScreen`, que mide el hueco que queda y se acomoda ahi.</summary>
+    private const float PanelMaxWidth = 560f;
+
+    /// <summary>Lo mas angosta que se deja poner, aunque no haya hueco. Por
+    /// debajo de esto el texto sale en columna y es peor el remedio.</summary>
+    private const float PanelMinWidth = 300f;
+
+    /// <summary>Lo que se deja libre contra los bordes del Canvas y contra la
+    /// hoja de objetivos.</summary>
+    private const float SideMargin = 24f;
+    private const float SheetGap = 10f;
+
     private const float BottomMargin = 118f;
     private const float PortraitSize = 56f;
 
@@ -277,9 +308,18 @@ public class CatDialogue : MonoBehaviour, IPointerDownHandler
         rootRect.anchoredPosition = new Vector2(0f, ChoiceGap);
         rootRect.sizeDelta = new Vector2(rootRect.sizeDelta.x, ChoiceHeight);
 
-        float width = (PanelMaxWidth - ChoiceGap * (options.Length + 1))
-            / options.Length;
-
+        // ====================== SE REPARTEN EL ANCHO QUE HAYA ======================
+        //
+        // Antes el ancho de cada boton salia de `PanelMaxWidth`, o sea del TOPE
+        // de la barra y no de lo que la barra mide. Daba igual mientras la
+        // barra midiera siempre ese tope; desde que se acomoda al hueco que le
+        // deja la hoja de objetivos (ver `FitToScreen`), una barra de 452 se
+        // habria llenado con botones calculados para 560 — y el ultimo se sale
+        // por la derecha.
+        //
+        // Con anclas no hay cuenta que pueda quedar vieja: cada boton se queda
+        // con su franja del ancho REAL, y sigue siendo la suya si la barra
+        // cambia de tamanio despues de armados.
         for (int i = 0; i < options.Length; i++)
         {
             int index = i;
@@ -288,12 +328,11 @@ public class CatDialogue : MonoBehaviour, IPointerDownHandler
             obj.transform.SetParent(choiceRoot.transform, false);
 
             RectTransform rect = (RectTransform)obj.transform;
-            rect.anchorMin = new Vector2(0f, 0.5f);
-            rect.anchorMax = new Vector2(0f, 0.5f);
-            rect.pivot = new Vector2(0f, 0.5f);
-            rect.anchoredPosition = new Vector2(
-                ChoiceGap + i * (width + ChoiceGap), 0f);
-            rect.sizeDelta = new Vector2(width, ChoiceHeight);
+            rect.anchorMin = new Vector2(i / (float)options.Length, 0f);
+            rect.anchorMax = new Vector2((i + 1) / (float)options.Length, 1f);
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.offsetMin = new Vector2(ChoiceGap * 0.5f, 0f);
+            rect.offsetMax = new Vector2(-ChoiceGap * 0.5f, 0f);
 
             Image background = obj.AddComponent<Image>();
 
@@ -476,7 +515,7 @@ public class CatDialogue : MonoBehaviour, IPointerDownHandler
             new Color(1f, 0.86f, 0.35f), top: 8f, height: 20f);
 
         dialogue.bodyText = BuildText(root.transform, "Texto", 15, FontStyle.Normal,
-            new Color(0.92f, 0.93f, 0.97f), top: 30f, height: 62f);
+            new Color(0.92f, 0.93f, 0.97f), top: BodyTop, height: BodyMinHeight);
 
         // Interlineado apretado. El de Unity (1) deja un hueco pensado para
         // parrafos de texto corrido; en una barra de dos renglones ese hueco se
@@ -484,7 +523,7 @@ public class CatDialogue : MonoBehaviour, IPointerDownHandler
         dialogue.bodyText.lineSpacing = 0.88f;
 
         dialogue.hintText = BuildText(root.transform, "Pista", 12, FontStyle.Italic,
-            new Color(0.65f, 0.68f, 0.75f), top: PanelHeight - 20f, height: 18f);
+            new Color(0.65f, 0.68f, 0.75f), top: PanelHeight - HintBand, height: HintBand - 2f);
 
         dialogue.hintText.alignment = TextAnchor.LowerRight;
         dialogue.hintText.text = "[Espacio] para seguir";
@@ -640,9 +679,90 @@ public class CatDialogue : MonoBehaviour, IPointerDownHandler
         if (skip != null) skip.gameObject.SetActive(true);
     }
 
+    /// <summary>Acomoda la barra en el hueco que de verdad hay.
+    ///
+    /// ====================== POR QUE SE MIDE CADA CUADRO ======================
+    ///
+    /// Porque el hueco cambia solo: la hoja de objetivos crece y se encoge con
+    /// la cantidad de objetivos, el jugador la puede plegar de un clic, y la
+    /// ventana se puede redimensionar en pleno dialogo. Un ancho calculado una
+    /// vez al construir seria correcto hasta el primer objetivo cumplido.
+    ///
+    /// Es barato: tres restas y dos comparaciones, y no se escribe nada si no
+    /// cambio nada.
+    ///
+    /// ====================== Y POR QUE TAMBIEN CRECE DE ALTO ======================
+    ///
+    /// Una barra mas angosta parte el mismo texto en mas renglones. Con el alto
+    /// clavado en 112, achicarla de ancho no habria hecho dialogos mas chicos:
+    /// habria hecho dialogos con la ultima linea cortada. El alto sale del
+    /// texto que hay que mostrar, con los 112 de siempre como piso.</summary>
+    private void FitToScreen()
+    {
+        RectTransform canvasRect = transform.parent as RectTransform;
+        if (canvasRect == null) return;
+
+        RectTransform panel = (RectTransform)transform;
+
+        float half = canvasRect.rect.width * 0.5f;
+        if (half <= 0f) return;
+
+        float left = -half + SideMargin;
+        float right = half - SideMargin;
+
+        // LA HOJA DE OBJETIVOS SE RESPETA, PERO SOLO SI ESTORBA. Se apoya abajo
+        // a la derecha igual que esta barra, asi que casi siempre estorba — pero
+        // plegada no llega ni a la altura de la barra, y ahi no hay por que
+        // achicarse. Ver `LevelObjectivesPanel.WidthFromRight`.
+        float sheetWidth = LevelObjectivesPanel.WidthFromRight;
+        if (sheetWidth > 0f && LevelObjectivesPanel.TopFromBottom > BottomMargin)
+            right = Mathf.Min(right, half - sheetWidth - SheetGap);
+
+        float room = right - left;
+        float width = Mathf.Clamp(room, PanelMinWidth, PanelMaxWidth);
+
+        // Centrada en el hueco. El `Max` es para el caso sin salida —hueco mas
+        // chico que el minimo—: ahi la barra se apoya contra el borde izquierdo
+        // y se mete debajo de la hoja, que sigue siendo mejor que salirse de la
+        // pantalla por la izquierda.
+        float x = Mathf.Max((left + right) * 0.5f, left + width * 0.5f);
+
+        // El ancho PRIMERO: `preferredHeight` mide sobre el ancho que el texto
+        // tiene puesto en este momento, asi que preguntarle antes de aplicarlo
+        // daria el alto del ancho viejo.
+        if (!Mathf.Approximately(panel.sizeDelta.x, width))
+            panel.sizeDelta = new Vector2(width, panel.sizeDelta.y);
+
+        float needed = bodyText != null ? bodyText.preferredHeight : 0f;
+        float height = BodyTop + Mathf.Max(BodyMinHeight, needed) + HintBand;
+
+        Vector2 size = new Vector2(width, height);
+        if (panel.sizeDelta != size) panel.sizeDelta = size;
+
+        Vector2 home = new Vector2(x, BottomMargin);
+        if (panel.anchoredPosition != home) panel.anchoredPosition = home;
+
+        if (bodyText != null)
+            SetBand(bodyText.rectTransform, BodyTop, height - BodyTop - HintBand);
+        if (hintText != null)
+            SetBand(hintText.rectTransform, height - HintBand, HintBand - 2f);
+    }
+
+    /// <summary>Mueve una de las franjas de texto sin tocar sus margenes
+    /// laterales, que son los que dejan sitio al retrato.</summary>
+    private static void SetBand(RectTransform band, float top, float height)
+    {
+        Vector2 min = new Vector2(band.offsetMin.x, -(top + height));
+        Vector2 max = new Vector2(band.offsetMax.x, -top);
+
+        if (band.offsetMin != min) band.offsetMin = min;
+        if (band.offsetMax != max) band.offsetMax = max;
+    }
+
     private void Update()
     {
         UpdatePauseVisibility();
+        FitToScreen();
 
         if (grace > 0f) grace -= Time.unscaledDeltaTime;
 

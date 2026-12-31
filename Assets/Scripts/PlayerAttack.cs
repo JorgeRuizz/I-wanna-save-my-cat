@@ -543,6 +543,13 @@ public class PlayerAttack : MonoBehaviour
         return dir.sqrMagnitude > 0.0001f ? dir.normalized : Vector2.down;
     }
 
+    /// <summary>La linea punteada que muestra adonde y hasta donde va el
+    /// disparo. Ver `BowAimLine`.</summary>
+    private BowAimLine aimLine;
+
+    private BowAimLine AimLine =>
+        aimLine != null ? aimLine : (aimLine = BowAimLine.Create(transform, AimArcSortingOrder));
+
     /// <summary>El arco de madera, la cuerda y la flecha acomodada. Se arma
     /// la primera vez que hace falta.</summary>
     private PlayerBowVisual bowVisual;
@@ -630,6 +637,37 @@ public class PlayerAttack : MonoBehaviour
             BowCenterHeight, hasAmmo, showNockedArrow, showEmptyAmmoWarning,
             PlayerProgress.CrossbowUnlocked, GetNockedArrowSprite(), GetNockedArrowScale());
 
+        // ====================== Y LA LINEA DE PUNTERIA ======================
+        //
+        // Pedido: "cuando player esta cargando el disparo, agregar una linea
+        // (...) del largo estimado del disparo (...) porque en niveles
+        // avanzados es confuso saber donde apunta el mouse en plena pelea".
+        //
+        // SOLO MIENTRAS SE APUNTA DE VERDAD, y por eso no alcanzaba con
+        // colgarla del arco: el arco se queda un segundo a la vista despues de
+        // disparar (`BowPostShotVisibleSeconds`), y una linea de alcance
+        // apuntando a ningun lado despues del tiro es justo el tipo de adorno
+        // que ensucia la pantalla que el pedido quiere despejar.
+        //
+        // SIN FLECHAS TAMPOCO: ahi no hay disparo que medir, y en su lugar ya
+        // sale el aviso de municion vacia.
+        //
+        // El origen es el centro del arco y no el de la flecha acomodada: la
+        // flecha se esconde sola despues de disparar y su caja de limites se
+        // queda con el ultimo valor, asi que la linea habria arrancado desde
+        // donde estaba el arco hace un rato. El arco, en cambio, se reubica
+        // cada cuadro. La diferencia entre los dos puntos es de milesimas y
+        // ademas se la come el respiro del arranque (ver `BowAimLine`).
+        if ((isCharging || isHoldingAimClick) && hasAmmo)
+        {
+            AimLine.Show(BowVisual.transform.position, aim, ShotReach(chargeT),
+                EquippedArrowTint(), chargeT);
+        }
+        else
+        {
+            AimLine.Hide();
+        }
+
         // Y LA CURVA VIEJA SE APAGA EN VEZ DE BORRARSE. El `LineRenderer` esta
         // puesto en la escena sobre el Jugador: quitarlo seria editar la
         // escena para no ganar nada, y dejarlo prendido serian dos armas
@@ -671,6 +709,10 @@ public class PlayerAttack : MonoBehaviour
     {
         if (aimArc != null) aimArc.enabled = false;
         if (bowVisual != null) bowVisual.Hide();
+
+        // La linea se apaga con el arco en todos los casos que lo apagan: el
+        // navajazo, el dialogo, la muerte, la pausa. Ver quien llama a esto.
+        if (aimLine != null) aimLine.Hide();
     }
 
     /// <summary>El color de la flecha que el jugador tiene puesta, para teñir
@@ -757,10 +799,13 @@ public class PlayerAttack : MonoBehaviour
         // La carga decide primero los valores base. Potencia solo multiplica
         // los valores resultantes y no interviene en daño, carga ni cadencia.
         float baseSpeed = Mathf.Lerp(minArrowSpeed, maxArrowSpeed, chargeT);
-        float baseRange = Mathf.Lerp(minRange, maxRange, chargeT);
-        GetPowerArrowBonuses(out float speedBonus, out float rangeBonus);
+        GetPowerArrowBonuses(out float speedBonus, out float _);
         float speed = baseSpeed * (1f + speedBonus);
-        float range = baseRange * (1f + rangeBonus);
+
+        // El alcance sale de `ShotReach` y no de dos lineas aca: es el mismo
+        // numero que dibuja la linea de punteria, y tienen que ser el mismo o
+        // la linea miente.
+        float range = ShotReach(chargeT);
         float minDmg = Mathf.Lerp(minDamageAtNoCharge, minDamageAtFullCharge, chargeT);
         float maxDmg = Mathf.Lerp(maxDamageAtNoCharge, maxDamageAtFullCharge, chargeT);
         int damage = Mathf.RoundToInt(Random.Range(minDmg, maxDmg));
@@ -796,6 +841,24 @@ public class PlayerAttack : MonoBehaviour
         }
 
         FireShadowVolley(direction, speed, damage, range, type);
+    }
+
+    /// <summary>Hasta donde llega un disparo con esta carga, en unidades de
+    /// mundo. Es lo que recorre la flecha antes de apagarse sola (ver
+    /// `SpawnArrow` y `Arrow`).
+    ///
+    /// ====================== VIVE ACA PORQUE LA MIRAN DOS ======================
+    ///
+    /// La usa `Shoot` para el proyectil y `BowAimLine` para dibujar hasta
+    /// donde llega. Escrita dos veces, cualquier retoque al alcance —los knobs
+    /// de arriba, la mejora de Potencia— arreglaria una y dejaria a la otra
+    /// mintiendo; y de las dos, la que miente es la que el jugador MIRA antes
+    /// de decidir el tiro.</summary>
+    internal float ShotReach(float chargeT)
+    {
+        GetPowerArrowBonuses(out float _, out float rangeBonus);
+
+        return Mathf.Lerp(minRange, maxRange, Mathf.Clamp01(chargeT)) * (1f + rangeBonus);
     }
 
     private void GetPowerArrowBonuses(out float speedBonus, out float rangeBonus)

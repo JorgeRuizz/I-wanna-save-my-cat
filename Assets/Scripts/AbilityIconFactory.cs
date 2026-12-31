@@ -34,27 +34,38 @@ public static class AbilityIconFactory
         });
     }
 
-    /// <summary>Proyectada — un cono que sale de un punto y se va abriendo
-    /// hacia la derecha, con el nucleo marcado.
-    ///
-    /// SE LEE DIRECCIONAL, que es la mitad de lo que hay que contar de esta
-    /// habilidad: no es un area alrededor del mago como la Varita o el Cetro,
-    /// es algo que sale disparado hacia donde se apunta.</summary>
+    // Un cristal de rubí en una montura de latón proyecta un abanico al rojo vivo.
+    // El HUD, el botín y la ruleta leen el mismo grabado a su resolución nativa.
+    private static Sprite beam;
     public static Sprite Beam(int size, Color color)
     {
-        return Render(size, color, (x, y) =>
+        if (beam != null) return beam;
+        beam = AbilityHudArt.Render("Proyectada", new[]
         {
-            // La boca: un circulito en el extremo izquierdo, que es de donde
-            // sale. Sin el, el cono se lee como una flecha sin punta.
-            if (InsideCircle(x, y, -0.62f, 0f, 0.26f)) return true;
-
-            if (x < -0.55f || x > 0.95f) return false;
-
-            // Y el chorro, abriendose con la distancia.
-            float apertura = Mathf.Lerp(0.1f, 0.52f, (x + 0.55f) / 1.5f);
-
-            return Mathf.Abs(y) <= apertura;
-        });
+            "..............oo......",
+            "............ooRo..oo..",
+            "...........orRo..oro..",
+            ".....o....ortoo.otoo..",
+            "....oko..ortfRootooo..",
+            ".....o..ortafRotaRro..",
+            "........orfakayiaoRo..",
+            "..oo...ortkaywiatrooo.",
+            "..oto..ofkawwiatrrtoo.",
+            "...o..orkawwiattffRo..",
+            ".....ortawaiatrrRoo...",
+            "....oo9kayiaffooo..o..",
+            "....oaaokiatoR....oto.",
+            "...o9Ftoo9tRo......o..",
+            "..o8Rtwro9oo..........",
+            "..o9rwrRoao...oto.....",
+            "..o8rtR8oo.....o......",
+            ".oo98F8oo.............",
+            ".o9o88oo..o...........",
+            ".o8ooo...oko..........",
+            "..o.......o...........",
+            "......................"
+        }, readable: true);
+        return beam;
     }
 
     /// <summary>Lluvia de Meteoros — 3 círculos cayendo, cada uno con una

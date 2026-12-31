@@ -1,18 +1,13 @@
 using UnityEngine;
 using Page = BalanceBookArt.Canvas;
 
-/// <summary>Ocho láminas independientes del premio. Los textos y las fuentes
-/// literarias de cada una están en Docs/PLAN_CARTAS_DE_BENDICION.md, sección 5.</summary>
+/// <summary>Las ilustraciones se sortean independientemente de la mejora temporal.</summary>
 internal static class BlessingFolio
 {
     private const int Ink = 0x240f27, Plum = 0x50213c, Wine = 0x952950, Red = 0xd64872,
         Pink = 0xff82a5, Rose = 0xffbacb, Silk = 0xffebdc, Gold = 0xffbf54, Beam = 0xffed97,
         Bronze = 0xaa5834, Jade = 0x4eb69f, Pine = 0x23536a, Sky = 0x93efdb;
 
-    // DIECISEIS, NO OCHO: las ocho de siempre mas las ocho nuevas. El arreglo
-    // es la cache de los dibujos ya pintados, asi que su largo ES cuantas
-    // bendiciones hay — dejarlo en ocho tiraba `IndexOutOfRange` en la novena.
-    private static readonly Sprite[] scenes = new Sprite[16];
     private static readonly Sprite[] gems = new Sprite[3];
     private static Sprite frame, timeBar;
     internal static Sprite TimeBar
@@ -46,13 +41,13 @@ internal static class BlessingFolio
         { "El don de la libertad", "The Gift of Freedom", "La libertad, Sancho, es uno de los más preciosos dones que a los hombres dieron los cielos.", "Freedom, Sancho, is one of the most precious gifts heaven gave to humankind." },
         { "Estrella de Margarita", "Margarita's Star", "Pues ya tiene el prendedor, en que lucen, con la estrella, verso, perla, pluma y flor.", "Now she has her brooch, where verse, pearl, feather and flower shine beside the star." },
 
-        // ====================== LAS OCHO NUEVAS ======================
+        // Láminas 9 a 16
         //
         // Cada una es una lectura de un texto viejo —el Tao, Tagore, Gibran,
         // el Dhammapada, San Juan de la Cruz, el Gita, Eclesiastes, Marco
         // Aurelio— dicha en una linea. La mejora que dan sigue siendo al azar:
         // la carta es lo que te queda, no lo que te toco.
-{ "El cuenco de la luna", "The Moon's Bowl", "La noche que dejaste el cuenco vacío, la luna bajó a beber.", "The night you left the bowl empty, the moon came down to drink." },
+        { "El cuenco de la luna", "The Moon's Bowl", "La noche que dejaste el cuenco vacío, la luna bajó a beber.", "The night you left the bowl empty, the moon came down to drink." },
         { "La puerta de regreso", "The Door Back Home", "Después de llamar a mil puertas, reconocí la mía por los rasguños del otro lado.", "After knocking on a thousand doors, I knew mine by the scratching on the other side." },
         { "La melodía de la herida", "The Wound's Melody", "Por la herida del árbol salió la primera nota del laúd.", "From the wound in the tree came the first note of the lute." },
         { "El loto del abismo", "Lotus of the Abyss", "Con todo lo que arrojaron al fondo, el loto construyó su camino hacia el sol.", "From all they cast into the depths, the lotus built a path to the sun." },
@@ -60,7 +55,32 @@ internal static class BlessingFolio
         { "El secreto de la primavera", "Spring's Secret", "A ti te toca sembrar. Deja que la primavera guarde su secreto.", "Yours is the sowing. Let spring keep its secret." },
         { "La tercera hebra", "The Third Strand", "Vi dos hilos en nuestro lazo. Al acercar el oído, el tercero ronroneaba.", "I saw two strands in our bond. When I leaned in, a third was purring." },
         { "El primer peldaño", "The First Step", "La torre comenzó con aquella piedra que no te dejaba pasar.", "The tower began with the very stone that blocked your path." },
+
+        // Láminas 17 a 36. Los índices existentes conservan su ilustración.
+        { "La colmena del corazón", "The Hive Within", "Mientras dormías, las abejas de tu pecho hicieron miel con las penas de ayer.", "While you slept, the bees in your heart turned yesterday's sorrows into honey." },
+        { "La estrella diminuta", "The Tiny Star", "Una estrella bajó a hacerte compañía. Para caber en tu mano se hizo luciérnaga.", "A star came down to keep you company. To fit in your hand, it became a firefly." },
+        { "El mapa de los abrazos", "A Map of Hugs", "Donde el conejo perdió el terciopelo, todavía se le notan los abrazos.", "Where the rabbit's velvet wore away, you can still see every hug." },
+        { "El oro del príncipe", "The Prince's Gold", "El oro que le faltaba al príncipe apareció en las mejillas de los niños.", "The gold that vanished from the prince turned up in the children's cheeks." },
+        { "El jardín que esperaba", "The Waiting Garden", "Me agaché a escuchar a un pájaro y encontré la llave de un jardín que me esperaba.", "I knelt to hear a bird and found the key to a garden that was waiting for me." },
+        { "El idioma del agua", "The Language of Water", "En una mano me cayó el agua. En la otra, alguien me escribió su nombre.", "Water fell into one hand. In the other, someone spelled its name." },
+        { "El plato del lobo", "A Place for the Wolf", "El pueblo dejó de contar los colmillos del lobo cuando empezó a contar su plato en la mesa.", "The village stopped counting the wolf's teeth when it set a place for him at the table." },
+        { "Los zapatos viajeros", "The Traveling Shoes", "Aquella tarde, mis zapatos dieron sus primeros pasos en otros pies.", "That afternoon, my shoes took their first steps on someone else's feet." },
+        { "El reino de la almohada", "The Pillow Kingdom", "El día que no pude levantarme de la cama, las montañas vinieron a verme.", "The day I couldn't get out of bed, the mountains came to visit me." },
+        { "El país del recuerdo", "The Land of Memory", "Cada vez que pronuncias mi nombre, despierto un ratito y vuelvo a ronronear.", "Every time you say my name, I wake for a little while and purr again." },
+        { "El descanso del arquero", "The Archer's Rest", "Le aflojé la cuerda al arco y, sin saber cómo, también se me deshizo un nudo en el pecho.", "I loosened my bowstring and somehow a knot in my chest came undone too." },
+        { "La orilla más pequeña", "The Tiniest Shore", "Para la paloma era una ramita. Para la hormiga, una orilla en mitad del río.", "To the dove it was a twig. To the ant, a shore in the middle of the river." },
+        { "La canción dormida", "The Sleeping Song", "Pasaron cien inviernos. Bastó una caricia para que el arpa recordara su voz.", "A hundred winters passed. One gentle touch and the harp remembered its voice." },
+        { "La sopa de los vecinos", "A Village of Spoons", "Puse tres piedras a hervir. Cuando volví con mi cuchara, ya éramos todo el pueblo.", "I put three stones on to boil. By the time I brought my spoon, the whole village was there." },
+        { "Las alas de la risa", "Wings of Laughter", "Se te escapó una carcajada. Todavía nacen hadas donde cayó.", "A laugh slipped out of you. Fairies are still being born where it landed." },
+        { "El guardián del verano", "Summer's Keeper", "Al verano se le olvidó una canción. El grillo la guardó para el invierno.", "Summer left a song behind. The cricket saved it for winter." },
+        { "Dos tironcitos", "Two Little Tugs", "Cuando dudé en el laberinto, sentí dos tironcitos del otro lado del hilo.", "When I faltered in the maze, I felt two little tugs at the other end of the thread." },
+        { "Las tres respuestas", "Three Answers", "Salí a buscar tres respuestas. Volví con tierra en las manos y un enemigo que ahora me llama amigo.", "I went looking for three answers. I came home with muddy hands and an enemy who calls me friend." },
+        { "Las mil lunas", "A Thousand Moons", "Se me rompió el espejo. Corrí a salvar la luna y la encontré entera en cada pedacito.", "My mirror broke. I rushed to save the moon and found her whole in every shard." },
+        { "La memoria del corazón", "The Heart Remembers", "Veinte años cambiaron mi cara y mi voz. En la puerta, una colita empezó a barrer el polvo.", "Twenty years changed my face and voice. At the door, a little tail began to sweep the dust." },
     };
+
+    // Declarar la caché después del catálogo para que ya esté inicializado.
+    private static readonly Sprite[] scenes = new Sprite[Texts.GetLength(0)];
     internal static string Title(int index) => Texts[index, GameLanguage.IsEnglish ? 1 : 0];
     internal static string Quote(int index) => Texts[index, GameLanguage.IsEnglish ? 3 : 2];
 
@@ -100,11 +120,10 @@ internal static class BlessingFolio
             case 6: FreeBird(p); break;
             case 7: Brooch(p); break;
 
-            // Las ocho nuevas viven aparte, en `NewLight`: son casi
-            // doscientas lineas de dibujo y meterlas aca habria duplicado el
-            // largo de este archivo sin que ninguna comparta nada con las de
-            // arriba.
-            default: NewLight.Paint(p, index); break;
+            default:
+                if (index < 16) NewLight.Paint(p, index);
+                else HeartDeck.Paint(p, index);
+                break;
         }
         return scenes[index] = p.Finish("Bendicion_" + index);
     }

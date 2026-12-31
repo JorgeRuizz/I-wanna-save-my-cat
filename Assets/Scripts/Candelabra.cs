@@ -63,6 +63,28 @@ public class Candelabra : MonoBehaviour
     /// `FogCloak` tenga ocultos sus sprites.</summary>
     public bool IsLit => lit;
 
+    private static readonly System.Collections.Generic.List<Candelabra> activeStands =
+        new System.Collections.Generic.List<Candelabra>();
+
+    private void OnEnable() => activeStands.Add(this);
+    private void OnDisable() => activeStands.Remove(this);
+
+    // Sólo el pie (filas 23 a 25 de 27) ocupa suelo. El resto ya queda
+    // delante del botín por GroundDepth y puede ocultar una moneda detrás.
+    internal static bool OverlapsFoot(Vector2 ground, float halfWidth, float halfHeight)
+    {
+        foreach (var stand in activeStands)
+        {
+            if (stand == null || stand.body == null) continue;
+            Bounds bounds = stand.body.bounds;
+            float floorY = bounds.min.y + bounds.size.y * (2.5f / 27f);
+            if (Mathf.Abs(ground.x - bounds.center.x) <= bounds.size.x * (6.5f / 27f) + halfWidth
+                && Mathf.Abs(ground.y - floorY) <= bounds.size.y * (1.5f / 27f) + halfHeight)
+                return true;
+        }
+        return false;
+    }
+
     public static Candelabra Create(Vector2 at, DarkZone zone)
     {
         GameObject obj = new GameObject("Candelabro");
@@ -320,6 +342,11 @@ public class Candelabra : MonoBehaviour
 
         if (!lit) return;
 
+        if (body != null)
+        {
+            Sprite candle = CandelabraSpriteFactory.Burning(Time.time);
+            if (body.sprite != candle) body.sprite = candle;
+        }
         AnimateFlash();
 
         sparkTimer -= Time.deltaTime;
@@ -384,114 +411,127 @@ public class Candelabra : MonoBehaviour
     }
 }
 
-/// <summary>
-/// El dibujo del candelabro y su destello, en pixel art.
-///
-/// MIDE UNA CASILLA Y NO MAS, y ese era el reporte: el sprite salia mas grande
-/// que un cuadro del piso y se leia como un mueble, no como un detalle de la
-/// sala. Ahora son 16 pixeles a 16 de densidad —o sea exactamente una unidad
-/// de mundo— y el cuerpo se dibuja a 0.8, asi que entra adentro de su casilla
-/// con aire alrededor. El resto del juego usa esta misma convencion: la
-/// densidad del sprite es su lado en pixeles, asi que escala 1 = una casilla.
-///
-/// 16 Y NO 20 PIXELES tampoco es casualidad. Con menos pixeles cada uno se ve
-/// mas grande en pantalla, y eso es lo que hace que una cosa chica se lea como
-/// pixel art de verdad y no como un dibujo encogido. La paleta es de tres
-/// tonos por material (sombra, base, brillo) mas el contorno negro, que es
-/// como estan hechos los sprites generados del resto del proyecto.
-///
-/// EL DESTELLO ES UNA ESTRELLA DE CUATRO PUNTAS, aparte del cuerpo. Es el
-/// efecto de la referencia: rayos largos en cruz, cortos en diagonal, nucleo
-/// casi blanco que se va a dorado hacia afuera. Va en su propio objeto para
-/// poder latir y girar sin tocar la textura del candelabro — mismo criterio
-/// que el halo del gato y el de las Grietas.
-/// </summary>
+/// <summary>Bronce envejecido, velas de cera y un engaste de amatista.
+/// La base y las copas quedan inmóviles al cambiar de fotograma.</summary>
 public static class CandelabraSpriteFactory
 {
-    private const int Size = 16;
-
-    private static readonly Color Outline = new Color(0.07f, 0.05f, 0.06f);
-    private static readonly Color MetalDark = new Color(0.27f, 0.21f, 0.15f);
-    private static readonly Color Metal = new Color(0.45f, 0.36f, 0.24f);
-    private static readonly Color MetalLight = new Color(0.63f, 0.52f, 0.34f);
-    private static readonly Color Wax = new Color(0.88f, 0.85f, 0.74f);
-    private static readonly Color WaxDark = new Color(0.68f, 0.64f, 0.54f);
-    private static readonly Color WickCold = new Color(0.22f, 0.18f, 0.16f);
-    private static readonly Color FlameCore = new Color(1f, 0.95f, 0.72f);
+    private const int Size = 27;
+    private const int Ink = 0x100b19, Iron = 0x342238, Tarnish = 0x623836,
+        Bronze = 0xa95929, Brass = 0xe19442, Sun = 0xffd574, White = 0xfffada;
     private static readonly Color FlameEdge = new Color(1f, 0.64f, 0.18f);
-
-    private static Sprite unlit;
-    private static Sprite litSprite;
-    private static Sprite burst;
-
-    public static Sprite Unlit => unlit != null ? unlit : (unlit = Build(false));
-    public static Sprite Lit => litSprite != null ? litSprite : (litSprite = Build(true));
-
-    /// <summary>La estrella de cuatro puntas del candelabro encendido.</summary>
+    private static readonly Sprite[] flames = new Sprite[6];
+    private static Sprite unlit, burst;
+    public static Sprite Unlit => unlit != null ? unlit : (unlit = Build(-1));
+    public static Sprite Lit => Burning(0);
     public static Sprite Starburst => burst != null ? burst : (burst = BuildStarburst());
 
-    private static Sprite Build(bool lit)
+    internal static Sprite Burning(float time)
     {
-        Texture2D tex = ProceduralSpriteUtils.NewTransparentTexture(Size);
-
-        // El pie: una base ancha de tres alturas que se va angostando. Da el
-        // apoyo visual que hace que no parezca flotando.
-        Row(tex, 1, 4, 11, MetalDark);
-        Row(tex, 2, 5, 10, Metal);
-        Row(tex, 3, 6, 9, MetalDark);
-
-        // El mastil.
-        Row(tex, 4, 7, 8, Metal);
-        Row(tex, 5, 7, 8, MetalLight);
-        Row(tex, 6, 7, 8, Metal);
-        Row(tex, 7, 7, 8, Metal);
-
-        // El brazo horizontal del que cuelgan las tres velas.
-        Row(tex, 8, 3, 12, Metal);
-        Row(tex, 9, 3, 3, MetalDark);
-        Row(tex, 9, 12, 12, MetalDark);
-
-        // Las tres velas: la del medio mas alta, que es lo que le da silueta.
-        Candle(tex, 3, 9, 2, lit);
-        Candle(tex, 7, 10, 3, lit);
-        Candle(tex, 12, 9, 2, lit);
-
-        ProceduralSpriteUtils.ApplyOutline(tex, Size, Outline);
-        tex.filterMode = FilterMode.Point;
-        tex.Apply();
-
-        return Sprite.Create(tex, new Rect(0, 0, Size, Size), new Vector2(0.5f, 0.5f), Size);
+        int frame = Mathf.FloorToInt(time * 9f) % flames.Length;
+        if (flames[frame] == null) flames[frame] = Build(frame);
+        return flames[frame];
     }
 
-    /// <summary>Una vela: cuerpo de cera con su sombra a un lado, y arriba el
-    /// pabilo (apagado) o la llama (encendido).</summary>
-    private static void Candle(Texture2D tex, int x, int bottom, int height, bool lit)
+    private static Sprite Build(int frame)
     {
-        for (int i = 0; i < height; i++)
+        var p = new BalanceBookArt.Canvas(Size, Size);
+        bool lit = frame >= 0;
+        int rim = lit ? Sun : Brass;
+        int sheen = lit ? White : Sun;
+
+        // Dos brazos forjados con volutas y dos patas abiertas bajo el fuste.
+        for (int side = -1; side <= 1; side += 2)
         {
-            ProceduralSpriteUtils.SetPixelSafe(tex, Size, x, bottom + i, Wax);
-            ProceduralSpriteUtils.SetPixelSafe(tex, Size, x + 1, bottom + i, WaxDark);
+            int x = 13 + side * 9;
+            p.Box(x - 1, 15, 3, 4, Ink);
+            p.Box(x - 2, 17, 4, 3, Ink);
+            p.Box(x - 1, 19, 2, 2, Ink);
+            p.Box(x - 1, 16, 2, 3, Tarnish);
+            p.Point(x, 16, rim);
+            p.Point(x - 1, 18, Brass);
+            p.Point(x, 19, Bronze);
+
+            for (int t = 0; t <= 8; ++t)
+            {
+                int u = x - side * t;
+                int v = t < 2 ? 16 : t < 4 ? 17 : t < 7 ? 18 : 17;
+                p.Box(u, v - 1, 1, 4, Ink);
+                p.Point(u, v, t == 2 || t == 5 ? sheen : rim);
+                p.Point(u, v + 1, t < 5 ? Bronze : Tarnish);
+            }
+            p.Box(x - side * 5 - 1, 14, 3, 4, Ink);
+            p.Point(x - side * 5, 15, rim);
+            p.Point(x - side * 5, 16, Bronze);
+            p.Point(x - side * 4, 16, Bronze);
+            p.Point(x - side * 6, 17, rim);
+
+            p.Box(13 + side * 5 - 1, 24, 3, 3, Ink);
+            p.Point(13 + side * 5, 25, Brass);
         }
 
-        int top = bottom + height;
+        p.Box(11, 11, 5, 13, Ink);
+        p.Box(12, 12, 3, 11, Tarnish);
+        p.Box(12, 12, 1, 11, Brass);
+        p.Box(13, 12, 1, 11, Bronze);
+        p.Box(9, 23, 9, 3, Ink);
+        p.Box(7, 24, 13, 2, Ink);
+        p.Box(10, 23, 7, 1, Bronze);
+        p.Box(8, 24, 11, 1, Tarnish);
+        p.Box(9, 24, 7, 1, Brass);
+        p.Box(10, 24, 3, 1, sheen);
+        p.Box(10, 21, 7, 2, Ink);
+        p.Box(11, 21, 5, 1, Bronze);
+        p.Box(11, 21, 2, 1, rim);
 
-        if (!lit)
+        for (int dx = -3; dx <= 3; dx++)
+        for (int dy = -3; dy <= 3; dy++)
         {
-            ProceduralSpriteUtils.SetPixelSafe(tex, Size, x, top, WickCold);
-            return;
+            int d = Mathf.Abs(dx) + Mathf.Abs(dy);
+            if (d > 3) continue;
+            p.Point(13 + dx, 17 + dy, d == 3 ? Ink : d == 2 ? (dy <= 0 ? rim : Bronze)
+                : dy < 0 ? 0xffe5ff : dx < 0 ? 0xe187fd : dx > 0 ? 0x662477 : 0xad41e0);
         }
 
-        ProceduralSpriteUtils.SetPixelSafe(tex, Size, x, top, FlameEdge);
-        ProceduralSpriteUtils.SetPixelSafe(tex, Size, x + 1, top, FlameEdge);
-        ProceduralSpriteUtils.SetPixelSafe(tex, Size, x, top + 1, FlameCore);
+        Candle(p, 4, 13, 4, frame, 0);
+        Candle(p, 22, 13, 4, frame, 2);
+        Candle(p, 13, 10, 5, frame, 4);
+        return p.Finish(lit ? "CandelabroLlama" + frame : "CandelabroFrío", Size);
     }
 
-    private static void Row(Texture2D tex, int y, int fromX, int toX, Color color)
+    private static void Candle(BalanceBookArt.Canvas p, int x, int y, int height, int frame, int phase)
     {
-        for (int x = fromX; x <= toX; x++) ProceduralSpriteUtils.SetPixelSafe(tex, Size, x, y, color);
-    }
+        bool lit = frame >= 0;
+        int top = y - height;
+        p.Box(x - 2, top - 1, 5, height + 1, Ink);
+        p.Box(x - 1, top, 3, height, lit ? 0xf4a452 : 0x9c807b);
+        p.Box(x - 1, top, 2, height - 1, lit ? 0xffdc84 : 0xe0c7a6);
+        p.Box(x - 1, top, 1, height, lit ? White : 0xffefd0);
+        p.Point(x + 1, top, lit ? White : 0xf4dfbc);
+        p.Point(x + 1, top + 1, lit ? Sun : 0xe0c7a6);
+        p.Point(x, top - 2, Ink);
+        p.Point(x, top - 1, Tarnish);
+        p.Box(x - 4, y - 1, 9, 2, Ink);
+        p.Box(x - 3, y + 1, 7, 2, Ink);
+        p.Box(x - 3, y, 7, 1, lit ? Sun : Brass);
+        p.Box(x - 2, y, 2, 1, lit ? White : Sun);
+        p.Box(x - 2, y + 1, 5, 1, Tarnish);
+        p.Box(x - 2, y + 1, 3, 1, Bronze);
+        if (!lit) return;
 
-    // ============================================================ el destello
+        // Cada mecha tiene su propio ritmo dentro del ciclo compartido.
+        int t = (frame + phase) % 6;
+        int sway = t <= 1 ? -1 : t == 3 || t == 4 ? 1 : 0;
+        int tip = top - (t == 2 || t == 4 ? 4 : 5);
+        p.Box(x - 1, top - 3, 3, 3, 0xff7626);
+        p.Box(x - 2, top - 2, 5, 1, 0xff9a1e);
+        p.Box(x + sway, tip, 1, top - tip - 2, 0xff9a1e);
+        p.Box(x, top - 4, 1, 3, Sun);
+        p.Point(x + sway, top - 3, Sun);
+        p.Box(x - 1, top - 2, 3, 1, 0xffec74);
+        p.Point(x, top - 1, White);
+        p.Point(x, top - 2, White);
+        if (t == 5) p.Point(x + 3, top - 4, Sun);
+    }
 
     private const int BurstSize = 32;
 

@@ -289,6 +289,8 @@ public static class HitSound
         source.playOnAwake = false;
         source.spatialBlend = 0f;
 
-        return source;
+        // Anotado en el interruptor de efectos del menú: el jugador puede
+        // callar los golpes sin callar la radio. Ver `SoundMute`.
+        return SoundMute.Register(source);
     }
 }

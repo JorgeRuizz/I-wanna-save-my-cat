@@ -134,6 +134,28 @@ public sealed class EarthPulseMini : MonoBehaviour
         instance.centerBody = null;
     }
 
+    internal static bool TryGetRadioDock(out Vector2 socket, out float limitX, out float phase)
+    {
+        socket = Vector2.zero;
+        limitX = phase = 0f;
+        if (instance == null || !instance.isActiveAndEnabled || instance.root == null
+            || MirrorShatterEffect.Active) return false;
+
+        // La toma sigue al marco incluso durante el golpe. El límite de los controles
+        // reserva la flecha girada y el golpe máximo, sin hacer saltar la lista.
+        RectTransform rect = instance.root;
+        Canvas c = instance.canvas;
+        Camera camera = c != null && c.renderMode != RenderMode.ScreenSpaceOverlay ? c.worldCamera : null;
+        socket = RectTransformUtility.WorldToScreenPoint(camera,
+            rect.TransformPoint(new Vector2(rect.rect.xMin, rect.rect.center.y)));
+        Vector2 origin = RectTransformUtility.WorldToScreenPoint(camera, rect.position);
+        float unit = (origin.x - socket.x) / (Width * 0.5f * rect.localScale.x);
+        float arrowReach = 16f + (instance.arrow != null ? instance.arrow.sizeDelta.x * 0.71f : 0f);
+        limitX = origin.x - Mathf.Max(Width * 0.5f * HitScale, Width * 0.5f + arrowReach) * unit;
+        phase = Mathf.Repeat(instance.clock * 4f / RiseSeconds, 1f);
+        return true;
+    }
+
     internal static void Ensure()
     {
         if (instance != null) return;
@@ -179,7 +201,7 @@ public sealed class EarthPulseMini : MonoBehaviour
         // centro de arriba de verdad, en cualquier resolucion.
         Transform parent = canvasObject.transform;
 
-        GameObject host = new GameObject("PulsoDeLaTierra", typeof(RectTransform));
+        GameObject host = new GameObject("RelojDelPulso", typeof(RectTransform));
         host.transform.SetParent(parent, false);
 
         instance = host.AddComponent<EarthPulseMini>();
@@ -188,7 +210,14 @@ public sealed class EarthPulseMini : MonoBehaviour
 
     private void Build()
     {
-        root = (RectTransform)transform;
+        // El espejo sólo apaga el dibujo. El reloj debe seguir recibiendo LateUpdate
+        // para poder encender el pulso y reconectar la radio al terminar la maldición.
+        RectTransform host = (RectTransform)transform;
+        host.anchorMin = Vector2.zero;
+        host.anchorMax = Vector2.one;
+        host.offsetMin = host.offsetMax = Vector2.zero;
+        root = (RectTransform)new GameObject("PulsoDeLaTierra", typeof(RectTransform)).transform;
+        root.SetParent(host, false);
         // Centrado arriba: ancla y pivote en el medio del borde superior, asi
         // que la posicion no depende del tamanio de la pantalla.
         root.anchorMin = root.anchorMax = new Vector2(0.5f, 1f);

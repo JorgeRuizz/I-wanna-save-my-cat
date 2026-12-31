@@ -222,12 +222,49 @@ public class CoinPickup : PickupBase
 
     // ====================== YA NO HACE FALTA EL DESCARTE PROPIO ======================
     //
-    // Habia aca un `IsScatterLandingBlocked` que miraba solo el Estante. Lo
-    // que impide aterrizar debajo de un mueble pasó a `PickupBase`, que
-    // pregunta por TODOS (`LootDropperBase.IsLootLandingBlocked`) — Estante,
-    // Cofre y Cajas. La moneda hereda eso sin decir nada, y de paso lo
-    // heredan tambien las flechas y las habilidades, que se perdian igual
-    // debajo de un Cofre.
+    protected override bool IsValidScatterLanding(Vector2 position)
+    {
+        return base.IsValidScatterLanding(position) && !IsAdditionalScatterLandingBlocked(position);
+    }
+
+    protected override bool IsAdditionalScatterLandingBlocked(Vector2 position)
+    {
+        Vector3 scale = transform.lossyScale;
+        float halfWidth = Mathf.Abs(scale.x) * shadowWidth * 0.5f;
+        float halfHeight = Mathf.Abs(scale.y) * shadowHeight * 0.5f;
+        Vector2 ground = position + Vector2.down * (Mathf.Abs(scale.y) * shadowYOffset);
+        if (Candelabra.OverlapsFoot(ground, halfWidth, halfHeight)) return true;
+
+        var walls = GridPathfinder.SceneObstacles()[0];
+        if (walls == null) return false;
+        Vector2 bottom = ground + Vector2.down * (halfHeight + 0.06f);
+        for (int side = -1; side <= 1; side++)
+        {
+            var cell = walls.WorldToCell(bottom + Vector2.right * (side * halfWidth));
+            if (walls.HasTile(cell)) return true;
+        }
+        return false;
+    }
+
+    // Las monedas liberadas al morir cancelan la dispersión normal.
+    internal void ClearBurstLanding()
+    {
+        Vector2 point = transform.position;
+        if (!IsAdditionalScatterLandingBlocked(point)) return;
+        for (int step = 1; step <= 7; step++)
+        {
+            for (int side = 0; side < 4; side++)
+            {
+                Vector2 direction = side == 0 ? Vector2.up : side == 1 ? Vector2.right :
+                    side == 2 ? Vector2.left : Vector2.down;
+                Vector2 candidate = point + direction * (0.08f * step);
+                if (!LavaTerrain.IsLandable(candidate) || IsScatterLandingBlocked(candidate)
+                    || IsAdditionalScatterLandingBlocked(candidate)) continue;
+                transform.position = new Vector3(candidate.x, candidate.y, transform.position.z);
+                return;
+            }
+        }
+    }
 
     /// <summary>Cuanto vale una unidad de MUNDO expresada en el local de este
     /// objeto. Hace falta porque el flote se aplica en mundo (sobre
@@ -236,10 +273,7 @@ public class CoinPickup : PickupBase
     /// Prefab, subir 0.05 de mundo son 0.1 de local.</summary>
     private float worldToLocalY = 1f;
 
-    [Header("Sprite — generado por código (QuickShopIconFactory.Coin), mismo dibujo que las monedas del HUD")]
     [SerializeField] private SpriteRenderer spriteRenderer;
-    [SerializeField] private Color coinColor = new Color(1f, 0.85f, 0.2f);
-    [SerializeField] private int coinTextureSize = 64;
 
     protected override void Awake()
     {
@@ -247,14 +281,9 @@ public class CoinPickup : PickupBase
 
         if (spriteRenderer == null) spriteRenderer = GetComponent<SpriteRenderer>();
 
-        // pixelsPerUnit == resolución de la textura (en vez de la mitad,
-        // como al principio) — mide la MITAD de grande que el sprite de
-        // arte original, a pedido del usuario ("se ven demasiado
-        // grandes"). Sin tocar la escala del Prefab ni el
-        // CircleCollider2D, solo el dibujo.
         if (spriteRenderer != null)
         {
-            spriteRenderer.sprite = QuickShopIconFactory.Coin(coinTextureSize, coinColor, coinTextureSize);
+            spriteRenderer.sprite = SunCoinArt.Floating(0f, 0f);
 
             // Un escalon por encima del resto del botin (`LootSortingOrder`, que
             // ya la subio a 2 en el Awake de la base) para dejarle ese 2 a su
@@ -269,6 +298,14 @@ public class CoinPickup : PickupBase
         worldToLocalY = scaleY > 0.0001f ? 1f / scaleY : 1f;
 
         bobPhase = Random.value * Mathf.PI * 2f;
+
+        // El importe acompaña al grabado, igual que el cristal de Midas.
+        if (valueLabel != null && valueLabel.transform.parent == transform)
+        {
+            Vector3 label = valueLabel.transform.localPosition;
+            label.y = Mathf.Max(label.y, 0.85f + SunCoinArt.Lift);
+            valueLabel.transform.localPosition = label;
+        }
 
         BuildShadow();
         groundSortingOrder = spriteRenderer != null
@@ -387,6 +424,11 @@ public class CoinPickup : PickupBase
         // todo lo demas.
         float t = 0.5f + 0.5f * Mathf.Sin(bobPhase + Time.time * bobSpeed * Mathf.PI * 2f);
         float bob = bobAmplitude * t;
+        if (spriteRenderer != null)
+        {
+            Sprite sun = SunCoinArt.Floating(Time.time, bobPhase);
+            if (spriteRenderer.sprite != sun) spriteRenderer.sprite = sun;
+        }
 
         transform.position += new Vector3(0f, bob, 0f);
         bobApplied = bob;

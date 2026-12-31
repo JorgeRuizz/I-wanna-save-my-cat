@@ -11,6 +11,22 @@ using UnityEngine;
 /// quiere que mientras dura el recorrido se pueda llegar a ver a los
 /// goblins saliendo de las Grietas.
 ///
+/// ====================== PERO EL JUEGO SI LA PAUSA A ELLA ======================
+///
+/// La flecha va en un solo sentido. Esta presentación no para el juego, pero
+/// el jugador puede parar el juego mientras ella corre: abrir el menú pone
+/// `Time.timeScale` en cero (ver `Shop.Open`) y el recorrido se congela con
+/// todo lo demás — el cartel se esconde (ver `Update`), la cámara se queda
+/// donde está y la cuenta de la parada actual deja de correr. Al continuar,
+/// sigue por donde iba.
+///
+/// NO HAY CODIGO DE PAUSA ACA, y es a propósito: esto se congela solo porque
+/// TODOS sus relojes son escalados —`WaitForSeconds` para las paradas,
+/// `Time.deltaTime` para la vuelta final, y el `SmoothDamp` de `CameraFollow`
+/// para el viaje—. Un reloj sin escalar metido aquí dentro rompería la pausa
+/// sin que nada más se entere, así que si algún día hace falta uno, hace falta
+/// también una razón escrita al lado.
+///
 /// Solo corre al empezar un nivel de verdad — ver `LevelIntroState` para
 /// cómo se distingue eso de la tecla R y del respawn en una ronda, que
 /// recargan la misma escena y desde adentro son indistinguibles.
@@ -227,8 +243,12 @@ public class LevelIntroSequence : MonoBehaviour
     /// El cartel vive en el Canvas igual que los paneles, así que o quedaba
     /// ENCIMA del menú tapándolo, o detrás asomando por los bordes. Las dos se
     /// ven mal, y no hay orden de dibujado que arregle el caso: lo correcto es
-    /// que no esté. La presentación no se pausa — la cámara sigue su recorrido
-    /// por detrás — solo se oculta el texto, que es lo que estorba.</summary>
+    /// que no esté.
+    ///
+    /// EL RECORRIDO ADEMAS SE CONGELA, que es lo que se pidió después: abrir el
+    /// menú pausa el juego y esta presentación corre con relojes escalados, así
+    /// que la cámara se queda quieta hasta que el jugador continúe. Esconder el
+    /// cartel sigue haciendo falta igual: congelado o no, estorba.</summary>
     private void Update()
     {
         if (banner == null || banner.Root == null) return;
@@ -251,6 +271,40 @@ public class LevelIntroSequence : MonoBehaviour
     /// Lo mira `EnergyCenterGuard` para no terminar la partida durante estos
     /// segundos. Ver el comentario de alla.</summary>
     public static bool IsPlaying { get; private set; }
+
+    /// <summary>Lo que tiene que impedir ABRIR EL MENU. Es casi
+    /// `BlocksGameplay`, pero sin el paseo de camara.
+    ///
+    /// ====================== LA PAUSA TIENE QUE CONTESTAR SIEMPRE ======================
+    ///
+    /// Reporte: "es molesto si por cualquier cosa en ese momento quiere
+    /// pausar, y que no se pueda; dando clic al boton pausar sin respuesta
+    /// alguna, igual con el de la tienda de habilidades".
+    ///
+    /// Y tenia razon en que es lo peor de los dos mundos: el boton se VE, se
+    /// puede apretar, y no pasa nada. Un boton apagado al menos se explica
+    /// solo; uno que traga el clic en silencio parece el juego colgado.
+    ///
+    /// ====================== POR QUE NO ES LA MISMA LISTA ======================
+    ///
+    /// `BlocksGameplay` responde otra pregunta: "¿el jugador tiene el control
+    /// del mago?". Durante el paseo no lo tiene —no camina, no dispara— y eso
+    /// no cambia. Pero el MENU no es jugar: es parar.
+    ///
+    /// Lo que queda bloqueando son los carteles que piden una respuesta y
+    /// ocupan la pantalla entera: los controles, el idioma, las ranuras de
+    /// partida y las dos preguntas de apertura (`OpeningChoiceHud`, que es la
+    /// dificultad y "como pisas la torre"). Ahi el menu encima seria un modal
+    /// sobre otro modal, y ademas el HUD ni esta a la vista.
+    ///
+    /// Tampoco se mira `GameDifficulty.HasChosen` ni `GridMovementMode`: esas
+    /// dos siguen SIN ELEGIR durante todo el paseo —se preguntan recien al
+    /// terminar—, asi que preguntar por ellas habria dejado el boton mudo
+    /// exactamente en los segundos del reporte. Lo que importa no es si ya
+    /// contesto, es si el cartel esta en pantalla ahora.</summary>
+    internal static bool BlocksMenu => InputModePrompt.IsOpen
+        || GameLanguagePrompt.IsOpen || SaveSlotPanel.BlocksRunStart()
+        || OpeningChoiceHud.Active;
 
     internal static bool BlocksGameplay => InputModePrompt.IsOpen
         || GameLanguagePrompt.IsOpen || SaveSlotPanel.BlocksRunStart()

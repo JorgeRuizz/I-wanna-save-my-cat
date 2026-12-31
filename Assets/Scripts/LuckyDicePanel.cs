@@ -714,6 +714,24 @@ public class LuckyDicePanel : MonoBehaviour
     private IEnumerator RollRoutine()
     {
         rollLabel.text = English ? "SPINNING..." : "GIRANDO...";
+
+        // ====================== LA MUSICA ENTRA ANTES QUE LA RUEDA ======================
+        //
+        // Lo mismo que en la ruleta de cartas (ver `RouletteSong`): la canción
+        // de la fiesta del gato, entrando por un punto al azar, y un respiro
+        // para que el relevo no llegue de golpe.
+        //
+        // EL GATO SE SIGUE ESCONDIENDO acá y no aletea, a diferencia de la otra
+        // ruleta: en esta tirada el protagonista son los dados, y el gato deja
+        // su sitio para que se vean (ver el `SetActive(false)` de abajo, que ya
+        // estaba). Lo que esta ruleta gana es la música.
+        float leadIn = RouletteSong.Begin();
+        while (leadIn > 0f)
+        {
+            leadIn -= Time.unscaledDeltaTime;
+            yield return null;
+        }
+
         hint.text = English ? "Follow the golden feather." : "Sigue la pluma dorada.";
         guide.gameObject.SetActive(false);
         foreach (var face in dice) face.gameObject.SetActive(true);
@@ -751,6 +769,9 @@ public class LuckyDicePanel : MonoBehaviour
         }
 
         SetPointer(target);
+
+        // Se acabó el giro: la canción de antes vuelve por donde iba.
+        RouletteSong.End();
 
         ShowDice(first, second);
         wheelPercent.text = sum.ToString();

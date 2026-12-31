@@ -167,7 +167,8 @@ print("   la propiedad solo guarda el numero   OK")
 print("")
 
 # El fundido tiene que avanzar con la palanca en cero.
-paso = re.search(r'float step = Time\.unscaledDeltaTime \* (\w+);', MUSICA)
+paso = re.search(r'(?:float dt = Time\.unscaledDeltaTime;\s*float step = dt|'
+                 r'float step = Time\.unscaledDeltaTime) \* (\w+);', MUSICA)
 chequear(paso is not None, "no se encontro el paso del fundido")
 print("   el paso del fundido se escala por `%s`"
       % (paso.group(1) if paso else "?"))
@@ -302,7 +303,10 @@ print("6. El silencio no pausa")
 
 silencio = re.search(r'internal bool Muted \{[^}]*\}', MUSICA)
 chequear(silencio is not None, "no se encontro el silencio")
-chequear('Muted ? 0f' in MUSICA,
+destino = re.search(r'float radioTarget\s*=\s*([^;]+);', MUSICA)
+chequear(destino and re.search(r'&&\s*!Muted\s*\?\s*RadioVolumeDisplay\s*\*\s*FullVolume\s*:\s*0f$',
+                               destino.group(1))
+         and 'Mathf.MoveTowards(radio.volume, radioTarget,' in MUSICA,
          "el silencio no se resuelve bajando el volumen")
 chequear('Muted' not in (re.search(r'private void SyncTransport\(\)\s*\{(.*?)\n    \}',
                                    MUSICA, re.S).group(1)),

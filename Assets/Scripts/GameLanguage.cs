@@ -420,6 +420,10 @@ public static class GameLanguage
             "SOMBRA APAGADA",
                 "SHADOW OFF",
             // Ninja del Sol. El nombre en ingles es el del plan.
+            "Proyectada",
+                "Projected Beam",
+            "Desbloquear Proyectada",
+                "Unlock Projected Beam",
             "Ninja del Sol",
                 "Sun Ninja",
             "RÁFAGA DE ESTRELLAS",
@@ -920,6 +924,14 @@ public static class GameLanguage
         Add(map, "¡Pieza conectada! Sigue el circuito.", "Piece linked! Keep going.",
             "Revisa la operación.", "Check the operation.", "Vuelve a intentarlo.", "Try again.");
         Add(map, "CIRCUITO EN PAUSA", "CIRCUIT PAUSED");
+
+        // Los dos botones de silencio del menú (ver `MenuPanelUI.Explain`).
+        Add(map,
+            "Silenciar el walkie-talkie", "Mute the walkie-talkie",
+            "Prender el walkie-talkie", "Unmute the walkie-talkie",
+            "Silenciar los efectos de sonido", "Mute the sound effects",
+            "Prender los efectos de sonido", "Unmute the sound effects");
+
         return map;
     }
 

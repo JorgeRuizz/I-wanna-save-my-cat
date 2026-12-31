@@ -1,15 +1,10 @@
 # -*- coding: utf-8 -*-
-"""Las 8 bendiciones y las 3 maldiciones nuevas, ya dentro del juego.
+"""Comprueba las 36 bendiciones, las 12 maldiciones y el reparto en la ruleta.
 
-EL PEDIDO
+  36 ilustraciones con títulos y frases en los dos idiomas. La ruleta
+  sortea todo el catálogo de bendiciones y las maldiciones disponibles.
 
-  "Las nuevas habilidades y maldiciones las ibamos a aplicar dentro del juego
-  tambien cuando se interrumpio, hazlo tu, ya tienes los sprites, identifica
-  cuales son cual y aniadelos (...) aplica todas."
-
-  8 bendiciones (El cuenco de la luna, La puerta de regreso, La melodia de la
-  herida, El loto del abismo, La antorcha invisible, El secreto de la
-  primavera, La tercera hebra, El primer peldanio) y 3 maldiciones con efecto:
+  Tres efectos de maldición que se comprueban en detalle:
 
     Orfeo   - huellas que mordien al volver, 1 s para armarse, 4 s vivas,
               -5% de vida maxima, rompibles con la daga. Base 25 s.
@@ -20,7 +15,7 @@ EL PEDIDO
 
 LOS CONTROLES, QUE TIENEN QUE FALLAR
 
-  A. El arreglo de dibujos en 8: la novena bendicion revienta por indice.
+  A. Si la caché es menor que el catálogo falta espacio para las cartas finales.
   B. Las tres maldiciones en el enum pero no en `Available()`: existen y no
      salen sorteadas nunca.
   C. La huella que muerde apenas nace: la deja bajo los pies y se cobra sola.
@@ -79,6 +74,9 @@ LOOT = script('PickupBase.cs')
 GOBLIN = script('GoblinAI.cs')
 DAGA = script('PlayerMelee.cs')
 LUZ = script('NewLight.cs')
+CORAZON = script('HeartDeck.cs')
+RULETA = script('MagicCardRoulette.cs')
+CARTA = script('BlessingCard.cs')
 OSCURO = script('NewDark.cs')
 
 print('=' * 74)
@@ -86,38 +84,40 @@ print('LAS CARTAS NUEVAS, DENTRO DEL JUEGO')
 print('=' * 74)
 
 
-# ====================================================== 1. las 8 bendiciones
+# ====================================================== 1. el catálogo
 print('')
-print('1. Las ocho bendiciones')
+print('1. Bendiciones en español e inglés')
 
-TITULOS = re.findall(r'\{ "([^"]+)", "([^"]+)", "', BENDICIONES)
-CACHE = int(num(BENDICIONES, r'new Sprite\[([0-9]+)\]', 'tamanio de la cache'))
+FILAS = re.findall(r'\{\s*"([^"]+)", "([^"]+)", "([^"]+)", "([^"]+)"\s*\},', BENDICIONES)
+chequear(len(FILAS) == 36, 'se esperaban 36 bendiciones, hay %d' % len(FILAS))
+for columna in range(4):
+    chequear(len(set(f[columna].strip() for f in FILAS)) == 36,
+             'título o frase repetidos en la columna %d' % columna)
+for i, (es, en, frase, quote) in enumerate(FILAS):
+    chequear(es != en and frase != quote, 'falta traducir la carta %d' % (i+1))
+    print('      %-3d %-28s %s' % (i+1, es, en))
 
-print('')
-print('      #   en espaniol                  en ingles')
-for i, (es, en) in enumerate(TITULOS):
-    marca = '  <- nueva' if i >= 8 else ''
-    print('      %-3d %-28s %s%s' % (i + 1, es, en, marca))
+chequear(0 <= BENDICIONES.find('string[,] Texts') <
+         BENDICIONES.find('scenes = new Sprite[Texts.GetLength(0)]')
+         and 'Count => scenes.Length' in BENDICIONES,
+         'CONTROL A: la caché debe seguir el tamaño de la tabla ya inicializada')
+chequear('if (index < 16) NewLight.Paint(p, index);' in BENDICIONES
+         and 'else HeartDeck.Paint(p, index);' in BENDICIONES,
+         'faltan las ilustraciones de las dos ampliaciones')
+for codigo, inicio, fin in [(BENDICIONES, 0, 8), (LUZ, 8, 16), (CORAZON, 16, 36)]:
+    casos = re.findall(r'case (\d+):\s*(\w+)\(p\);\s*break;', codigo)
+    chequear(sorted(int(i) for i, _ in casos) == list(range(inicio, fin))
+             and len(set(fn for _, fn in casos)) == fin - inicio,
+             'los índices %d..%d deben tener dibujos propios' % (inicio, fin - 1))
 
-chequear(len(TITULOS) == 16,
-         'hay %d bendiciones y tendria que haber 16' % len(TITULOS))
-chequear(CACHE == len(TITULOS),
-         'CONTROL A: la cache de dibujos es de %d y hay %d bendiciones: la '
-         'novena reventaria por indice' % (CACHE, len(TITULOS)))
-
-# Cada una tiene su dibujo, y los ocho nuevos viven aparte.
-DIBUJOS = re.findall(r'case (\d+):\s*\w+\(p\); break;', BENDICIONES)
-chequear(len(DIBUJOS) == 8,
-         'los dibujos viejos dejaron de ser ocho: %d' % len(DIBUJOS))
-chequear('default: NewLight.Paint(p, index); break;' in BENDICIONES,
-         'las ocho nuevas no tienen de donde sacar su dibujo')
-
-NUEVOS = re.findall(r'case (\d+):\s*\w+\(p\);break;', LUZ)
-print('')
-print('      los ocho dibujos nuevos estan en `NewLight`: indices %s'
-      % ', '.join(NUEVOS))
-chequear(sorted(int(n) for n in NUEVOS) == list(range(8, 16)),
-         '`NewLight` no cubre exactamente los indices 8..15: %s' % NUEVOS)
+chequear('illustrations.Next(BlessingFolio.Count)' in CARTA
+         and 'chosenArt >= 0 ? chosenArt' in CARTA,
+         'la curación debe sortear todo el catálogo y la ruleta respetar el dibujo')
+chequear('i < BlessingFolio.Count' in RULETA and 'RiftCurse.Available()' in RULETA
+         and 'winner = Random.Range(0, deck.Count)' in RULETA
+         and 'BlessingCard.Grant(card.art)' in RULETA
+         and 'RiftCurse.ActivateFromWheel(card.curse)' in RULETA,
+         'la ruleta debe sortear y entregar únicamente las cartas del mazo válido')
 
 
 # ====================================================== 2. las 3 maldiciones
@@ -126,6 +126,8 @@ print('2. Las tres maldiciones')
 
 ENUM = re.findall(r'(\w+) = (\d+),', GRIETA[:GRIETA.index('}')])
 print('')
+chequear(len(ENUM) == 12 and len(ENUM) + len(FILAS) == 48,
+         'el mazo completo debe tener 48 cartas')
 print('      clave        valor   inscripcion            efecto')
 
 ESPERADAS = (('Orfeo', 9, 'OrpheusTrailCurse'),
@@ -316,6 +318,6 @@ if fallas:
         print(' - ' + f)
     sys.exit(1)
 
-print('TODO OK - 16 bendiciones con sus 16 dibujos, y tres maldiciones nuevas')
+print('TODO OK - 36 bendiciones con sus 36 dibujos, y tres maldiciones nuevas')
 print('que se sortean, se encienden, laten y se apagan: las huellas de Orfeo,')
 print('el oro encadenado de Midas y el pulso del corazon delator')

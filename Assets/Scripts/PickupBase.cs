@@ -370,7 +370,7 @@ public abstract class PickupBase : MonoBehaviour
     /// Se arma una sola vez y se comparte, como el otro.</summary>
     private static UnityEngine.Tilemaps.Tilemap[] scatterWallsOnly;
 
-    private bool IsValidScatterLanding(Vector2 position)
+    protected virtual bool IsValidScatterLanding(Vector2 position)
     {
         UnityEngine.Tilemaps.Tilemap[] mapas = scatterObstacles;
 

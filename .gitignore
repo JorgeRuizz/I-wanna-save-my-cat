@@ -49,3 +49,7 @@ Thumbs.db
 keystore.properties
 /*.aab
 /*.apk
+
+# La carpeta de imagenes de las cartas: son 1300 PNG de material de
+# prensa que no tienen por que viajar en el repo del juego.
+/Prensa/CartasAnimadas/

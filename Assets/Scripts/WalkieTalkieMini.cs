@@ -505,7 +505,7 @@ internal sealed class WalkieTalkieMini : MonoBehaviour
         // que empieza una ronda, sin motivo visible para el jugador.
         bool show = TutorialProgress.WalkieTalkieAvailable && music.TrackCount > 0
             && !LevelIntroSequence.BlocksGameplay
-            && !WalkieTalkiePanel.IsOpen
+            && !WalkieTalkiePanel.IsOpen && !WalkieTalkiePanel.BlockedByDeath
             && !FullScreenPanels.AnyOpen
             && !FullScreenPanels.ContentWindowOpen;
 
